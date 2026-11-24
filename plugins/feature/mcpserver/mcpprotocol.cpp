@@ -50,7 +50,10 @@ QJsonObject MCPProtocol::makeError(const QJsonValue& id, int code, const QString
     error["message"] = message;
     QJsonObject response;
     response["jsonrpc"] = "2.0";
-    response["id"] = id.isUndefined() ? QJsonValue() : id;
+    // A default-constructed QJsonValue is already Null in Qt5 and Qt6. The explicit
+    // constructor below makes the JSON-RPC requirement clear: an unidentified
+    // request id is reported as a null id, not omitted.
+    response["id"] = id.isUndefined() ? QJsonValue(QJsonValue::Null) : id;
     response["error"] = error;
     return response;
 }
