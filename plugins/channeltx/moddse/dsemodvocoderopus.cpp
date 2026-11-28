@@ -21,6 +21,7 @@
 #include "dsemodvocoderopus.h"
 
 DSEModVocoderOpus::DSEModVocoderOpus() :
+    m_pcm{},
     m_filled(0)
 {
 }
