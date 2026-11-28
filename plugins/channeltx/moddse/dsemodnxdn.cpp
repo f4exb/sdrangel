@@ -46,9 +46,16 @@ DSEModNXDN::DSEModNXDN(bool fast) :
     m_state(StateIdle),
     m_stopRequested(false),
     m_ran(1),
+    m_facch1Vcall{},
     m_superframeIndex(0),
+    m_settingsGroup(false),
+    m_settingsSource(0),
+    m_settingsDestination(0),
+    m_dataPadding(0),
     m_releaseCount(0),
-    m_voiceFrameCount(0)
+    m_voiceFrameCount(0),
+    m_dataBlocks(0),
+    m_dataFrame(0)
 {
     std::fill(m_vcall, m_vcall + 9, 0);
     std::fill(m_txrel, m_txrel + 10, 0);
