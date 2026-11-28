@@ -284,7 +284,7 @@ int DVDMR::embeddedLCDecode(const uint8_t *tx, uint8_t *lc)
         }
     }
 
-    uint8_t lcBits[72];
+    uint8_t lcBits[72] = {};
     uint8_t cs = 0;
     int b = 0;
 
