@@ -175,6 +175,7 @@ private:
 	RTLSDRSettings m_settings;
 	rtlsdr_dev_t* m_dev;
 	RTLSDRThread* m_rtlSDRThread;
+	quint64 m_workerGeneration; //!< identifies the current worker so a late finished() from a replaced worker is ignored
 	QString m_deviceDescription;
 	std::vector<int> m_gains;
     rtlsdr_tuner m_tunerType;

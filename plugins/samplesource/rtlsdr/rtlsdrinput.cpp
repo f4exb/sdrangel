@@ -58,6 +58,7 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_settings(),
 	m_dev(nullptr),
 	m_rtlSDRThread(nullptr),
+	m_workerGeneration(0),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
 	m_running(false)
@@ -242,6 +243,26 @@ bool RTLSDRInput::start()
     qDebug("RTLSDRInput::start");
 
     m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
+
+    // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
+    // own. Stop the engine and notify the GUI so the reported state matches the
+    // device, and allow a later start() to create a fresh worker.
+    // Identify the worker by a generation counter rather than a QPointer: the
+    // deleteLater connection runs first and would null a QPointer before this
+    // handler, leaving m_rtlSDRThread dangling. Do not take m_mutex here: the DSP
+    // thread may hold it while waiting for the GUI thread.
+    quint64 generation = ++m_workerGeneration;
+    connect(m_rtlSDRThread, &QThread::finished, this, [this, generation]() {
+        if (generation != m_workerGeneration) {
+            return; // worker was already replaced or stopped normally
+        }
+        m_rtlSDRThread = nullptr;
+        m_running = false;
+        m_deviceAPI->stopDeviceEngine();
+        if (m_guiMessageQueue) {
+            m_guiMessageQueue->push(MsgStartStop::create(false));
+        }
+    });
     connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -280,6 +301,7 @@ void RTLSDRInput::stop()
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
+	++m_workerGeneration; // ignore the finished() signal from this normal stop
 	m_running = false;
 }
 
