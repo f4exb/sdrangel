@@ -767,6 +767,7 @@ private:
     Airspace m_coverageAirspace[2];
     Interogator m_interogators[ADSB_IC_MAX];
     bool m_loadingData;
+    bool m_forwardingWheelToMap = false; //!< guard while re-delivering a wheel event to the QQuickWidget
     // Aircraft whose map marker needs redrawing. Telling the QML model on every frame
     // makes it re-evaluate bindings and repaint far more often than the eye can use
     QSet<Aircraft *> m_dirtyMapAircraft;
