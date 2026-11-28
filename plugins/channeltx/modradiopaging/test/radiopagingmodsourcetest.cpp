@@ -791,7 +791,8 @@ void testFlexRoaming(bool mixed)
         mixed ? "FLEX roaming mixed: messages received" : "FLEX roaming: messages received");
 
     // The system ID and the time of the network received, in its frames of the normal polarity
-    const RadioPagingFlexDecoder::NetworkTime& network = loop.m_sink.getStatus().m_flexTimePol[0];
+    const auto status = loop.m_sink.getStatus();
+    const RadioPagingFlexDecoder::NetworkTime& network = status.m_flexTimePol[0];
     check(network.m_ssid1Valid && (network.m_localId == 300) && (network.m_coverageZone == 17),
         mixed ? "FLEX roaming mixed: system ID received" : "FLEX roaming: system ID received");
     check(network.m_timeValid && network.m_zoneValid && (network.m_zoneMinutes == 120),
