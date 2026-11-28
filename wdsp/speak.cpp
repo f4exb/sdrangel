@@ -143,8 +143,14 @@ SPEAK::SPEAK(
     bw(_bw),
     cbw(0.0),
     gain(_gain),
+    fgain(0.0),
     nstages(_nstages),
-    design(_design)
+    design(_design),
+    a0(0.0),
+    a1(0.0),
+    a2(0.0),
+    b1(0.0),
+    b2(0.0)
 {
     x0.resize(nstages * 2);
     x1.resize(nstages * 2);
