@@ -43,6 +43,8 @@ DSDProtocolNXDN::DSDProtocolNXDN(const DSDSymbolHistory& history, int symbolRate
     m_silent(0),
     m_absent(0),
     m_burstValid(false),
+    m_proven(false),
+    m_lastFrameValid(false),
     m_ran(-1),
     m_messageMask(0),
     m_callValid(false),
