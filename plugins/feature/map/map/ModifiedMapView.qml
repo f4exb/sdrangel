@@ -106,9 +106,10 @@ Item {
             // workaround for QTBUG-87646 / QTBUG-112394 / QTBUG-112432:
             // Magic Mouse pretends to be a trackpad but doesn't work with PinchHandler
             // and we don't yet distinguish mice and trackpads on Wayland either
-            acceptedDevices: Qt.platform.pluginName === "cocoa" || Qt.platform.pluginName === "wayland"
-                             ? PointerDevice.Mouse | PointerDevice.TouchPad
-                             : PointerDevice.Mouse
+            // Accept trackpad wheel events on every platform. Otherwise a two-finger
+            // scroll falls through to the MDI workspace scroll area and pans the view
+            // instead of zooming the map.
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
                 const loc = map.toCoordinate(wheel.point.position)
                 switch (event.modifiers) {
@@ -125,6 +126,7 @@ Item {
                         break
                 }
                 map.alignCoordinateToPoint(loc, wheel.point.position)
+                event.accepted = true
             }
         }
         DragHandler {
