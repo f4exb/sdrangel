@@ -17,6 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <cmath>
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQmlContext>
@@ -2402,6 +2403,21 @@ bool MapGUI::eventFilter(QObject *obj, QEvent *event)
 {
     if (obj == ui->map)
     {
+        if (event->type() == QEvent::Wheel)
+        {
+            if (m_forwardingWheelToMap) {
+                return false; // let the QQuickWidget process the re-delivered event
+            }
+
+            // Deliver the wheel event to the QML WheelHandler so the map zooms,
+            // then consume it so it cannot also scroll the MDI workspace.
+            m_forwardingWheelToMap = true;
+            QCoreApplication::sendEvent(ui->map, event);
+            m_forwardingWheelToMap = false;
+            event->accept();
+            return true;
+        }
+
         if (event->type() == QEvent::Resize)
         {
             // Workaround for https://bugreports.qt.io/browse/QTBUG-100333

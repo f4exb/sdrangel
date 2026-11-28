@@ -281,6 +281,7 @@ private:
     // something is actually waiting on it.
     static const int m_flushPeriodMS = 250;
     bool m_restoreMapPosition;
+    bool m_forwardingWheelToMap = false; //!< guard while re-delivering a wheel event to the QQuickWidget
     //!< The splitter's widgets are added as the 3D map and the NASA panel appear, and
     //!< QSplitter::restoreState() only applies when the widget count matches what was
     //!< saved - so the state is kept and re-applied as the composition changes, rather
