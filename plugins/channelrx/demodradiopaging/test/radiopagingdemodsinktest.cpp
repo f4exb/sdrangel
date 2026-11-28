@@ -309,7 +309,9 @@ void addFlexFrames(Modulator& mod, std::set<std::string>& sent)
 
         for (uint64_t index = 0; (encoder.pending() > 0) && (index < 100); index++)
         {
-            for (const auto& block : encoder.buildFrame(index).m_blocks)
+            RadioPagingFlexEncoder::Frame frame = encoder.buildFrame(index);
+
+            for (const auto& block : frame.m_blocks)
             {
                 std::vector<float> levels;
                 for (uint8_t s : block.m_symbols) {
