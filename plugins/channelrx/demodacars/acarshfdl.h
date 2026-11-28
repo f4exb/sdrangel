@@ -236,7 +236,8 @@ public:
         bool m_doubleSlot = false;
     };
 
-    AcarsHfdlReceiver()
+    AcarsHfdlReceiver() :
+        m_interpDphi(0.0)
     {
         designRrc();
         reset();
