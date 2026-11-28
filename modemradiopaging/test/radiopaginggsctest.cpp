@@ -1029,6 +1029,7 @@ Decoded decodeVoice(const std::vector<uint8_t>& bits, double timeout = 50.0)
     while (decoder.hasMessage()) {
         out.m_messages.push_back(decoder.takeMessage());
     }
+    out.m_status = decoder.getStatus();
 
     return out;
 }
@@ -1405,6 +1406,7 @@ Decoded receiveNbs(const std::vector<G::TxMessage>& sent, bool inverted)
     std::vector<float> samples = makeWaveform(G::encode(sent, options).m_bits, 38400.0, inverted, 0.06f, 0.15f, 300, 300, 29);
     RadioPagingGscReceiver receiver;
     Decoded d;
+    d.m_status = D::Status{};
 
     receiver.create(38400.0);
     receiver.setNonBatterySaver(true);
