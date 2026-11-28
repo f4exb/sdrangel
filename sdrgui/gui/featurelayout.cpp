@@ -30,7 +30,7 @@ FeatureLayout::FeatureLayout(QWidget *parent, int margin, int hSpacing, int vSpa
 }
 
 FeatureLayout::FeatureLayout(int margin, int hSpacing, int vSpacing)
-    : m_hSpace(hSpacing), m_vSpace(vSpacing)
+    : m_hSpace(hSpacing), m_vSpace(vSpacing), m_orientation(Qt::Horizontal)
 {
     setContentsMargins(margin, margin, margin, margin);
 }
