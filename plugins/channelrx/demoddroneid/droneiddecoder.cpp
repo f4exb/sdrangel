@@ -250,7 +250,7 @@ float DroneIDDecoder::zcConsistency(int shift)
 
 bool DroneIDDecoder::checkCRC(const std::vector<uint8_t>& bits)
 {
-    uint8_t bytes[m_blockBytes];
+    uint8_t bytes[m_blockBytes] = {};
 
     for (int i = 0; i < m_blockBytes; i++)
     {
