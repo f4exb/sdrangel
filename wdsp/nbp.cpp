@@ -436,6 +436,8 @@ NBP::NBP(
     fhigh(_fhigh),
     maxpb(_maxpb),
     notchdb(_notchdb),
+    numpb(0),
+    havnotch(0),
     hadnotch(0)
 {
     bplow.resize(maxpb);
