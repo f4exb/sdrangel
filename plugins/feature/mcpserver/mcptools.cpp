@@ -5702,10 +5702,10 @@ void MCPTools::registerIntentTools()
             {"frequencies", frequencyList},
             {"startFrequency", numProp("Start of a range in Hz, with stopFrequency and stepFrequency")},
             {"stopFrequency", numProp("End of the range in Hz, inclusive")},
-            {"stepFrequency", numProp("Channel spacing in Hz. Optional: without it the spacing usual for the mode is used (bfm 100 kHz, am 25 kHz, "
+            {"stepFrequency", numProp("Channel spacing in Hz. Optional: without it the spacing usual for the mode is used (am 25 kHz, "
                                       "nfm/dsd/pager 12.5 kHz, sonde 10 kHz, ssb 3 kHz), which is the right choice unless the band is known to differ, "
-                                      "e.g. 8333 for airband 8.33 kHz channels in Europe. Broadcast FM stations sit on a 100 kHz raster everywhere; only "
-                                      "the Americas confine them to the odd tenths, so bfm/wfm ranges are scanned at 100 kHz whatever step is given")},
+                                      "e.g. 8333 for airband 8.33 kHz channels in Europe. Broadcast FM uses a 100 kHz raster, but in the Americas it uses "
+                                      "only the odd tenths, so bfm/wfm ranges there are scanned at 200 kHz starting on an odd tenth")},
             {"mode", strProp("Demodulator, as for listen: bfm, wfm, nfm, am, ssb/usb/lsb, dsd, pager, sonde. Modes on fixed frequencies (adsb, ais, "
                              "dab, drm, dsc) cannot be scanned for; listen to those directly. Default am")},
             {"threshold", numProp("Power in dB above which a frequency counts as active. Leave it out unless you have a reason: the scale "
@@ -5776,13 +5776,40 @@ void MCPTools::registerIntentTools()
             // are the rule
             const bool broadcast = (QLatin1String(mode->m_channelType) == "BFMDemod") ||
                                    (QLatin1String(mode->m_channelType) == "WFMDemod");
+
+            // In the Americas broadcast FM uses the odd 100 kHz tenths, so the
+            // correct grid is 200 kHz starting on an odd tenth. Elsewhere the
+            // stations sit on every 100 kHz.
+            bool oddTenths = false;
+            if (broadcast)
+            {
+                SWGSDRangel::SWGLocationInformation location;
+                SWGSDRangel::SWGErrorResponse locationError;
+                locationError.init();
+                if (m_adapter->instanceLocationGet(location, locationError) == 200)
+                {
+                    float longitude = location.getLongitude();
+                    oddTenths = (longitude >= -170.0f) && (longitude <= -30.0f);
+                }
+            }
             QString rasterNote;
 
             if (fromRange)
             {
                 qint64 step = (rangeStep > 0) ? rangeStep : mode->m_scanStep;
 
-                if (broadcast && (step > 100000))
+                if (broadcast && oddTenths)
+                {
+                    // Align to the first odd 100 kHz channel in the range, then
+                    // step by 200 kHz so only real station channels are measured.
+                    if ((rangeStart / 100000) % 2 == 0) {
+                        rangeStart += 100000;
+                    }
+                    step = (rangeStep > 200000) ? rangeStep : 200000;
+                    rasterNote = QString("Scanned the odd 100 kHz FM channels at %1 kHz, as used in the Americas.")
+                        .arg(step / 1000.0, 0, 'g', 4);
+                }
+                else if (broadcast && (step > 100000))
                 {
                     step = 100000;
                     rasterNote = QString("Scanned at 100 kHz rather than the %1 kHz step given: broadcast FM stations are on a 100 kHz raster "
