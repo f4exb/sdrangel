@@ -39,7 +39,8 @@ DSDAngel61Receiver::DSDAngel61Receiver(DVAngel61::Profile profile) :
     // those) and the cubic interpolation's two samples beyond: with 3 alone the newest sample or two
     // read were still the ring's 8192 samples before
     m_decodeLookahead(m_frameSamples + m_uwSpan + 3 + (int) std::ceil(1.5 * m_sps / 5.0)),
-    m_fitDopplers(fitGrid(profile, m_nbFitCandidates)),
+    m_fitDopplers(nullptr),
+    m_nbFitCandidates(0),
     m_delay(m_layout->m_rrcTaps),
     m_mixedRe(2 * m_layout->m_rrcTaps),
     m_mixedIm(2 * m_layout->m_rrcTaps),
@@ -52,9 +53,13 @@ DSDAngel61Receiver::DSDAngel61Receiver(DVAngel61::Profile profile) :
     m_decisionFeedback(true),
     m_debug(false),
     m_scopeEnabled(false),
+    m_noisePerSymbol{},
+    m_thermalPerSymbol{},
+    m_estimatePerSymbol{},
     m_amplitudeAware(getenv("DSD_VHF_AMPLITUDE") && (atoi(getenv("DSD_VHF_AMPLITUDE")) != 0)),
     m_llr(MaxCodedBits)
 {
+    m_fitDopplers = fitGrid(profile, m_nbFitCandidates);
     // VHF's pulse (2.1): the root raised cosine of NB's or WB's symbol rate
     DVAngel61::rrcTaps(m_layout->m_samplesPerSymbol, m_rrc);
 
@@ -955,10 +960,10 @@ bool DSDAngel61Receiver::decodeFrame(double position, float uwMetric)
         {
             printf("angel61:   header attempt %s errors %d type %02X counter %d |z|:", ok ? "ok" : "failed", headerErrors, header.m_type, header.m_counter);
             for (int k = 0; k < NH; k++) {
-                printf(" %.2f/%.0f", abs(equalised[k]), arg(equalised[k]) * 180.0f / (float) M_PI);
+                printf(" %.2f/%.0f", std::abs(equalised[k]), arg(equalised[k]) * 180.0f / (float) M_PI);
             }
             int h0 = m_layout->m_headerPositions[0], hN = m_layout->m_headerPositions[NH - 1];
-            printf(" gain %.2f/%.0f .. %.2f/%.0f", abs(gain[h0]), arg(gain[h0]) * 180.0f / (float) M_PI, abs(gain[hN]), arg(gain[hN]) * 180.0f / (float) M_PI);
+            printf(" gain %.2f/%.0f .. %.2f/%.0f", std::abs(gain[h0]), arg(gain[h0]) * 180.0f / (float) M_PI, std::abs(gain[hN]), arg(gain[hN]) * 180.0f / (float) M_PI);
             printf(" position %.1f coarse %.1f\n", position, coarse);
         }
         return ok;
