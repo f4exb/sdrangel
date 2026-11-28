@@ -48,6 +48,7 @@ MESSAGE_CLASS_DEFINITION(SDRPlayV3Input::MsgError, Message)
 SDRPlayV3Input::SDRPlayV3Input(DeviceAPI *deviceAPI) :
     m_deviceAPI(deviceAPI),
     m_settings(),
+    m_devs{},
     m_dev(nullptr),
     m_devParams(nullptr),
     m_sdrPlayThread(nullptr),
