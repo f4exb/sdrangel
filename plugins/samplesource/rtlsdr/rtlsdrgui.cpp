@@ -153,6 +153,20 @@ bool RTLSDRGui::handleMessage(const Message& message)
         blockApplySettings(true);
         displayGains();
         displaySettings();
+
+        // Settings changed through the Web API or MCP arrive as this message
+        // rather than as a DSPSignalNotification. Refresh the spectrum from
+        // them so its axis follows the device frequency.
+        if (cfg.getForce()
+            || cfg.getSettingsKeys().contains("centerFrequency")
+            || cfg.getSettingsKeys().contains("devSampleRate")
+            || cfg.getSettingsKeys().contains("log2Decim"))
+        {
+            m_deviceCenterFrequency = m_settings.m_centerFrequency;
+            m_sampleRate = m_settings.m_devSampleRate / (1 << m_settings.m_log2Decim);
+            updateSampleRateAndFrequency();
+        }
+
         blockApplySettings(false);
         return true;
 	}
