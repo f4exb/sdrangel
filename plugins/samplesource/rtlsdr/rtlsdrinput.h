@@ -176,6 +176,7 @@ private:
 	rtlsdr_dev_t* m_dev;
 	RTLSDRThread* m_rtlSDRThread;
 	quint64 m_workerGeneration; //!< bumped whenever a worker is created or stopped, so a late finished() from a deleted worker is ignored
+	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
 	QString m_deviceDescription;
 	std::vector<int> m_gains;
     rtlsdr_tuner m_tunerType;

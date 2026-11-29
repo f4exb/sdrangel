@@ -59,6 +59,7 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_dev(nullptr),
 	m_rtlSDRThread(nullptr),
 	m_workerGeneration(0),
+	m_deviceNeedsReopen(false),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
 	m_running(false)
@@ -240,6 +241,18 @@ bool RTLSDRInput::start()
         return false;
 	}
 
+    if (m_deviceNeedsReopen)
+    {
+        qDebug("RTLSDRInput::start: reopening device after asynchronous read error");
+        closeDevice();
+
+        if (!openDevice()) {
+            return false;
+        }
+
+        m_deviceNeedsReopen = false;
+    }
+
     qDebug("RTLSDRInput::start");
 
     m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
@@ -258,6 +271,11 @@ bool RTLSDRInput::start()
         }
         m_rtlSDRThread = nullptr;
         m_running = false; // allow a later start() to create a new worker
+        // librtlsdr leaves its async transfers in an unusable state when
+        // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
+        // that handle on the next start() crashes in libusb, so force a
+        // close/reopen before streaming again.
+        m_deviceNeedsReopen = true;
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
