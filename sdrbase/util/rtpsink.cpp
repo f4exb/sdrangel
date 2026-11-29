@@ -103,7 +103,7 @@ void RTPSink::setPayloadInformation(PayloadType payloadType, int sampleRate)
         m_sampleBytes = 4;
         m_rtpSession.SetDefaultPayloadType(96);
         m_packetSamples = m_sampleRate / 50; // 20ms packet samples
-        timestampinc = m_sampleRate / 100;   // 2 channels
+        timestampinc = m_sampleRate / 50;    // 1 per sample frame
         break;
     case PayloadG722:
         m_sampleBytes = 1;
