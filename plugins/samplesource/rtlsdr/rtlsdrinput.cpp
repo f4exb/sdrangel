@@ -26,7 +26,6 @@
 #include <QDebug>
 #include <QNetworkReply>
 #include <QBuffer>
-#include <QPointer>
 
 #include "SWGDeviceSettings.h"
 #include "SWGRtlSdrSettings.h"
@@ -59,6 +58,7 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_settings(),
 	m_dev(nullptr),
 	m_rtlSDRThread(nullptr),
+	m_workerGeneration(0),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
 	m_running(false)
@@ -243,16 +243,18 @@ bool RTLSDRInput::start()
     qDebug("RTLSDRInput::start");
 
     m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
-    connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
 
     // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
     // own. Stop the engine so the GUI does not show a running device with no data.
-    // Ignore a late signal from a worker already stopped normally, and do not take
-    // m_mutex here: the DSP thread may hold it while waiting for the GUI thread.
-    QPointer<RTLSDRThread> worker = m_rtlSDRThread;
-    connect(m_rtlSDRThread, &QThread::finished, this, [this, worker]() {
-        if (m_rtlSDRThread != worker) {
-            return;
+    // Identify the worker by a generation counter, not a QPointer: deleteLater is
+    // connected before this handler, so a QPointer would already be null here and
+    // the guard would return early, leaving m_rtlSDRThread dangling. A later stop()
+    // would then call stopWork() on the deleted worker and crash.
+    // Do not take m_mutex here: the DSP thread may hold it while waiting for the GUI.
+    quint64 generation = ++m_workerGeneration;
+    connect(m_rtlSDRThread, &QThread::finished, this, [this, generation]() {
+        if (generation != m_workerGeneration) {
+            return; // worker was already replaced or stopped normally
         }
         m_rtlSDRThread = nullptr;
         m_deviceAPI->stopDeviceEngine();
@@ -260,6 +262,9 @@ bool RTLSDRInput::start()
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
     });
+    // connect deleteLater after the handler above so the handler runs first and
+    // clears m_rtlSDRThread while the object is still alive
+    connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -298,6 +303,7 @@ void RTLSDRInput::stop()
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
+	++m_workerGeneration; // ignore the finished() signal from this normal stop
 	m_running = false;
 }
 
