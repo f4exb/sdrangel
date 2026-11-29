@@ -4580,7 +4580,8 @@ QJsonObject MCPTools::pickReceiver(const QJsonObject& args, int minBaseband, con
         // With no serial, hwType alone cannot tell two devices apart. A device the caller
         // named by displayed name must not silently retune some other set of that type.
         bool same = !serial.isEmpty() ? (sd["serial"].toString() == serial)
-                                      : (!byDisplayedName && (sd["hwType"].toString() == hwType));
+                                      : ((sd["hwType"].toString() == hwType)
+                                         && (!byDisplayedName || (sd["index"].toInt(-1) == chosen["deviceSetIndex"].toInt(-1))));
 
         if (same)
         {
@@ -4619,7 +4620,7 @@ QJsonObject MCPTools::pickReceiver(const QJsonObject& args, int minBaseband, con
         if (!serial.isEmpty()) {
             select["serial"] = serial;
         } else if (byDisplayedName) {
-            select["displayedName"] = wanted;
+            select["displayedName"] = chosen["displayedName"].toString();
         }
 
         selectDevice(deviceSetIndex, select);
