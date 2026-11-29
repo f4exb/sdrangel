@@ -257,6 +257,7 @@ bool RTLSDRInput::start()
             return; // worker was already replaced or stopped normally
         }
         m_rtlSDRThread = nullptr;
+        m_running = false; // allow a later start() to create a new worker
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
