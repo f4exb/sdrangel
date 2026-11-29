@@ -411,6 +411,7 @@ private:
     qint64 m_stepStopFrequency;
     QList<MsgScanResult::ScanResult> m_scanResults;
     QList<MsgScanResult::ScanResult> m_scanResultsForReport;
+    bool m_noFrequenciesWarning;
 
     enum State {
         IDLE,
