@@ -61,6 +61,8 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_rtlSDRThread(nullptr),
 	m_workerGeneration(0),
 	m_deviceNeedsReopen(false),
+	m_restartAttempts(0),
+	m_autoRestart(false),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
 	m_running(false)
@@ -77,6 +79,9 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
         this,
         &RTLSDRInput::networkManagerFinished
     );
+
+    m_restartTimer.setSingleShot(true);
+    QObject::connect(&m_restartTimer, &QTimer::timeout, this, &RTLSDRInput::restartAfterError);
 }
 
 RTLSDRInput::~RTLSDRInput()
@@ -300,12 +305,20 @@ bool RTLSDRInput::start()
             // that handle on the next start() crashes in libusb, so force a
             // close/reopen before streaming again.
             m_deviceNeedsReopen = true;
-            m_devLostElapsed.start(); // how long the dead handle has been around
+            m_devLostElapsed.start();
+            m_autoRestart = true; // resume streaming once the device is back
+
+            if (m_workerElapsed.isValid() && (m_workerElapsed.elapsed() > m_restartResetMs)) {
+                m_restartAttempts = 0; // streaming had settled before this glitch
+            }
         }
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
+        // The device usually comes back on the bus after a moment, so try to
+        // resume streaming instead of leaving the user to press Run each time.
+        scheduleRestart();
     });
     // connect deleteLater after the handler above so the handler runs first and
     // clears m_rtlSDRThread while the object is still alive
@@ -313,12 +326,85 @@ bool RTLSDRInput::start()
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
+	m_workerElapsed.start();
+
+    if (m_autoRestart && m_guiMessageQueue) {
+        // This start came from the automatic recovery: put the Run button back.
+        m_guiMessageQueue->push(MsgStartStop::create(true));
+    }
+    m_autoRestart = false;
 
 	mutexLocker.unlock();
 
 	applySettings(m_settings, QList<QString>(), true);
 
 	return true;
+}
+
+void RTLSDRInput::scheduleRestart()
+{
+    // 2, 4, 8, 16, 30, 30... seconds; the first attempt after a settled stream
+    // starts at 2 s because the handler clears the attempt count. After a few
+    // consecutive failures settle at one probe a minute, so a dongle that is
+    // stuck off the bus (or in a Code 10 state) is not hammered forever. The
+    // timer only runs while auto-restart is wanted: restartAfterError()
+    // re-checks the request and the running state when it fires.
+    int delayMs = 2000 << qMin(m_restartAttempts, 4);
+
+    if (delayMs > 30000) {
+        delayMs = 30000;
+    }
+
+    if (m_restartAttempts >= 6) {
+        delayMs = 60000;
+    }
+    ++m_restartAttempts;
+
+    qWarning("RTLSDRInput::scheduleRestart: retrying in %d ms (attempt %d)", delayMs, m_restartAttempts);
+    m_restartTimer.start(delayMs);
+}
+
+void RTLSDRInput::restartAfterError()
+{
+    // Do not take m_mutex here. start() holds it while it runs openDevice(),
+    // and librtlsdr can spend a long time in USB control transfers when the
+    // dongle is in a bad state: blocking the GUI thread on that frozen the
+    // whole application. The two flags are only a filter for this callback:
+    // a stale decision just asks the engine to start again, which it ignores
+    // when it is already running.
+    if (m_running || !m_autoRestart) {
+        return; // already running again, or the user stopped the device
+    }
+
+    // Do not ask the engine to start while the dongle is not enumerated: a
+    // failed start puts the engine in the error state and raises an error box,
+    // which blocks the retry timer behind it. Check the device list first.
+    if (rtlsdr_get_index_by_serial(qPrintable(m_deviceAPI->getSamplingDeviceSerial())) < 0)
+    {
+        if (m_restartAttempts >= m_maxRestartAttempts)
+        {
+            // The device has been off the bus for minutes. Stop probing it:
+            // enumerating a vanished device from a timer while the user
+            // reconfigures or rescans devices is how the process was crashing
+            // inside libusb. Leave the source idle and the Run button available.
+            m_autoRestart = false;
+            qWarning("RTLSDRInput::restartAfterError: device absent for %d attempts, giving up automatic recovery",
+                m_restartAttempts);
+            return;
+        }
+
+        qWarning("RTLSDRInput::restartAfterError: device not present yet, will retry");
+        scheduleRestart();
+        return;
+    }
+
+    // startDeviceEngine() only queues the start: the DSP engine thread calls
+    // start(), and start() reopens the device, which can fail while the dongle
+    // is still off the bus. Check again a little later instead of assuming
+    // success; if streaming did resume, the next call just returns.
+    qWarning("RTLSDRInput::restartAfterError: restarting streaming");
+    m_deviceAPI->startDeviceEngine();
+    scheduleRestart();
 }
 
 void RTLSDRInput::closeDevice()
@@ -354,6 +440,10 @@ void RTLSDRInput::stop()
     if (!m_running) {
         return;
     }
+
+    // A user stop wins over a pending automatic restart: the timer may still
+    // fire once, but restartAfterError() sees no auto-restart request.
+    m_autoRestart = false;
 
     qDebug("RTLSDRInput::stop");
 
