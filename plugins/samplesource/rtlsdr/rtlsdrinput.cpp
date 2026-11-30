@@ -112,6 +112,10 @@ void RTLSDRInput::destroy()
 
 bool RTLSDRInput::openDevice()
 {
+    // The failure paths below must not call stop(): openDevice() runs from
+    // start(), which holds m_mutex, and stop() takes the same non-recursive
+    // mutex (self-deadlock freezes the DSP engine and with it the GUI). Nothing
+    // is streaming at this point, so drop the half-open handle instead.
     if (m_dev != nullptr)
     {
         closeDevice();
@@ -165,7 +169,7 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_get_usb_strings(m_dev, vendor, product, serial)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error accessing USB device");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -183,21 +187,21 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_set_sample_rate(m_dev, 1152000)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: could not set sample rate: 1024k S/s");
-        stop();
+        closeDevice();
         return false;
     }
 
     if ((rtlsdr_set_tuner_gain_mode(m_dev, 1)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error setting tuner gain mode");
-        stop();
+        closeDevice();
         return false;
     }
 
     if ((rtlsdr_set_agc_mode(m_dev, 0)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error setting agc mode");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -206,7 +210,7 @@ bool RTLSDRInput::openDevice()
     if (numberOfGains < 0)
     {
         qCritical("RTLSDRInput::openDevice: error getting number of gain values supported");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -215,7 +219,7 @@ bool RTLSDRInput::openDevice()
     if (rtlsdr_get_tuner_gains(m_dev, &m_gains[0]) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error getting gain values");
-        stop();
+        closeDevice();
         return false;
     }
     else
@@ -226,7 +230,7 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_reset_buffer(m_dev)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: could not reset USB EP buffers: %s", strerror(errno));
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -246,13 +250,12 @@ bool RTLSDRInput::start()
         return true;
     }
 
-	if (!m_dev) {
-        return false;
-	}
-
     if (m_deviceNeedsReopen)
     {
         qDebug("RTLSDRInput::start: reopening device after asynchronous read error");
+        // closeDevice() also clears a handle that is already closed: the first
+        // retry after a failed reopen leaves m_dev null, and the reopen has to
+        // happen before the null check below or no retry could ever succeed.
         closeDevice();
 
         if (!openDevice()) {
@@ -261,6 +264,10 @@ bool RTLSDRInput::start()
 
         m_deviceNeedsReopen = false;
     }
+
+	if (!m_dev) {
+        return false;
+	}
 
     qDebug("RTLSDRInput::start");
 
