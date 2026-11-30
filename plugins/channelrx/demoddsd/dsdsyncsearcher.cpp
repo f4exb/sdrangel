@@ -243,7 +243,7 @@ bool DSDSyncSearcher::push(float y, int64_t sampleIndex, Detection& detection)
             continue;
         }
 
-        Detection d;
+        Detection d{};
         float rho;
 
         if (!fitAt(p, d, rho)) {

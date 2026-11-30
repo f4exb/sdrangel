@@ -162,7 +162,14 @@ DSDProtocolDMR::DSDProtocolDMR(const DSDSymbolHistory& history) :
     m_kind(BurstNone),
     m_active(false),
     m_colorCode(-1),
+    m_proven(false),
+    m_strictEmbs(0),
     m_currentSlot(0),
+    m_slotKnown(false),
+    m_lastBurstCentre(-1),
+    m_lastBurstSlot(-1),
+    m_slotDisagreements(0),
+    m_slots{},
     m_misses(0),
     m_metadataRevision(0)
 {

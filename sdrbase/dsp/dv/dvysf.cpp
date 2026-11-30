@@ -204,7 +204,7 @@ void DVYSF::dchEncode(const uint8_t *data, int nbBytes, uint8_t *dibits)
 {
     // The CRC is computed over the whitened data bytes and is not whitened itself.
     // nbBytes + 2 bytes + 4 flush bits -> K=5 rate 1/2 -> interleave
-    uint8_t bytes[22];
+    uint8_t bytes[22] = {};
     uint8_t bits[180];
     uint8_t raw[180];
     int nbBits = 8 * (nbBytes + 2) + 4;
@@ -243,7 +243,7 @@ bool DVYSF::dchFromDecoded(const uint8_t *bits, int nbBytes, uint8_t *data)
 
 bool DVYSF::dchDecode(const uint8_t *dibits, int nbBytes, uint8_t *data)
 {
-    uint8_t raw[180];
+    uint8_t raw[180] = {};
     uint8_t bits[180];
     int nbBits = 8 * (nbBytes + 2) + 4;
     const int *table = (nbBytes == 10) ? m_fichInterleave : m_dchInterleave;
@@ -258,7 +258,7 @@ bool DVYSF::dchDecode(const uint8_t *dibits, int nbBytes, uint8_t *data)
 
 bool DVYSF::dchDecodeSoft(const float *llr, int nbBytes, uint8_t *data)
 {
-    float raw[360];
+    float raw[360] = {};
     uint8_t bits[180];
     int nbBits = 8 * (nbBytes + 2) + 4;
     const int *table = (nbBytes == 10) ? m_fichInterleave : m_dchInterleave;

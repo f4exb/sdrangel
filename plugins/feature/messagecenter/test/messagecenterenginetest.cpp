@@ -401,7 +401,7 @@ void testPages()
     engine.ingest(event(id, "transmitted"), "channels", 140);
     check(engine.page(id)->m_state == MessageCenterPage::Transmitted, "Page: transmitted");
     engine.ingest(event(id, "sent"), "channels", 150);
-    check(engine.page(id)->m_state == MessageCenterPage::Sent && (engine.removeFinished() == 1) && !engine.page(id), "Page: sent, then forgotten");
+    check(engine.page(id) && engine.page(id)->m_state == MessageCenterPage::Sent && (engine.removeFinished() == 1) && !engine.page(id), "Page: sent, then forgotten");
 
     // A page rejected goes to the dead letter queue and can be requeued
     QString rejected = engine.addPage(pageRecord("tx1", "pocsag", "1", "x"), 200);

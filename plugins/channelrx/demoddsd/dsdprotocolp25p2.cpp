@@ -466,7 +466,7 @@ void DSDProtocolP25P2::processACCH(int64_t burstStart, int duid, int channel)
     }
 
     int nbBits = fast ? DVP25P2::m_facchBits : DVP25P2::m_sacchBits;
-    uint8_t coded[312];
+    uint8_t coded[312] = {};
 
     for (int k = 0; k < nbBits / 2; k++)
     {

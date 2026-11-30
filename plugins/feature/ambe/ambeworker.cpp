@@ -41,6 +41,7 @@ AMBEWorker::AMBEWorker() :
     m_failureCount(0),
     m_encodeClient(nullptr),
     m_encodeReplyQueue(nullptr),
+    m_encodedFrame{},
     m_encodeSuccessCount(0),
     m_encodeFailureCount(0)
 {

@@ -491,7 +491,10 @@ public:
         return strength;
     }
 
-    AcarsOqpskReceiver()
+    AcarsOqpskReceiver() :
+        m_order{},
+        m_bytes{},
+        m_base{}
     {
         configure(Config());
     }

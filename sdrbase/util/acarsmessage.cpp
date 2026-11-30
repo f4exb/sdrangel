@@ -92,7 +92,9 @@ static QString icaoAndAirportName(const QString &icao)
 static QString positionString(float latitude, float longitude);
 static float arincCoordinate(const QString& hemisphere, const QString& degrees, const QString& minuteTenths);
 
-AcarsMessage::AcarsMessage(const QByteArray &message)
+AcarsMessage::AcarsMessage(const QByteArray &message) :
+    m_multiBlock(false),
+    m_uplink(false)
 {
     // Every field below is read at a fixed offset, so a block shorter than the smallest
     // legal one would index off the end - and QString/QByteArray operator[] only asserts
@@ -541,7 +543,9 @@ bool AcarsMessage::isUplink(QChar blockId)
 }
 
 AcarsDataTransceiverAutoTune::AcarsDataTransceiverAutoTune(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_frequencyHz(0),
+    m_precision(0)
 {
 }
 
@@ -578,7 +582,8 @@ QString AcarsDataTransceiverAutoTune::toString()
 }
 
 AcarsGroundUTCRequest::AcarsGroundUTCRequest(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_day(0)
 {
 }
 
@@ -5048,7 +5053,10 @@ bool AcarsMessageFromSubsystem::getPosition(float& latitude, float& longitude, i
 }
 
 AcarsOutReport::AcarsOutReport(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_outTimeHours(0),
+    m_outTimeMinutes(0),
+    m_fuel(0)
 {
 }
 
@@ -5080,7 +5088,9 @@ QString AcarsOutReport::toString()
 }
 
 AcarsOffReport::AcarsOffReport(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_offTimeHours(0),
+    m_offTimeMinutes(0)
 {
 }
 
@@ -5127,7 +5137,9 @@ QString AcarsOffReport::toString()
 }
 
 AcarsOnReport::AcarsOnReport(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_onTimeHours(0),
+    m_onTimeMinutes(0)
 {
 }
 
@@ -5155,7 +5167,10 @@ QString AcarsOnReport::toString()
 }
 
 AcarsInReport::AcarsInReport(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_inTimeHours(0),
+    m_inTimeMinutes(0),
+    m_fuel(0)
 {
 }
 
@@ -5189,7 +5204,12 @@ QString AcarsInReport::toString()
 }
 
 AcarsOutReturnInReport::AcarsOutReturnInReport(const QByteArray &message) :
-    AcarsMessage(message)
+    AcarsMessage(message),
+    m_outTimeHours(0),
+    m_outTimeMinutes(0),
+    m_returnInTimeHours(0),
+    m_returnInTimeMinutes(0),
+    m_fuel(0)
 {
 }
 

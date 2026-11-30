@@ -31,7 +31,8 @@
 BasicDeviceSettingsDialog::BasicDeviceSettingsDialog(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::BasicDeviceSettingsDialog),
-    m_hasChanged(false)
+    m_hasChanged(false),
+    m_replayLength(0.0f)
 {
     ui->setupUi(this);
     setUseReverseAPI(false);

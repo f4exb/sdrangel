@@ -17,6 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <QDebug>
 
 #include "dvbits.h"
 #include "dvconvolutional.h"
@@ -115,6 +116,13 @@ void DVNXDN::punctureInterleave(const uint8_t *coded, int nbCoded, const int *pu
     }
 
     for (int k = 0; k < nbTx; k++) {
+        if ((interleave[k] < 0) || (interleave[k] >= n))
+        {
+            qWarning() << "DVNXDN::punctureInterleave: invalid interleave index"
+                       << interleave[k] << "at position" << k;
+            return;
+        }
+
         tx[k] = punctured[interleave[k]];
     }
 }

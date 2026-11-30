@@ -285,9 +285,8 @@ void SDRPlayInput::reportCapabilities()
 bool SDRPlayInput::configureStream()
 {
     mirisdr_stream_config_t config;
-    mirisdr_stream_result_t result;
+    mirisdr_stream_result_t result{};
     mirisdr_stream_config_default(&config);
-    memset(&result, 0, sizeof(result));
 
     config.rate = SDRPlaySampleRates::getRate(m_settings.m_devSampleRateIndex);
     config.transfer = "BULK";
@@ -753,8 +752,7 @@ bool SDRPlayInput::applyTunerSettings(const SDRPlaySettings& settings, qint64 de
         return false;
     }
 
-    mirisdr_stream_result_t streamResult;
-    memset(&streamResult, 0, sizeof(streamResult));
+    mirisdr_stream_result_t streamResult{};
     if (m_streamSampleRate && mirisdr_get_stream(m_dev, nullptr, &streamResult) == 0) {
         m_streamSampleRate = streamResult.rate;
     }

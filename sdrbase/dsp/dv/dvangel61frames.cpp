@@ -1012,11 +1012,11 @@ DVAngel61SlotQueue::DVAngel61SlotQueue(DVAngel61::Profile profile) :
     m_hasPath(false),
     m_hasPosition(false),
     m_moving(false),
-    m_repeatPending(false),
-    m_nextTextId(0),
     m_dtmfSequence(-1),
     m_dtmfNextIndex(0),
     m_dtmfSlotsSent(0),
+    m_repeatPending(false),
+    m_nextTextId(0),
     m_routingThisFrame(false)
 {
     reset();

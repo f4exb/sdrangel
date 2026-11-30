@@ -2409,7 +2409,7 @@ private:
             (void) errI;
             fprintf(stderr, "  sym %5d  dphi %+8.2f Hz  |sI| %7.4f  |sQ| %7.4f\n",
                     m_traceSymbol, m_dphiSym * 5250.0 / (2.0 * M_PI),
-                    std::abs(sI), std::abs(sQ));
+                    std::fabs(sI), std::fabs(sQ));
         }
         m_traceSymbol++;
 

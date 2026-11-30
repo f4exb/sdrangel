@@ -74,6 +74,7 @@ DSDDemodulator::DSDDemodulator() :
     m_protocolPublished(false),
     m_protocolSuppressed(false),
     m_framesDiscarded(0),
+    m_lockPattern{},
     m_lockIndex(0),
     m_rejectedDecoder(nullptr),
     m_rejectedUntil(0),

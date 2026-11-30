@@ -117,6 +117,7 @@ public:
     QString m_do219; // IMI == "AT1"
     bool m_valid;
     ARINC622() :
+        m_crc(0),
         m_valid(false)
     {}
     bool decode(const QString &message, bool uplink);
