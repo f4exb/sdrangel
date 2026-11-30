@@ -24,6 +24,7 @@
 #include <errno.h>
 
 #include <QDebug>
+#include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
 
@@ -81,6 +82,14 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 RTLSDRInput::~RTLSDRInput()
 {
     qDebug("RTLSDRInput::~RTLSDRInput");
+
+    // A queued finished() signal can still carry a lambda that refers to this
+    // object: a configuration reload deletes the source while the worker exits.
+    // Drop the connection explicitly rather than relying on the receiver being
+    // torn down in a particular order.
+    if (m_rtlSDRThread) {
+        QObject::disconnect(m_rtlSDRThread, nullptr, this, nullptr);
+    }
     QObject::disconnect(
         m_networkManager,
         &QNetworkAccessManager::finished,
@@ -259,15 +268,15 @@ bool RTLSDRInput::start()
 
     // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
     // own. Stop the engine so the GUI does not show a running device with no data.
-    // Identify the worker by a generation counter, not a QPointer: deleteLater is
-    // connected before this handler, so a QPointer would already be null here and
-    // the guard would return early, leaving m_rtlSDRThread dangling. A later stop()
-    // would then call stopWork() on the deleted worker and crash.
-    // Do not take m_mutex here: the DSP thread may hold it while waiting for the GUI.
+    // Identify the worker by a generation counter, and guard the receiver with a
+    // QPointer: a configuration reload can delete this source while a finished()
+    // signal is still queued. Do not take m_mutex here: the DSP thread may hold
+    // it while waiting for the GUI.
     quint64 generation = ++m_workerGeneration;
-    connect(m_rtlSDRThread, &QThread::finished, this, [this, generation]() {
-        if (generation != m_workerGeneration) {
-            return; // worker was already replaced or stopped normally
+    QPointer<RTLSDRInput> self(this);
+    connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
+        if (!self || (generation != m_workerGeneration)) {
+            return; // object deleted, worker replaced, or stopped normally
         }
         m_rtlSDRThread = nullptr;
         m_running = false; // allow a later start() to create a new worker
