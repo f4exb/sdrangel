@@ -208,6 +208,22 @@
          </widget>
         </item>
         <item>
+         <widget class="ButtonSwitch" name="stereoBlend">
+          <property name="toolTip">
+           <string>Stereo blend from the measured carrier-to-noise ratio (off: full stereo with pilot lock). Right click: high blend, soft mute</string>
+          </property>
+          <property name="text">
+           <string>BL</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="autoRaise">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="ButtonSwitch" name="showPilot">
           <property name="toolTip">
            <string>Toggle demod/pilot spectrum display</string>

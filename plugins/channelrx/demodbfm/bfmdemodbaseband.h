@@ -82,8 +82,16 @@ public:
 	double getMagSq() const { return m_sink.getMagSq(); }
 	bool getPilotLock() const { return m_sink.getPilotLock(); }
 	Real getPilotLevel() const { return m_sink.getPilotLevel(); }
+	double getCNR() const { return m_sink.getCNR(); }
+	bool getCNRAvailable() const { return m_sink.getCNRAvailable(); }
+	Real getStereoBlend() const { return m_sink.getStereoBlend(); }
+	Real getHighBlend() const { return m_sink.getHighBlend(); }
+	Real getSoftMuteDB() const { return m_sink.getSoftMuteDB(); }
 	Real getDecoderQua() const { return m_sink.getDecoderQua(); }
 	bool getDecoderSynced() const { return m_sink.getDecoderSynced(); }
+	int getDecoderCorrectedBlocks() const { return m_sink.getDecoderCorrectedBlocks(); }
+	int getDecoderBadBlocks() const { return m_sink.getDecoderBadBlocks(); }
+	float getDecoderBER() const { return m_sink.getDecoderBER(); }
 	Real getDemodAcc() const { return m_sink.getDemodAcc(); }
 	Real getDemodQua() const { return m_sink.getDemodQua(); }
 	Real getDemodFclk() const { return m_sink.getDemodFclk(); }
@@ -103,6 +111,8 @@ private:
     QRecursiveMutex m_mutex;
     MessageQueue *m_messageQueueToGUI;
     SpectrumVis *m_spectrumVis;
+
+    void reportDemodSampleRate();
 
     MessageQueue *getMessageQueueToGUI() { return m_messageQueueToGUI; }
 

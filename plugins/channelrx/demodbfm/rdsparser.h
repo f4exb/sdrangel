@@ -64,7 +64,9 @@ public:
 	bool           m_g0_artificial_head;
 	bool           m_g0_compressed;
 	bool           m_g0_static_pty;
+	bool           m_stationChanged; //!< PI changed: previous station's data to be cleared
 	std::set<double> m_g0_alt_freq;
+	bool           m_g0_af_lfmf_next; //!< AF code 250: the next code is LF/MF
 
 	// G1 data
 	bool           m_g1_updated;
@@ -113,6 +115,8 @@ public:
 	bool           m_g8_updated;
 	unsigned int   m_g8_count;
 	bool           m_g8_diversion_recommended;
+	unsigned long int m_g8_free_format[4];
+	int            m_g8_no_groups;
 	unsigned int   m_g8_dp_ci;
 	bool           m_g8_sign;
 	unsigned int   m_g8_extent;
@@ -172,6 +176,10 @@ public:
 
 private:
 	double decode_af(unsigned int);
+	void decode_di(unsigned int segment, bool bit);
+	unsigned int m_piConfirmed;  //!< PI of the station the fields are from
+	unsigned int m_piNew;        //!< a different PI received
+	int          m_piNewCount;   //!< consecutive groups with m_piNew
 	void decode_optional_content(int, unsigned long int *);
 	void decode_type0( unsigned int* group, bool B);
 	void decode_type1( unsigned int* group, bool B);

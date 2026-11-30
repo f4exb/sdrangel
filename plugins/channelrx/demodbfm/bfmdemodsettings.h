@@ -41,6 +41,21 @@ struct BFMDemodSettings
     bool m_audioMute;
     bool m_audioStereo;
     bool m_lsbStereo;
+    bool m_stereoBlend; //!< stereo blend from CNR
+    bool m_highBlend;   //!< blend above 3 kHz first
+    bool m_softMute;    //!< soft mute at low CNR
+    Real m_blendStereoCNR;   //!< full stereo from this CNR (dB)
+    Real m_blendMonoCNR;     //!< mono at and below this CNR (dB)
+    Real m_highBlendMonoCNR; //!< the difference above 3 kHz gone at this CNR (dB)
+    Real m_softMuteCNR;      //!< soft mute below this CNR (dB)
+    Real m_blendAttack;      //!< time toward mono (s)
+    Real m_blendRelease;     //!< time toward stereo (s)
+    static const Real m_blendStereoCNRDefault;
+    static const Real m_blendMonoCNRDefault;
+    static const Real m_highBlendMonoCNRDefault;
+    static const Real m_softMuteCNRDefault;
+    static const Real m_blendAttackDefault;
+    static const Real m_blendReleaseDefault;
     bool m_showPilot;
     bool m_rdsActive;
     DeEmphasis m_deEmphasis;
@@ -66,6 +81,7 @@ struct BFMDemodSettings
 
     BFMDemodSettings();
     void resetToDefaults();
+    void resetBlendLevels();
     void setChannelMarker(Serializable *channelMarker) { m_channelMarker = channelMarker; }
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
     void setSpectrumGUI(Serializable *spectrumGUI) { m_spectrumGUI = spectrumGUI; }

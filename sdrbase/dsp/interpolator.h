@@ -35,6 +35,8 @@ public:
 	~Interpolator();
 
 	void create(int phaseSteps, double sampleRate, double cutoff, double nbTapsPerPhase = 4.5);
+	//! Low pass with a Kaiser window: flat to passband, attenuationdB from stopband (Hz at sampleRate)
+	void createKaiser(int phaseSteps, double sampleRate, double passband, double stopband, double attenuationdB);
 	void free();
 
 	// Original code allowed for upsampling, but was never used that way
@@ -111,6 +113,8 @@ private:
 	    double cutoffFreqHz,
 	    double transitionWidthHz,
 	    double oobAttenuationdB);
+	static double besselI0(double x);
+	void initPolyphase(const std::vector<Real>& taps, int phaseSteps);
 
     static void createPolyphaseLowPass(
         std::vector<Real>& taps,

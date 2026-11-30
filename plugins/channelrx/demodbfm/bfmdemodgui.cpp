@@ -27,6 +27,7 @@
 #include "device/deviceuiset.h"
 #include <QDockWidget>
 #include <QMainWindow>
+#include <QMenu>
 #include <QDebug>
 #include "boost/format.hpp"
 #include <sstream>
@@ -45,6 +46,7 @@
 #include "gui/dialogpositioner.h"
 #include "maincore.h"
 
+#include "bfmdemodblenddialog.h"
 #include "bfmdemodreport.h"
 #include "bfmdemodsettings.h"
 #include "bfmdemod.h"
@@ -221,6 +223,16 @@ void BFMDemodGUI::on_lsbStereo_toggled(bool lsb)
 {
     m_settings.m_lsbStereo = lsb;
 	applySettings(QStringList({"lsbStereo"}));
+}
+
+void BFMDemodGUI::on_stereoBlend_toggled(bool blend)
+{
+    m_settings.m_stereoBlend = blend;
+    applySettings(QStringList({"stereoBlend"}));
+
+    if (!blend) {
+        ui->stereoBlend->setToolTip("Stereo blend from the measured carrier-to-noise ratio (off: full stereo with pilot lock). Right click: high blend, soft mute");
+    }
 }
 
 void BFMDemodGUI::on_showPilot_clicked()
@@ -405,6 +417,7 @@ BFMDemodGUI::BFMDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseban
     m_radiotext_AB_flag(false),
 	m_squelchOpen(false),
     m_audioSampleRate(-1),
+	m_blendDialog(nullptr),
 	m_rate(625000)
 {
 	setAttribute(Qt::WA_DeleteOnClose, true);
@@ -422,6 +435,9 @@ BFMDemodGUI::BFMDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseban
 
     CRightClickEnabler *audioMuteRightClickEnabler = new CRightClickEnabler(ui->audioStereo);
     connect(audioMuteRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(audioSelect(const QPoint &)));
+
+    CRightClickEnabler *stereoBlendRightClickEnabler = new CRightClickEnabler(ui->stereoBlend);
+    connect(stereoBlendRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(blendOptions(const QPoint &)));
 
     connect(this, SIGNAL(customContextMenuRequested(const QPoint &)), this, SLOT(onMenuDialogCalled(const QPoint &)));
     connect(getInputMessageQueue(), SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
@@ -534,6 +550,7 @@ void BFMDemodGUI::displaySettings()
 	ui->audioMute->setChecked(m_settings.m_audioMute);
     ui->audioStereo->setChecked(m_settings.m_audioStereo);
     ui->lsbStereo->setChecked(m_settings.m_lsbStereo);
+    ui->stereoBlend->setChecked(m_settings.m_stereoBlend);
     ui->showPilot->setChecked(m_settings.m_showPilot);
     ui->rds->setChecked(m_settings.m_rdsActive);
 
@@ -554,6 +571,28 @@ void BFMDemodGUI::enterEvent(EnterEventType* event)
 {
 	m_channelMarker.setHighlighted(true);
     ChannelGUI::enterEvent(event);
+}
+
+void BFMDemodGUI::blendOptions(const QPoint& p)
+{
+    BFMDemodBlendDialog dialog(m_settings, this);
+    connect(&dialog, &BFMDemodBlendDialog::settingsChanged, this, [this](const QStringList& keys) {
+        applySettings(keys);
+    });
+    dialog.move(p);
+    new DialogPositioner(&dialog, false);
+    m_blendDialog = &dialog;
+    updateBlendDialog();
+    dialog.exec();
+    m_blendDialog = nullptr;
+}
+
+void BFMDemodGUI::updateBlendDialog()
+{
+    if (m_blendDialog) {
+        m_blendDialog->setStatus(m_bfmDemod->getCNR(), m_bfmDemod->getStereoBlend(),
+            m_bfmDemod->getCNRAvailable() && (m_bfmDemod->getCNR() >= 0.0));
+    }
 }
 
 void BFMDemodGUI::audioSelect(const QPoint& p)
@@ -612,17 +651,33 @@ void BFMDemodGUI::tick()
     }
     else
     {
-        if (m_bfmDemod->getPilotLock())
+        // green: full stereo, yellow: pilot locked, blending toward mono (low CNR), grey: no pilot
+        if (ui->audioStereo->isChecked())
         {
-            if (ui->audioStereo->isChecked()) {
+            Real blend = m_bfmDemod->getStereoBlend();
+            Real highBlend = m_bfmDemod->getHighBlend();
+
+            if (!m_bfmDemod->getPilotLock()) {
+                ui->audioStereo->setStyleSheet("QToolButton { background:rgb(79,79,79); }");
+            } else if ((blend < 0.99f) || (highBlend < 0.99f)) {
+                ui->audioStereo->setStyleSheet("QToolButton { background-color : rgb(160,140,0); }");
+            } else {
                 ui->audioStereo->setStyleSheet("QToolButton { background-color : green; }");
             }
         }
-        else
+
+        updateBlendDialog();
+
+        if (m_settings.m_stereoBlend)
         {
-            if (ui->audioStereo->isChecked()) {
-                ui->audioStereo->setStyleSheet("QToolButton { background:rgb(79,79,79); }");
-            }
+            double cnr = m_bfmDemod->getCNR();
+            QString cnrText = !m_bfmDemod->getCNRAvailable() ? QString("not measured at this RF bandwidth (full stereo)")
+                : cnr < 0 ? QString("-") : QString("%1 dB").arg(cnr, 0, 'f', 1);
+            ui->stereoBlend->setToolTip(QString("Stereo blend from the CNR (right click: options)\nCNR: %1\nStereo: %2 %, above 3 kHz %3 %\nSoft mute: %4 dB")
+                .arg(cnrText)
+                .arg(m_bfmDemod->getStereoBlend() * 100.0, 0, 'f', 0)
+                .arg(m_bfmDemod->getHighBlend() * 100.0, 0, 'f', 0)
+                .arg(m_bfmDemod->getSoftMuteDB(), 0, 'f', 1));
         }
     }
 
@@ -673,6 +728,13 @@ void BFMDemodGUI::rdsUpdate(bool force)
 		return;
 	}
 
+	if (m_bfmDemod->getRDSParser()->m_stationChanged) // another station: as the Clear button
+	{
+		m_bfmDemod->getRDSParser()->m_stationChanged = false;
+		on_clearData_clicked(false);
+		return; // on_clearData_clicked updates
+	}
+
 	// Quality metrics
 	ui->demodQText->setText(QString("%1 %").arg(m_bfmDemod->getDemodQua(), 0, 'f', 0));
 	ui->decoderQText->setText(QString("%1 %").arg(m_bfmDemod->getDecoderQua(), 0, 'f', 0));
@@ -680,11 +742,22 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	ui->accumText->setText(QString("%1 dB").arg(accDb, 0, 'f', 1));
 	ui->fclkText->setText(QString("%1 Hz").arg(m_bfmDemod->getDemodFclk(), 0, 'f', 2));
 
-	if (m_bfmDemod->getDecoderSynced()) {
-		ui->decoderQLabel->setStyleSheet("QLabel { background-color : green; }");
-	} else {
+	// last 50 blocks: green at most 2 lost, yellow up to 10, red more, grey no sync
+	int corrected = m_bfmDemod->getDecoderCorrectedBlocks();
+	int bad = m_bfmDemod->getDecoderBadBlocks();
+
+	if (!m_bfmDemod->getDecoderSynced()) {
 		ui->decoderQLabel->setStyleSheet("QLabel { background:rgb(79,79,79); }");
+	} else if (bad > 10) {
+		ui->decoderQLabel->setStyleSheet("QLabel { background-color : rgb(170,40,40); }");
+	} else if (bad > 2) {
+		ui->decoderQLabel->setStyleSheet("QLabel { background-color : rgb(160,140,0); }");
+	} else {
+		ui->decoderQLabel->setStyleSheet("QLabel { background-color : green; }");
 	}
+
+	ui->decoderQLabel->setToolTip(QString("RDS blocks (last 50): %1 corrected, %2 bad\nBER %3 %")
+		.arg(corrected).arg(bad).arg(m_bfmDemod->getDecoderBER() * 100.0, 0, 'f', 2));
 
 	// PI group
 	if (m_bfmDemod->getRDSParser()->m_pi_updated || force)
@@ -714,9 +787,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
 		ui->g00Label->setStyleSheet("QLabel { background-color : green; }");
 		ui->g00CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g0_count);
 
-		if (m_bfmDemod->getRDSParser()->m_g0_psn_bitmap == 0b1111) {
-			ui->g00ProgServiceName->setText(QString(m_bfmDemod->getRDSParser()->m_g0_program_service_name));
-		}
+		ui->g00ProgServiceName->setText(RDS::toQString(m_bfmDemod->getRDSParser()->m_g0_program_service_name_complete, 8));
 
 		if (m_bfmDemod->getRDSParser()->m_g0_traffic_announcement) {
 			ui->g00TrafficAnnouncement->setStyleSheet("QLabel { background-color : green; }");
@@ -725,7 +796,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
 		}
 
 		ui->g00MusicSpeech->setText(QString((m_bfmDemod->getRDSParser()->m_g0_music_speech ? "Music" : "Speech")));
-		ui->g00MonoStereo->setText(QString((m_bfmDemod->getRDSParser()->m_g0_mono_stereo ? "Mono" : "Stereo")));
+		ui->g00MonoStereo->setText(QString((m_bfmDemod->getRDSParser()->m_g0_mono_stereo ? "Stereo" : "Mono")));
 
 		if (m_bfmDemod->getRDSParser()->m_g0_af_updated)
 		{
@@ -763,7 +834,9 @@ void BFMDemodGUI::rdsUpdate(bool force)
 			ui->g01Language->setText(QString(m_bfmDemod->getRDSParser()->language_codes[m_bfmDemod->getRDSParser()->m_g1_language_index].c_str()));
 		}
 
-		ui->g01DHM->setText(QString(str(boost::format("%id:%i:%i") % m_bfmDemod->getRDSParser()->m_g1_pin_day % m_bfmDemod->getRDSParser()->m_g1_pin_hour % m_bfmDemod->getRDSParser()->m_g1_pin_minute).c_str()));
+		if (m_bfmDemod->getRDSParser()->m_g1_pin_day) { // day 0: no PIN
+			ui->g01DHM->setText(QString(str(boost::format("%id:%02i:%02i") % m_bfmDemod->getRDSParser()->m_g1_pin_day % m_bfmDemod->getRDSParser()->m_g1_pin_hour % m_bfmDemod->getRDSParser()->m_g1_pin_minute).c_str()));
+		}
 	}
 	else
 	{
@@ -783,7 +856,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
             ui->go2PrevText->setText(oldText);
         }
 
-		ui->go2Text->setText(QString(m_bfmDemod->getRDSParser()->m_g2_radiotext).trimmed());
+		ui->go2Text->setText(RDS::toQString(m_bfmDemod->getRDSParser()->m_g2_radiotext, 64, true).trimmed());
         m_radiotext_AB_flag = radiotext_AB_flag;
 	}
 	else
@@ -809,7 +882,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	{
 		ui->g04Label->setStyleSheet("QLabel { background-color : green; }");
 		ui->g04CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g4_count);
-		std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (%+.1fh)")\
+		std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (UTC%+.1fh)")\
 			% (1900 + m_bfmDemod->getRDSParser()->m_g4_year) % m_bfmDemod->getRDSParser()->m_g4_month % m_bfmDemod->getRDSParser()->m_g4_day % m_bfmDemod->getRDSParser()->m_g4_hours % m_bfmDemod->getRDSParser()->m_g4_minutes % m_bfmDemod->getRDSParser()->m_g4_local_time_offset);
 	    ui->g04Time->setText(QString(time.c_str()));
 	}
@@ -921,6 +994,7 @@ void BFMDemodGUI::makeUIConnections()
 	QObject::connect(ui->audioMute, &QToolButton::toggled, this, &BFMDemodGUI::on_audioMute_toggled);
     QObject::connect(ui->audioStereo, &QToolButton::toggled, this, &BFMDemodGUI::on_audioStereo_toggled);
     QObject::connect(ui->lsbStereo, &ButtonSwitch::toggled, this, &BFMDemodGUI::on_lsbStereo_toggled);
+    QObject::connect(ui->stereoBlend, &ButtonSwitch::toggled, this, &BFMDemodGUI::on_stereoBlend_toggled);
     QObject::connect(ui->showPilot, &ButtonSwitch::clicked, this, &BFMDemodGUI::on_showPilot_clicked);
     QObject::connect(ui->rds, &ButtonSwitch::clicked, this, &BFMDemodGUI::on_rds_clicked);
     QObject::connect(ui->clearData, &QPushButton::clicked, this, &BFMDemodGUI::on_clearData_clicked);

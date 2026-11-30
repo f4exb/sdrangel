@@ -34,6 +34,7 @@ class RDSParser;
 
 class SpectrumVis;
 class BFMDemod;
+class BFMDemodBlendDialog;
 class BasebandSampleSink;
 
 namespace Ui {
@@ -85,6 +86,7 @@ private:
 	SpectrumVis* m_spectrumVis;
 
 	BFMDemod* m_bfmDemod;
+	BFMDemodBlendDialog* m_blendDialog; //!< while open
 	int m_rate;
 	std::vector<unsigned int> m_g14ComboIndex;
 	MessageQueue m_inputMessageQueue;
@@ -116,6 +118,7 @@ private slots:
 	void on_audioMute_toggled(bool mute);
 	void on_audioStereo_toggled(bool stereo);
 	void on_lsbStereo_toggled(bool lsb);
+	void on_stereoBlend_toggled(bool blend);
 	void on_showPilot_clicked();
 	void on_rds_clicked();
 	void on_g14ProgServiceNames_currentIndexChanged(int index);
@@ -128,6 +131,8 @@ private slots:
     void onMenuDialogCalled(const QPoint& p);
     void handleInputMessages();
     void audioSelect(const QPoint &);
+    void blendOptions(const QPoint &);
+    void updateBlendDialog();
 	void tick();
 };
 

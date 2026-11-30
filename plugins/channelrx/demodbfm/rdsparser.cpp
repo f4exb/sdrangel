@@ -198,8 +198,12 @@ const std::string RDSParser::label_descriptions[16] = {
 };
 
 RDSParser::RDSParser():
-    m_radiotext_AB_flag(false)
+    m_radiotext_AB_flag(false),
+    m_piConfirmed(0),
+    m_piNew(0),
+    m_piNewCount(0)
 {
+	m_stationChanged = false;
 	clearAllFields();
 }
 
@@ -258,6 +262,7 @@ void RDSParser::clearAllFields()
 	m_g0_compressed = false;
 	m_g0_static_pty = false;
 	m_g0_alt_freq.clear();
+	m_g0_af_lfmf_next = false;
 
 	// Group 01 data
 	m_g1_count = 0;
@@ -298,6 +303,8 @@ void RDSParser::clearAllFields()
 
 	// Group 08 data
 	m_g8_count = 0;
+	std::memset(m_g8_free_format, 0, sizeof(m_g8_free_format));
+	m_g8_no_groups = 0;
 	m_g8_diversion_recommended = false;
 	m_g8_dp_ci = 0;
 	m_g8_sign = false;
@@ -347,6 +354,26 @@ void RDSParser::parseGroup(unsigned int *group)
 	qDebug() << "RDSParser::parseGroup:"
 			<< " type: " << group_type << (ab ? 'B' :'A')
 			<< " (" << rds_group_acronyms[group_type].c_str() << ")";*/
+
+	// another station (PI changed in 2 consecutive groups): flag for the GUI to clear
+	if (group[0] != m_piConfirmed)
+	{
+		m_piNewCount = (group[0] == m_piNew) ? m_piNewCount + 1 : 1;
+		m_piNew = group[0];
+
+		if (m_piNewCount >= 2)
+		{
+			if (m_piConfirmed != 0) {
+				m_stationChanged = true;
+			}
+
+			m_piConfirmed = group[0];
+		}
+	}
+	else
+	{
+		m_piNewCount = 0;
+	}
 
 	m_pi_count++;
 	m_pi_updated = true;
@@ -431,6 +458,28 @@ void RDSParser::parseGroup(unsigned int *group)
 }
 
 /* BASIC TUNING: see page 21 of the standard */
+// DI: segment 0 = d3 ... segment 3 = d0 (EN 50067 3.2.1 note 5, table 9)
+void RDSParser::decode_di(unsigned int segment, bool bit)
+{
+	switch (segment)
+	{
+		case 0:
+			m_g0_static_pty = bit; // d3 (1: dynamic PTY)
+			break;
+		case 1:
+			m_g0_compressed = bit; // d2
+			break;
+		case 2:
+			m_g0_artificial_head = bit; // d1
+			break;
+		case 3:
+			m_g0_mono_stereo = bit; // d0 (1: stereo)
+			break;
+		default:
+			break;
+	}
+}
+
 void RDSParser::decode_type0(unsigned int *group, bool B)
 {
 	unsigned int af_code_1 = 0;
@@ -463,24 +512,7 @@ void RDSParser::decode_type0(unsigned int *group, bool B)
 		std::memcpy(m_g0_program_service_name_complete, m_g0_program_service_name, sizeof(m_g0_program_service_name_complete));
 	}
 
-	/* see page 41, table 9 of the standard */
-	switch (segment_address)
-	{
-		case 0:
-			m_g0_mono_stereo = decoder_control_bit;
-			break;
-		case 1:
-			m_g0_artificial_head = decoder_control_bit;
-			break;
-		case 2:
-			m_g0_compressed = decoder_control_bit;
-			break;
-		case 3:
-			m_g0_static_pty = decoder_control_bit;
-			break;
-		default:
-			break;
-	}
+	decode_di(segment_address, decoder_control_bit);
 
 	/* unused
 	flagstring[0] = m_pi_traffic_program        ? '1' : '0';
@@ -557,38 +589,25 @@ void RDSParser::decode_type0(unsigned int *group, bool B)
 
 double RDSParser::decode_af(unsigned int af_code)
 {
-	static bool vhf_or_lfmf             = 0; // 0 = vhf, 1 = lf/mf
-	double alt_frequency                = 0; // in kHz
+	double alt_frequency = 0; // in kHz
 
-	if ((af_code == 0) ||                          // not to be used
-		( af_code == 205) ||                      // filler code
-		((af_code >= 206) && (af_code <= 223)) || // not assigned
-		( af_code == 224) ||                      // No AF exists
-		( af_code >= 251))                        // not assigned
+	if (af_code == 250) // the next code is an LF/MF frequency
 	{
-		alt_frequency   = 0;
+		m_g0_af_lfmf_next = true;
+		return 0;
 	}
 
-	if ((af_code >= 225) && (af_code <= 249))      // VHF frequencies follow
-	{
-		alt_frequency   = 0;
-		vhf_or_lfmf     = 1;
-	}
+	bool lfmf = m_g0_af_lfmf_next;
+	m_g0_af_lfmf_next = false;
 
-	if (af_code == 250)                            // an LF/MF frequency follows
-	{
-		alt_frequency   = 0;
-		vhf_or_lfmf     = 0;
-	}
-
-	if ((af_code > 0) && (af_code < 205) && vhf_or_lfmf) {
+	if ((af_code > 0) && (af_code < 205) && !lfmf) {
 		alt_frequency = 100.0 * (af_code + 875);          // VHF (87.6-107.9MHz)
 	}
-	else if ((af_code > 0) && (af_code < 16) && !vhf_or_lfmf) {
+	else if ((af_code > 0) && (af_code < 16) && lfmf) {
 		alt_frequency = 153.0 + (af_code - 1) * 9;        // LF (153-279kHz)
 	}
-	else if ((af_code > 15) && (af_code < 136) && !vhf_or_lfmf) {
-		alt_frequency = 531.0 + (af_code - 16) * 9 + 531; // MF (531-1602kHz)
+	else if ((af_code > 15) && (af_code < 136) && lfmf) {
+		alt_frequency = 531.0 + (af_code - 16) * 9;       // MF (531-1602kHz)
 	}
 
 	return alt_frequency;
@@ -612,7 +631,7 @@ void RDSParser::decode_type1(unsigned int *group, bool B)
 		//qDebug() << "RDSParser::decode_type1: paging codes: " << int(radio_paging_codes) << " ";
 	}
 
-	if (m_g1_pin_day || m_g1_pin_hour || m_g1_pin_minute) {
+	if (m_g1_pin_day) { // day 0: no PIN
 		m_g1_updated = true;
 		/*
 		std::string s = str(boost::format("program item: %id, %i, %i ") % day % hour % minute);
@@ -765,18 +784,38 @@ void RDSParser::decode_type4(unsigned int *group, bool B)
 		return;
 	}
 
-	m_g4_updated = true;
 	m_g4_count++;
 
-	m_g4_hours   = ((group[2] & 0x1) << 4) | ((group[3] >> 12) & 0x0f);
-	m_g4_minutes =  (group[3] >> 6) & 0x3f;
-	m_g4_local_time_offset = .5 * (group[3] & 0x1f);
+	int hours   = ((group[2] & 0x1) << 4) | ((group[3] >> 12) & 0x0f);
+	int minutes =  (group[3] >> 6) & 0x3f;
+	int offset  = group[3] & 0x1f; // half hours
+	int mjd     = ((group[1] & 0x03) << 15) | ((group[2] >> 1) & 0x7fff);
 
-	if ((group[3] >> 5) & 0x1) {
-		m_g4_local_time_offset *= -1;
+	if ((hours > 23) || (minutes > 59) || ((mjd == 0) && (hours == 0) && (minutes == 0) && (offset == 0))) {
+		return; // invalid, or no CT (all zero)
 	}
 
-	double modified_julian_date = ((group[1] & 0x03) << 15) | ((group[2] >> 1) & 0x7fff);
+	if ((group[3] >> 5) & 0x1) {
+		offset = -offset;
+	}
+
+	// local time = UTC + offset (EN 50067 annex G)
+	int local = hours * 60 + minutes + offset * 30;
+
+	if (local < 0) {
+		local += 24 * 60;
+		mjd--;
+	} else if (local >= 24 * 60) {
+		local -= 24 * 60;
+		mjd++;
+	}
+
+	m_g4_updated = true;
+	m_g4_hours   = local / 60;
+	m_g4_minutes = local % 60;
+	m_g4_local_time_offset = 0.5 * offset;
+
+	double modified_julian_date = mjd;
 
 	m_g4_year  = int((modified_julian_date - 15078.2) / 365.25);
 	m_g4_month = int((modified_julian_date - 14956.1 - int(m_g4_year * 365.25)) / 30.6001);
@@ -834,8 +873,8 @@ void RDSParser::decode_type8(unsigned int *group, bool B)
 	bool D = (group[2] >> 15) & 0x1; // 1 = diversion recommended
 	m_g8_diversion_recommended = D;
 
-	static unsigned long int free_format[4];
-	static int no_groups = 0;
+	unsigned long int *free_format = m_g8_free_format;
+	int& no_groups = m_g8_no_groups;
 
 	if (T)
 	{ // tuning info
@@ -1009,10 +1048,15 @@ void RDSParser::decode_type14(unsigned int *group, bool B)
 			}
 			case 4: // AF
 			{
-				af_1 = 100.0 * (((information >> 8) & 0xff) + 875);
-				af_2 = 100.0 * ((information & 0xff) + 875);
-				m_g14_alt_freq_set.insert(af_1/1000.0);
-				m_g14_alt_freq_set.insert(af_2/1000.0);
+				unsigned int code1 = (information >> 8) & 0xff;
+				unsigned int code2 = information & 0xff;
+
+				if ((code1 > 0) && (code1 < 205)) { // VHF codes only (not filler or count codes)
+					m_g14_alt_freq_set.insert((100.0 * (code1 + 875)) / 1000.0);
+				}
+				if ((code2 > 0) && (code2 < 205)) {
+					m_g14_alt_freq_set.insert((100.0 * (code2 + 875)) / 1000.0);
+				}
 				/*
 				std::string s = str(boost::format("AF:%3.2fMHz %3.2fMHz") % (af_1/1000) % (af_2/1000));
 				qDebug() << "RDSParser::decode_type14: " << s.c_str();*/
@@ -1033,9 +1077,12 @@ void RDSParser::decode_type14(unsigned int *group, bool B)
 			}
 			case 9: // mapped frequencies (AM)
 			{
-				af_1 = 100.0 * (((information >> 8) & 0xff) + 875);
-				af_2 = 9.0 * ((information & 0xff) - 16) + 531;
-				m_g14_mapped_freq_set.insert(af_2/1000.0);
+				int code2 = information & 0xff;
+
+				if ((code2 >= 16) && (code2 < 136)) { // MF
+					af_2 = 9.0 * (code2 - 16) + 531;
+					m_g14_mapped_freq_set.insert(af_2/1000.0);
+				}
 				/*
 				std::string s = str(boost::format("TN:%3.2fMHz - ON:%ikHz") % (af_1/1000) % int(af_2));
 				qDebug() << "RDSParser::decode_type14: " << s.c_str();*/
@@ -1162,9 +1209,14 @@ void RDSParser::decode_type14(unsigned int *group, bool B)
 
 void RDSParser::decode_type15(unsigned int *group, bool B)
 {
-    (void) group;
-    (void) B;
-	qDebug() << "RDSParser::decode_type5: type 15 not implemented yet";
 	m_g15_updated = true;
 	m_g15_count++;
+
+	if (B) // fast basic tuning and switching information (EN 50067 3.1.5.21)
+	{
+		m_g0_traffic_announcement = (group[1] >> 4) & 0x01;
+		m_g0_music_speech         = (group[1] >> 3) & 0x01;
+		decode_di(group[1] & 0x03, (group[1] >> 2) & 0x01);
+		m_g0_updated = true;
+	}
 }

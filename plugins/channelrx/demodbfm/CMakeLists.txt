@@ -1,6 +1,7 @@
 project(bfm)
 
 set(bfm_SOURCES
+	bfmcnr.cpp
 	bfmdemod.cpp
     bfmdemodsettings.cpp
     bfmdemodsink.cpp
@@ -15,6 +16,7 @@ set(bfm_SOURCES
 )
 
 set(bfm_HEADERS
+	bfmcnr.h
 	bfmdemod.h
     bfmdemodsettings.h
     bfmdemodsink.h
@@ -38,10 +40,12 @@ if(NOT SERVER_MODE)
         ${bfm_SOURCES}
         bfmdemodgui.cpp
         bfmdemodgui.ui
+        bfmdemodblenddialog.cpp
     )
     set(bfm_HEADERS
         ${bfm_HEADERS}
         bfmdemodgui.h
+        bfmdemodblenddialog.h
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}demodbfm)
