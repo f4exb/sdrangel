@@ -270,21 +270,29 @@ bool RTLSDRInput::start()
     // own. Stop the engine so the GUI does not show a running device with no data.
     // Identify the worker by a generation counter, and guard the receiver with a
     // QPointer: a configuration reload can delete this source while a finished()
-    // signal is still queued. Do not take m_mutex here: the DSP thread may hold
-    // it while waiting for the GUI.
+    // signal is still queued.
     quint64 generation = ++m_workerGeneration;
     QPointer<RTLSDRInput> self(this);
     connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
-        if (!self || (generation != m_workerGeneration)) {
-            return; // object deleted, worker replaced, or stopped normally
+        if (!self) {
+            return; // the source was deleted while the signal was queued
         }
-        m_rtlSDRThread = nullptr;
-        m_running = false; // allow a later start() to create a new worker
-        // librtlsdr leaves its async transfers in an unusable state when
-        // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
-        // that handle on the next start() crashes in libusb, so force a
-        // close/reopen before streaming again.
-        m_deviceNeedsReopen = true;
+        {
+            // This handler runs in the source's thread while start() and stop()
+            // run in the DSP engine thread. Take the same mutex as they do, so
+            // an exit that overlaps a restart cannot clear the new worker.
+            QMutexLocker mutexLocker(&m_mutex);
+            if (generation != m_workerGeneration) {
+                return; // worker was already replaced or stopped normally
+            }
+            m_rtlSDRThread = nullptr;
+            m_running = false; // allow a later start() to create a new worker
+            // librtlsdr leaves its async transfers in an unusable state when
+            // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
+            // that handle on the next start() crashes in libusb, so force a
+            // close/reopen before streaming again.
+            m_deviceNeedsReopen = true;
+        }
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
