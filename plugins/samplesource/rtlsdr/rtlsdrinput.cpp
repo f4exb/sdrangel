@@ -318,14 +318,11 @@ bool RTLSDRInput::start()
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
-        // Stop first, then report. The engine's stop handler runs gotoIdle, so
-        // pushing the error before stopping left the device looking merely idle.
-        // Report it the way the PlutoSDR does (#2906): the engine enters its
-        // error state and the GUI shows the reason, while the automatic restart
-        // below still brings it back when the dongle reappears.
+        // Stop, but do not report yet: the automatic restart below runs for up to
+        // ten attempts and SDRangel shows an engine error as a modal dialog, so
+        // reporting here would pop one per dropout on a flaky dongle. The error is
+        // reported from restartAfterError() when the recovery actually gives up.
         m_deviceAPI->stopDeviceEngine();
-        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
-            new DSPAcquisitionError("RTL-SDR: device lost or USB read error"));
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
@@ -403,6 +400,13 @@ void RTLSDRInput::restartAfterError()
             m_autoRestart = false;
             qWarning("RTLSDRInput::restartAfterError: device absent for %d attempts, giving up automatic recovery",
                 m_restartAttempts);
+            // Now that the device is not coming back on its own, say why through
+            // the DSP acquisition error path (the mechanism added in #2906): the
+            // engine enters its error state and the GUI shows the reason. Doing
+            // it here rather than at the moment of loss keeps a dropout that the
+            // retries fix from raising a modal error box every time.
+            m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
+                new DSPAcquisitionError("RTL-SDR: device lost and did not come back"));
             return;
         }
 
