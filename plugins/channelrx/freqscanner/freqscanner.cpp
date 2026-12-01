@@ -67,6 +67,7 @@ FreqScanner::FreqScanner(DeviceAPI *deviceAPI) :
         m_basebandSink(nullptr),
         m_running(false),
         m_basebandSampleRate(0),
+        m_scannerSampleRate(0),
         m_availableChannelHandler({}),
         m_scanDeviceSetIndex(0),
         m_scanChannelIndex(0),
@@ -203,6 +204,11 @@ void FreqScanner::stop()
     m_thread->exit();
 #ifndef __EMSCRIPTEN__
     m_thread->wait();
+    if (m_basebandSink) {
+        // Keep the last known scanner rate: a report requested after this stop
+        // falls back to it instead of a value that was never set.
+        m_scannerSampleRate = m_basebandSink->getChannelSampleRate();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 #endif
 }
@@ -1353,7 +1359,12 @@ void FreqScanner::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& r
 
 void FreqScanner::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response)
 {
-    response.getFreqScannerReport()->setChannelSampleRate(m_basebandSink->getChannelSampleRate());
+    // stop() clears m_basebandSink after the worker thread is gone. A report can
+    // still be requested after that (for example by an MCP scan that reclaimed the
+    // scanner channel), so fall back to the last known scanner rate instead of
+    // dereferencing a null pointer.
+    response.getFreqScannerReport()->setChannelSampleRate(
+        m_basebandSink ? m_basebandSink->getChannelSampleRate() : m_scannerSampleRate);
     response.getFreqScannerReport()->setScanState((int) m_state);
 
     QList<SWGSDRangel::SWGFreqScannerChannelState *> *list = response.getFreqScannerReport()->getChannelState();
