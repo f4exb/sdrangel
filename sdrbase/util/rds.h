@@ -20,6 +20,8 @@
 #ifndef INCLUDE_UTIL_RDS_H
 #define INCLUDE_UTIL_RDS_H
 
+#include <QString>
+
 #include "export.h"
 
 // Radio Data System definitions shared by the broadcast FM modulator and demodulator
@@ -27,6 +29,10 @@ struct SDRBASE_API RDS
 {
     static const int m_nbProgrammeTypes = 32;
     static const char * const m_programmeTypes[m_nbProgrammeTypes]; //!< Programme type (PTY) names, indexed by code. UTF-8.
+    static const unsigned short m_characters[256]; //!< RDS character set as UCS-2
+
+    //! RDS text to QString; endAtCR: stop at 0x0D (radiotext)
+    static QString toQString(const char *bytes, int len, bool endAtCR = false);
 };
 
 #endif // INCLUDE_UTIL_RDS_H

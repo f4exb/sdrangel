@@ -18,6 +18,7 @@
 // You should have received a copy of the GNU General Public License                 //
 // along with this program. If not, see <http://www.gnu.org/licenses/>.              //
 ///////////////////////////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include "dsp/interpolator.h"
@@ -116,6 +117,57 @@ void Interpolator::create(int phaseSteps, double sampleRate, double cutoff, doub
 		cutoff, // hz beginning of transition band
 		nbTapsPerPhase);
 
+	initPolyphase(taps, phaseSteps);
+}
+
+void Interpolator::createKaiser(int phaseSteps, double sampleRate, double passband, double stopband, double attenuationdB)
+{
+	free();
+
+	// Kaiser window: beta from the attenuation, length from the transition width (even for SSE)
+	double beta = attenuationdB > 50.0 ? 0.1102 * (attenuationdB - 8.7) : 0.5842 * std::pow(attenuationdB - 21.0, 0.4) + 0.07886 * (attenuationdB - 21.0);
+	int nTaps = (int) std::ceil((attenuationdB - 8.0) / (2.285 * 2.0 * M_PI * (stopband - passband) / sampleRate));
+
+	if ((nTaps % 2) != 0) {
+		nTaps++;
+	}
+
+	int ntaps = nTaps * phaseSteps;
+	double fc = 0.5 * (passband + stopband) / (phaseSteps * sampleRate);
+	double center = 0.5 * (ntaps - 1);
+	double i0beta = besselI0(beta);
+	std::vector<Real> taps(ntaps);
+
+	for (int n = 0; n < ntaps; n++)
+	{
+		double t = n - center;
+		double r = t / center;
+		double sinc = (t == 0.0) ? 2.0 * fc : std::sin(2.0 * M_PI * fc * t) / (M_PI * t);
+		taps[n] = sinc * besselI0(beta * std::sqrt(std::max(0.0, 1.0 - r * r))) / i0beta;
+	}
+
+	initPolyphase(taps, phaseSteps);
+}
+
+double Interpolator::besselI0(double x)
+{
+	double sum = 1.0, term = 1.0;
+
+	for (int k = 1; k < 60; k++)
+	{
+		term *= (x / (2.0 * k)) * (x / (2.0 * k));
+		sum += term;
+
+		if (term < sum * 1e-15) {
+			break;
+		}
+	}
+
+	return sum;
+}
+
+void Interpolator::initPolyphase(const std::vector<Real>& taps, int phaseSteps)
+{
 	// init state
 	m_ptr = 0;
 	m_nTaps = taps.size() / phaseSteps;

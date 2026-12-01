@@ -385,6 +385,33 @@ void BFMDemod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("lsbStereo")) {
         settings.m_lsbStereo = response.getBfmDemodSettings()->getLsbStereo() != 0;
     }
+    if (channelSettingsKeys.contains("stereoBlend")) {
+        settings.m_stereoBlend = response.getBfmDemodSettings()->getStereoBlend() != 0;
+    }
+    if (channelSettingsKeys.contains("highBlend")) {
+        settings.m_highBlend = response.getBfmDemodSettings()->getHighBlend() != 0;
+    }
+    if (channelSettingsKeys.contains("softMute")) {
+        settings.m_softMute = response.getBfmDemodSettings()->getSoftMute() != 0;
+    }
+    if (channelSettingsKeys.contains("blendStereoCNR")) {
+        settings.m_blendStereoCNR = response.getBfmDemodSettings()->getBlendStereoCnr();
+    }
+    if (channelSettingsKeys.contains("blendMonoCNR")) {
+        settings.m_blendMonoCNR = response.getBfmDemodSettings()->getBlendMonoCnr();
+    }
+    if (channelSettingsKeys.contains("highBlendMonoCNR")) {
+        settings.m_highBlendMonoCNR = response.getBfmDemodSettings()->getHighBlendMonoCnr();
+    }
+    if (channelSettingsKeys.contains("softMuteCNR")) {
+        settings.m_softMuteCNR = response.getBfmDemodSettings()->getSoftMuteCnr();
+    }
+    if (channelSettingsKeys.contains("blendAttack")) {
+        settings.m_blendAttack = response.getBfmDemodSettings()->getBlendAttack();
+    }
+    if (channelSettingsKeys.contains("blendRelease")) {
+        settings.m_blendRelease = response.getBfmDemodSettings()->getBlendRelease();
+    }
     if (channelSettingsKeys.contains("showPilot")) {
         settings.m_showPilot = response.getBfmDemodSettings()->getShowPilot() != 0;
     }
@@ -451,6 +478,15 @@ void BFMDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& resp
     response.getBfmDemodSettings()->setAudioMute(settings.m_audioMute ? 1 : 0);
     response.getBfmDemodSettings()->setAudioStereo(settings.m_audioStereo ? 1 : 0);
     response.getBfmDemodSettings()->setLsbStereo(settings.m_lsbStereo ? 1 : 0);
+    response.getBfmDemodSettings()->setStereoBlend(settings.m_stereoBlend ? 1 : 0);
+    response.getBfmDemodSettings()->setHighBlend(settings.m_highBlend ? 1 : 0);
+    response.getBfmDemodSettings()->setSoftMute(settings.m_softMute ? 1 : 0);
+    response.getBfmDemodSettings()->setBlendStereoCnr(settings.m_blendStereoCNR);
+    response.getBfmDemodSettings()->setBlendMonoCnr(settings.m_blendMonoCNR);
+    response.getBfmDemodSettings()->setHighBlendMonoCnr(settings.m_highBlendMonoCNR);
+    response.getBfmDemodSettings()->setSoftMuteCnr(settings.m_softMuteCNR);
+    response.getBfmDemodSettings()->setBlendAttack(settings.m_blendAttack);
+    response.getBfmDemodSettings()->setBlendRelease(settings.m_blendRelease);
     response.getBfmDemodSettings()->setShowPilot(settings.m_showPilot ? 1 : 0);
     response.getBfmDemodSettings()->setRdsActive(settings.m_rdsActive ? 1 : 0);
     response.getBfmDemodSettings()->setRgbColor(settings.m_rgbColor);
@@ -564,11 +600,11 @@ void BFMDemod::webapiFormatRDSReport(SWGSDRangel::SWGRDSReport *report)
         report->setPiCoverage(new QString(getRDSParser()->coverage_area_codes[getRDSParser()->m_pi_area_coverage_index].c_str()));
         // RDS pads these to a fixed width, which is a transport detail rather than part of the
         // name, and the radio text ends with a carriage return
-        report->setProgServiceName(new QString(QString(getRDSParser()->m_g0_program_service_name_complete).trimmed()));
+        report->setProgServiceName(new QString(RDS::toQString(getRDSParser()->m_g0_program_service_name_complete, 8).trimmed()));
         report->setMusicSpeech(new QString((getRDSParser()->m_g0_music_speech ? "Music" : "Speech")));
-        report->setMonoStereo(new QString((getRDSParser()->m_g0_mono_stereo ? "Mono" : "Stereo")));
-        report->setRadioText(new QString(QString(getRDSParser()->m_g2_radiotext).trimmed()));
-        std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (%+.1fh)")\
+        report->setMonoStereo(new QString((getRDSParser()->m_g0_mono_stereo ? "Stereo" : "Mono")));
+        report->setRadioText(new QString(RDS::toQString(getRDSParser()->m_g2_radiotext, 64, true).trimmed()));
+        std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (UTC%+.1fh)")\
             % (1900 + getRDSParser()->m_g4_year) % getRDSParser()->m_g4_month % getRDSParser()->m_g4_day % getRDSParser()->m_g4_hours % getRDSParser()->m_g4_minutes % getRDSParser()->m_g4_local_time_offset);
         report->setTime(new QString(time.c_str()));
         report->setAltFrequencies(new QList<SWGSDRangel::SWGRDSReport_altFrequencies*>);
@@ -680,6 +716,33 @@ void BFMDemod::webapiFormatChannelSettings(
     }
     if (channelSettingsKeys.contains("lsbStereo") || force) {
         swgBFMDemodSettings->setLsbStereo(settings.m_lsbStereo ? 1 : 0);
+    }
+    if (channelSettingsKeys.contains("stereoBlend") || force) {
+        swgBFMDemodSettings->setStereoBlend(settings.m_stereoBlend ? 1 : 0);
+    }
+    if (channelSettingsKeys.contains("highBlend") || force) {
+        swgBFMDemodSettings->setHighBlend(settings.m_highBlend ? 1 : 0);
+    }
+    if (channelSettingsKeys.contains("softMute") || force) {
+        swgBFMDemodSettings->setSoftMute(settings.m_softMute ? 1 : 0);
+    }
+    if (channelSettingsKeys.contains("blendStereoCNR") || force) {
+        swgBFMDemodSettings->setBlendStereoCnr(settings.m_blendStereoCNR);
+    }
+    if (channelSettingsKeys.contains("blendMonoCNR") || force) {
+        swgBFMDemodSettings->setBlendMonoCnr(settings.m_blendMonoCNR);
+    }
+    if (channelSettingsKeys.contains("highBlendMonoCNR") || force) {
+        swgBFMDemodSettings->setHighBlendMonoCnr(settings.m_highBlendMonoCNR);
+    }
+    if (channelSettingsKeys.contains("softMuteCNR") || force) {
+        swgBFMDemodSettings->setSoftMuteCnr(settings.m_softMuteCNR);
+    }
+    if (channelSettingsKeys.contains("blendAttack") || force) {
+        swgBFMDemodSettings->setBlendAttack(settings.m_blendAttack);
+    }
+    if (channelSettingsKeys.contains("blendRelease") || force) {
+        swgBFMDemodSettings->setBlendRelease(settings.m_blendRelease);
     }
     if (channelSettingsKeys.contains("showPilot") || force) {
         swgBFMDemodSettings->setShowPilot(settings.m_showPilot ? 1 : 0);

@@ -31,6 +31,16 @@ const int BFMDemodSettings::m_rfBW[] = {
     80000, 100000, 120000, 140000, 160000, 180000, 200000, 220000, 250000
 };
 
+// Blend defaults from the measured audio SNR (A-weighted, 1 kHz at 90 % deviation): stereo
+// is CNR + 15.5 dB, mono CNR + 38 dB. Full stereo from 22 dB (stereo 37.5 dB), mono at 16 dB
+// (mono 54 dB).
+const Real BFMDemodSettings::m_blendStereoCNRDefault = 22.0f;
+const Real BFMDemodSettings::m_blendMonoCNRDefault = 16.0f;
+const Real BFMDemodSettings::m_highBlendMonoCNRDefault = 19.0f;
+const Real BFMDemodSettings::m_softMuteCNRDefault = 12.0f;
+const Real BFMDemodSettings::m_blendAttackDefault = 2.0f;
+const Real BFMDemodSettings::m_blendReleaseDefault = 5.0f;
+
 BFMDemodSettings::BFMDemodSettings() :
     m_channelMarker(nullptr),
     m_spectrumGUI(nullptr),
@@ -42,13 +52,17 @@ BFMDemodSettings::BFMDemodSettings() :
 void BFMDemodSettings::resetToDefaults()
 {
     m_inputFrequencyOffset = 0;
-    m_rfBandwidth = getRFBW(5);
+    m_rfBandwidth = getRFBW(8); // 250 kHz (stereo multiplex to 53 kHz)
     m_afBandwidth = 15000;
     m_volume = 2.0;
     m_squelch = -60.0;
     m_audioMute = false;
     m_audioStereo = false;
     m_lsbStereo = false;
+    m_stereoBlend = false;
+    m_highBlend = true;
+    m_softMute = true;
+    resetBlendLevels();
     m_showPilot = false;
     m_rdsActive = false;
     m_deEmphasis = DeEmphasis50us;
@@ -105,6 +119,15 @@ QByteArray BFMDemodSettings::serialize() const
     s.writeBool(24, m_hidden);
     s.writeBool(25, m_audioMute);
     s.writeS32(26, m_deEmphasis);
+    s.writeBool(27, m_stereoBlend);
+    s.writeBool(28, m_highBlend);
+    s.writeBool(29, m_softMute);
+    s.writeReal(30, m_blendStereoCNR);
+    s.writeReal(31, m_blendMonoCNR);
+    s.writeReal(32, m_highBlendMonoCNR);
+    s.writeReal(33, m_softMuteCNR);
+    s.writeReal(34, m_blendAttack);
+    s.writeReal(35, m_blendRelease);
 
     return s.final();
 }
@@ -185,6 +208,15 @@ bool BFMDemodSettings::deserialize(const QByteArray& data)
         d.readBool(25, &m_audioMute, false);
         d.readS32(26, &tmp, DeEmphasis50us);
         m_deEmphasis = static_cast<DeEmphasis>(tmp);
+        d.readBool(27, &m_stereoBlend, false);
+        d.readBool(28, &m_highBlend, true);
+        d.readBool(29, &m_softMute, true);
+        d.readReal(30, &m_blendStereoCNR, m_blendStereoCNRDefault);
+        d.readReal(31, &m_blendMonoCNR, m_blendMonoCNRDefault);
+        d.readReal(32, &m_highBlendMonoCNR, m_highBlendMonoCNRDefault);
+        d.readReal(33, &m_softMuteCNR, m_softMuteCNRDefault);
+        d.readReal(34, &m_blendAttack, m_blendAttackDefault);
+        d.readReal(35, &m_blendRelease, m_blendReleaseDefault);
 
         return true;
     }
@@ -193,6 +225,16 @@ bool BFMDemodSettings::deserialize(const QByteArray& data)
         resetToDefaults();
         return false;
     }
+}
+
+void BFMDemodSettings::resetBlendLevels()
+{
+    m_blendStereoCNR = m_blendStereoCNRDefault;
+    m_blendMonoCNR = m_blendMonoCNRDefault;
+    m_highBlendMonoCNR = m_highBlendMonoCNRDefault;
+    m_softMuteCNR = m_softMuteCNRDefault;
+    m_blendAttack = m_blendAttackDefault;
+    m_blendRelease = m_blendReleaseDefault;
 }
 
 void BFMDemodSettings::applySettings(const QStringList& settingsKeys, const BFMDemodSettings& settings)
@@ -220,6 +262,33 @@ void BFMDemodSettings::applySettings(const QStringList& settingsKeys, const BFMD
     }
     if (settingsKeys.contains("lsbStereo")) {
         m_lsbStereo = settings.m_lsbStereo;
+    }
+    if (settingsKeys.contains("stereoBlend")) {
+        m_stereoBlend = settings.m_stereoBlend;
+    }
+    if (settingsKeys.contains("highBlend")) {
+        m_highBlend = settings.m_highBlend;
+    }
+    if (settingsKeys.contains("softMute")) {
+        m_softMute = settings.m_softMute;
+    }
+    if (settingsKeys.contains("blendStereoCNR")) {
+        m_blendStereoCNR = settings.m_blendStereoCNR;
+    }
+    if (settingsKeys.contains("blendMonoCNR")) {
+        m_blendMonoCNR = settings.m_blendMonoCNR;
+    }
+    if (settingsKeys.contains("highBlendMonoCNR")) {
+        m_highBlendMonoCNR = settings.m_highBlendMonoCNR;
+    }
+    if (settingsKeys.contains("softMuteCNR")) {
+        m_softMuteCNR = settings.m_softMuteCNR;
+    }
+    if (settingsKeys.contains("blendAttack")) {
+        m_blendAttack = settings.m_blendAttack;
+    }
+    if (settingsKeys.contains("blendRelease")) {
+        m_blendRelease = settings.m_blendRelease;
     }
     if (settingsKeys.contains("showPilot")) {
         m_showPilot = settings.m_showPilot;
@@ -292,6 +361,33 @@ QString BFMDemodSettings::getDebugString(const QStringList& settingsKeys, bool f
     }
     if (settingsKeys.contains("lsbStereo") || force) {
         ostr << " m_lsbStereo: " << m_lsbStereo;
+    }
+    if (settingsKeys.contains("stereoBlend") || force) {
+        ostr << " m_stereoBlend: " << m_stereoBlend;
+    }
+    if (settingsKeys.contains("highBlend") || force) {
+        ostr << " m_highBlend: " << m_highBlend;
+    }
+    if (settingsKeys.contains("softMute") || force) {
+        ostr << " m_softMute: " << m_softMute;
+    }
+    if (settingsKeys.contains("blendStereoCNR") || force) {
+        ostr << " m_blendStereoCNR: " << m_blendStereoCNR;
+    }
+    if (settingsKeys.contains("blendMonoCNR") || force) {
+        ostr << " m_blendMonoCNR: " << m_blendMonoCNR;
+    }
+    if (settingsKeys.contains("highBlendMonoCNR") || force) {
+        ostr << " m_highBlendMonoCNR: " << m_highBlendMonoCNR;
+    }
+    if (settingsKeys.contains("softMuteCNR") || force) {
+        ostr << " m_softMuteCNR: " << m_softMuteCNR;
+    }
+    if (settingsKeys.contains("blendAttack") || force) {
+        ostr << " m_blendAttack: " << m_blendAttack;
+    }
+    if (settingsKeys.contains("blendRelease") || force) {
+        ostr << " m_blendRelease: " << m_blendRelease;
     }
     if (settingsKeys.contains("showPilot") || force) {
         ostr << " m_showPilot: " << m_showPilot;

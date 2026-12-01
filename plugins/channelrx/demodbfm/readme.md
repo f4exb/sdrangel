@@ -30,7 +30,7 @@ Average total power in dB relative to a +/- 1.0 amplitude signal received in the
 
 <h3>A.3: Mono/Stereo</h3>
 
-Toggle between mono and stereo. The button lights in green if stereo is effectively active.
+Toggle between mono and stereo. In stereo the button is green with full stereo, yellow while the stereo blend (A.15) reduces stereo and grey without pilot lock (mono).
 
 <h3>A.4: Stereo DSB or LSB</h3>
 
@@ -62,7 +62,9 @@ Use this button to mute or unmute audio
 
 This is the bandwidth in kHz of the channel signal before demodulation. It can be set in steps: 80, 100, 120, 140, 160, 180, 200, 220 and 250 kHz. Inspect the baseband spectrum (B) to adjust for best quality.
 
-The BFM demodulator requires a complex baseband sample rate greater than its RF bandwidth. For a 180 kHz broadcast-FM channel, use at least 240 kS/s; 256 kS/s is recommended.
+The default is 250 kHz (stereo multiplex up to 53 kHz). Narrower settings reduce stereo separation (about 37 dB at 180 kHz, over 60 dB at 250 kHz) and add distortion; they help against strong adjacent stations.
+
+The baseband sample rate must exceed the RF bandwidth: at least 256 kS/s for 250 kHz, 240 kS/s for 180 kHz.
 
 <h3>A.11: AF bandwidth</h3>
 
@@ -77,11 +79,38 @@ Select the de-emphasis time constant:
 
 <h3>A.13: AF volume</h3>
 
-This is the relative AF volume from 0 to 10.
+This is the relative AF volume from 0 to 10. At the default 2.0 a 75 kHz deviation gives -6 dBFS.
 
 <h3>A.14: Squelch</h3>
 
 Adjust squelch in dB.
+
+<h3>A.15: Stereo blend</h3>
+
+With BL on, stereo is reduced toward mono as the carrier-to-noise ratio (CNR) drops: by default full stereo from 22 dB, mono at 16 dB and below, linear in between. Off (default): full stereo whenever the pilot is locked. The tooltip shows the CNR, the stereo amount and the soft mute.
+
+At pilot lock the audio starts in full stereo and then follows the measured CNR. Changes of the CNR within 1 dB do not move the blend.
+
+The defaults come from the measured audio signal-to-noise ratio (A-weighted, 1 kHz at 90 % deviation): stereo is about CNR + 15.5 dB, mono about CNR + 38 dB. Full stereo at 22 dB CNR gives 37.5 dB in stereo, mono at 16 dB gives 54 dB.
+
+Right click opens the stereo blend options:
+
+![BFM Demodulator plugin stereo blend](../../../doc/img/BFMDemod_plugin_blend.png)
+
+  - **CNR now**: the CNR measured and the stereo in use
+  - **Full stereo from**: full stereo at and above this CNR (default 22 dB)
+  - **Mono at**: mono at and below this CNR (default 16 dB), at least 1 dB below full stereo
+  - **Above 3 kHz mono at**: with high blend, the stereo above 3 kHz is gone at this CNR (default 19 dB)
+  - **Soft mute below**: with soft mute, the audio is attenuated below this CNR by the noise increase, at most 20 dB (default 12 dB, at most 15 dB)
+  - **Toward mono**: time to follow a falling CNR (default 2 s), high blend twice as fast
+  - **Toward stereo**: time to follow a rising CNR (default 5 s), high blend twice as fast
+  - **High blend**: the stereo above 3 kHz, where most of the stereo noise is, is reduced first
+  - **Soft mute**: attenuation at low CNR as above
+  - **Defaults**: the default levels and times, high blend and soft mute on
+
+Changes apply at once. Cancel restores the settings the dialog opened with.
+
+The CNR is not measured with an RF bandwidth of 140 kHz or less: the blend then gives full stereo.
 
 <h2>B: Spectrum</h2>
 
@@ -96,13 +125,24 @@ Details on the spectrum view and controls can be found [here](../../../sdrgui/gu
 
 DBPSK demodulator quality (0-100%)
 
+The RDS band is kept flat to 2.4 kHz. The subcarrier is tracked within 50 Hz of 3 times the pilot, as some stations send their RDS off the pilot, and the bit clock is the tracked subcarrier divided by 48 (EN 50067 1.5).
+
 <h3>C.2: Decoder synchronization</h3>
 
-This indicator lights up (in green) when decoder acquires synchronization
+Blocks lost (not received and not corrected) in the last 50 blocks:
+
+  - green: at most 2
+  - yellow: 3 to 10
+  - red: more than 10
+  - grey: not synchronized
+
+The tooltip shows the corrected and lost blocks and the bit error rate (corrected bits).
+
+Blocks are corrected by the strength of their symbols: up to two of the weakest symbols are flipped when the result has exactly the expected offset word and no other choice is about as likely, not when many symbols are weak. A one bit clock slip is corrected at once when block A has the known PI one bit earlier or later (EN 50067 M.2.1.5.1).
 
 <h3>C.3: Decoder quality</h3>
 
-Decoder synchronization quality (0-100%)
+Error-free blocks in the last 50 blocks (0-100%)
 
 <h3>C.4: Sample symbol power</h3>
 
@@ -165,7 +205,7 @@ Music/Speech indicator
 
 <h3>C.16: Mono/Stereo</h3>
 
-Mono/Stereo indicator
+Mono/Stereo indicator (decoder identification bit d0)
 
 <h3>C.17: Alternate frequencies</h3>
 
@@ -193,7 +233,7 @@ Previous radio text line. The current line (C.20) is moved there when the messag
 
 <h3>C.23: Time</h3>
 
-Some stations send the clock time at regular intervals. The "TIM" indicator lights up when a time message is received. The date and time is displayed next with the time zone shift from GMT.
+Some stations send the clock time at regular intervals. The "TIM" indicator lights up when a time message is received. The local date and time is displayed next with its offset from UTC.
 
 <h3>C.24: Enhanced Other Networks</h3>
 

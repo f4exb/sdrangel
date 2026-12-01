@@ -25,6 +25,8 @@
 //#include "util/udpsink.h" // UDP debug
 
 #include "dsp/dsptypes.h"
+#include "dsp/decimatorc.h"
+#include "dsp/firfilter.h"
 
 class RDSDemod : public QObject
 {
@@ -34,7 +36,10 @@ public:
 	~RDSDemod();
 
 	void setSampleRate(int srate);
-	bool process(Real rdsSample, bool &bit);
+	//! rdsSample: multiplex mixed down from 57 kHz (I, Q), 250 kHz
+	bool process(const Complex& rdsSample, bool &bit);
+	//! strength of the last bit (its symbol's integrated amplitude)
+	Real getSoft() const { return m_soft; }
 
 	struct{
 		Real acc;
@@ -44,7 +49,6 @@ public:
 
 protected:
 	bool biphase(Real acc, bool &bit, Real d_cphi);
-	Real filter_lp_2400_iq(Real in, int iqIndex);
 	Real filter_lp_pll(Real input);
 	int sign(Real a);
 
@@ -69,13 +73,21 @@ private:
 		int dbit;
 	} m_parms;
 
-	Real m_xv[2][2+1];
-	Real m_yv[2][2+1];
+	// 250 kHz to 31.25 kHz, then flat to 2.4 kHz (the RDS band), down from 3.4 kHz
+	DecimatorC m_decimator;
+	Lowpass<Complex> m_lowpass;
 	Real m_xw[1+1];
 	Real m_yw[1+1];
 	Real m_prev;
+	// subcarrier phase and frequency recovery (Costas loop): the subcarrier may be off 3 x pilot
+	double m_ncoPhase;
+	double m_ncoFreq;  //!< Hz off 3 x pilot
+	double m_power;    //!< power, normalizes the loop error
+	double m_errLp;    //!< loop error low-passed
 
-	int m_srate;
+	int m_srate; //!< after the decimation
+	Real m_soft;
+	bool m_frameSkip;
 
 	static const Real m_pllBeta;
 	static const Real m_fsc;

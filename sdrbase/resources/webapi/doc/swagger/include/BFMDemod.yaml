@@ -12,8 +12,8 @@ BFMDemodSettings:
       maximum: 250000
       description: >
         RF channel bandwidth in Hz. The channel/baseband sample rate must be
-        greater than this bandwidth. For 180 kHz broadcast FM use at least
-        240 kS/s; 256 kS/s is recommended.
+        greater than this bandwidth. The default 250 kHz needs at least
+        256 kS/s; 180 kHz at least 240 kS/s.
     afBandwidth:
       type: number
       format: float
@@ -53,6 +53,45 @@ BFMDemodSettings:
       description: "Use lower-sideband stereo decoding (1 enabled, 0 disabled)."
       minimum: 0
       maximum: 1
+    stereoBlend:
+      type: integer
+      description: "Stereo blend from the measured carrier-to-noise ratio (1 enabled, 0 full stereo with pilot lock)."
+      minimum: 0
+      maximum: 1
+    highBlend:
+      type: integer
+      description: "With the stereo blend, the difference above 3 kHz fades first (1 enabled, 0 all of it together)."
+      minimum: 0
+      maximum: 1
+    softMute:
+      type: integer
+      description: "With the stereo blend, soft mute below softMuteCNR (1 enabled, 0 disabled)."
+      minimum: 0
+      maximum: 1
+    blendStereoCNR:
+      type: number
+      format: float
+      description: "Stereo blend: full stereo from this CNR (dB)."
+    blendMonoCNR:
+      type: number
+      format: float
+      description: "Stereo blend: mono at and below this CNR (dB), at least 1 dB below blendStereoCNR."
+    highBlendMonoCNR:
+      type: number
+      format: float
+      description: "High blend: the difference above 3 kHz gone at this CNR (dB), between blendMonoCNR and blendStereoCNR."
+    softMuteCNR:
+      type: number
+      format: float
+      description: "Soft mute below this CNR (dB, at most 15)."
+    blendAttack:
+      type: number
+      format: float
+      description: "Stereo blend: time toward mono when the CNR falls (s)."
+    blendRelease:
+      type: number
+      format: float
+      description: "Stereo blend: time toward stereo when the CNR rises (s)."
     showPilot:
       type: integer
       description: "Show the stereo pilot spectrum (1 enabled, 0 disabled)."

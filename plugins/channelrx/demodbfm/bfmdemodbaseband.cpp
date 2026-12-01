@@ -163,17 +163,7 @@ bool BFMDemodBaseband::handleMessage(const Message& cmd)
             m_channelSampleRate = m_channelizer->getChannelSampleRate();
         }
 
-        if (getMessageQueueToGUI())
-        {
-            BFMDemodReport::MsgReportChannelSampleRateChanged *msg = BFMDemodReport::MsgReportChannelSampleRateChanged::create(m_channelizer->getChannelSampleRate());
-            getMessageQueueToGUI()->push(msg);
-        }
-
-        if (m_spectrumVis)
-        {
-            DSPSignalNotification *msg = new DSPSignalNotification(m_channelizer->getChannelSampleRate(), 0);
-            m_spectrumVis->getInputMessageQueue()->push(msg);
-        }
+        reportDemodSampleRate();
 
 		return true;
     }
@@ -196,18 +186,6 @@ void BFMDemodBaseband::applySettings(const QStringList& settingsKeys, const BFMD
             m_sink.applyAudioSampleRate(m_sink.getAudioSampleRate()); // reapply when channel sample rate changea
             m_channelSampleRate = m_channelizer->getChannelSampleRate();
         }
-
-        if (getMessageQueueToGUI())
-        {
-            BFMDemodReport::MsgReportChannelSampleRateChanged *msg = BFMDemodReport::MsgReportChannelSampleRateChanged::create(m_channelizer->getChannelSampleRate());
-            getMessageQueueToGUI()->push(msg);
-        }
-
-        if (m_spectrumVis)
-        {
-            DSPSignalNotification *msg = new DSPSignalNotification(m_channelizer->getChannelSampleRate(), 0);
-            m_spectrumVis->getInputMessageQueue()->push(msg);
-        }
     }
 
     if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
@@ -226,10 +204,33 @@ void BFMDemodBaseband::applySettings(const QStringList& settingsKeys, const BFMD
 
     m_sink.applySettings(settingsKeys, settings, force);
 
+    // demodulator rate depends on the RF bandwidth
+    if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
+     || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
+    {
+        reportDemodSampleRate();
+    }
+
     if (force) {
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+}
+
+// Demodulator rate to the multiplex spectrum and the GUI
+void BFMDemodBaseband::reportDemodSampleRate()
+{
+    if (getMessageQueueToGUI())
+    {
+        BFMDemodReport::MsgReportChannelSampleRateChanged *msg = BFMDemodReport::MsgReportChannelSampleRateChanged::create(m_sink.getDemodSampleRate());
+        getMessageQueueToGUI()->push(msg);
+    }
+
+    if (m_spectrumVis)
+    {
+        DSPSignalNotification *msg = new DSPSignalNotification(m_sink.getDemodSampleRate(), 0);
+        m_spectrumVis->getInputMessageQueue()->push(msg);
     }
 }
 
@@ -244,15 +245,5 @@ void BFMDemodBaseband::setBasebandSampleRate(int sampleRate)
     m_channelizer->setBasebandSampleRate(sampleRate);
     m_sink.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
 
-    if (getMessageQueueToGUI())
-    {
-        BFMDemodReport::MsgReportChannelSampleRateChanged *msg = BFMDemodReport::MsgReportChannelSampleRateChanged::create(m_channelizer->getChannelSampleRate());
-        getMessageQueueToGUI()->push(msg);
-    }
-
-    if (m_spectrumVis)
-    {
-        DSPSignalNotification *msg = new DSPSignalNotification(m_channelizer->getChannelSampleRate(), 0);
-        m_spectrumVis->getInputMessageQueue()->push(msg);
-    }
+    reportDemodSampleRate();
 }

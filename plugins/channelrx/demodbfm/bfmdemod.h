@@ -112,9 +112,17 @@ public:
 
 	bool getPilotLock() const { return m_running ? m_basebandSink->getPilotLock() : false; }
 	Real getPilotLevel() const { return m_running ? m_basebandSink->getPilotLevel() : 0.0f; }
+	double getCNR() const { return m_running ? m_basebandSink->getCNR() : -1.0; }
+	bool getCNRAvailable() const { return m_running ? m_basebandSink->getCNRAvailable() : true; }
+	Real getStereoBlend() const { return m_running ? m_basebandSink->getStereoBlend() : 0.0f; }
+	Real getHighBlend() const { return m_running ? m_basebandSink->getHighBlend() : 0.0f; }
+	Real getSoftMuteDB() const { return m_running ? m_basebandSink->getSoftMuteDB() : 0.0f; }
 
 	Real getDecoderQua() const { return m_running ? m_basebandSink->getDecoderQua() : 0.0f; }
 	bool getDecoderSynced() const { return m_running ? m_basebandSink->getDecoderSynced() : false; }
+	int getDecoderCorrectedBlocks() const { return m_running ? m_basebandSink->getDecoderCorrectedBlocks() : 0; }
+	int getDecoderBadBlocks() const { return m_running ? m_basebandSink->getDecoderBadBlocks() : 0; }
+	float getDecoderBER() const { return m_running ? m_basebandSink->getDecoderBER() : 0.0f; }
 	Real getDemodAcc() const { return m_running ? m_basebandSink->getDemodAcc() : 0.0f; }
 	Real getDemodQua() const { return m_running ? m_basebandSink->getDemodQua() : 0.0f; }
 	Real getDemodFclk() const { return m_running ? m_basebandSink->getDemodFclk() : 0.0f; }
