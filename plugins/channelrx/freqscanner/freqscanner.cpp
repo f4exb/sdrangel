@@ -71,6 +71,7 @@ FreqScanner::FreqScanner(DeviceAPI *deviceAPI) :
         m_scanDeviceSetIndex(0),
         m_scanChannelIndex(0),
         m_state(IDLE),
+        m_noFrequenciesWarning(false),
         m_timeoutTimer(this)
 {
     setObjectName(m_channelId);
@@ -279,6 +280,7 @@ bool FreqScanner::handleMessage(const Message& cmd)
 void FreqScanner::startScan()
 {
     // Start scan
+    m_noFrequenciesWarning = false;
     m_state = START_SCAN;
 }
 
@@ -287,6 +289,10 @@ void FreqScanner::stopScan()
     // Stop scan
     m_state = IDLE;
     m_timeoutTimer.stop();
+
+    // Do not keep showing measurements from a scan that is no longer running
+    m_scanResults.clear();
+    m_scanResultsForReport.clear();
 
     if (m_guiMessageQueue) {
         m_guiMessageQueue->push(MsgStatus::create(""));
@@ -376,6 +382,21 @@ void FreqScanner::processScanResults(const QDateTime& fftStartTime, const QList<
                 }
 
                 initScan();
+            }
+            else
+            {
+                // Nothing can be scanned. Say why instead of sitting silently in
+                // START_SCAN with the previous scan's results still on display.
+                m_scanResults.clear();
+                m_scanResultsForReport.clear();
+
+                if (!m_noFrequenciesWarning)
+                {
+                    m_noFrequenciesWarning = true;
+                    if (m_guiMessageQueue) {
+                        m_guiMessageQueue->push(MsgStatus::create("No frequencies to scan: add frequencies or enable rows"));
+                    }
+                }
             }
         }
         break;
