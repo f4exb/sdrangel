@@ -56,6 +56,13 @@ private:
 	RTLSDRSettings m_settings;
 	MessageQueue m_inputMessageQueue;  //!< Queue for asynchronous inbound communication
 
+	// The tuner powers up with no LO correction and offset tuning off. Remembering
+	// what we last set stops the code from re-sending a no-op over the control
+	// endpoint on every apply - each of those transfers is a chance to fail on a
+	// marginal USB link, and the R820T answers some of them with an error.
+	int m_lastLoPpm = 0;
+	int m_lastOffsetTuning = 0;
+
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, true> m_decimatorsIQ;
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, false> m_decimatorsQI;
 

@@ -415,10 +415,15 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     if ((settingsKeys.contains("loPpmCorrection") && (settings.m_loPpmCorrection != m_settings.m_loPpmCorrection)) || force)
     {
-        if (rtlsdr_set_freq_correction(m_dev, settings.m_loPpmCorrection) < 0) {
-            qCritical("RTLSDRThread::applySettings: could not set LO ppm correction: %d", settings.m_loPpmCorrection);
-        } else {
-            qDebug("RTLSDRThread::applySettings: LO ppm correction set to: %d", settings.m_loPpmCorrection);
+        // Skip the transfer when the tuner already holds this value.
+        if (settings.m_loPpmCorrection != m_lastLoPpm)
+        {
+            if (rtlsdr_set_freq_correction(m_dev, settings.m_loPpmCorrection) < 0) {
+                qCritical("RTLSDRThread::applySettings: could not set LO ppm correction: %d", settings.m_loPpmCorrection);
+            } else {
+                m_lastLoPpm = settings.m_loPpmCorrection;
+                qDebug("RTLSDRThread::applySettings: LO ppm correction set to: %d", settings.m_loPpmCorrection);
+            }
         }
     }
 
@@ -491,10 +496,19 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         || (settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
         || force)
     {
-        if (rtlsdr_set_offset_tuning(m_dev, settings.m_offsetTuning ? 0 : 1) != 0) {
-            qCritical("RTLSDRThread::applySettings: could not set offset tuning to %s", settings.m_offsetTuning ? "on" : "off");
-        } else {
-            qDebug("RTLSDRThread::applySettings: offset tuning set to %s", settings.m_offsetTuning ? "on" : "off");
+        int wantedTuning = settings.m_offsetTuning ? 1 : 0;
+        bool bandwidthChanged = settingsKeys.contains("rfBandwidth")
+            && (settings.m_rfBandwidth != m_settings.m_rfBandwidth);
+
+        // Skip the transfer unless the state changed or the E4000 quirk applies.
+        if ((wantedTuning != m_lastOffsetTuning) || bandwidthChanged)
+        {
+            if (rtlsdr_set_offset_tuning(m_dev, settings.m_offsetTuning ? 0 : 1) != 0) {
+                qCritical("RTLSDRThread::applySettings: could not set offset tuning to %s", settings.m_offsetTuning ? "on" : "off");
+            } else {
+                m_lastOffsetTuning = wantedTuning;
+                qDebug("RTLSDRThread::applySettings: offset tuning set to %s", settings.m_offsetTuning ? "on" : "off");
+            }
         }
     }
 
