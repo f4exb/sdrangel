@@ -65,6 +65,12 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_autoRestart(false),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
+    // Before openDevice() succeeds the tuner is unknown, and openDevice() sets
+    // this only after the USB strings have been read. Left uninitialized it is
+    // garbage when the open fails (dongle busy or gone), and the GUI turns that
+    // into a frequency range whose minimum is above its maximum, which leaves
+    // the frequency dial able to reach only the two clamp values.
+    m_frequencyHighRangeMin(24000UL),
 	m_running(false)
 {
     m_sampleFifo.setLabel(m_deviceDescription);
