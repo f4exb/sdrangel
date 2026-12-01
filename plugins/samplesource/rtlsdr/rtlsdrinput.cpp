@@ -318,13 +318,14 @@ bool RTLSDRInput::start()
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
-        // Report the failure up the DSP chain the way the PlutoSDR does (#2906):
-        // the engine enters its error state and the GUI shows the reason, instead
-        // of the device merely going idle with no explanation. The automatic
-        // restart below still brings it back when the dongle reappears.
+        // Stop first, then report. The engine's stop handler runs gotoIdle, so
+        // pushing the error before stopping left the device looking merely idle.
+        // Report it the way the PlutoSDR does (#2906): the engine enters its
+        // error state and the GUI shows the reason, while the automatic restart
+        // below still brings it back when the dongle reappears.
+        m_deviceAPI->stopDeviceEngine();
         m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
             new DSPAcquisitionError("RTL-SDR: device lost or USB read error"));
-        m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
