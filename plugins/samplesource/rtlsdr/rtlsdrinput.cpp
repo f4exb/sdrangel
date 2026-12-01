@@ -431,19 +431,27 @@ void RTLSDRInput::closeDevice()
     if (m_dev != nullptr)
     {
         // rtlsdr_close() releases the interface and exits the device's libusb
-        // context. Once the kernel has fully removed a device that went away
-        // during streaming, that faults inside libusb; closing the same handle
-        // a few seconds after the loss is fine, which is what the reopen in
-        // start() does. So close a recently lost handle, and leave one that has
-        // been dead for a while (teardown after the device stayed away) alone.
-        if (!m_deviceNeedsReopen || !m_devLostElapsed.hasExpired(m_devLostCloseWindowMs))
+        // context. Doing that for a handle whose device has left the bus faults
+        // inside libusb (ntdll.dll 0x1a12d), so only close while the device is
+        // still enumerated. The elapsed-time window this used to rely on is not
+        // a proxy for that: a device that goes away six seconds after a
+        // successful reopen still crashed when the automatic retry closed it.
+        bool present = !m_deviceNeedsReopen;
+
+        if (!present)
+        {
+            present = rtlsdr_get_index_by_serial(
+                qPrintable(m_deviceAPI->getSamplingDeviceSerial())) >= 0;
+        }
+
+        if (present)
         {
             rtlsdr_close(m_dev);
         }
         else
         {
-            qWarning("RTLSDRInput::closeDevice: device lost %lld ms ago, abandoning the handle",
-                (long long) m_devLostElapsed.elapsed());
+            qWarning("RTLSDRInput::closeDevice: device not on the bus (%lld ms since loss), abandoning the handle",
+                m_devLostElapsed.isValid() ? (long long) m_devLostElapsed.elapsed() : -1LL);
         }
 
         m_dev = nullptr;
