@@ -318,11 +318,13 @@ bool RTLSDRInput::start()
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
-        // Stop, but do not report yet: the automatic restart below runs for up to
-        // ten attempts and SDRangel shows an engine error as a modal dialog, so
-        // reporting here would pop one per dropout on a flaky dongle. The error is
-        // reported from restartAfterError() when the recovery actually gives up.
+        // Report the interruption as it happens, then try to recover. Recovering
+        // the device is not the same as recovering the user's session: a recording
+        // or a measurement has a gap that only the user can judge, so the loss must
+        // stay visible even though the retries below may restore streaming.
         m_deviceAPI->stopDeviceEngine();
+        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
+            new DSPAcquisitionError("RTL-SDR: streaming interrupted (device lost or USB read error), recovering"));
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
