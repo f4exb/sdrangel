@@ -67,6 +67,7 @@ FreqScanner::FreqScanner(DeviceAPI *deviceAPI) :
         m_basebandSink(nullptr),
         m_running(false),
         m_basebandSampleRate(0),
+        m_scannerSampleRate(0),
         m_availableChannelHandler({}),
         m_scanDeviceSetIndex(0),
         m_scanChannelIndex(0),
@@ -202,6 +203,11 @@ void FreqScanner::stop()
     m_thread->exit();
 #ifndef __EMSCRIPTEN__
     m_thread->wait();
+    if (m_basebandSink) {
+        // Keep the last known scanner rate: a report requested after this stop
+        // falls back to it instead of a value that was never set.
+        m_scannerSampleRate = m_basebandSink->getChannelSampleRate();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 #endif
 }
