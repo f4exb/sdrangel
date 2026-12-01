@@ -3566,12 +3566,16 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     {
         qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
         DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-        // Compare the hardware id, not the description: when the dongle cannot
-        // be opened the new instance keeps the generic description (e.g.
-        // "RTLSDR") while the old one carried the USB product and serial, so a
-        // description match fails exactly when a reload is most needed and the
-        // device lands on its default settings (435 MHz for an RTL-SDR).
+        // Compare the hardware id and the device serial, not the description: when
+        // the dongle cannot be opened the new instance keeps the generic description
+        // (e.g. "RTLSDR") while the old one carried the USB product, so a description
+        // match fails exactly when a reload is most needed and the device lands on
+        // its default settings (435 MHz for an RTL-SDR). The serial comes from the
+        // device set, not from the opened device, so it is still known on a failed
+        // open - and it keeps two identical dongles apart, so a reload never
+        // silently applies one dongle's settings to the other.
         QString hardwareId = deviceUISet->m_deviceAPI->getHardwareId();
+        QString deviceSerial = deviceUISet->m_deviceAPI->getSamplingDeviceSerial();
         QByteArray settings = deviceUISet->m_deviceAPI->getSampleSource()->serialize();
         qint64 centerFrequency = deviceUISet->m_deviceAPI->getSampleSource()->getCenterFrequency();
         QPoint p = deviceUISet->m_deviceGUI->pos();
@@ -3591,7 +3595,8 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
         sampleSourceCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
         deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getHardwareId() == hardwareId)
+        if (deviceUISet->m_deviceAPI->getHardwareId() == hardwareId
+            && deviceUISet->m_deviceAPI->getSamplingDeviceSerial() == deviceSerial)
         {
             if (deviceUISet->m_deviceAPI->getSampleSource()->deserialize(settings))
             {
