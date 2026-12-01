@@ -262,14 +262,17 @@ bool RTLSDRInput::start()
         // closeDevice() also clears a handle that is already closed: the first
         // retry after a failed reopen leaves m_dev null, and the reopen has to
         // happen before the null check below or no retry could ever succeed.
+        m_devLostElapsed.invalidate(); // the previous loss must not describe a new handle
         closeDevice();
 
         if (!openDevice()) {
+            // Still broken: stay marked for reopen so the handle is not reused.
+            m_deviceNeedsReopen = true;
+            m_devLostElapsed.start();
             return false;
         }
 
         m_deviceNeedsReopen = false;
-        m_devLostElapsed.invalidate();
     }
 
 	if (!m_dev) {
@@ -287,7 +290,8 @@ bool RTLSDRInput::start()
     // signal is still queued.
     quint64 generation = ++m_workerGeneration;
     QPointer<RTLSDRInput> self(this);
-    connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
+    RTLSDRThread *worker = m_rtlSDRThread;
+    connect(worker, &QThread::finished, this, [this, self, generation, worker]() {
         if (!self) {
             return; // the source was deleted while the signal was queued
         }
@@ -308,19 +312,22 @@ bool RTLSDRInput::start()
             m_deviceNeedsReopen = true;
             m_devLostElapsed.start();
         }
+        // The pointer is cleared, so the worker can be released from here: posting
+        // deleteLater from inside this handler keeps the two ordered, which the
+        // separate connection could not guarantee across event loops.
+        worker->deleteLater();
         // Report the interruption. Recovery is manual: the user resumes with the
         // Run button once the device is back, so nothing here implies that the
-        // interrupted operation continued.
-        m_deviceAPI->stopDeviceEngine();
+        // interrupted operation continued. The engine is not asked to stop here:
+        // an untagged stop queued now could stop a stream that the user restarts
+        // before it is processed; the acquisition error moves the engine to its
+        // error state, which is the state we want.
         m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
             new DSPAcquisitionError("RTL-SDR: streaming interrupted (device lost or USB read error)"));
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
     });
-    // connect deleteLater after the handler above so the handler runs first and
-    // clears m_rtlSDRThread while the object is still alive
-    connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -378,6 +385,15 @@ void RTLSDRInput::stop()
 
 	if (m_rtlSDRThread)
 	{
+		// If the stream died on a read error before this stop arrived, keep the
+		// reopen requirement: the generation bump below makes the finished()
+		// handler discard it, and reusing the handle would crash in libusb.
+		if (m_rtlSDRThread->erroredExit())
+		{
+			m_deviceNeedsReopen = true;
+			m_devLostElapsed.start();
+		}
+
 		m_rtlSDRThread->stopWork();
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}

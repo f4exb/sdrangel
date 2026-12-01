@@ -88,6 +88,7 @@ void RTLSDRThread::run()
         {
             if (m_running) {
                 qCritical("RTLSDRThread: async read error: %s", strerror(errno));
+                m_erroredExit = true;
             }
             break;
         }
