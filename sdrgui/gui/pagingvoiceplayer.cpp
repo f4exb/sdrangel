@@ -52,6 +52,7 @@ PagingVoicePlayer::PagingVoicePlayer(QObject *parent) :
     QObject(parent),
     m_deviceName(AudioDeviceManager::m_defaultDeviceName)
 {
+    m_audioFifo.setLabel("PagingVoicePlayer");
     m_timer.setInterval(feedMs);
     connect(&m_timer, &QTimer::timeout, this, &PagingVoicePlayer::feed);
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &PagingVoicePlayer::handleInputMessages);
@@ -124,6 +125,7 @@ bool PagingVoicePlayer::play(const QString& file, QString& error)
 
     m_samples.swap(audio.m_samples);
     m_position = 0.0;
+    m_padLeft = -1;
     m_file = file;
     m_playing = true;
     attach();
@@ -170,10 +172,34 @@ void PagingVoicePlayer::feed()
         m_position += step;
     }
 
-    if (!out.empty()) {
+    if (!out.empty())
+    {
         m_audioFifo.write((const quint8*) out.data(), (uint32_t) out.size());
-    } else if ((m_position >= (double) m_samples.size() - 1.0) && m_audioFifo.isEmpty()) {
-        stop();
+    }
+    else if (m_position >= (double) m_samples.size() - 1.0)
+    {
+        // After the end, silence at the same pace for the output's latency (its buffer and reserve)
+        // and 100 ms more: what the output still holds of the file is played before it can stop
+        if (m_padLeft < 0)
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            double latency = audioDeviceManager->getOutputLatency(audioDeviceManager->getOutputDeviceIndex(m_deviceName));
+            m_padLeft = (int) ((latency + 0.1) * m_sampleRate);
+        }
+
+        uint32_t room = (fill < target) ? target - fill : 0;
+        uint32_t n = std::min(room, (uint32_t) m_padLeft);
+
+        if (n > 0)
+        {
+            std::vector<AudioSample> silence(n, AudioSample{0, 0});
+            m_audioFifo.write((const quint8*) silence.data(), n);
+            m_padLeft -= (int) n;
+        }
+        else if ((m_padLeft == 0) && (m_audioFifo.fill() < (uint32_t) (m_sampleRate / 20))) // what is left is silence
+        {
+            stop();
+        }
     }
 }
 
@@ -188,7 +214,7 @@ void PagingVoicePlayer::handleInputMessages()
         {
             const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) *message;
 
-            if (cfg.getSampleRate() > 0)
+            if ((cfg.getSampleRate() > 0) && (cfg.getSampleRate() != m_sampleRate)) // setSize empties the FIFO
             {
                 m_sampleRate = cfg.getSampleRate();
                 m_audioFifo.setSize((uint32_t) (fifoSeconds * m_sampleRate));

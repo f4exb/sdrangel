@@ -261,7 +261,7 @@ BFMDemodSink::BFMDemodSink() :
 	m_deemphasisFilterY.configure(m_settings.getDeEmphasisTimeConstant() * m_channelSampleRate);
  	m_phaseDiscri.setFMScaling(384000/m_fmExcursion);
 
-	m_audioBuffer.resize(1<<14);
+	m_audioBuffer.resize(m_audioSampleRate / 50); // 20 ms
 	m_audioBufferFill = 0;
 
     m_demodBuffer.resize(1<<13);
@@ -445,10 +445,8 @@ void BFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
 				{
 					std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
 
-					if (res != m_audioBufferFill)
-                    {
+					if (res != m_audioBufferFill) { // the FIFO kept what fits: the rest is dropped, not the FIFO
 						qDebug("BFMDemodSink::feed: %lu/%lu audio samples written", res, m_audioBufferFill);
-                        m_audioFifo.clear();
 					}
 
 					m_audioBufferFill = 0;
@@ -502,6 +500,19 @@ void BFMDemodSink::applyAudioSampleRate(int sampleRate)
     m_interpolatorDistanceRemain = (Real) m_channelSampleRate / sampleRate;
     m_interpolatorDistance =  (Real) m_channelSampleRate / (Real) sampleRate;
 
+
+    // audio written in 20 ms blocks
+    unsigned int audioBlock = std::max(1, sampleRate / 50);
+
+    if (m_audioBuffer.size() != audioBlock)
+    {
+        if (m_audioBufferFill > 0) {
+            m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
+        }
+
+        m_audioBuffer.resize(audioBlock);
+        m_audioBufferFill = 0;
+    }
 
     m_audioSampleRate = sampleRate;
     initBlend();

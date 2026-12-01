@@ -1342,7 +1342,8 @@ void testGscVoice()
         }
     }
 
-    // A live voice page: the page, the alert time, then the voice pushed (silence when none waits), the turn-off word
+    // A live voice page: the page, the alert time, then the voice pushed once 100 ms of it waits (silence before),
+    // the turn-off word
     {
         RadioPagingGscTxStream stream(RadioPagingGsc::Auto);
         std::string error2;
@@ -1353,7 +1354,10 @@ void testGscVoice()
         bool alert = stream.next(block) && (block.m_levels.size() == 76800) && (block.m_levels[100] == 0.0f) && !stream.liveOpen();
         bool silent = stream.next(block) && stream.liveOpen() && (block.m_levels.size() == 384) && (block.m_levels[0] == 0.0f);
         std::vector<float> voice(2000, 0.5f);
-        stream.pushLive(voice.data(), voice.size());
+        stream.pushLive(voice.data(), voice.size());   // 52 ms: less than the reserve, still silence
+        silent = silent && stream.next(block) && (block.m_levels.size() == 384) && (block.m_levels[0] == 0.0f);
+        stream.pushLive(voice.data(), voice.size());   // 104 ms waiting: the voice goes
+        voice.resize(4000, 0.5f);
         size_t got = 0;
         bool voiced = true;
         RadioPagingVoiceProcessor processor(38400);
@@ -1371,8 +1375,8 @@ void testGscVoice()
         stream.endLive();
         bool end = stream.next(block) && (block.m_baud == 600) && (block.m_ids == std::vector<uint64_t>{77});
         bool over = !stream.next(block) && !stream.liveActive();
-        check(added && page && alert && silent && voiced && (got == 2000) && end && over,
-            "GSC live voice page: page, alert, silence then the voice pushed, turn-off word with the id");
+        check(added && page && alert && silent && voiced && (got == 4000) && end && over,
+            "GSC live voice page: page, alert, silence until 100 ms of voice waits, the voice, turn-off word with the id");
 
         // The longest voice: the page ends by itself
         RadioPagingGscTxStream limited(RadioPagingGsc::Auto);

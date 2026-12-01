@@ -25,6 +25,7 @@
 #include <QList>
 #include <QMap>
 #include <QObject>
+#include <QRecursiveMutex>
 
 #include "audio/audioinputdevice.h"
 #include "audio/audiooutputdevice.h"
@@ -134,6 +135,11 @@ public:
     static const QString m_defaultDeviceName;
 
 private:
+    // The maps below are used from the channels' threads (add / remove FIFOs), the GUI thread
+    // (device settings) and the manager's message handling (sample rate reports): every method
+    // that reads or changes them holds the mutex. Recursive: these methods call each other.
+    // Calls into the devices under it only add / remove a FIFO or push a message (no wait).
+    mutable QRecursiveMutex m_mutex;
     QMap<AudioFifo*, int> m_audioSinkFifos; //< audio sink FIFO to audio output device index-1 map
     QMap<AudioFifo*, MessageQueue*> m_audioFifoToSinkMessageQueues; //!< audio sink FIFO to attached sink message queue
     QMap<int, QList<MessageQueue*> > m_outputDeviceSinkMessageQueues; //!< sink message queues attached to device

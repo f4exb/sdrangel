@@ -49,7 +49,6 @@ const double voiceCutoff = 3000.0;      // Hz, upper edge of the voice band
 const int voiceWriteSamples = 4096;     // Voice samples written to the file at a time
 const qint64 voiceMinFreeBytes = 500LL * 1024 * 1024;  // No recording on a disk with less free space
 const Real dcBlockPole = 0.995f;        // About 30 Hz at 38400 Hz
-const int audioBufferSize = 1 << 12;
 const double huntCentreDecay = 0.967216;    // exp(-1 s / 30 s), per second
 const double narrowResidual = 300.0;        // Hz: a leg is narrowed once a measurement is this close
 
@@ -293,7 +292,7 @@ RadioPagingDemodSink::RadioPagingDemodSink() :
     m_dcOut(0.0f),
     m_statusCount(0)
 {
-    m_audioBuffer.resize(audioBufferSize);
+    m_audioBuffer.resize(m_audioSampleRate / 50); // 20 ms
     m_scopeBuffer.resize(m_scopeBufferSize);
     m_audioInterpolator.create(16, RadioPagingDemodSettings::m_channelSampleRate, voiceCutoff);
 
@@ -726,7 +725,13 @@ void RadioPagingDemodSink::applyAudioSampleRate(int sampleRate)
     }
 
     closeAudio();
-    m_audioFifo.setSize(sampleRate);
+
+    if (sampleRate != m_audioSampleRate) { // setSize empties the FIFO: only when the rate changes
+        m_audioFifo.setSize(sampleRate);
+    }
+
+    m_audioBuffer.resize(std::max(1, sampleRate / 50)); // 20 ms blocks
+    m_audioBufferFill = 0;
     m_audioDistance = (Real) RadioPagingDemodSettings::m_channelSampleRate / (Real) sampleRate;
     m_audioDistanceRemain = m_audioDistance;
     m_audioSampleRate = sampleRate;
@@ -900,6 +905,9 @@ void RadioPagingDemodSink::closeAudio()
         m_audioBufferFill = 0;
     }
 
+    // 50 ms of silence after the voice: the output reads whole blocks, so the end of the voice is played
+    std::vector<AudioSample> silence(m_audioSampleRate / 20, AudioSample{0, 0});
+    m_audioFifo.write((const quint8*) silence.data(), silence.size());
     m_audioOpen = false;
     finishVoiceRecording();
 }

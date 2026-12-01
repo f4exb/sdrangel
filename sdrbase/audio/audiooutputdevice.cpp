@@ -54,9 +54,12 @@ AudioOutputDevice::AudioOutputDevice() :
     m_recordSilenceNbSamples(0),
     m_recordSilenceCount(0),
 	m_audioFifos(),
+	m_starved(false),
+	m_statusMs(0),
 	m_latency(0.0),
     m_managerMessageQueue(nullptr)
 {
+    m_clock.start();
     connect(&m_inputMessageQueue, SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()), Qt::QueuedConnection);
 }
 
@@ -170,15 +173,34 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
         // m_audioOutput->setBufferSize(m_audioFormat.sampleRate() / 5); FIXME: does not work generally
         m_recordSilenceNbSamples = (m_recordSilenceTime * m_audioFormat.sampleRate()) / 10; // time in 100'ś ms
 
+        {
+            QMutexLocker fifosLocker(&m_fifosMutex);
+            m_mixer.setSampleRate(m_audioFormat.sampleRate());
+            m_mixer.setSinkBuffer(m_audioFormat.sampleRate() / 4); // until the sink tells its buffer: 250 ms
+            m_starved = false;
+        }
+
         QIODevice::open(QIODevice::ReadOnly | QIODevice::Unbuffered);
 
         m_audioOutput->start(this);
 
-        if (m_audioOutput->state() != QAudio::ActiveState) {
+        if (m_audioOutput->state() == QAudio::StoppedState) {
             qWarning() << "AudioOutputDevice::start: cannot start - " << m_audioOutput->error();
-        } else {
-            m_latency = m_audioOutput->bufferSize() / (4.0 * m_audioFormat.sampleRate()); // 16-bit stereo
-            qDebug("AudioOutputDevice::start: started buffer: %d bytes (%.0f ms)", (int)m_audioOutput->bufferSize(), m_latency * 1e3);
+        }
+        else
+        {
+            unsigned int bufferFrames = m_audioOutput->bufferSize() / 4; // 16-bit stereo
+
+            if (bufferFrames > 0)
+            {
+                QMutexLocker fifosLocker(&m_fifosMutex);
+                m_mixer.setSinkBuffer(bufferFrames);
+            }
+
+            // the sink's buffer and the reserve kept in the FIFOs
+            m_latency = (double) bufferFrames / m_audioFormat.sampleRate() + AudioFifoReader::m_reserveMs / 1000.0;
+            qInfo("AudioOutputDevice::start: %s: sink buffer: %u frames, latency %.0f ms",
+                qPrintable(m_deviceName), bufferFrames, m_latency * 1e3);
         }
 
         if (m_managerMessageQueue) {
@@ -200,6 +222,7 @@ void AudioOutputDevice::stop()
     qDebug("AudioOutputDevice::stop: thread: %p", QThread::currentThread());
 
     QMutexLocker mutexLocker(&m_mutex);
+    logStatus();
     m_audioOutput->stop();
     QIODevice::close();
     delete m_audioNetSink;
@@ -227,14 +250,45 @@ void AudioOutputDevice::stop()
 
 void AudioOutputDevice::addFifo(AudioFifo* audioFifo)
 {
-	QMutexLocker mutexLocker(&m_mutex);
+	QMutexLocker mutexLocker(&m_fifosMutex);
 	m_audioFifos.push_back(audioFifo);
+    m_mixer.addFifo(audioFifo);
+    connect(audioFifo, &AudioFifo::dataReady, this, &AudioOutputDevice::fifoDataReady, Qt::QueuedConnection);
 }
 
 void AudioOutputDevice::removeFifo(AudioFifo* audioFifo)
 {
-	QMutexLocker mutexLocker(&m_mutex);
+	QMutexLocker mutexLocker(&m_fifosMutex);
+    disconnect(audioFifo, &AudioFifo::dataReady, this, &AudioOutputDevice::fifoDataReady);
 	m_audioFifos.remove(audioFifo);
+    m_mixer.removeFifo(audioFifo);
+}
+
+void AudioOutputDevice::fifoDataReady()
+{
+    // the sink got nothing on its last pull: some sinks stop pulling until readyRead
+    if (m_starved)
+    {
+        m_starved = false;
+        emit readyRead();
+    }
+}
+
+void AudioOutputDevice::logStatus()
+{
+    QMutexLocker mutexLocker(&m_fifosMutex);
+
+    for (auto reader : m_mixer.getReaders())
+    {
+        if (!reader->isStarted() && (reader->getStalls() == 0)) {
+            continue;
+        }
+
+        qInfo("AudioOutputDevice: %s: %s: reserve %.0f..%.0f ms, clock %+.1f ppm, stalls %u",
+            qPrintable(m_deviceName), qPrintable(reader->getFifo()->getLabel()),
+            reader->getReserveMinMs(), reader->getReserveMaxMs(), reader->getRatioPPM(), reader->getStalls());
+        reader->resetStatus();
+    }
 }
 
 /*
@@ -352,13 +406,9 @@ void AudioOutputDevice::setRecordSilenceTime(int recordSilenceTime)
 
 qint64 AudioOutputDevice::readData(char* data, qint64 maxLen)
 {
-    // Study this mutex on OSX, for now deadlocks possible
-    // Removed as it may indeed cause lockups and is in fact useless.
-//#ifndef __APPLE__
-//    QMutexLocker mutexLocker(&m_mutex);
-//#endif
-    // qDebug("AudioOutputDevice::readData: thread %p (%s)", (void *) QThread::currentThread(), qPrintable(m_deviceName));
-
+    // Whole blocks or nothing: a sink asks for whole periods or for no more than bytesAvailable(). Nothing is
+    // returned before the FIFOs hold their start amount and while a playing FIFO is late; readyRead tells the sink
+    // when audio arrives again. No silence is made up here: the sink only plays what the FIFOs supplied.
 	unsigned int samplesPerBuffer = maxLen / 4;
 
 	if (samplesPerBuffer == 0)
@@ -366,50 +416,46 @@ qint64 AudioOutputDevice::readData(char* data, qint64 maxLen)
 		return 0;
 	}
 
-	if (m_mixBuffer.size() < samplesPerBuffer * 2)
-	{
-		m_mixBuffer.resize(samplesPerBuffer * 2); // allocate 2 qint32 per sample (stereo)
-
-		if (m_mixBuffer.size() != samplesPerBuffer * 2)
-		{
-			return 0;
-		}
+	if (m_mixBuffer.size() < samplesPerBuffer * 2) {
+		m_mixBuffer.resize(samplesPerBuffer * 2); // 2 qint32 per sample (stereo)
 	}
 
-    // See how much data we have available
-    // If we have less than the requested amount, we only output what we have
-    // If we have no data, then we output some zeros to avoid underflow
-    // (bytesAvailable() returns this amount when none available)
-    unsigned int samplesAvailable = bytesAvailable() / 4;
-    samplesPerBuffer = std::min(samplesAvailable, samplesPerBuffer);
+    {
+        QMutexLocker mutexLocker(&m_fifosMutex);
+        qint64 nowMs = m_clock.elapsed();
 
-	memset(&m_mixBuffer[0], 0x00, 2 * samplesPerBuffer * sizeof(m_mixBuffer[0])); // start with silence
-
-	// sum up a block from all fifos
-
-	for (std::list<AudioFifo*>::iterator it = m_audioFifos.begin(); it != m_audioFifos.end(); ++it)
-	{
-		// use outputBuffer as temp - yes, one memcpy could be saved
-		unsigned int samples = (*it)->read((quint8*) data, samplesPerBuffer);
-		const qint16* src = (const qint16*) data;
-		std::vector<qint32>::iterator dst = m_mixBuffer.begin();
-
-        if (samples != samplesPerBuffer)
+        if (m_mixer.available(nowMs) < samplesPerBuffer)
         {
-            //qDebug("AudioOutputDevice::readData: read %d samples vs %d requested", samples, samplesPerBuffer);
-            emit (*it)->underflow();
+            m_starved = true;
+            return 0;
         }
 
-		for (unsigned int i = 0; i < samples; i++)
-		{
-			*dst += *src;
-			++src;
-			++dst;
-			*dst += *src;
-			++src;
-			++dst;
-		}
+        m_mixer.mix(m_mixBuffer.data(), samplesPerBuffer);
+
+        // a FIFO without audio for too long was stopped: tell its owner
+        const auto& readers = m_mixer.getReaders();
+        m_stallCounts.resize(readers.size(), 0);
+        unsigned int i = 0;
+
+        for (const AudioFifoReader *reader : readers)
+        {
+            if (reader->getStalls() != m_stallCounts[i])
+            {
+                m_stallCounts[i] = reader->getStalls();
+                emit reader->getFifo()->underflow();
+            }
+
+            i++;
+        }
+
+        if (nowMs - m_statusMs >= 10000)
+        {
+            m_statusMs = nowMs;
+            mutexLocker.unlock();
+            logStatus();
+        }
     }
+
 	// convert to int16
 
 	//std::vector<qint32>::const_iterator src = m_mixBuffer.begin(); // Valgrind optim
@@ -540,29 +586,17 @@ void AudioOutputDevice::setVolume(float volume)
 	}
 }
 
-// Qt6 requires bytesAvailable to be implemented. Not needed for Qt5.
+// Qt6 sinks read no more than this. 0 when there is no audio: readyRead resumes the sink when audio arrives.
 qint64 AudioOutputDevice::bytesAvailable() const
 {
-	qint64 available = 0;
-    for (std::list<AudioFifo*>::const_iterator it = m_audioFifos.begin(); it != m_audioFifos.end(); ++it)
-	{
-        qint64 fill = (*it)->fill();
-        if (available == 0) {
-            available = fill;
-        } else {
-            available = std::min(fill, available);
-        }
+    QMutexLocker mutexLocker(&m_fifosMutex);
+    unsigned int available = m_mixer.available(m_clock.elapsed());
+
+    if (available == 0) {
+        m_starved = true;
     }
-    // If we return 0 from this twice in a row, audio will stop.
-    // So we always return a value, and if we don't have enough data in the FIFOs
-    // when readData is called, that will output silence
-    if (available == 0)
-    {
-        // Use a small value, so padding is minimized, but not too small, we get underflow again straight away
-        // Could make this a function of sample rate
-        available = 512;
-    }
-    return available * 2 * 2; // 2 Channels of 16-bit data
+
+    return (qint64) available * 2 * 2; // 2 Channels of 16-bit data
 }
 
 bool AudioOutputDevice::handleMessage(const Message& cmd)

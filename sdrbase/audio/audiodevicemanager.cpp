@@ -24,6 +24,7 @@
 #include "dsp/dspcommands.h"
 
 #include <QThread>
+#include <QMutexLocker>
 #include <QDataStream>
 #include <QSet>
 #include <QDebug>
@@ -210,6 +211,7 @@ void AudioDeviceManager::resetToDefaults()
 
 QByteArray AudioDeviceManager::serialize() const
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::serialize");
     debugAudioInputInfos();
     debugAudioOutputInfos();
@@ -227,6 +229,7 @@ QByteArray AudioDeviceManager::serialize() const
 
 void AudioDeviceManager::serializeInputMap(QByteArray& data) const
 {
+    QMutexLocker locker(&m_mutex);
     QDataStream *stream = new QDataStream(&data, QIODevice::WriteOnly);
     *stream << m_audioInputInfos;
     delete stream;
@@ -234,6 +237,7 @@ void AudioDeviceManager::serializeInputMap(QByteArray& data) const
 
 void AudioDeviceManager::serializeOutputMap(QByteArray& data) const
 {
+    QMutexLocker locker(&m_mutex);
     QDataStream *stream = new QDataStream(&data, QIODevice::WriteOnly);
     *stream << m_audioOutputInfos;
     delete stream;
@@ -241,6 +245,7 @@ void AudioDeviceManager::serializeOutputMap(QByteArray& data) const
 
 bool AudioDeviceManager::deserialize(const QByteArray& data)
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::deserialize");
 
     SimpleDeserializer d(data);
@@ -273,18 +278,21 @@ bool AudioDeviceManager::deserialize(const QByteArray& data)
 
 void AudioDeviceManager::deserializeInputMap(QByteArray& data)
 {
+    QMutexLocker locker(&m_mutex);
     QDataStream readStream(&data, QIODevice::ReadOnly);
     readStream >> m_audioInputInfos;
 }
 
 void AudioDeviceManager::deserializeOutputMap(QByteArray& data)
 {
+    QMutexLocker locker(&m_mutex);
     QDataStream readStream(&data, QIODevice::ReadOnly);
     readStream >> m_audioOutputInfos;
 }
 
 void AudioDeviceManager::addAudioSink(AudioFifo* audioFifo, MessageQueue *sampleSinkMessageQueue, int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::addAudioSink: %d: %p", outputDeviceIndex, audioFifo);
 
     if (m_audioOutputs.find(outputDeviceIndex) == m_audioOutputs.end())
@@ -357,6 +365,7 @@ void AudioDeviceManager::addAudioSink(AudioFifo* audioFifo, MessageQueue *sample
 
 void AudioDeviceManager::removeAudioSink(AudioFifo* audioFifo)
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::removeAudioSink: %p", audioFifo);
 
     if (m_audioSinkFifos.find(audioFifo) == m_audioSinkFifos.end())
@@ -379,6 +388,7 @@ void AudioDeviceManager::removeAudioSink(AudioFifo* audioFifo)
 
 void AudioDeviceManager::addAudioSource(AudioFifo* audioFifo, MessageQueue *sampleSourceMessageQueue, int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::addAudioSource: %d: %p", inputDeviceIndex, audioFifo);
 
     if (m_audioInputs.find(inputDeviceIndex) == m_audioInputs.end())
@@ -451,6 +461,7 @@ void AudioDeviceManager::addAudioSource(AudioFifo* audioFifo, MessageQueue *samp
 
 void AudioDeviceManager::removeAudioSource(AudioFifo* audioFifo)
 {
+    QMutexLocker locker(&m_mutex);
     qDebug("AudioDeviceManager::removeAudioSource: %p", audioFifo);
 
     if (m_audioSourceFifos.find(audioFifo) == m_audioSourceFifos.end())
@@ -473,6 +484,7 @@ void AudioDeviceManager::removeAudioSource(AudioFifo* audioFifo)
 
 void AudioDeviceManager::startAudioOutput(int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     unsigned int sampleRate;
     QString udpAddress;
     quint16 udpPort;
@@ -528,12 +540,14 @@ void AudioDeviceManager::startAudioOutput(int outputDeviceIndex)
 
 void AudioDeviceManager::stopAudioOutput(int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     AudioOutputDevice::MsgStop *msg = AudioOutputDevice::MsgStop::create();
     m_audioOutputs[outputDeviceIndex]->getInputMessageQueue()->push(msg);
 }
 
 void AudioDeviceManager::startAudioInput(int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     unsigned int sampleRate;
     float volume;
     QString deviceName;
@@ -566,12 +580,14 @@ void AudioDeviceManager::startAudioInput(int inputDeviceIndex)
 
 void AudioDeviceManager::stopAudioInput(int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     AudioInputDevice::MsgStop *msg = AudioInputDevice::MsgStop::create();
     m_audioInputs[inputDeviceIndex]->getInputMessageQueue()->push(msg);
 }
 
 bool AudioDeviceManager::getInputDeviceInfo(const QString& deviceName, InputDeviceInfo& deviceInfo) const
 {
+    QMutexLocker locker(&m_mutex);
     if (m_audioInputInfos.find(deviceName) == m_audioInputInfos.end())
     {
         return false;
@@ -585,6 +601,7 @@ bool AudioDeviceManager::getInputDeviceInfo(const QString& deviceName, InputDevi
 
 bool AudioDeviceManager::getOutputDeviceInfo(const QString& deviceName, OutputDeviceInfo& deviceInfo) const
 {
+    QMutexLocker locker(&m_mutex);
     if (m_audioOutputInfos.find(deviceName) == m_audioOutputInfos.end())
     {
         return false;
@@ -598,6 +615,7 @@ bool AudioDeviceManager::getOutputDeviceInfo(const QString& deviceName, OutputDe
 
 int AudioDeviceManager::getInputSampleRate(int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getInputDeviceName(inputDeviceIndex, deviceName))
@@ -629,12 +647,14 @@ int AudioDeviceManager::getInputSampleRate(int inputDeviceIndex)
 
 double AudioDeviceManager::getOutputLatency(int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     QMap<int, AudioOutputDevice*>::const_iterator it = m_audioOutputs.constFind(outputDeviceIndex);
     return it != m_audioOutputs.constEnd() ? it.value()->getLatency() : 0.0;
 }
 
 int AudioDeviceManager::getOutputSampleRate(int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getOutputDeviceName(outputDeviceIndex, deviceName))
@@ -667,6 +687,7 @@ int AudioDeviceManager::getOutputSampleRate(int outputDeviceIndex)
 
 void AudioDeviceManager::setInputDeviceInfo(int inputDeviceIndex, const InputDeviceInfo& deviceInfo)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getInputDeviceName(inputDeviceIndex, deviceName))
@@ -704,6 +725,7 @@ void AudioDeviceManager::setInputDeviceInfo(int inputDeviceIndex, const InputDev
 
 void AudioDeviceManager::setOutputDeviceInfo(int outputDeviceIndex, const OutputDeviceInfo& deviceInfo)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getOutputDeviceName(outputDeviceIndex, deviceName))
@@ -755,6 +777,7 @@ void AudioDeviceManager::setOutputDeviceInfo(int outputDeviceIndex, const Output
 
 void AudioDeviceManager::unsetOutputDeviceInfo(int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getOutputDeviceName(outputDeviceIndex, deviceName))
@@ -783,6 +806,7 @@ void AudioDeviceManager::unsetOutputDeviceInfo(int outputDeviceIndex)
 
 void AudioDeviceManager::unsetInputDeviceInfo(int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     QString deviceName;
 
     if (!getInputDeviceName(inputDeviceIndex, deviceName))
@@ -811,6 +835,7 @@ void AudioDeviceManager::unsetInputDeviceInfo(int inputDeviceIndex)
 
 void AudioDeviceManager::inputInfosCleanup()
 {
+    QMutexLocker locker(&m_mutex);
     QSet<QString> deviceNames;
     deviceNames.insert(m_defaultDeviceName);
     QList<AudioDeviceInfo>::const_iterator itd = AudioDeviceInfo::availableInputDevices().begin();
@@ -839,6 +864,7 @@ void AudioDeviceManager::inputInfosCleanup()
 
 void AudioDeviceManager::outputInfosCleanup()
 {
+    QMutexLocker locker(&m_mutex);
     QSet<QString> deviceNames;
     deviceNames.insert(m_defaultDeviceName);
     QList<AudioDeviceInfo>::const_iterator itd = AudioDeviceInfo::availableOutputDevices().begin();
@@ -867,6 +893,7 @@ void AudioDeviceManager::outputInfosCleanup()
 
 bool AudioDeviceManager::setInputDeviceVolume(float volume, int inputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     if (m_audioInputs.find(inputDeviceIndex) == m_audioInputs.end()) { // no FIFO registered yet hence no audio input has been allocated yet
         return false;
     }
@@ -877,6 +904,7 @@ bool AudioDeviceManager::setInputDeviceVolume(float volume, int inputDeviceIndex
 
 bool AudioDeviceManager::setOutputDeviceVolume(float volume, int outputDeviceIndex)
 {
+    QMutexLocker locker(&m_mutex);
     if (m_audioOutputs.find(outputDeviceIndex) == m_audioOutputs.end()) { // no FIFO registered yet hence no audio output has been allocated yet
         return false;
     }
@@ -888,6 +916,7 @@ bool AudioDeviceManager::setOutputDeviceVolume(float volume, int outputDeviceInd
 
 void AudioDeviceManager::debugAudioInputInfos() const
 {
+    QMutexLocker locker(&m_mutex);
     QMap<QString, InputDeviceInfo>::const_iterator it = m_audioInputInfos.begin();
 
     for (; it != m_audioInputInfos.end(); ++it)
@@ -901,6 +930,7 @@ void AudioDeviceManager::debugAudioInputInfos() const
 
 void AudioDeviceManager::debugAudioOutputInfos() const
 {
+    QMutexLocker locker(&m_mutex);
     QMap<QString, OutputDeviceInfo>::const_iterator it = m_audioOutputInfos.begin();
 
     for (; it != m_audioOutputInfos.end(); ++it)
@@ -920,6 +950,7 @@ void AudioDeviceManager::debugAudioOutputInfos() const
 
 bool AudioDeviceManager::handleMessage(const Message& msg)
 {
+    QMutexLocker locker(&m_mutex);
     if (AudioOutputDevice::MsgReportSampleRate::match(msg))
     {
         AudioOutputDevice::MsgReportSampleRate& report = (AudioOutputDevice::MsgReportSampleRate&) msg;

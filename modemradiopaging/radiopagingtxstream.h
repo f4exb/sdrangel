@@ -384,6 +384,7 @@ private:
     size_t m_liveLimit = 0;             //!< Samples of the longest voice
     size_t m_liveSent = 0;              //!< Voice samples sent
     std::deque<float> m_liveSamples;    //!< Voice waiting to be sent
+    bool m_livePlaying = false;         //!< The reserve was there: the voice is sent as it comes
     RadioPagingVoiceProcessor m_liveProcessor{RadioPagingWav::m_sampleRate};    //!< Voice of the live page
     RadioPagingTxBlock m_liveEnd;       //!< The turn-off word
     bool nextLive(RadioPagingTxBlock& block);
