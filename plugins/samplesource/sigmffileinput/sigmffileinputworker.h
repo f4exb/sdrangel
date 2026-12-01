@@ -115,7 +115,7 @@ private:
     quint64 m_samplebytes; //!< Number of bytes used to store a I or Q sample. Ex: 2. 4.
     qint64 m_throttlems;
     QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples output since the start of the work
 
     SigMFConverterInterface *m_sigMFConverter;
 

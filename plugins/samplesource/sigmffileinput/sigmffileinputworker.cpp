@@ -55,7 +55,7 @@ SigMFFileInputWorker::SigMFFileInputWorker(std::ifstream *samplesStream,
     m_samplesize(16),
     m_samplebytes(2),
     m_throttlems(FILESOURCE_THROTTLE_MS),
-    m_throttleToggle(false),
+    m_pacedSamples(0),
     m_sigMFConverter(nullptr)
 {
 }
@@ -83,6 +83,7 @@ void SigMFFileInputWorker::startWork()
     {
         qDebug() << "SigMFFileInputWorker::startWork: file stream open, starting...";
         m_elapsedTimer.start();
+        m_pacedSamples = 0;
         connect(&m_timer, SIGNAL(timeout()), this, SLOT(tick()));
         m_running = true;
     }
@@ -191,15 +192,26 @@ void SigMFFileInputWorker::tick()
 {
 	if (m_running)
 	{
-        qint64 throttlems = m_elapsedTimer.restart();
+        // the samples due since the start, from the elapsed time: the rounding of each tick
+        // does not add up to a rate error
+        const uint64_t rate = static_cast<uint64_t>(m_samplerate) * m_accelerationFactor;
+        const uint64_t due = static_cast<uint64_t>(m_elapsedTimer.nsecsElapsed() * 1e-9 * rate);
+        uint64_t chunk = due > m_pacedSamples ? due - m_pacedSamples : 0;
 
-        if (throttlems != m_throttlems)
+        if (chunk > rate)
         {
-            m_throttlems = throttlems;
-            m_chunksize = 2 * m_samplebytes * ((m_samplerate * m_accelerationFactor * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000);
-            m_throttleToggle = !m_throttleToggle;
-            setBuffers(m_chunksize);
+            // at most one second at once: a longer stall is skipped
+            m_pacedSamples = due - rate;
+            chunk = rate;
         }
+
+        if (chunk == 0) {
+            return;
+        }
+
+        m_pacedSamples += chunk;
+        m_chunksize = 2 * m_samplebytes * chunk;
+        setBuffers(m_chunksize);
 
 		// read samples directly feeding the SampleFifo (no callback)
 

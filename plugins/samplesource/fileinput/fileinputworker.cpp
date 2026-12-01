@@ -54,7 +54,7 @@ FileInputWorker::FileInputWorker(
 	m_samplesize(0),
 	m_samplebytes(0),
     m_throttlems(FILESOURCE_THROTTLE_MS),
-    m_throttleToggle(false)
+    m_samplesSent(0)
 {
 }
 
@@ -85,6 +85,7 @@ void FileInputWorker::startWork()
     {
         qDebug() << "FileInputThread::startWork: file stream open, starting...";
         m_elapsedTimer.start();
+        m_samplesSent = 0;
         connect(&m_timer, SIGNAL(timeout()), this, SLOT(tick()));
 		m_running = true;
     }
@@ -174,15 +175,23 @@ void FileInputWorker::tick()
 {
 	if (m_running)
 	{
-        qint64 throttlems = m_elapsedTimer.restart();
+        // the samples due by the time since the start: exact on average whatever the timer's period
+        quint64 due = (quint64) ((double) m_elapsedTimer.nsecsElapsed() * m_samplerate / 1e9);
+        quint64 nbSamples = due > m_samplesSent ? due - m_samplesSent : 0;
 
-        if (throttlems != m_throttlems)
+        if (nbSamples > (quint64) m_samplerate) // after a stall: at most 1 s at once, the rest of the time is skipped
         {
-            m_throttlems = throttlems;
-            m_chunksize = 2 * m_samplebytes * ((m_samplerate * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000);
-            m_throttleToggle = !m_throttleToggle;
-            setBuffers(m_chunksize);
+            m_samplesSent = due - m_samplerate;
+            nbSamples = m_samplerate;
         }
+
+        if (nbSamples == 0) {
+            return;
+        }
+
+        m_samplesSent += nbSamples;
+        m_chunksize = 2 * m_samplebytes * nbSamples;
+        setBuffers(m_chunksize);
 
 
 #ifdef ANDROID

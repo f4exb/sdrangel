@@ -52,7 +52,7 @@ private:
     int m_throttlems;
     int m_maxThrottlems;
     QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples output since the start of the work
     AudioCATSISOSettings::IQMapping m_iqMapping;
     AudioVector m_audioBuffer;
     uint32_t m_audioBufferFill;

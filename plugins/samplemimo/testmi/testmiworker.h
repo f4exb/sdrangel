@@ -104,7 +104,7 @@ private:
     int m_throttlems;
     QTimer m_timer;
     QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples output since the start of the work
     QRecursiveMutex m_mutex;
 
     MessageQueue m_inputMessageQueue;
