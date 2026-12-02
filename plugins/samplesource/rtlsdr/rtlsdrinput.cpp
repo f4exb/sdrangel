@@ -24,6 +24,7 @@
 #include <errno.h>
 
 #include <QDebug>
+#include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
 
@@ -58,6 +59,8 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_settings(),
 	m_dev(nullptr),
 	m_rtlSDRThread(nullptr),
+	m_workerGeneration(0),
+	m_deviceNeedsReopen(false),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
 	m_running(false)
@@ -79,6 +82,14 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 RTLSDRInput::~RTLSDRInput()
 {
     qDebug("RTLSDRInput::~RTLSDRInput");
+
+    // A queued finished() signal can still carry a lambda that refers to this
+    // object: a configuration reload deletes the source while the worker exits.
+    // Drop the connection explicitly rather than relying on the receiver being
+    // torn down in a particular order.
+    if (m_rtlSDRThread) {
+        QObject::disconnect(m_rtlSDRThread, nullptr, this, nullptr);
+    }
     QObject::disconnect(
         m_networkManager,
         &QNetworkAccessManager::finished,
@@ -101,6 +112,10 @@ void RTLSDRInput::destroy()
 
 bool RTLSDRInput::openDevice()
 {
+    // The failure paths below must not call stop(): openDevice() runs from
+    // start(), which holds m_mutex, and stop() takes the same non-recursive
+    // mutex (self-deadlock freezes the DSP engine and with it the GUI). Nothing
+    // is streaming at this point, so drop the half-open handle instead.
     if (m_dev != nullptr)
     {
         closeDevice();
@@ -154,7 +169,7 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_get_usb_strings(m_dev, vendor, product, serial)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error accessing USB device");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -172,21 +187,21 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_set_sample_rate(m_dev, 1152000)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: could not set sample rate: 1024k S/s");
-        stop();
+        closeDevice();
         return false;
     }
 
     if ((rtlsdr_set_tuner_gain_mode(m_dev, 1)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error setting tuner gain mode");
-        stop();
+        closeDevice();
         return false;
     }
 
     if ((rtlsdr_set_agc_mode(m_dev, 0)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error setting agc mode");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -195,7 +210,7 @@ bool RTLSDRInput::openDevice()
     if (numberOfGains < 0)
     {
         qCritical("RTLSDRInput::openDevice: error getting number of gain values supported");
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -204,7 +219,7 @@ bool RTLSDRInput::openDevice()
     if (rtlsdr_get_tuner_gains(m_dev, &m_gains[0]) < 0)
     {
         qCritical("RTLSDRInput::openDevice: error getting gain values");
-        stop();
+        closeDevice();
         return false;
     }
     else
@@ -215,7 +230,7 @@ bool RTLSDRInput::openDevice()
     if ((rtlsdr_reset_buffer(m_dev)) < 0)
     {
         qCritical("RTLSDRInput::openDevice: could not reset USB EP buffers: %s", strerror(errno));
-        stop();
+        closeDevice();
         return false;
     }
 
@@ -235,6 +250,22 @@ bool RTLSDRInput::start()
         return true;
     }
 
+    if (m_deviceNeedsReopen)
+    {
+        qDebug("RTLSDRInput::start: reopening device after asynchronous read error");
+        // closeDevice() also clears a handle that is already closed: the first
+        // retry after a failed reopen leaves m_dev null, and the reopen has to
+        // happen before the null check below or no retry could ever succeed.
+        closeDevice();
+
+        if (!openDevice()) {
+            return false;
+        }
+
+        m_deviceNeedsReopen = false;
+        m_devLostElapsed.invalidate();
+    }
+
 	if (!m_dev) {
         return false;
 	}
@@ -242,7 +273,44 @@ bool RTLSDRInput::start()
     qDebug("RTLSDRInput::start");
 
     m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
+
+    // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
+    // own. Stop the engine so the GUI does not show a running device with no data.
+    // Identify the worker by a generation counter, and guard the receiver with a
+    // QPointer: a configuration reload can delete this source while a finished()
+    // signal is still queued.
+    quint64 generation = ++m_workerGeneration;
+    QPointer<RTLSDRInput> self(this);
+    connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
+        if (!self) {
+            return; // the source was deleted while the signal was queued
+        }
+        {
+            // This handler runs in the source's thread while start() and stop()
+            // run in the DSP engine thread. Take the same mutex as they do, so
+            // an exit that overlaps a restart cannot clear the new worker.
+            QMutexLocker mutexLocker(&m_mutex);
+            if (generation != m_workerGeneration) {
+                return; // worker was already replaced or stopped normally
+            }
+            m_rtlSDRThread = nullptr;
+            m_running = false; // allow a later start() to create a new worker
+            // librtlsdr leaves its async transfers in an unusable state when
+            // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
+            // that handle on the next start() crashes in libusb, so force a
+            // close/reopen before streaming again.
+            m_deviceNeedsReopen = true;
+            m_devLostElapsed.start(); // how long the dead handle has been around
+        }
+        m_deviceAPI->stopDeviceEngine();
+        if (m_guiMessageQueue) {
+            m_guiMessageQueue->push(MsgStartStop::create(false));
+        }
+    });
+    // connect deleteLater after the handler above so the handler runs first and
+    // clears m_rtlSDRThread while the object is still alive
     connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
+
 	m_rtlSDRThread->startWork();
 	m_running = true;
 
@@ -257,7 +325,22 @@ void RTLSDRInput::closeDevice()
 {
     if (m_dev != nullptr)
     {
-        rtlsdr_close(m_dev);
+        // rtlsdr_close() releases the interface and exits the device's libusb
+        // context. Once the kernel has fully removed a device that went away
+        // during streaming, that faults inside libusb; closing the same handle
+        // a few seconds after the loss is fine, which is what the reopen in
+        // start() does. So close a recently lost handle, and leave one that has
+        // been dead for a while (teardown after the device stayed away) alone.
+        if (!m_deviceNeedsReopen || !m_devLostElapsed.hasExpired(m_devLostCloseWindowMs))
+        {
+            rtlsdr_close(m_dev);
+        }
+        else
+        {
+            qWarning("RTLSDRInput::closeDevice: device lost %lld ms ago, abandoning the handle",
+                (long long) m_devLostElapsed.elapsed());
+        }
+
         m_dev = nullptr;
     }
 
@@ -280,6 +363,7 @@ void RTLSDRInput::stop()
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
+	++m_workerGeneration; // ignore the finished() signal from this normal stop
 	m_running = false;
 }
 

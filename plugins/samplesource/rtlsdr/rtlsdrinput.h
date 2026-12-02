@@ -25,6 +25,7 @@
 #include <QString>
 #include <QByteArray>
 #include <QNetworkRequest>
+#include <QElapsedTimer>
 
 #include "dsp/devicesamplesource.h"
 #include "dsp/replaybuffer.h"
@@ -175,6 +176,10 @@ private:
 	RTLSDRSettings m_settings;
 	rtlsdr_dev_t* m_dev;
 	RTLSDRThread* m_rtlSDRThread;
+	quint64 m_workerGeneration; //!< bumped whenever a worker is created or stopped, so a late finished() from a deleted worker is ignored
+	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
+	QElapsedTimer m_devLostElapsed; //!< when the handle's device was lost, if it was
+	static constexpr qint64 m_devLostCloseWindowMs = 30000; //!< a lost handle may be closed only while the loss is this recent
 	QString m_deviceDescription;
 	std::vector<int> m_gains;
     rtlsdr_tuner m_tunerType;
