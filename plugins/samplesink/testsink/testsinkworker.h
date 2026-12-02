@@ -76,7 +76,7 @@ private:
     int m_throttlems;
     int m_maxThrottlems;
     QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples output since the start of the work
 
     Interpolators<qint16, SDR_TX_SAMP_SZ, 16> m_interpolators;
     int16_t *m_buf;

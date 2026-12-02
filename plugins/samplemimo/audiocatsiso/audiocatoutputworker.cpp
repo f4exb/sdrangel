@@ -34,7 +34,7 @@ AudioCATOutputWorker::AudioCATOutputWorker(SampleMOFifo* sampleFifo, AudioFifo *
     m_volume(1.0f),
     m_throttlems(AUDIOOUTPUT_THROTTLE_MS),
     m_maxThrottlems(50),
-    m_throttleToggle(false),
+    m_pacedSamples(0),
     m_iqMapping(AudioCATSISOSettings::IQMapping::LR),
     m_buf(nullptr),
     m_samplesChunkSize(0),
@@ -53,6 +53,8 @@ AudioCATOutputWorker::~AudioCATOutputWorker()
 void AudioCATOutputWorker::startWork()
 {
     qDebug("AudioCATOutputWorker::startWork");
+    m_elapsedTimer.start();
+    m_pacedSamples = 0;
     m_running = true;
 }
 
@@ -117,14 +119,20 @@ void AudioCATOutputWorker::tick()
 {
 	if (m_running)
 	{
-        qint64 throttlems = m_elapsedTimer.restart();
+        // the samples due since the start, from the elapsed time: the rounding of each tick
+        // does not add up to a rate error
+        const uint64_t due = static_cast<uint64_t>(m_elapsedTimer.nsecsElapsed() * 1e-9 * m_samplerate);
+        uint64_t chunk = due > m_pacedSamples ? due - m_pacedSamples : 0;
 
-        if (throttlems != m_throttlems)
+        if (chunk > static_cast<uint64_t>(m_samplerate))
         {
-            m_throttlems = throttlems;
-            m_samplesChunkSize = (m_samplerate * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000;
-            m_throttleToggle = !m_throttleToggle;
+            // at most one second at once: a longer stall is skipped
+            m_pacedSamples = due - m_samplerate;
+            chunk = m_samplerate;
         }
+
+        m_pacedSamples += chunk;
+        m_samplesChunkSize = static_cast<unsigned int>(chunk);
 
         unsigned int iPart1Begin, iPart1End, iPart2Begin, iPart2End;
         SampleVector& data = m_sampleFifo->getData(0);

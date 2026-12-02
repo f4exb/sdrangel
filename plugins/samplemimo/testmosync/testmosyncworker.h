@@ -74,7 +74,7 @@ private:
 
     int m_throttlems;
     QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples output since the start of the work
 	unsigned int m_samplesChunkSize;
     unsigned int m_blockSize;
     unsigned int m_samplesRemainder;

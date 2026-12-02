@@ -63,7 +63,7 @@ TestMIWorker::TestMIWorker(SampleMIFifo* sampleFifo, int streamIndex, QObject* p
 	m_frequency(435*1000),
 	m_fcPosShift(0),
     m_throttlems(TESTMI_THROTTLE_MS),
-    m_throttleToggle(false)
+    m_pacedSamples(0)
 {
     connect(&m_inputMessageQueue, SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()), Qt::QueuedConnection);
 }
@@ -78,6 +78,7 @@ void TestMIWorker::startWork()
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(tick()));
     m_timer.start(50);
 	m_elapsedTimer.start();
+    m_pacedSamples = 0;
 	m_running = true;
 }
 
@@ -93,8 +94,9 @@ void TestMIWorker::setSamplerate(int samplerate)
     QMutexLocker mutexLocker(&m_mutex);
 
 	m_samplerate = samplerate;
-    m_chunksize = 4 * ((m_samplerate * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000);
-    m_throttleToggle = !m_throttleToggle;
+    m_chunksize = 4 * ((m_samplerate * m_throttlems) / 1000);
+    m_elapsedTimer.restart(); // pacing starts again at the new rate
+    m_pacedSamples = 0;
 	m_nco.setFreq(m_frequencyShift, m_samplerate);
 	m_toneNco.setFreq(m_toneFrequency, m_samplerate);
 }
@@ -367,14 +369,22 @@ void TestMIWorker::tick()
 {
     if (m_running)
     {
-        qint64 throttlems = m_elapsedTimer.restart();
-
-        if ((throttlems > 45) && (throttlems < 55) && (throttlems != m_throttlems))
         {
+            // the samples due since the start, from the elapsed time: the rounding of each tick
+            // does not add up to a rate error
             QMutexLocker mutexLocker(&m_mutex);
-            m_throttlems = throttlems;
-            m_chunksize = 4 * ((m_samplerate * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000);
-            m_throttleToggle = !m_throttleToggle;
+            const uint64_t due = static_cast<uint64_t>(m_elapsedTimer.nsecsElapsed() * 1e-9 * m_samplerate);
+            uint64_t chunk = due > m_pacedSamples ? due - m_pacedSamples : 0;
+
+            if (chunk > static_cast<uint64_t>(m_samplerate))
+            {
+                // at most one second at once: a longer stall is skipped
+                m_pacedSamples = due - m_samplerate;
+                chunk = m_samplerate;
+            }
+
+            m_pacedSamples += chunk;
+            m_chunksize = 4 * chunk;
         }
 
         generate(m_chunksize);

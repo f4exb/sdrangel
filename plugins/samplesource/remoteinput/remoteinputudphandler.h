@@ -144,7 +144,7 @@ private:
     uint32_t m_readLength;
     int32_t *m_converterBuffer;
     uint32_t m_converterBufferNbSamples;
-    bool m_throttleToggle;
+    uint64_t m_pacedSamples;        // samples read since the start (or the last stream change)
     bool m_autoCorrBuffer;
 
     MessageQueue m_inputMessageQueue;

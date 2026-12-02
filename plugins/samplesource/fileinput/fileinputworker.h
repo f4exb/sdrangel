@@ -97,8 +97,8 @@ private:
     quint64 m_samplesize;  //!< File effective sample size in bits (I or Q). Ex: 16, 24.
     quint64 m_samplebytes; //!< Number of bytes used to store a I or Q sample. Ex: 2. 4.
     qint64 m_throttlems;
-    QElapsedTimer m_elapsedTimer;
-    bool m_throttleToggle;
+    QElapsedTimer m_elapsedTimer;          //!< Since the start of the work
+    quint64 m_samplesSent;                 //!< Samples sent since the start of the work
 
 	//void decimate1(SampleVector::iterator* it, const qint16* buf, qint32 len);
 	void writeToSampleFifo(const quint8* buf, qint32 nbBytes);

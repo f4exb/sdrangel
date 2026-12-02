@@ -56,7 +56,7 @@ RemoteInputUDPHandler::RemoteInputUDPHandler(SampleSinkFifo *sampleFifo, DeviceA
     m_readLength(0),
     m_converterBuffer(nullptr),
     m_converterBufferNbSamples(0),
-    m_throttleToggle(false),
+    m_pacedSamples(0),
 	m_autoCorrBuffer(true)
 {
     m_udpBuf = new char[RemoteUdpSize];
@@ -126,6 +126,7 @@ void RemoteInputUDPHandler::start()
 	}
 
     m_elapsedTimer.start();
+    m_pacedSamples = 0;
     m_running = true;
 }
 
@@ -262,6 +263,7 @@ void RemoteInputUDPHandler::processData()
         m_dataSocket->setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption, getDataSocketBufferSize());
         m_elapsedTimer.restart();
         m_throttlems = 0;
+        m_pacedSamples = 0; // the rate may have changed: pacing starts again
         connectTimer();
     }
 }
@@ -310,15 +312,21 @@ void RemoteInputUDPHandler::disconnectTimer()
 
 void RemoteInputUDPHandler::tick()
 {
-    // auto throttling
-    int throttlems = m_elapsedTimer.restart();
+    // the samples due since the start, from the elapsed time: the rounding of each tick
+    // does not add up to a rate error
+    const uint64_t rate = m_currentMeta.m_sampleRate;
+    const uint64_t due = static_cast<uint64_t>(m_elapsedTimer.nsecsElapsed() * 1e-9 * rate);
+    uint64_t chunk = due > m_pacedSamples ? due - m_pacedSamples : 0;
 
-    if (throttlems != m_throttlems)
+    if (chunk > rate)
     {
-        m_throttlems = throttlems;
-        m_readLengthSamples = (m_currentMeta.m_sampleRate * (m_throttlems+(m_throttleToggle ? 1 : 0))) / 1000;
-        m_throttleToggle = !m_throttleToggle;
+        // at most one second at once: a longer stall is skipped
+        m_pacedSamples = due - rate;
+        chunk = rate;
     }
+
+    m_pacedSamples += chunk;
+    m_readLengthSamples = static_cast<int>(chunk);
 
     if (m_autoCorrBuffer)
     {
