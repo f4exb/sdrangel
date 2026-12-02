@@ -3566,7 +3566,11 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     {
         qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
         DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-        QString deviceDescription = deviceUISet->m_deviceAPI->getSampleSource()->getDeviceDescription();
+        // Match the physical device, not its description: a device that could not be
+        // opened keeps the generic description, and the serial keeps two identical
+        // dongles apart.
+        QString hardwareId = deviceUISet->m_deviceAPI->getHardwareId();
+        QString deviceSerial = deviceUISet->m_deviceAPI->getSamplingDeviceSerial();
         QByteArray settings = deviceUISet->m_deviceAPI->getSampleSource()->serialize();
         qint64 centerFrequency = deviceUISet->m_deviceAPI->getSampleSource()->getCenterFrequency();
         QPoint p = deviceUISet->m_deviceGUI->pos();
@@ -3586,7 +3590,8 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
         sampleSourceCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
         deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getSampleSource()->getDeviceDescription() == deviceDescription)
+        if (deviceUISet->m_deviceAPI->getHardwareId() == hardwareId
+            && deviceUISet->m_deviceAPI->getSamplingDeviceSerial() == deviceSerial)
         {
             if (deviceUISet->m_deviceAPI->getSampleSource()->deserialize(settings))
             {
