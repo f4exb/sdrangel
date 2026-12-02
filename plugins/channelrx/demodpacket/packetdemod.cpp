@@ -223,6 +223,8 @@ bool PacketDemod::handleMessage(const Message& cmd)
                     << report.getDateTime().time().toString() << ","
                     << report.getPacket().toHex() << "\n";
             }
+
+            m_logStream.flush();
         }
 
         return true;
