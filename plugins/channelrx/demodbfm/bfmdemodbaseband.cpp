@@ -167,6 +167,19 @@ bool BFMDemodBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (cfg.getSampleRate() > 0)
+            && (cfg.getSampleRate() != (int) m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(cfg.getSampleRate());
+        }
+
+        return true;
+    }
     else
     {
         return false;

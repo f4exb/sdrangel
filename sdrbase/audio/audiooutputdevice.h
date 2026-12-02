@@ -23,6 +23,8 @@
 #define INCLUDE_AUDIOOUTPUTDEVICE_H
 
 #include <QRecursiveMutex>
+#include <QMutex>
+#include <QElapsedTimer>
 #include <QIODevice>
 #include <QAudioFormat>
 #include <atomic>
@@ -31,6 +33,7 @@
 #include <stdint.h>
 #include "util/message.h"
 #include "util/messagequeue.h"
+#include "audio/audiofiforeader.h"
 #include "export.h"
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -172,6 +175,12 @@ private:
     int m_recordSilenceCount;
 
 	std::list<AudioFifo*> m_audioFifos;
+	mutable QMutex m_fifosMutex;             //!< FIFOs are added and removed from other threads
+	mutable AudioFifoMixer m_mixer;          //!< rate matched reading and mixing of the FIFOs
+	mutable bool m_starved;                  //!< the sink got nothing: tell it when audio arrives
+	QElapsedTimer m_clock;
+	qint64 m_statusMs;
+	std::vector<unsigned int> m_stallCounts;
 	std::vector<qint32> m_mixBuffer;
 	std::atomic<double> m_latency;
 
@@ -190,11 +199,13 @@ private:
 
 	bool start(int deviceIndex, int sampleRate);
 	void stop();
+    void logStatus();
 
 	friend class AudioOutputPipe;
 
 private slots:
     void handleInputMessages();
+    void fifoDataReady();
 };
 
 #endif // INCLUDE_AUDIOOUTPUTDEVICE_H

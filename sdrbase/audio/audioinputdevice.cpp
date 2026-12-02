@@ -146,6 +146,11 @@ bool AudioInputDevice::start(int device, int rate)
         } else {
             qDebug("AudioInputDevice::start: started buffer: %d bytes", (int)m_audioInput->bufferSize());
         }
+
+        // the rate in use (it may differ from the one asked): the manager tells the FIFO owners
+        if (m_managerMessageQueue) {
+            m_managerMessageQueue->push(AudioInputDevice::MsgReportSampleRate::create(device, devInfo.deviceName(), m_audioFormat.sampleRate()));
+        }
 	// }
 
 	// m_audioUsageCount++;

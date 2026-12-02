@@ -51,6 +51,7 @@ public:
 	inline bool isFull() const { return m_fill == m_size; }
 	inline uint32_t size() const { return m_size; }
 	void setLabel(const QString& label) { m_label = label; }
+	const QString& getLabel() const { return m_label; }
 
 private:
 	QMutex m_mutex;

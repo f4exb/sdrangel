@@ -64,6 +64,7 @@ private:
     int m_sampleRate = 48000;           //!< Of the audio output
     bool m_playing = false;
     bool m_attached = false;
+    int m_padLeft = -1;                 //!< Silence still to write after the end (frames), -1 before the end
 
     void attach();
     void detach();

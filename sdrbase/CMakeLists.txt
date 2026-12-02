@@ -98,6 +98,7 @@ set(sdrbase_SOURCES
     audio/audiodevicemanager.cpp
     audio/audiofilereader.cpp
     audio/audiofifo.cpp
+    audio/audiofiforeader.cpp
     audio/audiofilter.cpp
     audio/audiog722.cpp
     audio/audioopus.cpp
@@ -380,6 +381,7 @@ set(sdrbase_HEADERS
     audio/audiodevicemanager.h
     audio/audiofilereader.h
     audio/audiofifo.h
+    audio/audiofiforeader.h
     audio/audiofilter.h
     audio/audiog722.h
     audio/audiooutputdevice.h

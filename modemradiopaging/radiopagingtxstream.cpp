@@ -957,18 +957,21 @@ void RadioPagingGscTxStream::endLive()
     }
 }
 
-// The live page: the voice pushed, then the turn-off word. With no voice waiting the carrier is
-// left unmodulated for 10 ms at a time. The voice ends at the longest voice length, counted in
-// time (what is waiting is sent first)
+// The live page: the voice pushed, then the turn-off word. The voice is sent once 100 ms of it is
+// waiting, so that the uneven arrival from the audio input does not cut it; before that, and if it
+// runs out, the carrier is left unmodulated for 10 ms at a time and the reserve is waited for again.
+// The voice ends at the longest voice length, counted in time (what is waiting is sent first)
 bool RadioPagingGscTxStream::nextLive(RadioPagingTxBlock& block)
 {
     const size_t chunk = RadioPagingWav::m_sampleRate / 40;     // 25 ms
     const size_t silence = RadioPagingWav::m_sampleRate / 100;  // 10 ms
+    const size_t reserve = RadioPagingWav::m_sampleRate / 10;   // 100 ms
 
     if (m_live == LiveAlert)
     {
         m_live = LiveVoice;
         m_liveSent = 0;
+        m_livePlaying = false;
     }
 
     bool limit = (m_liveSent >= m_liveLimit);
@@ -985,8 +988,13 @@ bool RadioPagingGscTxStream::nextLive(RadioPagingTxBlock& block)
     block.m_baud = RadioPagingWav::m_sampleRate;
     block.m_shaping = RadioPagingWav::m_sampleRate / 2.0;
 
-    if (m_liveSamples.empty())
+    if (!m_livePlaying && ((m_liveSamples.size() >= reserve) || m_liveEnding)) {
+        m_livePlaying = true;
+    }
+
+    if (!m_livePlaying || m_liveSamples.empty())
     {
+        m_livePlaying = false;
         block.m_levels.assign(silence, 0.0f);
         m_liveSent += silence;
         return true;
