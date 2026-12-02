@@ -25,6 +25,7 @@
 #include <QString>
 #include <QByteArray>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QTimer>
 #include <QElapsedTimer>
 
@@ -176,7 +177,7 @@ private:
 	QMutex m_mutex;
 	RTLSDRSettings m_settings;
 	rtlsdr_dev_t* m_dev;
-	RTLSDRThread* m_rtlSDRThread;
+	QPointer<RTLSDRThread> m_rtlSDRThread;
 	quint64 m_workerGeneration; //!< bumped whenever a worker is created or stopped, so a late finished() from a deleted worker is ignored
 	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
 	QTimer m_restartTimer;      //!< restarts streaming after the worker ends on a USB error
