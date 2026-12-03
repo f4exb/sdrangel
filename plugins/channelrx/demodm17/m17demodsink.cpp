@@ -33,6 +33,15 @@
 
 #include "m17demodsink.h"
 
+// The discriminator gives +/-1 at the deviation set in the settings (the scope's scale). The M17 modem takes int16
+// samples at its own level, a factor of pi lower: +/-32768/pi at that deviation. Clamped so a stronger deviation
+// cannot wrap around.
+static qint16 toModemSample(Real sample)
+{
+    Real s = sample * (32768.0f / (Real) M_PI);
+    return (qint16) (s > 32767.0f ? 32767.0f : (s < -32768.0f ? -32768.0f : s));
+}
+
 M17DemodSink::M17DemodSink() :
     m_channelSampleRate(48000),
     m_channelFrequencyOffset(0),
@@ -146,13 +155,13 @@ void M17DemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
             {
                 if (m_squelchGate > 0)
                 {
-                    sampleM17 = m_squelchDelayLine.readBack(m_squelchGate) * 32768.0f;   // M17 decoder takes int16 samples
+                    sampleM17 = toModemSample(m_squelchDelayLine.readBack(m_squelchGate)); // M17 decoder takes int16 samples
                     m_m17DemodProcessor.pushSample(sampleM17);
                     sample = m_squelchDelayLine.readBack(m_squelchGate) * SDR_RX_SCALEF; // scale to sample size
                 }
                 else
                 {
-                    sampleM17 = demod * 32768.0f;   // M17 decoder takes int16 samples
+                    sampleM17 = toModemSample(demod); // M17 decoder takes int16 samples
                     m_m17DemodProcessor.pushSample(sampleM17);
                     sample = demod * SDR_RX_SCALEF; // scale to sample size
                 }
