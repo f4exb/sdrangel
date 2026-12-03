@@ -354,7 +354,6 @@ set(sdrgui_FORMS
     gui/profiledialog.ui
     gui/audiodialog.ui
     gui/audioselectdialog.ui
-    gui/samplingdevicecontrol.ui
     gui/samplingdevicedialog.ui
     gui/spectrummarkersdialog.ui
     gui/spectrummeasurementsdialog.ui
