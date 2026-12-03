@@ -191,6 +191,7 @@ bool RttyDemod::handleMessage(const Message& cmd)
         // Write to log file
         if (m_logFile.isOpen()) {
             m_logStream << report.getCharacter();
+            m_logStream.flush();
         }
 
         return true;
