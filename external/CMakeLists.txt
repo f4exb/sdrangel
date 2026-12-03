@@ -1374,7 +1374,7 @@ if (LINUX)
                 PREFIX "${EXTERNAL_BUILD_LIBRARIES}/rtlsdr"
                 CMAKE_ARGS ${COMMON_CMAKE_ARGS} -DDETACH_KERNEL_DRIVER=ON -DINSTALL_UDEV_RULES=${RTLSDR_UDEV}
                 BUILD_BYPRODUCTS "${LIBRTLSDR_LIBRARIES}"
-                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> -- rtlsdr
+                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> --target rtlsdr
                 INSTALL_COMMAND ""
                 TEST_COMMAND ""
                 )
@@ -1426,7 +1426,7 @@ if (WIN32 OR APPLE)
                 -DTHREADS_PTHREADS_WIN32_LIBRARY=${PTHREADS4W_LIBRARIES}
                 ${DISABLE_PKGCONFIG}
                 BUILD_BYPRODUCTS "${LIBRTLSDR_LIBRARIES}"
-                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> -- rtlsdr
+                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> --target rtlsdr
                 INSTALL_COMMAND ""
                 TEST_COMMAND ""
                 )
@@ -1502,7 +1502,7 @@ if (WIN32 OR APPLE)
                 -DENABLE_PYTHON3=OFF
                 -DENABLE_TESTS=OFF
                 BUILD_BYPRODUCTS "${SOAPYSDR_LINK_LIBRARIES}"
-                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> -- SoapySDR
+                BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config $<CONFIG> --target SoapySDR
                 INSTALL_COMMAND ""
                 TEST_COMMAND ""
                 )
