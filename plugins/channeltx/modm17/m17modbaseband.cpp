@@ -182,7 +182,7 @@ void M17ModBaseband::applySettings(const M17ModSettings& settings, const QList<Q
 
     }
 
-    if (settingsKeys.contains("audioDeviceName") || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
@@ -194,6 +194,10 @@ void M17ModBaseband::applySettings(const M17ModSettings& settings, const QList<Q
             m_channelizer->setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
             m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
             m_source.applyAudioSampleRate(audioSampleRate);
+        }
+
+        if (settings.m_audioType == M17ModSettings::AudioInput) {
+            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         }
     }
 
@@ -209,7 +213,7 @@ void M17ModBaseband::applySettings(const M17ModSettings& settings, const QList<Q
         }
     }
 
-    if (settingsKeys.contains("feedbackAudioDeviceName") || force)
+    if ((settingsKeys.contains("feedbackAudioDeviceName") && (settings.m_feedbackAudioDeviceName != m_settings.m_feedbackAudioDeviceName)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_feedbackAudioDeviceName);

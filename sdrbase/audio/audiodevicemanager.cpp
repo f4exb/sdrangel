@@ -370,7 +370,8 @@ void AudioDeviceManager::removeAudioSink(AudioFifo* audioFifo)
 
     if (m_audioSinkFifos.find(audioFifo) == m_audioSinkFifos.end())
     {
-        qWarning("AudioDeviceManager::removeAudioSink: audio FIFO %p not found", audioFifo);
+        // not an error: owners remove at stop and again at their end (destructor, close) to be sure
+        qDebug("AudioDeviceManager::removeAudioSink: audio FIFO %p not registered", audioFifo);
         return;
     }
 
@@ -402,7 +403,7 @@ void AudioDeviceManager::addAudioSource(AudioFifo* audioFifo, MessageQueue *samp
         if (inputDeviceIndex < 0) {
             audioInputDevice->setDeviceName("System default");
         } else {
-            audioInputDevice->setDeviceName(AudioDeviceInfo::availableOutputDevices()[inputDeviceIndex].deviceName());
+            audioInputDevice->setDeviceName(AudioDeviceInfo::availableInputDevices()[inputDeviceIndex].deviceName());
         }
 
         qDebug("AudioDeviceManager::addAudioSource: new AudioInputDevice on thread: %p", thread);
@@ -452,7 +453,7 @@ void AudioDeviceManager::addAudioSource(AudioFifo* audioFifo, MessageQueue *samp
 
             m_audioInputs[inputDeviceIndex]->addFifo(audioFifo); // add to new
             m_audioSourceFifos[audioFifo] = inputDeviceIndex; // new index
-            m_outputDeviceSinkMessageQueues[audioInputDeviceIndex].removeOne(m_audioFifoToSourceMessageQueues[audioFifo]);
+            m_inputDeviceSourceMessageQueues[audioInputDeviceIndex].removeOne(m_audioFifoToSourceMessageQueues[audioFifo]);
             m_inputDeviceSourceMessageQueues[inputDeviceIndex].append(sampleSourceMessageQueue);
             m_audioFifoToSourceMessageQueues[audioFifo] = sampleSourceMessageQueue;
         }
@@ -466,7 +467,8 @@ void AudioDeviceManager::removeAudioSource(AudioFifo* audioFifo)
 
     if (m_audioSourceFifos.find(audioFifo) == m_audioSourceFifos.end())
     {
-        qWarning("AudioDeviceManager::removeAudioSource: audio FIFO %p not found", audioFifo);
+        // not an error: owners remove at stop and again at their end (destructor, close) to be sure
+        qDebug("AudioDeviceManager::removeAudioSource: audio FIFO %p not registered", audioFifo);
         return;
     }
 
@@ -711,7 +713,9 @@ void AudioDeviceManager::setInputDeviceInfo(int inputDeviceIndex, const InputDev
 
     AudioInputDevice *audioInput = m_audioInputs[inputDeviceIndex];
 
-    if (oldDeviceInfo.sampleRate != deviceInfo.sampleRate)
+    // An idle device (no FIFO; the default device runs once started) is not started here: the next FIFO starts it
+    // with the stored rate. Started here, the next FIFO would start it a second time.
+    if ((oldDeviceInfo.sampleRate != deviceInfo.sampleRate) && ((inputDeviceIndex == -1) || (audioInput->getNbFifos() > 0)))
     {
         AudioInputDevice::MsgStop *msgStop = AudioInputDevice::MsgStop::create();
         audioInput->getInputMessageQueue()->push(msgStop);
@@ -752,7 +756,9 @@ void AudioDeviceManager::setOutputDeviceInfo(int outputDeviceIndex, const Output
 
     AudioOutputDevice *audioOutput = m_audioOutputs[outputDeviceIndex];
 
-    if (oldDeviceInfo.sampleRate != deviceInfo.sampleRate)
+    // An idle device (no FIFO; the default device runs once started) is not started here: the next FIFO starts it
+    // with the stored rate. Started here, the next FIFO would start it a second time.
+    if ((oldDeviceInfo.sampleRate != deviceInfo.sampleRate) && ((outputDeviceIndex == -1) || (audioOutput->getNbFifos() > 0)))
     {
         AudioOutputDevice::MsgStop *msgStop = AudioOutputDevice::MsgStop::create();
         audioOutput->getInputMessageQueue()->push(msgStop);
@@ -761,6 +767,15 @@ void AudioDeviceManager::setOutputDeviceInfo(int outputDeviceIndex, const Output
         audioOutput->getInputMessageQueue()->push(msgStart);
     }
 
+    applyOutputDeviceInfo(audioOutput, deviceInfo);
+
+    qDebug("AudioDeviceManager::setOutputDeviceInfo: index: %d device: %s updated",
+            outputDeviceIndex, qPrintable(deviceName));
+}
+
+void AudioDeviceManager::applyOutputDeviceInfo(AudioOutputDevice *audioOutput, const OutputDeviceInfo& deviceInfo)
+{
+    // the device keeps these values and applies them again at its next start (a restart makes a new network sink)
     audioOutput->setUdpCopyToUDP(deviceInfo.copyToUDP);
     audioOutput->setUdpDestination(deviceInfo.udpAddress, deviceInfo.udpPort);
     audioOutput->setUdpUseRTP(deviceInfo.udpUseRTP);
@@ -770,9 +785,6 @@ void AudioDeviceManager::setOutputDeviceInfo(int outputDeviceIndex, const Output
     audioOutput->setFileRecordName(deviceInfo.fileRecordName);
     audioOutput->setRecordToFile(deviceInfo.recordToFile);
     audioOutput->setRecordSilenceTime(deviceInfo.recordSilenceTime);
-
-    qDebug("AudioDeviceManager::setOutputDeviceInfo: index: %d device: %s updated",
-            outputDeviceIndex, qPrintable(deviceName));
 }
 
 void AudioDeviceManager::unsetOutputDeviceInfo(int outputDeviceIndex)
@@ -800,8 +812,15 @@ void AudioDeviceManager::unsetOutputDeviceInfo(int outputDeviceIndex)
         return;
     }
 
-    stopAudioOutput(outputDeviceIndex);
-    startAudioOutput(outputDeviceIndex);
+    // back to the defaults: the device would otherwise apply its kept values again at the restart
+    applyOutputDeviceInfo(m_audioOutputs[outputDeviceIndex], OutputDeviceInfo());
+
+    // an idle device is left stopped (see setOutputDeviceInfo)
+    if ((outputDeviceIndex == -1) || (m_audioOutputs[outputDeviceIndex]->getNbFifos() > 0))
+    {
+        stopAudioOutput(outputDeviceIndex);
+        startAudioOutput(outputDeviceIndex);
+    }
 }
 
 void AudioDeviceManager::unsetInputDeviceInfo(int inputDeviceIndex)
@@ -829,8 +848,12 @@ void AudioDeviceManager::unsetInputDeviceInfo(int inputDeviceIndex)
         return;
     }
 
-    stopAudioInput(inputDeviceIndex);
-    startAudioInput(inputDeviceIndex);
+    // an idle device is left stopped (see setInputDeviceInfo)
+    if ((inputDeviceIndex == -1) || (m_audioInputs[inputDeviceIndex]->getNbFifos() > 0))
+    {
+        stopAudioInput(inputDeviceIndex);
+        startAudioInput(inputDeviceIndex);
+    }
 }
 
 void AudioDeviceManager::inputInfosCleanup()
@@ -978,12 +1001,20 @@ bool AudioDeviceManager::handleMessage(const Message& msg)
         int sampleRate = report.getSampleRate();
         qDebug("AudioDeviceManager::handleMessage: AudioInputDevice::MsgReportSampleRate: device(%d) %s: rate: %d",
             deviceIndex, qPrintable(deviceName), sampleRate);
-        m_audioInputInfos[deviceName].sampleRate = sampleRate;
+        // Store under this manager's name for the index: the report of the system default device (-1) names the
+        // real device, whose own entry holds that device's settings and is read by the channels opened on it
+        QString key;
+
+        if (!getInputDeviceName(deviceIndex, key)) {
+            key = deviceName;
+        }
+
+        m_audioInputInfos[key].sampleRate = sampleRate;
 
         // send message to attached channels
         for (auto& messageQueue : m_inputDeviceSourceMessageQueues[deviceIndex])
         {
-            DSPConfigureAudio *msg = new DSPConfigureAudio(m_audioInputInfos[deviceName].sampleRate, DSPConfigureAudio::AudioInput);
+            DSPConfigureAudio *msg = new DSPConfigureAudio(sampleRate, DSPConfigureAudio::AudioInput);
             messageQueue->push(msg);
         }
 

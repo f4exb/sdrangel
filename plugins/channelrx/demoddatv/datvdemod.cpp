@@ -91,7 +91,7 @@ DATVDemod::~DATVDemod()
         stop();
     }
 
-    m_basebandSink->deleteLater();
+    delete m_basebandSink;
 }
 
 void DATVDemod::setDeviceAPI(DeviceAPI *deviceAPI)

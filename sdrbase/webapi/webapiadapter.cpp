@@ -501,7 +501,7 @@ int WebAPIAdapter::instanceAudioGet(
     *outputDevices->back()->getName() = AudioDeviceManager::m_defaultDeviceName;
     outputDevices->back()->setIndex(-1);
     outputDevices->back()->setSampleRate(outputDeviceInfo.sampleRate);
-    inputDevices->back()->setIsSystemDefault(0);
+    outputDevices->back()->setIsSystemDefault(0);
     outputDevices->back()->setDefaultUnregistered(found ? 0 : 1);
     outputDevices->back()->setCopyToUdp(outputDeviceInfo.copyToUDP ? 1 : 0);
     outputDevices->back()->setUdpUsesRtp(outputDeviceInfo.udpUseRTP ? 1 : 0);
@@ -700,7 +700,7 @@ int WebAPIAdapter::instanceAudioOutputDelete(
         return 404;
     }
 
-    dspEngine->getAudioDeviceManager()->unsetInputDeviceInfo(deviceIndex);
+    dspEngine->getAudioDeviceManager()->unsetOutputDeviceInfo(deviceIndex);
     dspEngine->getAudioDeviceManager()->getOutputDeviceInfo(deviceName, outputDeviceInfo);
 
     response.setSampleRate(outputDeviceInfo.sampleRate);

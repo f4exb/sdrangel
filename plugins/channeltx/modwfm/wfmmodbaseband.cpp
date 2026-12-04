@@ -202,6 +202,10 @@ void WFMModBaseband::applySettings(const QStringList& settingsKeys, const WFMMod
         if (getAudioSampleRate() != audioSampleRate) {
             m_source.applyAudioSampleRate(audioSampleRate);
         }
+
+        if (settings.m_modAFInput == WFMModSettings::WFMModInputAudio) {
+            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        }
     }
 
     if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
@@ -213,6 +217,19 @@ void WFMModBaseband::applySettings(const QStringList& settingsKeys, const WFMMod
             audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         } else {
             audioDeviceManager->removeAudioSource(getAudioFifo());
+        }
+    }
+
+    if ((settingsKeys.contains("feedbackAudioDeviceName") && settings.m_feedbackAudioDeviceName != m_settings.m_feedbackAudioDeviceName) || force)
+    {
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_feedbackAudioDeviceName);
+        audioDeviceManager->removeAudioSink(m_source.getFeedbackAudioFifo());
+        audioDeviceManager->addAudioSink(m_source.getFeedbackAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
+
+        if (getFeedbackAudioSampleRate() != audioSampleRate) {
+            m_source.applyFeedbackAudioSampleRate(audioSampleRate);
         }
     }
 

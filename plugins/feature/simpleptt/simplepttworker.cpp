@@ -124,7 +124,7 @@ void SimplePTTWorker::applySettings(const SimplePTTSettings& settings, const QLi
 {
     qDebug() << "SimplePTTWorker::applySettings:" << settings.getDebugString(settingsKeys, force) << " force: " << force;
 
-    if (settingsKeys.contains("audioDeviceName") || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
         QMutexLocker mlock(&m_mutex);
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
@@ -133,6 +133,10 @@ void SimplePTTWorker::applySettings(const SimplePTTSettings& settings, const QLi
         m_audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceIndex);
         m_voxHoldCount = 0;
         m_voxState = false;
+
+        if (settings.m_vox) {
+            audioDeviceManager->addAudioSource(&m_audioFifo, getInputMessageQueue(), audioDeviceIndex);
+        }
     }
 
     if (settingsKeys.contains("vox") || force)
@@ -153,7 +157,7 @@ void SimplePTTWorker::applySettings(const SimplePTTSettings& settings, const QLi
 
         if (settings.m_vox)
         {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
             audioDeviceManager->addAudioSource(&m_audioFifo, getInputMessageQueue(), audioDeviceIndex);
         }
         else

@@ -165,6 +165,7 @@ private:
 
     void startAudioOutput(int outputDeviceIndex);
     void stopAudioOutput(int outputDeviceIndex);
+    void applyOutputDeviceInfo(AudioOutputDevice *audioOutput, const OutputDeviceInfo& deviceInfo);
     void startAudioInput(int inputDeviceIndex);
     void stopAudioInput(int inputDeviceIndex);
 

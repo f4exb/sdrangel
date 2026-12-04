@@ -214,11 +214,17 @@ void AudioOutput::applySettings(const AudioOutputSettings& settings, const QList
 
     if (settingsKeys.contains("deviceName") || force)
     {
+        QMutexLocker mutexLocker(&m_mutex); // start() and stop() use the index and m_running on the DSP thread
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         m_audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_deviceName);
         //qDebug("AMDemod::applySettings: audioDeviceName: %s audioDeviceIndex: %d", qPrintable(settings.m_audioDeviceName), audioDeviceIndex);
-        audioDeviceManager->removeAudioSink(&m_audioFifo);
-        audioDeviceManager->addAudioSink(&m_audioFifo, getInputMessageQueue(), m_audioDeviceIndex);
+
+        if (m_running)
+        {
+            audioDeviceManager->removeAudioSink(&m_audioFifo);
+            audioDeviceManager->addAudioSink(&m_audioFifo, getInputMessageQueue(), m_audioDeviceIndex);
+        }
+
         m_sampleRate = audioDeviceManager->getOutputSampleRate(m_audioDeviceIndex);
         forwardChange = true;
     }

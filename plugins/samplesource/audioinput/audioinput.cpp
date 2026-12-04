@@ -104,7 +104,18 @@ bool AudioInput::start()
     qDebug() << "AudioInput::start";
 
     AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    AudioDeviceManager::InputDeviceInfo deviceInfo;
+
+    // the rate of the settings: not stored by applySettings while the device had no entry yet (never started)
+    if ((m_settings.m_sampleRate > 0)
+        && (!audioDeviceManager->getInputDeviceInfo(m_settings.m_deviceName, deviceInfo) || (deviceInfo.sampleRate != m_settings.m_sampleRate)))
+    {
+        deviceInfo.sampleRate = m_settings.m_sampleRate;
+        audioDeviceManager->setInputDeviceInfo(m_audioDeviceIndex, deviceInfo);
+    }
+
     audioDeviceManager->addAudioSource(&m_fifo, getInputMessageQueue(), m_audioDeviceIndex);
+    audioDeviceManager->setInputDeviceVolume(m_settings.m_volume, m_audioDeviceIndex);
 
     m_workerThread = new QThread();
     m_workerThread->setObjectName("AudioInput");
@@ -240,6 +251,7 @@ void AudioInput::applySettings(const AudioInputSettings& settings, QList<QString
 
     if (settingsKeys.contains("deviceName") || settingsKeys.contains("sampleRate") || force)
     {
+        QMutexLocker mutexLocker(&m_mutex); // start() and stop() use the index and m_running on the DSP thread
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         m_audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_deviceName);
         AudioDeviceManager::InputDeviceInfo deviceInfo;
@@ -250,8 +262,12 @@ void AudioInput::applySettings(const AudioInputSettings& settings, QList<QString
             audioDeviceManager->setInputDeviceInfo(m_audioDeviceIndex, deviceInfo);
         }
 
-        audioDeviceManager->removeAudioSource(&m_fifo);
-        audioDeviceManager->addAudioSource(&m_fifo, getInputMessageQueue(), m_audioDeviceIndex);
+        if (m_running)
+        {
+            audioDeviceManager->removeAudioSource(&m_fifo);
+            audioDeviceManager->addAudioSource(&m_fifo, getInputMessageQueue(), m_audioDeviceIndex);
+        }
+
         m_sampleRate = audioDeviceManager->getInputSampleRate(m_audioDeviceIndex);
         qDebug("AudioInput::applySettings: audioDeviceName: %s audioDeviceIndex: %d sampleRate: %d",
             qPrintable(settings.m_deviceName), m_audioDeviceIndex, m_sampleRate);
@@ -264,9 +280,12 @@ void AudioInput::applySettings(const AudioInputSettings& settings, QList<QString
 
     if (settingsKeys.contains("volume") || force)
     {
+        QMutexLocker mutexLocker(&m_mutex);
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
 
-        if (audioDeviceManager->setInputDeviceVolume(settings.m_volume, m_audioDeviceIndex)) {
+        if (!m_running) { // the device is not open: start() applies the volume of the settings
+            qDebug("AudioInput::applySettings: volume %f applied at start", settings.m_volume);
+        } else if (audioDeviceManager->setInputDeviceVolume(settings.m_volume, m_audioDeviceIndex)) {
             qDebug("AudioInput::applySettings: set volume of %d to %f", m_audioDeviceIndex, settings.m_volume);
         } else {
             qWarning("AudioInput::applySettings: failed to set volume of %d to %f", m_audioDeviceIndex, settings.m_volume);
