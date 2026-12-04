@@ -5835,6 +5835,11 @@ bool WebAPIRequestMapper::getFeatureSettings(
             featureSettings->setDemodAnalyzerSettings(new SWGSDRangel::SWGDemodAnalyzerSettings());
             featureSettings->getDemodAnalyzerSettings()->fromJsonObject(settingsJsonObject);
         }
+        else if (featureSettingsKey == "DenoiserSettings")
+        {
+            featureSettings->setDenoiserSettings(new SWGSDRangel::SWGDenoiserSettings());
+            featureSettings->getDenoiserSettings()->fromJsonObject(settingsJsonObject);
+        }
         else if (featureSettingsKey == "FreqDisplaySettings")
         {
             featureSettings->setFreqDisplaySettings(new SWGSDRangel::SWGFreqDisplaySettings());
@@ -5871,6 +5876,7 @@ bool WebAPIRequestMapper::getFeatureSettings(
             featureSettings->getMessageCenterSettings()->init();
             featureSettings->getMessageCenterSettings()->fromJsonObject(settingsJsonObject);
         }
+
         else if (featureSettingsKey == "PERTesterSettings")
         {
             featureSettings->setPerTesterSettings(new SWGSDRangel::SWGPERTesterSettings());
