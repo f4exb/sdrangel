@@ -642,26 +642,10 @@ void WDSPRxGUI::applySettings(const QStringList& settingsKeys, bool force)
 	}
 }
 
-uint32_t WDSPRxGUI::getValidAudioSampleRate() const
-{
-    // When not running, m_wdspRx->getAudioSampleRate() will return 0, but we
-    // want a valid value to initialise the GUI, to allow a user to preselect settings
-    int sr = m_wdspRx->getAudioSampleRate();
-    if (sr == 0)
-    {
-        if (m_audioSampleRate > 0) {
-            sr = m_audioSampleRate;
-        } else {
-            sr = 48000;
-        }
-    }
-    return sr;
-}
-
 unsigned int WDSPRxGUI::spanLog2Max() const
 {
     unsigned int spanLog2 = 0;
-    for (; getValidAudioSampleRate() / (1<<spanLog2) >= 1000; spanLog2++);
+    for (; WDSPRxSink::getWdspSampleRate() / (1<<spanLog2) >= 1000; spanLog2++);
     return spanLog2 == 0 ? 0 : spanLog2-1;
 }
 
@@ -672,10 +656,11 @@ void WDSPRxGUI::applyBandwidths(unsigned int spanLog2, bool force)
     unsigned int limit = s2max < 1 ? 0 : s2max - 1;
     ui->spanLog2->setMaximum(limit);
     bool dsb = ui->dsb->isChecked();
-    m_spectrumRate = getValidAudioSampleRate() / (1<<spanLog2);
+    // The spectrum and the filters are WDSP's, at its own rate (the audio rate only sets the output resampler)
+    m_spectrumRate = WDSPRxSink::getWdspSampleRate() / (1<<spanLog2);
     int bw = ui->BW->value();
     int lw = ui->lowCut->value();
-    int bwMax = getValidAudioSampleRate() / (100*(1<<spanLog2));
+    int bwMax = WDSPRxSink::getWdspSampleRate() / (100*(1<<spanLog2));
     int tickInterval = m_spectrumRate / 1200;
     tickInterval = tickInterval == 0 ? 1 : tickInterval;
 

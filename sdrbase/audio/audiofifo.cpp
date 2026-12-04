@@ -25,6 +25,9 @@
 #define MIN(x, y) ((x) < (y) ? (x) : (y))
 
 AudioFifo::AudioFifo() :
+	m_refused(0),
+	m_refusedAtRunStart(0),
+	m_overflowing(false),
 	m_fifo(nullptr),
 	m_sampleSize(sizeof(AudioSample))
 {
@@ -35,6 +38,9 @@ AudioFifo::AudioFifo() :
 }
 
 AudioFifo::AudioFifo(uint32_t numSamples) :
+	m_refused(0),
+	m_refusedAtRunStart(0),
+	m_overflowing(false),
 	m_fifo(nullptr),
     m_sampleSize(sizeof(AudioSample))
 {
@@ -90,6 +96,7 @@ uint32_t AudioFifo::write(const quint8* data, uint32_t numSamples)
 		if (isFull())
 		{
 			m_mutex.unlock();
+			countWrite(numSamples, total - remaining);
 
 			if (total - remaining > 0) {
 				emit dataReady();
@@ -109,13 +116,11 @@ uint32_t AudioFifo::write(const quint8* data, uint32_t numSamples)
 	}
 
 	m_mutex.unlock();
+	countWrite(numSamples, total);
 
 	emit dataReady();
 
-	if (total < numSamples)
-	{
-		qCritical("AudioFifo::write: (%s) overflow %u samples",
-			qPrintable(m_label), numSamples - total);
+	if (total < numSamples) {
 		emit overflow(numSamples - total);
 	}
 
@@ -181,6 +186,7 @@ uint32_t AudioFifo::writeOne(const quint8* data)
 
     if (isFull())
     {
+        countWrite(1, 0);
         emit overflow(1);
         return 0;
     }
@@ -193,6 +199,7 @@ uint32_t AudioFifo::writeOne(const quint8* data)
     m_fill += 1;
 
 	m_mutex.unlock();
+	countWrite(1, 1);
 
 	emit dataReady();
 	return 1;
@@ -220,6 +227,49 @@ void AudioFifo::clear()
 	m_fill = 0;
 	m_head = 0;
 	m_tail = 0;
+}
+
+uint64_t AudioFifo::getRefused()
+{
+	QMutexLocker mutexLocker(&m_mutex);
+	return m_refused;
+}
+
+void AudioFifo::countWrite(uint32_t offered, uint32_t written)
+{
+	bool runStarted = false;
+	bool runEnded = false;
+	uint64_t runRefused = 0;
+
+	{
+		QMutexLocker mutexLocker(&m_mutex);
+
+		if (written < offered) // the rest of the write is refused: counted, the run logged once
+		{
+			if (!m_overflowing)
+			{
+				m_overflowing = true;
+				m_refusedAtRunStart = m_refused;
+				runStarted = true;
+			}
+
+			m_refused += offered - written;
+		}
+		else if (m_overflowing && (written > 0))
+		{
+			m_overflowing = false;
+			runEnded = true;
+			runRefused = m_refused - m_refusedAtRunStart;
+		}
+	}
+
+	if (runStarted) {
+		qWarning("AudioFifo::write: (%s) full: audio dropped (%u of %u samples written)", qPrintable(m_label), written, offered);
+	}
+
+	if (runEnded) {
+		qWarning("AudioFifo::write: (%s) writing again: %llu samples dropped", qPrintable(m_label), static_cast<unsigned long long>(runRefused));
+	}
 }
 
 bool AudioFifo::create(uint32_t numSamples)

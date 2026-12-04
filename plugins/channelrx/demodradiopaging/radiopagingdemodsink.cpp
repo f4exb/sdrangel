@@ -283,7 +283,7 @@ RadioPagingDemodSink::RadioPagingDemodSink() :
     m_magsqSum(0.0),
     m_magsqPeak(0.0),
     m_magsqCount(0),
-    m_audioBufferFill(0),
+    m_audioWriter(&m_audioFifo, 1.0),
     m_audioSampleRate(48000),
     m_audioDistance(1.0f),
     m_audioDistanceRemain(1.0f),
@@ -292,7 +292,6 @@ RadioPagingDemodSink::RadioPagingDemodSink() :
     m_dcOut(0.0f),
     m_statusCount(0)
 {
-    m_audioBuffer.resize(m_audioSampleRate / 50); // 20 ms
     m_scopeBuffer.resize(m_scopeBufferSize);
     m_audioInterpolator.create(16, RadioPagingDemodSettings::m_channelSampleRate, voiceCutoff);
 
@@ -726,12 +725,7 @@ void RadioPagingDemodSink::applyAudioSampleRate(int sampleRate)
 
     closeAudio();
 
-    if (sampleRate != m_audioSampleRate) { // setSize empties the FIFO: only when the rate changes
-        m_audioFifo.setSize(sampleRate);
-    }
-
-    m_audioBuffer.resize(std::max(1, sampleRate / 50)); // 20 ms blocks
-    m_audioBufferFill = 0;
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioDistance = (Real) RadioPagingDemodSettings::m_channelSampleRate / (Real) sampleRate;
     m_audioDistanceRemain = m_audioDistance;
     m_audioSampleRate = sampleRate;
@@ -882,14 +876,7 @@ void RadioPagingDemodSink::pushAudio(Real sample)
     Real v = sample * m_settings.m_volume * std::numeric_limits<int16_t>::max();
     qint16 s = (qint16) std::max<Real>(std::numeric_limits<int16_t>::min(), std::min<Real>(std::numeric_limits<int16_t>::max(), v));
 
-    m_audioBuffer[m_audioBufferFill].l = s;
-    m_audioBuffer[m_audioBufferFill].r = s;
-
-    if (++m_audioBufferFill >= m_audioBuffer.size())
-    {
-        m_audioFifo.write((const quint8*) &m_audioBuffer[0], m_audioBufferFill);
-        m_audioBufferFill = 0;
-    }
+    m_audioWriter.push(AudioSample{s, s});
 }
 
 // The rest of the voice is output, then nothing until the next voice page
@@ -899,15 +886,10 @@ void RadioPagingDemodSink::closeAudio()
         return;
     }
 
-    if (m_audioBufferFill > 0)
-    {
-        m_audioFifo.write((const quint8*) &m_audioBuffer[0], m_audioBufferFill);
-        m_audioBufferFill = 0;
-    }
-
     // 50 ms of silence after the voice: the output reads whole blocks, so the end of the voice is played
     std::vector<AudioSample> silence(m_audioSampleRate / 20, AudioSample{0, 0});
-    m_audioFifo.write((const quint8*) silence.data(), silence.size());
+    m_audioWriter.push(silence.data(), (unsigned int) silence.size());
+    m_audioWriter.flush();
     m_audioOpen = false;
     finishVoiceRecording();
 }

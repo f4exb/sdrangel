@@ -46,7 +46,7 @@ SSBDemodSink::SSBDemodSink() :
         m_squelchDelayLine(2*48000),
         m_audioActive(false),
         m_spectrumSink(nullptr),
-        m_audioFifo(24000),
+        m_audioWriter(&m_audioFifo, 1.0),
         m_audioSampleRate(48000)
 {
 	m_Bandwidth = 5000;
@@ -56,8 +56,6 @@ SSBDemodSink::SSBDemodSink() :
 	m_channelSampleRate = 48000;
 	m_channelFrequencyOffset = 0;
 
-	m_audioBuffer.resize(m_audioSampleRate / 10);
-	m_audioBufferFill = 0;
 	m_undersampleCount = 0;
 	m_sum = 0;
 
@@ -212,8 +210,11 @@ void SSBDemodSink::processOneSample(Complex &ci)
             m_demodBuffer[m_demodBufferFill++] = (z.real() + z.imag()) * 0.7;
         }
 
-        m_audioBuffer[m_audioBufferFill].l = m_audioMute ? 0 : sample_l;
-        m_audioBuffer[m_audioBufferFill].r = m_audioMute ? 0 : sample_r;
+        if (m_audioMute) {
+            m_audioWriter.push(AudioSample{0, 0});
+        } else {
+            m_audioWriter.push(AudioSample{sample_l, sample_r});
+        }
 
         if (m_demodBufferFill >= m_demodBuffer.size())
         {
@@ -237,19 +238,6 @@ void SSBDemodSink::processOneSample(Complex &ci)
             }
 
             m_demodBufferFill = 0;
-        }
-
-        ++m_audioBufferFill;
-
-        if (m_audioBufferFill >= m_audioBuffer.size())
-        {
-            std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-            if (res != m_audioBufferFill) {
-                qDebug("SSBDemodSink::processOneSample: %lu/%lu samples written", res, m_audioBufferFill);
-            }
-
-            m_audioBufferFill = 0;
         }
     }
 
@@ -320,10 +308,8 @@ void SSBDemodSink::applyAudioSampleRate(int sampleRate)
         m_agcThresholdGate = agcThresholdGate;
     }
 
-    m_audioFifo.setSize(sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
-    m_audioBuffer.resize(sampleRate / 10);
-    m_audioBufferFill = 0;
 
     QList<ObjectPipe*> pipes;
     MainCore::instance()->getMessagePipes().getMessagePipes(m_channel, "reportdemod", pipes);

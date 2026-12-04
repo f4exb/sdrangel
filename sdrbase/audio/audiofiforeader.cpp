@@ -30,6 +30,7 @@ const double kFitMinSeconds = 10.0;
 const double kSlewPerSecond = 20e-6;        // the ratio moves by 20 ppm per second (no audible wobble)
 const double kSlewSeconds = 10.0;           // plus a tenth of a larger difference per second (a smooth glide)
 const int64_t kSettledMs = 500;             // a FIFO that stopped growing for longer than any write interval
+const int64_t kOutputStallMs = 500;         // the output did not read for that long: what it held meanwhile is late
 const int64_t kBlockMs = 10000;             // reserve checked on its lowest value over 10 s
 const double kBand = 0.5;                   // no correction while the reserve is within +-50 %
 const double kCorrectionSeconds = 60.0;     // a reserve error is removed over a minute
@@ -143,6 +144,7 @@ const std::vector<float>& AudioFifoReader::coefficients()
 
 AudioFifoReader::AudioFifoReader(AudioFifo *fifo, unsigned int sampleRate) :
     m_fifo(fifo),
+    m_sampleRate(0),
     m_sinkBufferFrames(0)
 {
     m_stalls = 0;
@@ -151,7 +153,15 @@ AudioFifoReader::AudioFifoReader(AudioFifo *fifo, unsigned int sampleRate) :
 
 void AudioFifoReader::reset(unsigned int sampleRate)
 {
-    m_sampleRate = sampleRate > 0 ? sampleRate : 48000;
+    unsigned int newRate = sampleRate > 0 ? sampleRate : 48000;
+
+    // the output starts again at another rate: what the FIFO holds was written for the old one. Its producer drops it
+    // too once it is told the new rate, but a sink that pulls at once would start on it
+    if ((m_sampleRate != 0) && (newRate != m_sampleRate)) {
+        m_fifo->drain(m_fifo->fill());
+    }
+
+    m_sampleRate = newRate;
     m_reserve = (double) m_reserveMs * m_sampleRate / 1000.0;
     m_started = false;
     m_lastUpdateMs = -1;
@@ -159,6 +169,8 @@ void AudioFifoReader::reset(unsigned int sampleRate)
     m_drift = 0.0;
     m_correction = 0.0;
     m_inputTotal = 0.0;
+    m_refusedBase = m_fifo->getRefused();
+    m_lastRefused = m_refusedBase;
     m_inputFit.clear();
     m_startMs = 0;
     m_lastRatioMs = 0;
@@ -167,6 +179,7 @@ void AudioFifoReader::reset(unsigned int sampleRate)
     m_lastArrivalMs = -1;
     m_blockStartMs = 0;
     m_blockMin = std::numeric_limits<double>::infinity();
+    m_afterOutputStall = false;
     clearHistory();
     resetStatus();
 }
@@ -196,21 +209,32 @@ void AudioFifoReader::update(int64_t nowMs)
         return;
     }
 
+    int64_t sinceLastMs = m_lastUpdateMs >= 0 ? nowMs - m_lastUpdateMs : 0;
+    // the first look after a reset (an output start): what the FIFO holds came before it, not in one write. A sink that
+    // pulls at once when started sees what its producer wrote for the old output, before the producer drops it
+    bool firstLook = m_lastUpdateMs < 0;
     m_lastUpdateMs = nowMs;
 
+    bool outputStalled = sinceLastMs >= kOutputStallMs;
     unsigned int fifoFill = m_fifo->fill();
+    uint64_t refused = m_fifo->getRefused(); // offered while the FIFO was full: the producer made it all the same
 
     if (fifoFill > m_lastFifoFill) // audio arrived since the last look
     {
-        m_maxArrival = std::max(m_maxArrival, fifoFill - m_lastFifoFill);
-        m_lastArrivalMs = nowMs;
-
-        if (m_started) { // input clock: total received, taken right after arrivals (no write pattern in it)
-            m_inputFit.add((nowMs - m_startMs) / 1000.0, m_inputTotal + fifoFill, kFitSeconds);
+        if (!outputStalled && !firstLook) { // what piled up while the output stalled (or before it started) is not one write
+            m_maxArrival = std::max(m_maxArrival, fifoFill - m_lastFifoFill);
         }
+
+        m_lastArrivalMs = nowMs;
+    }
+
+    // input clock: total offered (taken, in the FIFO and refused), right after arrivals (no write pattern in it)
+    if (m_started && ((fifoFill > m_lastFifoFill) || (refused > m_lastRefused))) {
+        m_inputFit.add((nowMs - m_startMs) / 1000.0, m_inputTotal + fifoFill + (double) (refused - m_refusedBase), kFitSeconds);
     }
 
     m_lastFifoFill = fifoFill;
+    m_lastRefused = refused;
 
     if (!m_started)
     {
@@ -219,7 +243,7 @@ void AudioFifoReader::update(int64_t nowMs)
         bool full = fifoFill >= m_reserve + m_sinkBufferFrames + m_maxArrival;
         bool settled = (fifoFill >= m_reserve) && (m_lastArrivalMs >= 0) && (nowMs - m_lastArrivalMs >= kSettledMs);
 
-        if (full || settled)
+        if ((full || settled) && !firstLook) // not on what came before the start alone
         {
             m_started = true;
             m_startMs = nowMs;
@@ -230,6 +254,23 @@ void AudioFifoReader::update(int64_t nowMs)
         }
 
         return;
+    }
+
+    if (outputStalled) // play fresh audio now, not what piled up meanwhile (the sink kept its own buffer)
+    {
+        double excess = reserveFrames() - (m_reserve + m_maxArrival); // the reserve and the largest write
+
+        if (excess > 0.0)
+        {
+            uint32_t drained = m_fifo->drain((uint32_t) std::min(excess, (double) fifoFill));
+            m_inputTotal += drained;
+            m_lastFifoFill = m_fifo->fill();
+        }
+
+        m_blockStartMs = nowMs;
+        m_blockMin = std::numeric_limits<double>::infinity();
+        m_correction = 0.0;
+        m_afterOutputStall = true; // the rest (up to one write, by where in the write cycle it came) at the block's end
     }
 
     double fill = reserveFrames();
@@ -250,18 +291,23 @@ void AudioFifoReader::update(int64_t nowMs)
         double e = m_blockMin - m_reserve;
         m_blockStartMs = nowMs;
         m_blockMin = std::numeric_limits<double>::infinity();
+        bool afterOutputStall = m_afterOutputStall;
+        m_afterOutputStall = false;
 
-        if (e > std::max(4.0 * m_reserve, 0.5 * m_sampleRate)) // far too much (the output stalled): drop to the reserve once
+        // far too much (the output stalled), or more than the band left by an output stall: drop to the reserve once
+        if ((e > std::max(4.0 * m_reserve, 0.5 * m_sampleRate)) || (afterOutputStall && (e > kBand * m_reserve)))
         {
-            m_fifo->drain((uint32_t) e);
-            m_inputTotal += e;
+            m_inputTotal += m_fifo->drain((uint32_t) e);
             m_correction = 0.0;
         }
         else if (std::fabs(e) > kBand * m_reserve)
         {
-            // near: slowly, as much as an output clock error; far: proportional, removed in a minute
-            double limit = std::fabs(e) > 2.0 * m_reserve ? kRatioLimit : kCorrectionLimit;
-            m_correction = std::max(-limit, std::min(limit, e / (m_sampleRate * kCorrectionSeconds)));
+            // near: slowly, as much as an output clock error; beyond twice the reserve: that part removed in a minute,
+            // on top (continuous: a little more reserve never jumps the correction)
+            double a = std::fabs(e);
+            double c = std::max(std::min(a / (m_sampleRate * kCorrectionSeconds), kCorrectionLimit),
+                                (a - 2.0 * m_reserve) / (m_sampleRate * kCorrectionSeconds));
+            m_correction = std::copysign(std::min(c, kRatioLimit), e);
         }
         else
         {
@@ -376,7 +422,10 @@ void AudioFifoReader::stall()
     m_stalls++;
     m_correction = 0.0; // the clock difference is kept for the next start
     m_inputTotal = 0.0;
+    m_refusedBase = m_fifo->getRefused();
+    m_lastRefused = m_refusedBase;
     m_inputFit.clear();
+    m_afterOutputStall = false;
     clearHistory();
 }
 

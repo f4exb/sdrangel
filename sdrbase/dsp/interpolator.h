@@ -39,6 +39,13 @@ public:
 	void createKaiser(int phaseSteps, double sampleRate, double passband, double stopband, double attenuationdB);
 	void free();
 
+	// Only stores a sample in the filter's history, no output: for a caller that bypasses the interpolator (at a
+	// distance of 1) but may use it later, which then goes on from recent samples and not from stale ones or zeros
+	void push(const Complex& next)
+	{
+		advanceFilter(next);
+	}
+
 	// Original code allowed for upsampling, but was never used that way
 	// The decimation factor should always be lower than 2 for proper work
 	bool decimate(Real *distance, const Complex& next, Complex* result)

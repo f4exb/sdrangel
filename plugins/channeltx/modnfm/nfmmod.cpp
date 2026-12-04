@@ -517,6 +517,9 @@ void NFMMod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("modAFInput")) {
         settings.m_modAFInput = (NFMModSettings::NFMModInputAF) response.getNfmModSettings()->getModAfInput();
     }
+    if (channelSettingsKeys.contains("audioDeviceName")) {
+        settings.m_audioDeviceName = *response.getNfmModSettings()->getAudioDeviceName();
+    }
     if (channelSettingsKeys.contains("playLoop")) {
         settings.m_playLoop = response.getNfmModSettings()->getPlayLoop() != 0;
     }

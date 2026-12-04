@@ -42,6 +42,8 @@ SWGILSDemodSettings::SWGILSDemodSettings() {
     m_volume_isSet = false;
     audio_mute = 0;
     m_audio_mute_isSet = false;
+    audio_device_name = nullptr;
+    m_audio_device_name_isSet = false;
     average = 0;
     m_average_isSet = false;
     ddm_units = 0;
@@ -120,6 +122,8 @@ SWGILSDemodSettings::init() {
     m_volume_isSet = false;
     audio_mute = 0;
     m_audio_mute_isSet = false;
+    audio_device_name = new QString("");
+    m_audio_device_name_isSet = false;
     average = 0;
     m_average_isSet = false;
     ddm_units = 0;
@@ -187,6 +191,9 @@ SWGILSDemodSettings::cleanup() {
 
 
 
+    if(audio_device_name != nullptr) { 
+        delete audio_device_name;
+    }
 
 
 
@@ -263,6 +270,8 @@ SWGILSDemodSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&volume, pJson["volume"], "float", "");
     
     ::SWGSDRangel::setValue(&audio_mute, pJson["audioMute"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&audio_device_name, pJson["audioDeviceName"], "QString", "QString");
     
     ::SWGSDRangel::setValue(&average, pJson["average"], "qint32", "");
     
@@ -356,6 +365,9 @@ SWGILSDemodSettings::asJsonObject() {
     }
     if(m_audio_mute_isSet){
         obj->insert("audioMute", QJsonValue(audio_mute));
+    }
+    if(audio_device_name != nullptr && *audio_device_name != QString("")){
+        toJsonValue(QString("audioDeviceName"), audio_device_name, obj, QString("QString"));
     }
     if(m_average_isSet){
         obj->insert("average", QJsonValue(average));
@@ -513,6 +525,16 @@ void
 SWGILSDemodSettings::setAudioMute(qint32 audio_mute) {
     this->audio_mute = audio_mute;
     this->m_audio_mute_isSet = true;
+}
+
+QString*
+SWGILSDemodSettings::getAudioDeviceName() {
+    return audio_device_name;
+}
+void
+SWGILSDemodSettings::setAudioDeviceName(QString* audio_device_name) {
+    this->audio_device_name = audio_device_name;
+    this->m_audio_device_name_isSet = true;
 }
 
 qint32
@@ -819,6 +841,9 @@ SWGILSDemodSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_audio_mute_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(audio_device_name && *audio_device_name != QString("")){
             isObjectUpdated = true; break;
         }
         if(m_average_isSet){

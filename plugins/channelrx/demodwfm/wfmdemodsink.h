@@ -27,6 +27,7 @@
 #include "dsp/fftfilt.h"
 #include "dsp/phasediscri.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "wfmdemodsettings.h"
 
@@ -113,10 +114,8 @@ private:
 	MovingAverageUtil<Real, double, 16> m_movingAverage;
 	Real m_fmExcursion;
 
-	AudioVector m_audioBuffer;
-	std::size_t m_audioBufferFill;
-
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter;
 	PhaseDiscriminators m_phaseDiscri;
 
     QVector<qint16> m_demodBuffer;

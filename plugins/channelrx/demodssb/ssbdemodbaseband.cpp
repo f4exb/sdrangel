@@ -142,17 +142,22 @@ bool SSBDemodBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
-    else if (DSPConfigureAudio::match(cmd))
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
     {
-        DSPConfigureAudio& cfg = (DSPConfigureAudio&) cmd;
-        unsigned int audioSampleRate = cfg.getSampleRate();
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int deviceSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+        unsigned int audioSampleRate = deviceSampleRate > 0 ? static_cast<unsigned int>(deviceSampleRate) : 0;
 
-        if (m_audioSampleRate != audioSampleRate)
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0) && (m_audioSampleRate != audioSampleRate))
         {
             qDebug("SSBDemodBaseband::handleMessage: DSPConfigureAudio: new sample rate %d",audioSampleRate);
             m_sink.applyAudioSampleRate(audioSampleRate);
             m_channelizer.setChannelization(audioSampleRate, m_settings.m_inputFrequencyOffset);
             m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
+            m_channelSampleRate = m_channelizer.getChannelSampleRate();
             m_audioSampleRate = audioSampleRate;
 
             if (getMessageQueueToGUI())
@@ -212,6 +217,7 @@ void SSBDemodBaseband::applySettings(const QStringList& settingsKeys, const SSBD
             m_sink.applyAudioSampleRate(audioSampleRate);
             m_channelizer.setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
             m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
+            m_channelSampleRate = m_channelizer.getChannelSampleRate();
             m_audioSampleRate = audioSampleRate;
 
             if (getMessageQueueToGUI())

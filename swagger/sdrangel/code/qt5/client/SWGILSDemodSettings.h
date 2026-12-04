@@ -66,6 +66,9 @@ public:
     qint32 getAudioMute();
     void setAudioMute(qint32 audio_mute);
 
+    QString* getAudioDeviceName();
+    void setAudioDeviceName(QString* audio_device_name);
+
     qint32 getAverage();
     void setAverage(qint32 average);
 
@@ -174,6 +177,9 @@ private:
 
     qint32 audio_mute;
     bool m_audio_mute_isSet;
+
+    QString* audio_device_name;
+    bool m_audio_device_name_isSet;
 
     qint32 average;
     bool m_average_isSet;

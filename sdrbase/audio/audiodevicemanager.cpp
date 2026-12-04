@@ -959,12 +959,20 @@ bool AudioDeviceManager::handleMessage(const Message& msg)
         int sampleRate = report.getSampleRate();
         qDebug("AudioDeviceManager::handleMessage: AudioOutputDevice::MsgReportSampleRate: device(%d) %s: rate: %d",
             deviceIndex, qPrintable(deviceName), sampleRate);
-        m_audioOutputInfos[deviceName].sampleRate = sampleRate;
+        // Store under this manager's name for the index: the report of the system default device (-1) names the
+        // real device, whose own entry holds that device's settings and is read by the channels opened on it
+        QString key;
+
+        if (!getOutputDeviceName(deviceIndex, key)) {
+            key = deviceName;
+        }
+
+        m_audioOutputInfos[key].sampleRate = sampleRate;
 
         // send message to attached channels
         for (auto& messageQueue : m_outputDeviceSinkMessageQueues[deviceIndex])
         {
-            DSPConfigureAudio *msg = new DSPConfigureAudio(m_audioOutputInfos[deviceName].sampleRate, DSPConfigureAudio::AudioOutput);
+            DSPConfigureAudio *msg = new DSPConfigureAudio(sampleRate, DSPConfigureAudio::AudioOutput);
             messageQueue->push(msg);
         }
 
