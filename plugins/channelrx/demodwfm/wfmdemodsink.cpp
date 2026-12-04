@@ -17,6 +17,7 @@
 
 #include <stdio.h>
 #include <complex.h>
+#include <algorithm>
 
 #include <QTime>
 #include <QDebug>
@@ -114,7 +115,8 @@ void WFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
 
 			if (m_interpolator.decimate(&m_interpolatorDistanceRemain, e, &ci))
 			{
-				qint16 sample = (qint16)(ci.real() * 3276.8f * m_settings.m_volume);
+				// saturate: a float beyond the int16 range wraps around
+				qint16 sample = (qint16) std::clamp(ci.real() * 3276.8f * m_settings.m_volume, -32768.0f, 32767.0f);
 				qint16 audio = m_settings.m_audioMute ? 0 : sample;
 				m_audioWriter.push(AudioSample{audio, audio});
 
