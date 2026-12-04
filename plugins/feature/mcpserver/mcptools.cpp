@@ -3579,6 +3579,68 @@ void MCPTools::registerPresetTools()
             result["created"] = !exists;
             return result;
         });
+
+    add("rename_configuration",
+        "Rename a configuration, or move it to another group. The configurations dialog lists "
+        "configurations ordered by group then name, and the Web API cannot set that order, so a "
+        "rename is how an entry is placed where it is wanted.",
+        schema({
+            {"groupName", strProp("Current group name")},
+            {"name", strProp("Current configuration name")},
+            {"newName", strProp("New configuration name")},
+            {"newGroup", strProp("New group name. Optional: the group is left unchanged when omitted")}
+        }, {"groupName", "name", "newName"}),
+        [this](const QJsonObject& args)
+        {
+            const QString groupName = argString(args, "groupName");
+            const QString name = argString(args, "name");
+            const QString newName = argString(args, "newName");
+            const QString newGroup = argString(args, "newGroup", false);
+
+            MainCore *mainCore = MainCore::instance();
+            const Configuration *found = mainCore->getMutableSettings().getConfiguration(groupName, name);
+
+            if (found == nullptr) {
+                throw MCPToolError(QString("There is no configuration [%1, %2]").arg(groupName).arg(name));
+            }
+
+            Configuration *configuration = const_cast<Configuration *>(found);
+            configuration->setDescription(newName);
+
+            if (!newGroup.isEmpty()) {
+                configuration->setGroup(newGroup);
+            }
+
+            mainCore->getMutableSettings().save();
+
+            QJsonObject result;
+            result["groupName"] = configuration->getGroup();
+            result["name"] = configuration->getDescription();
+            return result;
+        });
+
+    add("delete_configuration",
+        "Delete a configuration. The configurations dialog offers the same operation.",
+        schema({
+            {"groupName", strProp("Configuration group name")},
+            {"name", strProp("Configuration name")}
+        }, {"groupName", "name"}),
+        [this](const QJsonObject& args)
+        {
+            const QString groupName = argString(args, "groupName");
+            const QString name = argString(args, "name");
+
+            SWGSDRangel::SWGConfigurationIdentifier response;
+            response.setGroupName(new QString(groupName));
+            response.setName(new QString(name));
+            SWGSDRangel::SWGErrorResponse error;
+            error.init();
+            check(m_adapter->instanceConfigurationDelete(response, error), error, "Delete configuration");
+
+            QJsonObject result;
+            result["deleted"] = true;
+            return result;
+        });
 }
 
 void MCPTools::registerWorkspaceTools()
