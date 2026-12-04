@@ -17,6 +17,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QDebug>
 
 #include <complex.h>
@@ -194,7 +196,8 @@ void AMDemodSink::processOneSample(Complex &ci)
         }
 
         Real attack = (m_squelchCount - 0.05f * m_audioSampleRate) / (0.05f * m_audioSampleRate);
-        sample = demod * StepFunctions::smootherstep(attack) * (m_audioSampleRate/24) * m_settings.m_volume;
+        Real audio = demod * StepFunctions::smootherstep(attack) * (m_audioSampleRate/24) * m_settings.m_volume;
+        sample = std::clamp(audio, -32768.0f, 32767.0f); // saturate: a float beyond the int16 range wraps around
     }
     else
     {
