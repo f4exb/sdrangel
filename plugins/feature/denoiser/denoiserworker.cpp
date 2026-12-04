@@ -18,6 +18,7 @@
 #include "dsp/wavfilerecord.h"
 #include "audio/audiodevicemanager.h"
 #include "dsp/dspengine.h"
+#include "dsp/dspcommands.h"
 #include "pipes/datapipes.h"
 #include "maincore.h"
 #include "rnnoise.h"
@@ -46,6 +47,8 @@ DenoiserWorker::DenoiserWorker(QObject *parent) :
     m_recordSilenceNbSamples(0),
     m_recordSilenceCount(0),
     m_nbBytes(0),
+    m_audioWriter(&m_audioFifo, 0.4), // 19200 frames at 48 kHz, as before
+    m_outputSampleRate(48000),
     m_rnnoiseIn{},
     m_rnnoiseOut{},
     m_rnnoiseFill(0),
@@ -67,8 +70,8 @@ DenoiserWorker::DenoiserWorker(QObject *parent) :
 {
 	m_audioBuffer.resize(4800);
 	m_audioBufferFill = 0;
-    m_audioFifo.setSize(4800 * 4);
     DSPEngine::instance()->getAudioDeviceManager()->addAudioSink(getAudioFifo(), getInputMessageQueue());
+    applyOutputSampleRate(DSPEngine::instance()->getAudioDeviceManager()->getOutputSampleRate());
     m_rnnoiseState = rnnoise_create(nullptr);
 }
 
@@ -174,12 +177,10 @@ void DenoiserWorker::flushAudio()
         std::fill_n(m_audioBuffer.begin(), m_audioBufferFill, AudioSample{0, 0});
     }
 
-    const std::size_t written = m_audioFifo.write(reinterpret_cast<const quint8*>(m_audioBuffer.data()), m_audioBufferFill);
-    if (written != m_audioBufferFill) 
-    {
-        qDebug("DenoiserWorker::flushAudio: %lu/%lu audio samples written", written, m_audioBufferFill);
-        m_audioFifo.clear();
+    for (std::size_t i = 0; i < m_audioBufferFill; i++) { // 20 ms blocks at the output's rate
+        m_audioRateConverter.push(m_audioBuffer[i], m_audioWriter);
     }
+
     m_audioBufferFill = 0;
 }
 
@@ -260,6 +261,22 @@ bool DenoiserWorker::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this feature just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_outputSampleRate))
+        {
+            applyOutputSampleRate(audioSampleRate);
+        }
+
+        return true;
+    }
 
     return false;
 }
@@ -326,7 +343,7 @@ void DenoiserWorker::applySettings(const DenoiserSettings& settings, const QStri
         unsigned int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
         qDebug() << "DenoiserWorker::applySettings: audio device name:" << settings.m_audioDeviceName
                     << " index:" << audioDeviceIndex << " sample rate:" << audioSampleRate;
-        // TODO: handle sample rate change
+        applyOutputSampleRate(audioSampleRate);
     }
 
     if (settingsKeys.contains("enableDenoiser") || settingsKeys.contains("denoiserType") ||
@@ -368,6 +385,8 @@ void DenoiserWorker::applySampleRate(int sampleRate)
     }
 
     m_sinkSampleRate = sampleRate;
+    m_audioWriter.discard(); // the previous channel's partial block is not played in front of the next one
+    applyAudioRates();
     resetNvidia();
     m_vst3Fill = 0;
     m_vst3FailureReported = false;
@@ -380,6 +399,24 @@ void DenoiserWorker::applySampleRate(int sampleRate)
 
         m_wavFileRecord->setSampleRate(m_sinkSampleRate);
     }
+}
+
+// The output device's rate (caller holds m_mutex, or the constructor)
+void DenoiserWorker::applyOutputSampleRate(int sampleRate)
+{
+    if (sampleRate <= 0) {
+        return;
+    }
+
+    m_outputSampleRate = sampleRate;
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
+    applyAudioRates();
+}
+
+// The channel's audio is played at the output's rate: resampled only when the two differ (caller holds m_mutex)
+void DenoiserWorker::applyAudioRates()
+{
+    m_audioRateConverter.setRates(m_sinkSampleRate, m_outputSampleRate, 0.5 * std::min(m_sinkSampleRate, m_outputSampleRate));
 }
 
 void DenoiserWorker::setVst3Effect(Vst3Effect *effect)

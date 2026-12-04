@@ -58,6 +58,7 @@ DATVDemodSink::DATVDemodSink() :
     m_udpStream(leansdr::tspacket::SIZE),
     m_videoThread(nullptr),
     m_audioFifo(48000),
+    m_audioSampleRate(48000),
     m_interpolatorDistance(0),
     m_interpolatorDistanceRemain(0),
     m_blnRenderingVideo(false),
@@ -117,10 +118,22 @@ void DATVDemodSink::SetVideoRender(DATVideoRender *screen)
 #ifndef SERVER_MODE
     m_videoRender = screen;
     m_videoRender->setAudioFIFO(&m_audioFifo);
+    m_videoRender->setAudioSampleRate(m_audioSampleRate);
     m_videoThread = new DATVideoRenderThread(m_videoRender, m_videoStream);
     m_videoThread->setObjectName("vtDATVDemodSink");
 #else
     (void) screen;
+#endif
+}
+
+// The renderer's thread makes the audio: it takes the new rate on its next packet
+void DATVDemodSink::setAudioSampleRate(int sampleRate)
+{
+    m_audioSampleRate = sampleRate;
+#ifndef SERVER_MODE
+    if (m_videoRender) {
+        m_videoRender->setAudioSampleRate(sampleRate);
+    }
 #endif
 }
 

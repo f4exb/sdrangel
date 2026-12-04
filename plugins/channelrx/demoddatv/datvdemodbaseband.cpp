@@ -144,6 +144,22 @@ bool DATVDemodBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink->getAudioSampleRate()))
+        {
+            m_sink->setAudioSampleRate(audioSampleRate);
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -168,6 +184,11 @@ void DATVDemodBaseband::applySettings(const QStringList& settingsKeys, const DAT
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);
         audioDeviceManager->addAudioSink(m_sink->getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
+
+        if ((audioSampleRate > 0) && (audioSampleRate != m_sink->getAudioSampleRate())) {
+            m_sink->setAudioSampleRate(audioSampleRate);
+        }
     }
 
     m_sink->applySettings(settingsKeys, settings, force);
@@ -177,6 +198,13 @@ void DATVDemodBaseband::applySettings(const QStringList& settingsKeys, const DAT
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
+}
+
+// Under the lock of the audio rate handlers: the renderer gets the rate the sink holds, not an older one
+void DATVDemodBaseband::SetVideoRender(DATVideoRender *objScreen)
+{
+    QMutexLocker mutexLocker(&m_mutex);
+    m_sink->SetVideoRender(objScreen);
 }
 
 int DATVDemodBaseband::getChannelSampleRate() const

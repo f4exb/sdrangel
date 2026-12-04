@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QDebug>
 
 #include "codec2/freedv_api.h"
@@ -142,7 +144,7 @@ FreeDVDemodSink::FreeDVDemodSink() :
         m_squelchDelayLine(2*48000),
         m_audioActive(false),
         m_spectrumSink(nullptr),
-        m_audioFifo(24000),
+        m_audioWriter(&m_audioFifo, 1.0),
         m_freeDV(nullptr),
         m_nSpeechSamples(0),
         m_nMaxModemSamples(0),
@@ -152,8 +154,6 @@ FreeDVDemodSink::FreeDVDemodSink() :
         m_modIn(nullptr),
         m_levelInNbSamples(480) // 10ms @ 48 kS/s
 {
-	m_audioBuffer.resize(1<<14);
-	m_audioBufferFill = 0;
 	m_undersampleCount = 0;
 
 	m_magsq = 0.0f;
@@ -326,20 +326,8 @@ void FreeDVDemodSink::calculateLevel(int16_t& sample)
 
 void FreeDVDemodSink::pushSampleToAudio(int16_t sample)
 {
-    m_audioBuffer[m_audioBufferFill].l = sample * m_volume;
-    m_audioBuffer[m_audioBufferFill].r = sample * m_volume;
-    ++m_audioBufferFill;
-
-    if (m_audioBufferFill >= m_audioBuffer.size())
-    {
-        std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill) {
-            qDebug("FreeDVDemodSink::pushSampleToAudio: %lu/%lu samples written", res, m_audioBufferFill);
-        }
-
-        m_audioBufferFill = 0;
-    }
+    qint16 audio = static_cast<qint16>(std::clamp(sample * m_volume, -32768.0f, 32767.0f));
+    m_audioRateConverter.push(AudioSample{audio, audio}, m_audioWriter);
 }
 
 void FreeDVDemodSink::applyChannelSettings(int channelSampleRate, int channnelFrequencyOffset, bool force)
@@ -375,9 +363,13 @@ void FreeDVDemodSink::applyAudioSampleRate(int sampleRate)
 
     qDebug("FreeDVDemodSink::applyAudioSampleRate: %d", sampleRate);
 
-    m_audioFifo.setSize(sampleRate);
-    m_audioResampler.setDecimation(sampleRate / m_speechSampleRate);
-    m_audioResampler.setAudioFilters(sampleRate, sampleRate, 250, 3300, 4.0f);
+    // A multiple of 8 kHz: speech upsampled by that whole factor to the device rate, as it always was.
+    // Any other rate: upsampled to 48 kHz, then one stage from 48 kHz to the device rate.
+    int speechOutRate = (sampleRate % m_speechSampleRate) == 0 ? sampleRate : 48000;
+    m_audioResampler.setDecimation(speechOutRate / m_speechSampleRate);
+    m_audioResampler.setAudioFilters(speechOutRate, speechOutRate, 250, 3300, 4.0f);
+    m_audioRateConverter.setRates(speechOutRate, sampleRate, 4000.0);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
 }
 

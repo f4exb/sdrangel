@@ -20,6 +20,8 @@
 #ifndef DATVIDEORENDER_H
 #define DATVIDEORENDER_H
 
+#include <atomic>
+
 #include <QEvent>
 #include <QIODevice>
 #include <QThread>
@@ -46,6 +48,7 @@ extern "C"
 }
 
 class AudioFifo;
+class AudioBlockWriter;
 
 struct DataTSMetaData2
 {
@@ -115,7 +118,9 @@ class DATVideoRender : public TVScreen
 
     void setFullScreen(bool blnFullScreen);
 
-    void setAudioFIFO(AudioFifo *fifo) { m_audioFifo = fifo; }
+    void setAudioFIFO(AudioFifo *fifo);
+    //! The output device rate, from any thread: the render thread applies it before its next packet
+    void setAudioSampleRate(int sampleRate) { m_pendingAudioSampleRate = sampleRate; }
     bool openStream(DATVideostream *objDevice);
     bool renderStream();
     bool closeStream(QIODevice *objDevice);
@@ -143,12 +148,15 @@ class DATVideoRender : public TVScreen
     AVCodecContext *m_audioDecoderCtx;
     AVFrame *m_frame;
     AudioFifo *m_audioFifo;
+    AudioBlockWriter *m_audioWriter;
     struct SwrContext* m_audioSWR;
     int m_audioSampleRate;
+    std::atomic<int> m_pendingAudioSampleRate;
     static const int m_audioFifoBufferSize = 16000;
     int16_t m_audioFifoBuffer[m_audioFifoBufferSize*2]; // 2 channels
     int m_audioFifoBufferIndex;
     bool m_audioMute;
+    bool m_audioMuteSeen; //!< the mute state the render thread acted on last
     bool m_videoMute;
     float m_audioVolume;
 
@@ -173,6 +181,7 @@ class DATVideoRender : public TVScreen
 
     int newDecode(AVCodecContext *avctx, AVFrame *frame, int *got_frame, AVPacket *pkt);
     void setResampler();
+    void applyAudioSampleRate();
 
   protected:
     virtual bool eventFilter(QObject *obj, QEvent *event);

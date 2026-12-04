@@ -159,11 +159,20 @@ bool SELCALDemodBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
-    else if (DSPConfigureAudio::match(cmd))
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
     {
         QMutexLocker lock(&m_mutex);
         const auto& audio = static_cast<const DSPConfigureAudio&>(cmd);
-        m_sink.applyAudioSampleRate(audio.getSampleRate());
+        auto *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((audio.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate);
+        }
+
         return true;
     }
     else
@@ -186,7 +195,11 @@ void SELCALDemodBaseband::applySettings(const QStringList& settingsKeys, const S
         int index = audio->getOutputDeviceIndex(settings.m_audioDeviceName);
         audio->removeAudioSink(m_sink.getAudioFifo());
         audio->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue(), index);
-        m_sink.applyAudioSampleRate(audio->getOutputSampleRate(index));
+        int audioSampleRate = audio->getOutputSampleRate(index);
+
+        if (audioSampleRate != m_sink.getAudioSampleRate()) {
+            m_sink.applyAudioSampleRate(audioSampleRate);
+        }
     }
     m_sink.applySettings(settingsKeys, settings, force);
 

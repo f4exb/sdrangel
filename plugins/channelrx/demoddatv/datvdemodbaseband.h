@@ -82,7 +82,7 @@ public:
     int getCNRNbAvg() const { return m_sink->getCNRNbAvg(); }
     void setMessageQueueToGUI(MessageQueue *messageQueue) { m_sink->setMessageQueueToGUI(messageQueue); }
     void setBasebandSampleRate(int sampleRate); //!< To be used when supporting thread is stopped
-    void SetVideoRender(DATVideoRender *objScreen) { m_sink->SetVideoRender(objScreen); }
+    void SetVideoRender(DATVideoRender *objScreen);
     DATVideostream *getVideoStream() { return m_sink->getVideoStream(); }
     DATVUDPStream *getUDPStream() { return m_sink->getUDPStream(); }
     bool audioActive() { return m_sink->audioActive(); }
