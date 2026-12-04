@@ -10,6 +10,8 @@ set(startracker_SOURCES
     startracker408mhzfits.qrc
     startracker1420mhzfits.qrc
     spice.cpp
+    spiceephemerides.cpp
+    spiceephemerides.h
 )
 
 set(startracker_HEADERS
@@ -41,13 +43,11 @@ if(NOT SERVER_MODE)
         startrackermilkyway.qrc
         startrackerplanets.qrc
         startrackerjupiter.qrc
-        spiceephemerides.cpp
     )
     set(startracker_HEADERS
         ${startracker_HEADERS}
         startrackergui.h
         startrackersettingsdialog.h
-        spiceephemerides.h
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}featurestartracker)
