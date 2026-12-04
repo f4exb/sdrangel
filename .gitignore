@@ -54,3 +54,9 @@ wdsp/*.o
 wdsp/*.h
 wdsp/*.c
 wdsp/Makefile
+
+# Local build logs and downloaded third-party build trees
+/*.log
+/*.log.err
+/external/boost/
+/external/qt/
