@@ -251,6 +251,16 @@ bool RadioPagingModGUI::handleMessage(const Message& message)
         updateAbsoluteCenterFrequency();
         return true;
     }
+    else if (DSPConfigureAudio::match(message))
+    {
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) message;
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) {
+            applyMicRate();
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -814,6 +824,34 @@ void RadioPagingModGUI::startMic()
     log("Microphone: on the air");
 }
 
+// The microphone's device restarted at another rate while the live voice is taken: the voice goes on at the new
+// rate. The report names no device: the rate stored for the microphone's device is taken, nothing changes when it
+// is the rate in use. What the fifo holds is dropped (it may be at either rate)
+void RadioPagingModGUI::applyMicRate()
+{
+    if (!m_micRecording) {
+        return;
+    }
+
+    AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    int rate = audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(m_settings.m_audioInputDeviceName));
+
+    if ((rate <= 0) || (rate == m_micRate)) {
+        return;
+    }
+
+    if (!m_micResampler.setup(rate))
+    {
+        log(QString("Microphone: the audio input rate %1 Hz is not supported (1 to 76.8 kHz)").arg(rate));
+        endLive();
+        return;
+    }
+
+    m_micRate = rate;
+    m_micFifo.setSize(m_micRate);
+    log(QString("Microphone: audio input rate %1 Hz").arg(m_micRate));
+}
+
 void RadioPagingModGUI::stopMic()
 {
     if (!m_micRecording) {
@@ -882,6 +920,7 @@ void RadioPagingModGUI::endLive()
     m_liveId = 0;
     m_liveSeen = false;
     m_liveWaiting = false;
+    m_liveDropReported = false;
     ui->composer->setSendEnabled(true);
     ui->composer->setSendText(QString());
 }
@@ -903,18 +942,34 @@ void RadioPagingModGUI::updateLive(const RadioPagingModSource::Status& status)
         startMic();
     }
 
+    // The transmitter did not take the voice in time: what did not fit is dropped (the first time logged, the total at
+    // the end)
+    const double dropped = (double) status.m_liveDropped / RadioPagingWav::m_sampleRate;
+
+    if (mine && (status.m_liveDropped > 0) && !m_liveDropReported)
+    {
+        log(QString("Voice: the transmitter is behind, voice dropped (%1 s so far)").arg(dropped, 0, 'f', 2));
+        m_liveDropReported = true;
+    }
+
     if (m_liveSeen && !mine)
     {
         // Ended by the voice length (or the page was cut)
         log("Voice page ended");
+
+        if (m_liveDropReported) {
+            log(QString("Voice: %1 s of voice dropped in all").arg(dropped, 0, 'f', 2));
+        }
+
         endLive();
         return;
     }
 
     if (m_micRecording)
     {
-        ui->composer->setSendText(QString("End %1 / %2 s").arg((double) m_micSent / RadioPagingWav::m_sampleRate, 0, 'f', 1)
-            .arg(m_settings.m_gscVoiceSeconds));
+        ui->composer->setSendText(QString("End %1 / %2 s%3").arg((double) m_micSent / RadioPagingWav::m_sampleRate, 0, 'f', 1)
+            .arg(m_settings.m_gscVoiceSeconds)
+            .arg(status.m_liveDropped > 0 ? QString(", %1 s dropped").arg(dropped, 0, 'f', 1) : QString()));
     }
     else
     {
@@ -1064,6 +1119,9 @@ void RadioPagingModGUI::updateQueueStatus(const RadioPagingModSource::Status& st
     if (refusedCount > 0) {
         chips.append(chipHtml(ChipBad, tr("Refused %1").arg(refusedCount)));
     }
+    if (status.m_liveDropped > 0) {
+        chips.append(chipHtml(ChipBad, tr("Voice dropped %1 s").arg((double) status.m_liveDropped / RadioPagingWav::m_sampleRate, 0, 'f', 1)));
+    }
 
     const QString text = chips.join(" ");
 
@@ -1078,7 +1136,8 @@ void RadioPagingModGUI::updateQueueStatus(const RadioPagingModSource::Status& st
             "- Sending: the message going out now;\n"
             "- Sent: messages sent since the channel started;\n"
             "- Dropped: messages cleared, aborted or refused by the stream after they were queued;\n"
-            "- Refused: requests refused before they were queued, from this window, the Message Center or the WebAPI.\n"
+            "- Refused: requests refused before they were queued, from this window, the Message Center or the WebAPI;\n"
+            "- Voice dropped: voice of the live voice page (or the last one) the transmitter did not take in time.\n"
             "Click Waiting, Sent or Dropped to show only those messages in the table, again to show all.\n"
             "Click Sending to show the message on air: the table follows it (scrolling or selecting stops that).%2")
             .arg(m_settings.m_maxQueued)

@@ -92,6 +92,7 @@ public:
         bool m_liveActive = false;      //!< A live voice page is being sent
         bool m_liveOpen = false;        //!< Its alert time is over: the voice is taken
         quint64 m_liveId = 0;
+        quint64 m_liveDropped = 0;      //!< Voice samples of the live page (or the last one) dropped: more waited than it holds
         int m_systemEventFrames = 0;    //!< FLEX: frames of the System Event Notification still to send, 0 when none
         unsigned m_systemEvents = 0;    //!< Its event flags
     };

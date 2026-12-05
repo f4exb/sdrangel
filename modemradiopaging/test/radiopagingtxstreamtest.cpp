@@ -19,6 +19,7 @@
 // re-synchronization and frame timing. Reception of the streams is tested through the
 // modulator and the demodulator in the modulator plugin test.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -1342,7 +1343,7 @@ void testGscVoice()
         }
     }
 
-    // A live voice page: the page, the alert time, then the voice pushed once 100 ms of it waits (silence before),
+    // A live voice page: the page, the alert time, then the voice pushed once 200 ms of it waits (silence before),
     // the turn-off word
     {
         RadioPagingGscTxStream stream(RadioPagingGsc::Auto);
@@ -1353,32 +1354,48 @@ void testGscVoice()
         bool page = stream.next(block) && (block.m_baud == 600) && block.m_ids.empty();
         bool alert = stream.next(block) && (block.m_levels.size() == 76800) && (block.m_levels[100] == 0.0f) && !stream.liveOpen();
         bool silent = stream.next(block) && stream.liveOpen() && (block.m_levels.size() == 384) && (block.m_levels[0] == 0.0f);
-        std::vector<float> voice(2000, 0.5f);
-        stream.pushLive(voice.data(), voice.size());   // 52 ms: less than the reserve, still silence
+        std::vector<float> voice(4000, 0.5f);
+        stream.pushLive(voice.data(), voice.size());   // 104 ms: less than the reserve, still silence
         silent = silent && stream.next(block) && (block.m_levels.size() == 384) && (block.m_levels[0] == 0.0f);
-        stream.pushLive(voice.data(), voice.size());   // 104 ms waiting: the voice goes
-        voice.resize(4000, 0.5f);
+        stream.pushLive(voice.data(), voice.size());   // 208 ms waiting: the voice goes
+        voice.resize(8000, 0.5f);
         size_t got = 0;
         bool voiced = true;
         RadioPagingVoiceProcessor processor(38400);
+        const size_t delay = (size_t) processor.delay();
+        std::vector<float> expected;     // The voice processed, as a sound file: the processor's delay taken off
+
+        for (size_t i = 0; i < voice.size() + delay; i++)
+        {
+            float sample = processor.process((i < voice.size()) ? 0.5f : 0.0f);
+            if (i >= delay) {
+                expected.push_back(sample);
+            }
+        }
 
         // The voice pushed, processed
-        while (got < voice.size())
+        while (got < voice.size() - delay)
         {
             voiced = stream.next(block) && voiced && (block.m_baud == 38400);
             for (size_t i = 0; voiced && (i < block.m_levels.size()); i++) {
-                voiced = (block.m_levels[i] == processor.process(0.5f));
+                voiced = (got + i < expected.size()) && (block.m_levels[i] == expected[got + i]);
             }
             got += block.m_levels.size();
         }
 
+        // Then the end of the voice still in the processor, and the turn-off word
         stream.endLive();
+        voiced = stream.next(block) && voiced && (block.m_baud == 38400) && (block.m_levels.size() == delay);
+        for (size_t i = 0; voiced && (i < block.m_levels.size()); i++) {
+            voiced = (block.m_levels[i] == expected[got + i]);
+        }
+        got += block.m_levels.size();
         bool end = stream.next(block) && (block.m_baud == 600) && (block.m_ids == std::vector<uint64_t>{77});
         bool over = !stream.next(block) && !stream.liveActive();
-        check(added && page && alert && silent && voiced && (got == 4000) && end && over,
-            "GSC live voice page: page, alert, silence until 100 ms of voice waits, the voice, turn-off word with the id");
+        check(added && page && alert && silent && voiced && (got == 8000) && end && over,
+            "GSC live voice page: page, alert, silence until 200 ms of voice waits, the voice as a sound file's, turn-off word with the id");
 
-        // The longest voice: the page ends by itself
+        // No voice comes: the page ends by itself at the voice length and the air time margin
         RadioPagingGscTxStream limited(RadioPagingGsc::Auto);
         limited.addLive(gsc("123456", 1, "", RadioPagingGsc::Voice), true, 78, error2, 1);
         limited.begin(0);
@@ -1394,7 +1411,76 @@ void testGscVoice()
             total += ended ? 0 : block.m_levels.size();
         }
 
-        check(ended && (total >= 38400) && (total < 38400 + 1000), "GSC live voice page: ends at the longest voice length");
+        check(ended && (total >= 2 * 38400) && (total < 2 * 38400 + 1000),
+            "GSC live voice page: without voice, ends at the voice length and 1 s of air time margin");
+
+        // The voice length is the voice sent: the carrier left unmodulated while the voice waits (the start, a
+        // stall of 300 ms) does not count; the page ends with the last voice sample
+        RadioPagingGscTxStream counted(RadioPagingGsc::Auto);
+        counted.addLive(gsc("123456", 1, "", RadioPagingGsc::Voice), false, 80, error2, 1);
+        counted.begin(0);
+        counted.next(block);
+        counted.next(block);
+        std::vector<float> tone(19200);
+
+        for (size_t i = 0; i < tone.size(); i++) {
+            tone[i] = 0.5f * (float) std::sin(2.0 * M_PI * 1000.0 * (double) i / 38400.0);
+        }
+
+        size_t voiceSent = 0;
+        size_t silenceSent = 0;
+        bool countedEnded = false;
+
+        auto sendOne = [&]() {
+            counted.next(block);
+            if (!block.m_ids.empty()) {
+                countedEnded = true;
+            } else if ((block.m_levels.size() == 384) && std::all_of(block.m_levels.begin(), block.m_levels.end(), [](float v) { return v == 0.0f; })) {
+                silenceSent += 384;
+            } else {
+                voiceSent += block.m_levels.size();
+            }
+        };
+
+        sendOne();          // the voice opens: unmodulated until the voice comes
+        counted.pushLive(tone.data(), tone.size());
+        // The voice out: the processor's delay stays in it until the end
+        for (int i = 0; (i < 1000) && !countedEnded && (voiceSent < tone.size() - delay); i++) {
+            sendOne();
+        }
+        for (int i = 0; (i < 30) && !countedEnded; i++) {
+            sendOne();      // the stall: 300 ms without voice
+        }
+        counted.pushLive(tone.data(), tone.size());
+        for (int i = 0; (i < 1000) && !countedEnded; i++) {
+            sendOne();
+        }
+
+        check(countedEnded && (voiceSent == 38400) && (silenceSent >= 300 * 384 / 10) && (counted.liveDropped() == 0),
+            "GSC live voice page: the voice length counts the voice, not the carrier left unmodulated");
+
+        // More than m_liveMaxWaitingMs pushed at once: the rest is dropped, counted, and counts in the voice length
+        RadioPagingGscTxStream dropping(RadioPagingGsc::Auto);
+        dropping.addLive(gsc("123456", 1, "", RadioPagingGsc::Voice), false, 81, error2, 2);
+        dropping.begin(0);
+        dropping.next(block);
+        dropping.next(block);
+        dropping.next(block);   // the voice opens
+        std::vector<float> burst(2 * 38400, 0.25f);
+        dropping.pushLive(burst.data(), burst.size());
+        const size_t kept = 38400 * RadioPagingGscTxStream::m_liveMaxWaitingMs / 1000;
+        size_t droppedVoice = 0;
+        bool droppedEnded = false;
+
+        for (int i = 0; (i < 1000) && !droppedEnded; i++)
+        {
+            dropping.next(block);
+            droppedEnded = !block.m_ids.empty();
+            droppedVoice += droppedEnded ? 0 : block.m_levels.size();
+        }
+
+        check(droppedEnded && (dropping.liveDropped() == burst.size() - kept) && (droppedVoice == kept),
+            "GSC live voice page: the voice beyond the most that waits is dropped and counted");
 
         // Cut while the voice is open: the id is returned once
         RadioPagingGscTxStream cutting(RadioPagingGsc::Auto);
