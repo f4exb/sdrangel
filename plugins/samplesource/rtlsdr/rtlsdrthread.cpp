@@ -79,7 +79,15 @@ void RTLSDRThread::stopWork()
             rtlsdr_cancel_async(m_dev);
         }
 
-        wait();
+        // The cancel only acts on a read that is already active: a stop that lands
+        // between the run loop and rtlsdr_read_async() is lost, and a plain wait()
+        // would then block until a USB error. Keep cancelling while waiting.
+        while (!wait(100))
+        {
+            if (m_dev) {
+                rtlsdr_cancel_async(m_dev);
+            }
+        }
 #endif
     }
 }
