@@ -168,14 +168,31 @@ void ConfigurationsDialog::on_configurationSave_clicked()
         dlg.setDescription(description);
     }
 
+    Configuration* addedConfiguration = nullptr;
+
     if (dlg.exec() == QDialog::Accepted)
     {
-        Configuration* configuration = newConfiguration(dlg.group(), dlg.description());
-        emit saveConfiguration(configuration);
-        ui->configurationsTree->setCurrentItem(addConfigurationToTree(configuration));
+        addedConfiguration = newConfiguration(dlg.group(), dlg.description());
+        emit saveConfiguration(addedConfiguration);
     }
 
     sortConfigurations();
+
+    if (!addedConfiguration) {
+        return;
+    }
+
+    ui->configurationsTree->clear();
+
+    for (int i = 0; i < m_configurations->size(); ++i)
+    {
+        QTreeWidgetItem *item = addConfigurationToTree(m_configurations->at(i));
+        const Configuration* configuration = qvariant_cast<const Configuration*>(item->data(0, Qt::UserRole));
+
+        if (addedConfiguration && (configuration == addedConfiguration)) { // keep the new configuration selected
+            ui->configurationsTree->setCurrentItem(item);
+        }
+    }
 }
 
 void ConfigurationsDialog::on_configurationUpdate_clicked()
