@@ -423,7 +423,7 @@ void RTLSDRInput::checkDeviceResponsive()
 {
     QMutexLocker mutexLocker(&m_mutex);
 
-    if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() == 0)) {
+    if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() < 2)) {
         return;
     }
 
