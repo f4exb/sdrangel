@@ -177,6 +177,24 @@ bool NFMModBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // an audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const auto& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
+
+        return true;
+    }
     else
     {
         return false;

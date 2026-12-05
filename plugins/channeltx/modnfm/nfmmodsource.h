@@ -33,6 +33,7 @@
 #include "dsp/filterrc.h"
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "audio/audiocompressorsnd.h"
 
 #include "nfmmodsettings.h"
@@ -111,9 +112,8 @@ private:
     AudioFifo m_audioFifo;
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount = 0;
     qreal m_rmsLevel;

@@ -34,6 +34,7 @@
 #include "util/movingaverage.h"
 #include "audio/audiocompressorsnd.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "ssbmodsettings.h"
 
@@ -59,6 +60,7 @@ public:
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback() { m_feedbackWriter.discard(); } //!< at a new start: no partial block of the last one
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
     CWKeyer* getCWKeyer() { return m_cwKeyer; }
     void setCWKeyer(CWKeyer *cwKeyer) { m_cwKeyer = cwKeyer; }
@@ -122,9 +124,8 @@ private:
     AudioFifo m_audioFifo;
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount = 0;
     qreal m_rmsLevel;

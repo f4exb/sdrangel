@@ -59,6 +59,7 @@ void SSBModBaseband::reset()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
+    m_source.discardFeedback();
 }
 
 void SSBModBaseband::setChannel(ChannelAPI *channel)
@@ -175,6 +176,24 @@ bool SSBModBaseband::handleMessage(const Message& cmd)
         CWKeyer::MsgConfigureCWKeyer *notif = new CWKeyer::MsgConfigureCWKeyer(cfg);
         CWKeyer *cwKeyer = m_source.getCWKeyer();
         cwKeyer->getInputMessageQueue()->push(notif);
+
+        return true;
+    }
+    else if (DSPConfigureAudio::match(cmd)) // an audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const auto& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
 
         return true;
     }
