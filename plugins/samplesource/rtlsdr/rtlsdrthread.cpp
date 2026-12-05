@@ -69,7 +69,25 @@ void RTLSDRThread::stopWork()
         disconnect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
         m_running = false; // Cause run() to finish
 #ifndef __EMSCRIPTEN__
-        wait();
+        // Cancel from this side as well. The callback also cancels, but that only
+        // works while transfers keep completing: if the device stalls (worn port,
+        // USB error, driver glitch) no callback ever runs again and wait() below
+        // blocks forever, freezing the GUI thread that called stop() with no way
+        // out short of unplugging the dongle. rtlsdr_cancel_async() is safe to
+        // call from another thread and forces rtlsdr_read_async() to return.
+        if (m_dev) {
+            rtlsdr_cancel_async(m_dev);
+        }
+
+        // The cancel only acts on a read that is already active: a stop that lands
+        // between the run loop and rtlsdr_read_async() is lost, and a plain wait()
+        // would then block until a USB error. Keep cancelling while waiting.
+        while (!wait(100))
+        {
+            if (m_dev) {
+                rtlsdr_cancel_async(m_dev);
+            }
+        }
 #endif
     }
 }
