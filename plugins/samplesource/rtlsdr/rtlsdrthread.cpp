@@ -444,8 +444,10 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     if ((settingsKeys.contains("devSampleRate") && ((settings.m_devSampleRate) != m_settings.m_devSampleRate)) || force)
     {
         if (rtlsdr_set_sample_rate(m_dev, settings.m_devSampleRate) < 0) {
+            // Not counted as an I/O failure: librtlsdr rejects an unsupported rate
+            // (e.g. 500000) with the same error as a dead device, and startup
+            // applies the settings twice, which would look like a lost device.
             qCritical("RTLSDRThread::applySettings: could not set sample rate: %d", settings.m_devSampleRate);
-            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: sample rate set to %d", settings.m_devSampleRate);
         }

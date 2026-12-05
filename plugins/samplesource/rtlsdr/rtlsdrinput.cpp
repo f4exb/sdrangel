@@ -445,22 +445,36 @@ void RTLSDRInput::restartAfterError()
 
 void RTLSDRInput::checkDeviceResponsive()
 {
-    QMutexLocker mutexLocker(&m_mutex);
+    int errors = 0;
 
-    if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() < 2)) {
-        return;
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+
+        if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() < 2)) {
+            return;
+        }
+
+        errors = m_rtlSDRThread->ioErrorCount();
+        m_rtlSDRThread->stopWork();
+        m_rtlSDRThread = nullptr;
+        ++m_workerGeneration; // ignore the finished() signal from this stop
+        m_running = false;
+        m_deviceNeedsReopen = true;
+        m_devLostElapsed.start();
+        m_autoRestart = false; // do not probe a device that is not responding
     }
 
-    qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding",
-        m_rtlSDRThread->ioErrorCount());
+    qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
 
-    m_rtlSDRThread->stopWork();
-    m_rtlSDRThread = nullptr;
-    ++m_workerGeneration; // ignore the finished() signal from this stop
-    m_running = false;
-    m_deviceNeedsReopen = true;
-    m_devLostElapsed.start();
-    m_autoRestart = false; // do not probe a device that is not responding
+    // Stop the engine before raising the error: gotoError() does not stop the
+    // baseband sinks, and a later Stop would return early from StError.
+    m_deviceAPI->stopDeviceEngine();
+
+    // The error state recolours the Run/Stop button but leaves it checked, so the
+    // next click would send Stop instead of Run.
+    if (m_guiMessageQueue) {
+        m_guiMessageQueue->push(MsgStartStop::create(false));
+    }
 
     // Put the device in the error state with a message the operator can act on,
     // instead of leaving a "running" device that produces nothing and a Run
