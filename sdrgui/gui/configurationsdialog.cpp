@@ -172,7 +172,21 @@ void ConfigurationsDialog::on_configurationSave_clicked()
     {
         Configuration* configuration = newConfiguration(dlg.group(), dlg.description());
         emit saveConfiguration(configuration);
-        ui->configurationsTree->setCurrentItem(addConfigurationToTree(configuration));
+        sortConfigurations();
+
+        // Rebuild the tree from the sorted list. Appending the new entry to an
+        // existing group leaves it at the end of that group until the dialog is
+        // reopened, even though the configuration list itself is sorted.
+        ui->configurationsTree->clear();
+
+        for (int i = 0; i < m_configurations->size(); ++i)
+        {
+            QTreeWidgetItem *item = addConfigurationToTree(m_configurations->at(i));
+
+            if (qvariant_cast<const Configuration*>(item->data(0, Qt::UserRole)) == configuration) {
+                ui->configurationsTree->setCurrentItem(item);
+            }
+        }
     }
 
     sortConfigurations();
