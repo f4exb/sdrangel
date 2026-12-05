@@ -155,6 +155,22 @@ bool VORDemodBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel runs at its own fixed rate
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -165,7 +181,9 @@ void VORDemodBaseband::applySettings(const QStringList& settingsKeys, const VORD
 {
     if ((settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
     {
-        m_channelizer.setChannelization(m_sink.getAudioSampleRate(), settings.m_inputFrequencyOffset);
+        // a fixed rate, not the audio rate: a new channelization starts its filters from zeros, a dip in the envelope
+        // that the squelch delay line plays as a click (the sink resamples to VORDEMOD_CHANNEL_SAMPLE_RATE anyway)
+        m_channelizer.setChannelization(VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE, settings.m_inputFrequencyOffset);
         m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
 
         if (m_channelSampleRate != m_channelizer.getChannelSampleRate())
@@ -184,11 +202,8 @@ void VORDemodBaseband::applySettings(const QStringList& settingsKeys, const VORD
         audioDeviceManager->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
 
-        if (m_sink.getAudioSampleRate() != audioSampleRate)
-        {
-            m_channelizer.setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
-            m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
-            m_sink.applyAudioSampleRate(audioSampleRate);
+        if (m_sink.getAudioSampleRate() != audioSampleRate) {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel runs at its own fixed rate
         }
     }
 

@@ -142,6 +142,22 @@ bool WFMDemodBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate);
+        }
+
+        return true;
+    }
     else
     {
         return false;

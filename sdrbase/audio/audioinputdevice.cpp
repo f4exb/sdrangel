@@ -61,6 +61,17 @@ AudioInputDevice::~AudioInputDevice()
 
 bool AudioInputDevice::start(int device, int rate)
 {
+    // A start while an audio input exists makes it stop first: a second one would capture unowned. Deleting it may run
+    // the event loop, which can handle a queued start of this device: the input that start made is kept.
+    if (m_audioInput)
+    {
+        stop();
+
+        if (m_audioInput) {
+            return true;
+        }
+    }
+
 	// if (m_audioUsageCount == 0)
 	// {
         qDebug("AudioInputDevice::start: device: %d rate: %d thread: %p", device, rate, QThread::currentThread());
@@ -168,8 +179,11 @@ void AudioInputDevice::stop()
     QMutexLocker mutexLocker(&m_mutex);
     m_audioInput->stop();
     QIODevice::close();
-    delete m_audioInput;
+    // Cleared before the delete: deleting the audio input may run the event loop, which can handle a queued start
+    // of this device; the input that start creates must not be overwritten here
+    auto *audioInput = m_audioInput;
     m_audioInput = nullptr;
+    delete audioInput;
 
     // if (m_audioUsageCount > 0)
     // {

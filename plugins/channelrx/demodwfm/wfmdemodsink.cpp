@@ -41,13 +41,11 @@ WFMDemodSink::WFMDemodSink() :
     m_magsqSum(0.0f),
     m_magsqPeak(0.0f),
     m_magsqCount(0),
-    m_audioFifo(250000)
+    m_audioWriter(&m_audioFifo, 250000.0 / 48000.0) // 250000 frames at 48 kHz
 {
 	m_rfFilter = new fftfilt(-50000.0 / 384000.0, 50000.0 / 384000.0, m_rfFilterFftLength);
 	m_phaseDiscri.setFMScaling(384000/75000);
 
-	m_audioBuffer.resize(1<<14);
-	m_audioBufferFill = 0;
 
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -175,6 +173,7 @@ void WFMDemodSink::applyAudioSampleRate(int sampleRate)
     m_interpolator.create(16, m_channelSampleRate, m_settings.m_afBandwidth);
     m_interpolatorDistanceRemain = (Real) m_channelSampleRate / sampleRate;
     m_interpolatorDistance =  (Real) m_channelSampleRate / (Real) sampleRate;
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
 
     QList<ObjectPipe*> pipes;

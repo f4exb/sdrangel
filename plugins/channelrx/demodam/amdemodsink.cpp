@@ -45,10 +45,8 @@ AMDemodSink::AMDemodSink() :
         m_magsqCount(0),
         m_volumeAGC(0.003),
         m_syncAMAGC(12000, 0.1, 1e-2),
-        m_audioFifo(48000)
+        m_audioWriter(&m_audioFifo, 1.0)
 {
-	m_audioBuffer.resize(1<<14);
-	m_audioBufferFill = 0;
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
 
@@ -204,22 +202,8 @@ void AMDemodSink::processOneSample(Complex &ci)
         sample = 0;
     }
 
-    m_audioBuffer[m_audioBufferFill].l = m_settings.m_audioMute ? 0 : sample;
-    m_audioBuffer[m_audioBufferFill].r = m_settings.m_audioMute ? 0 : sample;
-    ++m_audioBufferFill;
-
-    if (m_audioBufferFill >= m_audioBuffer.size())
-    {
-        std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill)
-        {
-            qDebug("AMDemodSink::processOneSample: %lu/%lu audio samples written", res, m_audioBufferFill);
-            m_audioFifo.clear();
-        }
-
-        m_audioBufferFill = 0;
-    }
+    qint16 audio = m_settings.m_audioMute ? 0 : sample;
+    m_audioWriter.push(AudioSample{audio, audio});
 
     m_demodBuffer[m_demodBufferFill] = sample;
     ++m_demodBufferFill;
@@ -322,20 +306,31 @@ void AMDemodSink::applyAudioSampleRate(int sampleRate)
 
     qDebug("AMDemodSink::applyAudioSampleRate: sampleRate: %d m_channelSampleRate: %d", sampleRate, m_channelSampleRate);
 
-    m_interpolator.create(16, m_channelSampleRate, m_settings.m_rfBandwidth / 2.2f);
+    // the interpolator's filter depends on the channel rate and the RF bandwidth only (created where they change): kept
+    // here, a new one would start from zeros, a dip in the envelope that the squelch delay line plays as a click
     m_interpolatorDistanceRemain = 0;
     m_interpolatorDistance = (Real) m_channelSampleRate / (Real) sampleRate;
     m_bandpass.create(301, sampleRate, 300.0, m_settings.m_afBandwidth / 2.0f);
     m_lowpass.create(301, sampleRate,  m_settings.m_afBandwidth / 2.0f);
-    m_audioFifo.setSize(sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_squelchDelayLine.resize(sampleRate/5);
-    DSBFilter->create_dsb_filter((2.0f * m_settings.m_rfBandwidth) / (float) sampleRate);
-    m_pllFilt.create(101, sampleRate, 200.0);
 
+    // the squelch count is capped at a tenth of a second of the rate only while it grows: after a lower rate
+    // its attack would exceed 1 and the output gain with it
+    if (m_squelchCount > sampleRate / 10) {
+        m_squelchCount = sampleRate / 10;
+    }
+    DSBFilter->create_dsb_filter((2.0f * m_settings.m_rfBandwidth) / (float) sampleRate);
+    // the PLL's input filter goes on from its samples: from zeros its output dips, the PLL loses the carrier and the
+    // synchronous AM output bursts (a click at every rate change)
+    m_pllFilt.retune(101, sampleRate, 200.0);
+
+    // the volume AGC goes on from its current average: from its start value the output is full scale until
+    // the average fills (a click at every rate change)
     if (m_settings.m_pll) {
-        m_volumeAGC.resizeNew(sampleRate, 0.003);
+        m_volumeAGC.resizeNew(sampleRate, m_volumeAGC.getValue());
     } else {
-        m_volumeAGC.resizeNew(sampleRate/10, 0.003);
+        m_volumeAGC.resizeNew(sampleRate/10, m_volumeAGC.getValue());
     }
 
     m_syncAMAGC.resize(sampleRate/4, sampleRate/8, 0.1);

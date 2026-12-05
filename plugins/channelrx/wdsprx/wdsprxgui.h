@@ -132,7 +132,6 @@ private:
 	bool handleMessage(const Message& message);
     void makeUIConnections() const;
     void updateAbsoluteCenterFrequency();
-	uint32_t getValidAudioSampleRate() const;
 
 	void leaveEvent(QEvent*) final;
 	void enterEvent(EnterEventType*) final;

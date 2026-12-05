@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <complex.h>
 
@@ -40,12 +42,14 @@ NFMDemodSink::NFMDemodSink() :
         m_channelFrequencyOffset(0),
         m_channel(nullptr),
         m_audioSampleRate(48000),
-        m_audioBufferFill(0),
-        m_audioFifo(48000),
+        m_audioWriter(&m_audioFifo, 1.0),
         m_rfFilter(FFT_FILTER_LENGTH),
         m_ctcssIndex(0),
         m_dcsCode(0),
         m_sampleCount(0),
+        m_ctcssDecimation(1),
+        m_ctcssDecimationCount(0),
+        m_ctcssDetectorRate(CTCSS_DETECTOR_RATE),
         m_squelchCount(0),
         m_squelchGate(4800),
         m_filterTaps((48000 / 48) | 1),
@@ -60,7 +64,6 @@ NFMDemodSink::NFMDemodSink() :
         m_squelchDelayLine(24000),
         m_messageQueueToGUI(nullptr)
 {
-    m_audioBuffer.resize(1<<14);
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
 
@@ -89,6 +92,9 @@ void NFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
         {
             if (m_interpolatorDistance == 1.0f)
             {
+                // bypassed, but its history is kept: after an audio rate change it goes on from recent samples
+                // (from zeros it would start with a phase jump that the discriminator plays as a full scale click)
+                m_interpolator.push(rf[i]);
                 processOneSample(rf[i]);
             }
             else if (m_interpolatorDistance < 1.0f) // interpolate
@@ -169,11 +175,22 @@ void NFMDemodSink::processOneSample(Complex &ci)
 
     if (m_squelchOpen)
     {
+        // every m_ctcssDecimation-th sample to the CTCSS / DCS detector, which is set up for the rate that gives (a
+        // mask of the count was right only when the audio rate is a power of two times CTCSS_DETECTOR_RATE)
+        bool detectorSample = false;
+
+        if (m_settings.m_ctcssOn || m_settings.m_dcsOn)
+        {
+            if (++m_ctcssDecimationCount >= m_ctcssDecimation)
+            {
+                m_ctcssDecimationCount = 0;
+                detectorSample = true;
+            }
+        }
+
         if (m_settings.m_ctcssOn)
         {
-            int factor = (m_audioSampleRate / CTCSS_DETECTOR_RATE) - 1; // decimate -> 6k
-
-            if ((m_sampleCount & factor) == factor)
+            if (detectorSample)
             {
                 Real ctcssSample = m_ctcssLowpass.filter(demod);
 
@@ -186,9 +203,7 @@ void NFMDemodSink::processOneSample(Complex &ci)
         }
         else if (m_settings.m_dcsOn)
         {
-            int factor = (m_audioSampleRate / CTCSS_DETECTOR_RATE) - 1; // decimate -> 6k (same decimation as for CTCSS)
-
-            if ((m_sampleCount & factor) == factor)
+            if (detectorSample) // same decimation as for CTCSS
             {
                 Real dcsSample = m_ctcssLowpass.filter(demod);
                 unsigned int dcsCodeDetected;
@@ -235,22 +250,8 @@ void NFMDemodSink::processOneSample(Complex &ci)
         m_dcsCode = dcsCode;
     }
 
-    m_audioBuffer[m_audioBufferFill].l = m_settings.m_audioMute ? 0 : sample;
-    m_audioBuffer[m_audioBufferFill].r = m_settings.m_audioMute ? 0 : sample;
-    ++m_audioBufferFill;
-
-    if (m_audioBufferFill >= m_audioBuffer.size())
-    {
-        std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill)
-        {
-            qDebug("NFMDemodSink::processOneSample: %lu/%lu audio samples written m_audioSampleRate: %u m_channelSampleRate: %d",
-                res, m_audioBufferFill, m_audioSampleRate, m_channelSampleRate);
-        }
-
-        m_audioBufferFill = 0;
-    }
+    qint16 audio = m_settings.m_audioMute ? 0 : sample;
+    m_audioWriter.push(AudioSample{audio, audio});
 
     m_demodBuffer[m_demodBufferFill] = sample;
     ++m_demodBufferFill;
@@ -373,12 +374,20 @@ void NFMDemodSink::applyAudioSampleRate(unsigned int sampleRate)
     qDebug("NFMDemodSink::applyAudioSampleRate: %u m_channelSampleRate: %d", sampleRate, m_channelSampleRate);
 
     m_filterTaps = (sampleRate / 48) | 1;
-    m_ctcssLowpass.create((CTCSS_DETECTOR_RATE / 48) | 1, CTCSS_DETECTOR_RATE, 250.0);
+    // the CTCSS / DCS detectors take every m_ctcssDecimation-th audio sample: their rate is the audio rate over that
+    // (6000 at 48000, 6300 at 44100, 8000 at 8000), not CTCSS_DETECTOR_RATE unless it divides the audio rate
+    m_ctcssDecimation = std::max(1u, sampleRate / CTCSS_DETECTOR_RATE);
+    m_ctcssDecimationCount = 0;
+    m_ctcssDetectorRate = (unsigned int) std::lround((double) sampleRate / m_ctcssDecimation);
+    m_ctcssLowpass.create((m_ctcssDetectorRate / 48) | 1, m_ctcssDetectorRate, 250.0);
+    m_dcsDetector.setSampleRate(m_ctcssDetectorRate);
+    m_dcsDetector.setEqWindow(23); // its length in samples follows the rate
     m_bandpass.create(m_filterTaps, sampleRate, 300.0, m_settings.m_afBandwidth);
     m_lowpass.create(m_filterTaps, sampleRate, m_settings.m_afBandwidth);
     m_squelchGate = (sampleRate / 100) * m_settings.m_squelchGate; // gate is given in 10s of ms at 48000 Hz audio sample rate
     m_squelchCount = 0; // reset squelch open counter
-    m_ctcssDetector.setCoefficients(sampleRate/16, CTCSS_DETECTOR_RATE); // 0.5s / 2 Hz resolution
+    m_ctcssDetector.setCoefficients(m_ctcssDetectorRate/2, m_ctcssDetectorRate); // 0.5s / 2 Hz resolution
+    m_ctcssDetector.reset(); // a block started at the old rate: its count could be past the new block size
 
     if (sampleRate < 16000) {
         m_afSquelch.setCoefficients(sampleRate/2000, 600, sampleRate, 200, 0, afSqTones_lowrate); // 0.5ms test period, 300ms average span, audio SR, 100ms attack, no decay
@@ -388,7 +397,7 @@ void NFMDemodSink::applyAudioSampleRate(unsigned int sampleRate)
 
     m_afSquelch.setThreshold(m_squelchLevel);
     m_phaseDiscri.setFMScaling(Real(sampleRate) / m_settings.m_fmDeviation); // m_fmDeviation is full rather than peak deviation, so the usual factor of 2 is cancelled
-    m_audioFifo.setSize(sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_squelchDelayLine.resize(sampleRate/2);
     m_interpolatorDistance = Real(m_channelSampleRate) / Real(sampleRate);
     m_interpolatorDistanceRemain = m_interpolatorDistance;

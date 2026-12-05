@@ -165,6 +165,12 @@ private:
 	bool m_copyAudioToUdp;
 	UDPChannelMode m_udpChannelMode;
 	UDPChannelCodec m_udpChannelCodec;
+	// the network sink and the file recorder are made anew at each start(): their settings are kept here
+	QString m_udpAddress;
+	uint16_t m_udpPort;
+	bool m_udpUseRTP;
+	bool m_udpStereo;
+	uint32_t m_udpDecimation;
 	uint m_audioUsageCount;
 	bool m_onExit;
 	float m_volume;
@@ -195,6 +201,7 @@ private:
 	virtual qint64 writeData(const char* data, qint64 len);
     virtual qint64 bytesAvailable() const override;
     void writeSampleToFile(qint16 lSample, qint16 rSample);
+    void applyNetSinkAndRecordSettings();
     bool handleMessage(const Message& cmd);
 
 	bool start(int deviceIndex, int sampleRate);

@@ -109,15 +109,16 @@ WDSPRxSink::WDSPRxSink() :
         m_spectrumSink(nullptr),
         m_spectrumProbe(m_sampleBuffer),
         m_inCount(0),
-        m_audioFifo(24000),
-        m_audioSampleRate(48000)
+        m_audioWriter(&m_audioFifo, 1.0),
+        m_audioSampleRate(48000),
+        m_audioResample(false),
+        m_audioInterpolatorDistance(1.0f),
+        m_audioInterpolatorDistanceRemain(0.0f)
 {
 	m_Bandwidth = 5000;
 	m_channelSampleRate = 48000;
 	m_channelFrequencyOffset = 0;
 
-	m_audioBuffer.resize(m_audioSampleRate / 10);
-	m_audioBufferFill = 0;
 	m_undersampleCount = 0;
 
     m_demodBuffer.resize(1<<12);
@@ -201,66 +202,31 @@ void WDSPRxSink::processOneSample(const Complex &ci, QList<ObjectPipe*>& dataPip
 
         for (int i = 0; i < m_rxa->get_outsize(); i++)
         {
-            const double& dr = m_rxa->get_outbuff()[2*i+1];
-            const double& di = m_rxa->get_outbuff()[2*i];
-            qint16 zr = (qint16) std::clamp(dr * 32768.0, -32768.0, 32767.0);
-            qint16 zi = (qint16) std::clamp(di * 32768.0, -32768.0, 32767.0);
+            Complex z(m_rxa->get_outbuff()[2*i+1] * 32768.0, m_rxa->get_outbuff()[2*i] * 32768.0); // (right, left)
 
-            if (!dataPipes.empty())
+            if (!m_audioResample)
             {
-                if (m_settings.m_audioBinaural)
-                {
-                    m_demodBuffer[m_demodBufferFill++] = zr;
-                    m_demodBuffer[m_demodBufferFill++] = zi;
-                }
-                else
-                {
-                    Real demod = (zr + zi) * 0.7;
-                    auto sample = (qint16)(demod);
-                    m_demodBuffer[m_demodBufferFill++] = sample;
-                }
-
-                if (m_demodBufferFill >= m_demodBuffer.size())
-                {
-                    for (auto dataPipe : dataPipes)
-                    {
-                        DataFifo *fifo = qobject_cast<DataFifo*>(dataPipe->m_element);
-
-                        if (fifo)
-                        {
-                            fifo->write(
-                                (quint8*) &m_demodBuffer[0],
-                                m_demodBuffer.size() * sizeof(qint16),
-                                m_settings.m_audioBinaural ? DataFifo::DataTypeCI16 : DataFifo::DataTypeI16
-                            );
-                        }
-                    }
-
-                    m_demodBufferFill = 0;
-                }
+                outputSample(z, dataPipes);
             }
-
-            if (m_settings.m_audioMute)
+            else if (m_audioInterpolatorDistance < 1.0f) // to a higher audio rate
             {
-                m_audioBuffer[m_audioBufferFill].r = 0;
-                m_audioBuffer[m_audioBufferFill].l = 0;
+                Complex zo;
+
+                while (!m_audioInterpolator.interpolate(&m_audioInterpolatorDistanceRemain, z, &zo))
+                {
+                    outputSample(zo, dataPipes);
+                    m_audioInterpolatorDistanceRemain += m_audioInterpolatorDistance;
+                }
             }
             else
             {
-                m_audioBuffer[m_audioBufferFill].r = zr;
-                m_audioBuffer[m_audioBufferFill].l = zi;
+                Complex zo;
 
-            } // audio sample
-
-            if (++m_audioBufferFill == m_audioBuffer.size())
-            {
-                std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-                if (res != m_audioBufferFill) {
-                    qDebug("WDSPRxSink::processOneSample: %lu/%lu samples written", res, m_audioBufferFill);
+                if (m_audioInterpolator.decimate(&m_audioInterpolatorDistanceRemain, z, &zo))
+                {
+                    outputSample(zo, dataPipes);
+                    m_audioInterpolatorDistanceRemain += m_audioInterpolatorDistance;
                 }
-
-                m_audioBufferFill = 0;
             }
         } // result loop
 
@@ -271,6 +237,52 @@ void WDSPRxSink::processOneSample(const Complex &ci, QList<ObjectPipe*>& dataPip
         }
 
         m_inCount = 0;
+    }
+}
+
+void WDSPRxSink::outputSample(const Complex &z, QList<ObjectPipe*>& dataPipes)
+{
+    qint16 zr = (qint16) std::clamp(z.real(), -32768.0f, 32767.0f);
+    qint16 zi = (qint16) std::clamp(z.imag(), -32768.0f, 32767.0f);
+
+    if (!dataPipes.empty())
+    {
+        if (m_settings.m_audioBinaural)
+        {
+            m_demodBuffer[m_demodBufferFill++] = zr;
+            m_demodBuffer[m_demodBufferFill++] = zi;
+        }
+        else
+        {
+            Real demod = (zr + zi) * 0.7;
+            auto sample = (qint16)(demod);
+            m_demodBuffer[m_demodBufferFill++] = sample;
+        }
+
+        if (m_demodBufferFill >= m_demodBuffer.size())
+        {
+            for (auto dataPipe : dataPipes)
+            {
+                DataFifo *fifo = qobject_cast<DataFifo*>(dataPipe->m_element);
+
+                if (fifo)
+                {
+                    fifo->write(
+                        (quint8*) &m_demodBuffer[0],
+                        m_demodBuffer.size() * sizeof(qint16),
+                        m_settings.m_audioBinaural ? DataFifo::DataTypeCI16 : DataFifo::DataTypeI16
+                    );
+                }
+            }
+
+            m_demodBufferFill = 0;
+        }
+    }
+
+    if (m_settings.m_audioMute) {
+        m_audioWriter.push(AudioSample{0, 0});
+    } else {
+        m_audioWriter.push(AudioSample{zi, zr}); // l, r
     }
 }
 
@@ -307,12 +319,22 @@ void WDSPRxSink::applyAudioSampleRate(int sampleRate)
     m_interpolatorDistanceRemain = 0;
     m_interpolatorDistance = (Real) m_channelSampleRate / (Real) m_wdspSampleRate;
 
-    m_rxa->setOutputSamplerate(sampleRate);
+    // WDSP's blocks need whole-number rate ratios (48000 to 44100 would keep the 48000 block size): its output
+    // stays at m_wdspSampleRate and is resampled here. 80 dB from the lower Nyquist up; flat to 4 kHz under it,
+    // or to 0.8 of it at low rates (3.2 kHz at an 8 kHz output).
+    m_audioResample = (sampleRate != m_wdspSampleRate);
 
-    m_audioFifo.setSize(sampleRate);
+    if (m_audioResample)
+    {
+        double stop = 0.5 * std::min(sampleRate, m_wdspSampleRate);
+        double pass = stop - std::min(4000.0, 0.2 * stop);
+        m_audioInterpolator.createKaiser(128, m_wdspSampleRate, pass, stop, 80.0);
+        m_audioInterpolatorDistance = (Real) m_wdspSampleRate / (Real) sampleRate;
+        m_audioInterpolatorDistanceRemain = 0;
+    }
+
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
-    m_audioBuffer.resize(sampleRate / 10);
-    m_audioBufferFill = 0;
 
     QList<ObjectPipe*> pipes;
     MainCore::instance()->getMessagePipes().getMessagePipes(m_channel, "reportdemod", pipes);
@@ -418,7 +440,7 @@ void WDSPRxSink::applySettings(const QStringList& settingsKeys, const WDSPRxSett
         Real interpolatorBandwidth = (m_Bandwidth * 1.5f) > m_channelSampleRate ? m_channelSampleRate : (m_Bandwidth * 1.5f);
         m_interpolator.create(16, m_channelSampleRate, interpolatorBandwidth, 2.0f);
         m_interpolatorDistanceRemain = 0;
-        m_interpolatorDistance = (Real) m_channelSampleRate / (Real) m_audioSampleRate;
+        m_interpolatorDistance = (Real) m_channelSampleRate / (Real) m_wdspSampleRate; // WDSP input is at its own rate
 
         m_rxa->setPassband(fLow, fHigh);
         m_rxa->nbpSetWindow(m_settings.m_profiles[m_settings.m_profileIndex].m_fftWindow);

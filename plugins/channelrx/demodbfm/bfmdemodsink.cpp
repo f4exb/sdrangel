@@ -215,8 +215,7 @@ BFMDemodSink::BFMDemodSink() :
     m_inputSampleRate(48000),
     m_channelFrequencyOffset(0),
     m_audioSampleRate(48000),
-    m_audioBufferFill(0),
-    m_audioFifo(48000),
+    m_audioWriter(&m_audioFifo, 1.0),
     m_pilotPLL(19000/384000, 50/384000, 0.01),
     m_deemphasisFilterX(m_settings.getDeEmphasisTimeConstant() * 48000),
     m_deemphasisFilterY(m_settings.getDeEmphasisTimeConstant() * 48000),
@@ -260,9 +259,6 @@ BFMDemodSink::BFMDemodSink() :
 	m_deemphasisFilterX.configure(m_settings.getDeEmphasisTimeConstant() * m_channelSampleRate);
 	m_deemphasisFilterY.configure(m_settings.getDeEmphasisTimeConstant() * m_channelSampleRate);
  	m_phaseDiscri.setFMScaling(384000/m_fmExcursion);
-
-	m_audioBuffer.resize(m_audioSampleRate / 50); // 20 ms
-	m_audioBufferFill = 0;
 
     m_demodBuffer.resize(1<<13);
     m_demodBufferFill = 0;
@@ -434,23 +430,14 @@ void BFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
                     sample_r = sample;
 				}
 
-                m_audioBuffer[m_audioBufferFill].l = m_settings.m_audioMute ? 0 : sample_l;
-                m_audioBuffer[m_audioBufferFill].r = m_settings.m_audioMute ? 0 : sample_r;
+                if (m_settings.m_audioMute) {
+                    m_audioWriter.push(AudioSample{0, 0});
+                } else {
+                    m_audioWriter.push(AudioSample{sample_l, sample_r});
+                }
+
                 m_demodBuffer[m_demodBufferFill++] = sample_l;
                 m_demodBuffer[m_demodBufferFill++] = sample_r;
-
-				++m_audioBufferFill;
-
-				if (m_audioBufferFill >= m_audioBuffer.size())
-				{
-					std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-					if (res != m_audioBufferFill) { // the FIFO kept what fits: the rest is dropped, not the FIFO
-						qDebug("BFMDemodSink::feed: %lu/%lu audio samples written", res, m_audioBufferFill);
-					}
-
-					m_audioBufferFill = 0;
-				}
 
                 if (m_demodBufferFill >= m_demodBuffer.size())
                 {
@@ -499,21 +486,7 @@ void BFMDemodSink::applyAudioSampleRate(int sampleRate)
     createAudioFilter(m_interpolator, m_channelSampleRate, sampleRate, m_settings.m_afBandwidth);
     m_interpolatorDistanceRemain = (Real) m_channelSampleRate / sampleRate;
     m_interpolatorDistance =  (Real) m_channelSampleRate / (Real) sampleRate;
-
-
-    // audio written in 20 ms blocks
-    unsigned int audioBlock = std::max(1, sampleRate / 50);
-
-    if (m_audioBuffer.size() != audioBlock)
-    {
-        if (m_audioBufferFill > 0) {
-            m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-        }
-
-        m_audioBuffer.resize(audioBlock);
-        m_audioBufferFill = 0;
-    }
-
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms block: only when the rate changes
     m_audioSampleRate = sampleRate;
     initBlend();
 

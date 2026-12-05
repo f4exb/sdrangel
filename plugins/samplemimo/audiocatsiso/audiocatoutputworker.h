@@ -25,6 +25,7 @@
 #include <QElapsedTimer>
 
 #include "dsp/interpolators.h"
+#include "audio/audioblockwriter.h"
 #include "audiocatsisosettings.h"
 
 class QTimer;
@@ -54,8 +55,7 @@ private:
     QElapsedTimer m_elapsedTimer;
     uint64_t m_pacedSamples;        // samples output since the start of the work
     AudioCATSISOSettings::IQMapping m_iqMapping;
-    AudioVector m_audioBuffer;
-    uint32_t m_audioBufferFill;
+    AudioBlockWriter m_audioWriter; //!< sized to the rate on the worker's thread (tick)
     qint16 *m_buf; // stereo (I, Q)
     unsigned int m_samplesChunkSize;
     SampleMOFifo* m_sampleFifo;

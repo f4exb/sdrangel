@@ -28,6 +28,7 @@ MESSAGE_CLASS_DEFINITION(WDSPRxBaseband::MsgConfigureWDSPRxBaseband, Message)
 
 WDSPRxBaseband::WDSPRxBaseband() :
     m_channelizer(&m_sink),
+    m_startBacklogCheck(true),
     m_messageQueueToGUI(nullptr),
     m_spectrumVis(nullptr)
 {
@@ -62,6 +63,7 @@ void WDSPRxBaseband::reset()
     mutexLocker.unlock();
     m_sampleFifo.reset();
     m_channelSampleRate = 0;
+    m_startBacklogCheck = true;
 }
 
 void WDSPRxBaseband::setChannel(ChannelAPI *channel)
@@ -84,6 +86,24 @@ void WDSPRxBaseband::handleData()
 		SampleVector::iterator part1end;
 		SampleVector::iterator part2begin;
 		SampleVector::iterator part2end;
+
+        // WDSP plans its FFTs (FFTW) when the sink is built, on the device engine thread at the channel start: the
+        // input that piled up during that stall arrives at once and would come out as one burst of audio, kept as
+        // latency. Dropped once (beyond 100 ms), the newest 20 ms block kept
+        if (m_startBacklogCheck && (m_channelizer.getBasebandSampleRate() > 0))
+        {
+            m_startBacklogCheck = false;
+            unsigned int rate = m_channelizer.getBasebandSampleRate();
+            unsigned int fill = m_sampleFifo.fill();
+
+            if (fill > rate / 10)
+            {
+                std::size_t dropped = m_sampleFifo.readBegin(fill - rate / 50, &part1begin, &part1end, &part2begin, &part2end);
+                m_sampleFifo.readCommit((unsigned int) dropped);
+                qDebug("WDSPRxBaseband::handleData: start backlog of %u samples: %zu dropped", fill, dropped);
+                continue;
+            }
+        }
 
         std::size_t count = m_sampleFifo.readBegin(m_sampleFifo.fill(), &part1begin, &part1end, &part2begin, &part2end);
 
@@ -143,17 +163,19 @@ bool WDSPRxBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
-    else if (DSPConfigureAudio::match(cmd))
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
     {
-        DSPConfigureAudio& cfg = (DSPConfigureAudio&) cmd;
-        unsigned int audioSampleRate = cfg.getSampleRate();
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int deviceSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+        unsigned int audioSampleRate = deviceSampleRate > 0 ? static_cast<unsigned int>(deviceSampleRate) : 0;
 
-        if (m_audioSampleRate != audioSampleRate)
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0) && (m_audioSampleRate != audioSampleRate))
         {
             qDebug("WDSPRxBaseband::handleMessage: DSPConfigureAudio: new sample rate %d",audioSampleRate);
-            m_sink.applyAudioSampleRate(audioSampleRate);
-            m_channelizer.setChannelization(audioSampleRate, m_settings.m_inputFrequencyOffset);
-            m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel stays at WDSP's rate
             m_audioSampleRate = audioSampleRate;
 
             if (getMessageQueueToGUI())
@@ -165,7 +187,7 @@ bool WDSPRxBaseband::handleMessage(const Message& cmd)
 
             if (m_spectrumVis)
             {
-                DSPSignalNotification *msg = new DSPSignalNotification(m_audioSampleRate/(1<<m_settings.m_profiles[m_settings.m_profileIndex].m_spanLog2), 0);
+                DSPSignalNotification *msg = new DSPSignalNotification(WDSPRxSink::getWdspSampleRate()/(1<<m_settings.m_profiles[m_settings.m_profileIndex].m_spanLog2), 0);
                 m_spectrumVis->getInputMessageQueue()->push(msg);
             }
         }
@@ -182,7 +204,7 @@ void WDSPRxBaseband::applySettings(const QStringList& settingsKeys, const WDSPRx
 {
     if ((settingsKeys.contains("inputFrequencyOffset") && settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset) || force)
     {
-        m_channelizer.setChannelization(m_audioSampleRate, settings.m_inputFrequencyOffset);
+        m_channelizer.setChannelization(WDSPRxSink::getWdspSampleRate(), settings.m_inputFrequencyOffset); // WDSP's input rate, whatever the audio rate
         m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
 
         if (m_channelSampleRate != m_channelizer.getChannelSampleRate())
@@ -196,7 +218,7 @@ void WDSPRxBaseband::applySettings(const QStringList& settingsKeys, const WDSPRx
     {
         if (m_spectrumVis)
         {
-            DSPSignalNotification *msg = new DSPSignalNotification(m_audioSampleRate/(1<<settings.m_profiles[settings.m_profileIndex].m_spanLog2), 0);
+            DSPSignalNotification *msg = new DSPSignalNotification(WDSPRxSink::getWdspSampleRate()/(1<<settings.m_profiles[settings.m_profileIndex].m_spanLog2), 0);
             m_spectrumVis->getInputMessageQueue()->push(msg);
         }
     }
@@ -210,9 +232,7 @@ void WDSPRxBaseband::applySettings(const QStringList& settingsKeys, const WDSPRx
 
         if (m_audioSampleRate != audioSampleRate)
         {
-            m_sink.applyAudioSampleRate(audioSampleRate);
-            m_channelizer.setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
-            m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel stays at WDSP's rate
             m_audioSampleRate = audioSampleRate;
 
             if (getMessageQueueToGUI())
@@ -223,7 +243,7 @@ void WDSPRxBaseband::applySettings(const QStringList& settingsKeys, const WDSPRx
 
             if (m_spectrumVis)
             {
-                DSPSignalNotification *msg = new DSPSignalNotification(m_audioSampleRate/(1<<m_settings.m_profiles[settings.m_profileIndex].m_spanLog2), 0);
+                DSPSignalNotification *msg = new DSPSignalNotification(WDSPRxSink::getWdspSampleRate()/(1<<m_settings.m_profiles[settings.m_profileIndex].m_spanLog2), 0);
                 m_spectrumVis->getInputMessageQueue()->push(msg);
             }
         }

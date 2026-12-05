@@ -520,21 +520,10 @@ void DABDemodSink::processOneAudioSample(Complex &ci)
     qint16 r = scale(ci.imag(), factor);
 
     // Muting DAB's direct output must not silence consumers of the demod pipe.
-    m_audioBuffer[m_audioBufferFill].l = m_settings.m_audioMute ? 0 : l;
-    m_audioBuffer[m_audioBufferFill].r = m_settings.m_audioMute ? 0 : r;
-    ++m_audioBufferFill;
-
-    if (m_audioBufferFill >= m_audioBuffer.size())
-    {
-        std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill)
-        {
-            qDebug("DABDemodSink::audio: %lu/%lu audio samples written", res, m_audioBufferFill);
-            m_audioFifo.clear();
-        }
-
-        m_audioBufferFill = 0;
+    if (m_settings.m_audioMute) {
+        m_audioWriter.push(AudioSample{0, 0});
+    } else {
+        m_audioWriter.push(AudioSample{l, r});
     }
 
     m_demodBuffer[m_demodBufferFill++] = l;
@@ -582,11 +571,8 @@ DABDemodSink::DABDemodSink() :
         m_magsqPeak(0.0f),
         m_magsqCount(0),
         m_messageQueueToChannel(nullptr),
-        m_audioFifo(48000)
+        m_audioWriter(&m_audioFifo, 1.0)
 {
-    m_audioBuffer.resize(1<<14);
-    m_audioBufferFill = 0;
-
     m_magsq = 0.0;
 
     m_demodBuffer.resize(1<<13);
@@ -767,7 +753,7 @@ void DABDemodSink::applyAudioSampleRate(int sampleRate)
     m_audioInterpolatorDistanceRemain = 0;
     m_audioInterpolatorDistance = (Real) m_dabAudioSampleRate / (Real) sampleRate;
 
-    m_audioFifo.setSize(sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
 
     QList<ObjectPipe*> pipes;
     MainCore::instance()->getMessagePipes().getMessagePipes(m_channel, "reportdemod", pipes);

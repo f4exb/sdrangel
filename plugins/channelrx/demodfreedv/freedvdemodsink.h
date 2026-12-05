@@ -30,6 +30,8 @@
 #include "dsp/fftfilt.h"
 #include "dsp/agc.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audiorateconverter.h"
 #include "audio/audioresampler.h"
 #include "util/doublebufferfifo.h"
 
@@ -182,9 +184,9 @@ private:
 	BasebandSampleSink* m_spectrumSink;
 	SampleVector m_sampleBuffer;
 
-	AudioVector m_audioBuffer;
-	std::size_t m_audioBufferFill;
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter;
+	AudioRateConverter m_audioRateConverter; //!< 48 kHz to the device rate when it is not a multiple of 8 kHz
 
     struct freedv *m_freeDV;
     int m_nSpeechSamples;

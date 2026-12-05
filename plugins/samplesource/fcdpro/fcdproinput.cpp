@@ -45,6 +45,7 @@ MESSAGE_CLASS_DEFINITION(FCDProInput::MsgStartStop, Message)
 FCDProInput::FCDProInput(DeviceAPI *deviceAPI) :
     m_deviceAPI(deviceAPI),
 	m_dev(nullptr),
+	m_fcdAudioDeviceIndex(-1),
 	m_settings(),
 	m_FCDThread(nullptr),
 	m_deviceDescription(fcd_traits<Pro>::displayedName),
@@ -147,6 +148,10 @@ bool FCDProInput::start()
 		return false;
 	}
 
+	if (m_fcdAudioDeviceIndex >= 0) {
+		DSPEngine::instance()->getAudioDeviceManager()->addAudioSource(&m_fcdFIFO, getInputMessageQueue(), m_fcdAudioDeviceIndex);
+	}
+
 	m_FCDThread = new FCDProThread(&m_sampleFifo, &m_fcdFIFO);
     m_FCDThread->setLog2Decimation(m_settings.m_log2Decim);
     m_FCDThread->setFcPos(m_settings.m_fcPos);
@@ -188,7 +193,7 @@ bool FCDProInput::openFCDAudio(const char* cardname)
             audioDeviceManager->getInputDeviceInfo(itAudio.deviceName(), fcdDeviceInfo);
             fcdDeviceInfo.sampleRate = fcd_traits<Pro>::sampleRate;
             audioDeviceManager->setInputDeviceInfo(fcdDeviceIndex, fcdDeviceInfo);
-            audioDeviceManager->addAudioSource(&m_fcdFIFO, getInputMessageQueue(), fcdDeviceIndex);
+            m_fcdAudioDeviceIndex = fcdDeviceIndex; // registered while running
             qDebug("FCDProPlusInput::openFCDAudio: %s index %d",
                     itAudio.deviceName().toStdString().c_str(), fcdDeviceIndex);
             return true;
@@ -222,6 +227,8 @@ void FCDProInput::stop()
 		delete m_FCDThread;
 		m_FCDThread = nullptr;
 	}
+
+	DSPEngine::instance()->getAudioDeviceManager()->removeAudioSource(&m_fcdFIFO);
 }
 
 QByteArray FCDProInput::serialize() const

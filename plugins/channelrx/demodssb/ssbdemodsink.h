@@ -27,6 +27,7 @@
 #include "dsp/agc.h"
 #include "dsp/firfilter.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/doublebufferfifo.h"
 
 #include "ssbdemodsettings.h"
@@ -127,9 +128,8 @@ private:
 	SpectrumVis* m_spectrumSink;
 	SampleVector m_sampleBuffer;
 
-	AudioVector m_audioBuffer;
-	std::size_t m_audioBufferFill;
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter;
 	quint32 m_audioSampleRate;
 
     QVector<qint16> m_demodBuffer;

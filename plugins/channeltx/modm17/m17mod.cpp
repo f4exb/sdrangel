@@ -585,9 +585,9 @@ void M17Mod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& respon
     }
 
     if (response.getM17ModSettings()->getFeedbackAudioDeviceName()) {
-        *response.getM17ModSettings()->getFeedbackAudioDeviceName() = settings.m_audioDeviceName;
+        *response.getM17ModSettings()->getFeedbackAudioDeviceName() = settings.m_feedbackAudioDeviceName;
     } else {
-        response.getM17ModSettings()->setFeedbackAudioDeviceName(new QString(settings.m_audioDeviceName));
+        response.getM17ModSettings()->setFeedbackAudioDeviceName(new QString(settings.m_feedbackAudioDeviceName));
     }
 
     response.getM17ModSettings()->setFeedbackVolumeFactor(settings.m_feedbackVolumeFactor);

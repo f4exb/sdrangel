@@ -195,11 +195,14 @@ bool RadioPagingDemodBaseband::handleMessage(const Message& cmd)
     {
         QMutexLocker mutexLocker(&m_mutex);
         const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
 
-        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (cfg.getSampleRate() > 0)
-            && (cfg.getSampleRate() != m_sink.getAudioSampleRate()))
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
         {
-            m_sink.applyAudioSampleRate(cfg.getSampleRate());
+            m_sink.applyAudioSampleRate(audioSampleRate);
         }
 
         return true;

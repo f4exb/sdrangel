@@ -95,6 +95,7 @@ set(sdrbase_SOURCES
     audio/audiocompressor.cpp
     audio/audiocompressorsnd.cpp
     audio/audiodeviceinfo.cpp
+    audio/audioblockwriter.cpp
     audio/audiodevicemanager.cpp
     audio/audiofilereader.cpp
     audio/audiofifo.cpp
@@ -106,6 +107,7 @@ set(sdrbase_SOURCES
     audio/audioinputdevice.cpp
     audio/audionetsink.cpp
     audio/audioresampler.cpp
+    audio/audiorateconverter.cpp
 
     channel/channelapi.cpp
     channel/channelutils.cpp
@@ -378,6 +380,7 @@ set(sdrbase_HEADERS
     audio/audiocompressor.h
     audio/audiocompressorsnd.h
     audio/audiodeviceinfo.h
+    audio/audioblockwriter.h
     audio/audiodevicemanager.h
     audio/audiofilereader.h
     audio/audiofifo.h
@@ -389,6 +392,7 @@ set(sdrbase_HEADERS
     audio/audioinputdevice.h
     audio/audionetsink.h
     audio/audioresampler.h
+    audio/audiorateconverter.h
 
     channel/channelapi.h
     channel/channelutils.h
@@ -898,3 +902,18 @@ if (WIN32)
     install(FILES $<TARGET_PROPERTY:sdrbase,RUNTIME_OUTPUT_DIRECTORY>/sdrbasestripped.pdb CONFIGURATIONS Release DESTINATION ${INSTALL_LIB_DIR} RENAME sdrbase.pdb)
     install(FILES $<TARGET_PDB_FILE:sdrbase> CONFIGURATIONS Debug RelWithDebInfo DESTINATION ${INSTALL_LIB_DIR} )
 endif()
+
+# Self test of AudioBlockWriter, not built by default:
+#   cmake --build <build dir> --target audioblockwritertest
+add_executable(audioblockwritertest EXCLUDE_FROM_ALL audio/test/audioblockwritertest.cpp)
+target_link_libraries(audioblockwritertest Qt::Core sdrbase)
+
+# Self test of AudioFifoReader after an output stall (simulated time), not built by default:
+#   cmake --build <build dir> --target audiofiforeadertest
+add_executable(audiofiforeadertest EXCLUDE_FROM_ALL audio/test/audiofiforeadertest.cpp)
+target_link_libraries(audiofiforeadertest Qt::Core sdrbase)
+
+# Self test of AudioRateConverter (rate, level, tone, pass through), not built by default:
+#   cmake --build <build dir> --target audiorateconvertertest
+add_executable(audiorateconvertertest EXCLUDE_FROM_ALL audio/test/audiorateconvertertest.cpp)
+target_link_libraries(audiorateconvertertest Qt::Core sdrbase)

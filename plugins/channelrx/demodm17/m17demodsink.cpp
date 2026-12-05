@@ -33,6 +33,15 @@
 
 #include "m17demodsink.h"
 
+// The discriminator gives +/-1 at the deviation set in the settings (the scope's scale). The M17 modem takes int16
+// samples at its own level, a factor of pi lower: +/-32768/pi at that deviation. Clamped so a stronger deviation
+// cannot wrap around.
+static qint16 toModemSample(Real sample)
+{
+    Real s = sample * (32768.0f / (Real) M_PI);
+    return (qint16) (s > 32767.0f ? 32767.0f : (s < -32768.0f ? -32768.0f : s));
+}
+
 M17DemodSink::M17DemodSink() :
     m_channelSampleRate(48000),
     m_channelFrequencyOffset(0),
@@ -45,15 +54,16 @@ M17DemodSink::M17DemodSink() :
     m_squelchLevel(1e-4),
     m_squelchOpen(false),
     m_squelchWasOpen(false),
+    m_squelchClosedCount(m_endOfTransmissionHold),
     m_squelchDelayLine(24000),
-    m_audioFifo(48000),
+    m_audioWriter(&m_audioFifo, 1.0),
     m_scopeXY(nullptr),
     m_scopeEnabled(true)
 {
 	m_audioBuffer.resize(1<<14);
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
-    m_m17DemodProcessor.setAudioFifo(&m_audioFifo);
+    m_m17DemodProcessor.setAudioWriter(&m_audioWriter);
 
 	m_sampleBuffer = new FixReal[1<<17]; // 128 kS
 	m_sampleBufferIndex = 0;
@@ -146,13 +156,13 @@ void M17DemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
             {
                 if (m_squelchGate > 0)
                 {
-                    sampleM17 = m_squelchDelayLine.readBack(m_squelchGate) * 32768.0f;   // M17 decoder takes int16 samples
+                    sampleM17 = toModemSample(m_squelchDelayLine.readBack(m_squelchGate)); // M17 decoder takes int16 samples
                     m_m17DemodProcessor.pushSample(sampleM17);
                     sample = m_squelchDelayLine.readBack(m_squelchGate) * SDR_RX_SCALEF; // scale to sample size
                 }
                 else
                 {
-                    sampleM17 = demod * 32768.0f;   // M17 decoder takes int16 samples
+                    sampleM17 = toModemSample(demod); // M17 decoder takes int16 samples
                     m_m17DemodProcessor.pushSample(sampleM17);
                     sample = demod * SDR_RX_SCALEF; // scale to sample size
                 }
@@ -169,6 +179,16 @@ void M17DemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
                     }
 
                     m_m17DemodProcessor.setDCDOff(); // indicate loss of carrier
+                    m_squelchClosedCount = 0;
+                }
+
+                if (m_squelchClosedCount < m_endOfTransmissionHold)
+                {
+                    m_squelchClosedCount++;
+
+                    if (m_squelchClosedCount == m_endOfTransmissionHold) { // closed for the hold time: play the end of the transmission
+                        m_m17DemodProcessor.flushAudio();
+                    }
                 }
             }
 
@@ -246,15 +266,20 @@ void M17DemodSink::applyAudioSampleRate(int sampleRate)
         return;
     }
 
-    int upsampling = sampleRate / 8000;
+    // 8, 16, 24, 32, 40 or 48 kHz: the codec's 8 kHz upsampled by that whole factor, as it always was.
+    // Any other rate: upsampled to 48 kHz, then one stage from 48 kHz to the device rate.
+    bool wholeFactor = (sampleRate % 8000 == 0) && (sampleRate >= 8000) && (sampleRate <= 48000);
+    int upsampling = wholeFactor ? sampleRate / 8000 : 6;
 
     qDebug("M17DemodSink::applyAudioSampleRate: audio rate: %d upsample by %d", sampleRate, upsampling);
 
-    if (sampleRate % 8000 != 0) {
-        qDebug("M17DemodSink::applyAudioSampleRate: audio will sound best with sample rates that are integer multiples of 8 kS/s");
+    if (!wholeFactor) {
+        qDebug("M17DemodSink::applyAudioSampleRate: audio resampled from 48 kS/s to %d S/s", sampleRate);
     }
 
     m_m17DemodProcessor.setUpsampling(upsampling);
+    m_m17DemodProcessor.setAudioRates(8000 * upsampling, sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
 
     QList<ObjectPipe*> pipes;

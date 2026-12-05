@@ -46,6 +46,10 @@ AudioOutputDevice::AudioOutputDevice() :
     m_copyAudioToUdp(false),
 	m_udpChannelMode(UDPChannelLeft),
 	m_udpChannelCodec(UDPCodecL16),
+	m_udpPort(0),
+	m_udpUseRTP(false),
+	m_udpStereo(false),
+	m_udpDecimation(1),
 	m_audioUsageCount(0),
 	m_onExit(false),
 	m_volume(1.0),
@@ -82,6 +86,17 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
     // if (m_audioOutput) {
     //     return true;
     // }
+    // A start while an audio output exists makes it stop first: a second one would play unowned. Deleting it may run
+    // the event loop, which can handle a queued start of this device: the output that start made is kept.
+    if (m_audioOutput)
+    {
+        stop();
+
+        if (m_audioOutput) {
+            return true;
+        }
+    }
+
 //	if (m_audioUsageCount == 0)
 //	{
         qDebug("AudioOutputDevice::start: device: %d rate: %d thread: %p", deviceIndex, sampleRate, QThread::currentThread());
@@ -106,7 +121,6 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
             {
                 devInfo = AudioDeviceInfo::defaultOutputDevice();
                 qWarning("AudioOutputDevice::start: audio device #%d does not exist. Using system default device %s", deviceIndex, qPrintable(devInfo.defaultOutputDevice().deviceName()));
-                deviceIndex = -1;
             }
         }
 
@@ -169,6 +183,7 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
 #endif
         m_audioNetSink = new AudioNetSink(0, m_audioFormat.sampleRate(), false);
         m_wavFileRecord = new WavFileRecord(m_audioFormat.sampleRate());
+        applyNetSinkAndRecordSettings();
 		m_audioOutput->setVolume(m_volume);
         // m_audioOutput->setBufferSize(m_audioFormat.sampleRate() / 5); FIXME: does not work generally
         m_recordSilenceNbSamples = (m_recordSilenceTime * m_audioFormat.sampleRate()) / 10; // time in 100'ś ms
@@ -229,8 +244,11 @@ void AudioOutputDevice::stop()
     m_audioNetSink = nullptr;
     delete m_wavFileRecord;
     m_wavFileRecord = nullptr;
-    delete m_audioOutput;
+    // Cleared before the delete: deleting the audio output may run the event loop, which can handle the queued start
+    // of the same restart; the output that start creates must not be overwritten here
+    auto *audioOutput = m_audioOutput;
     m_audioOutput = nullptr;
+    delete audioOutput;
 
 //    if (m_audioUsageCount > 0)
 //    {
@@ -298,8 +316,39 @@ bool AudioOutputDevice::open(OpenMode mode)
 	return false;
 }*/
 
+// The setters that use the network sink or the file recorder are called from other threads (the audio device
+// manager on a settings change) while this device's thread may be in stop(), which deletes both under m_mutex.
+// They keep their values in members: a restart makes a new sink and recorder, start() applies the kept values.
+
+void AudioOutputDevice::applyNetSinkAndRecordSettings()
+{
+    // called by start() under m_mutex, the sink and the recorder just made, in the order of the setters
+    if (!m_udpAddress.isEmpty()) {
+        m_audioNetSink->setDestination(m_udpAddress, m_udpPort);
+    }
+
+    m_audioNetSink->selectType(m_udpUseRTP ? AudioNetSink::SinkRTP : AudioNetSink::SinkUDP);
+    m_audioNetSink->setParameters((AudioNetSink::Codec) m_udpChannelCodec, m_udpStereo, m_audioFormat.sampleRate());
+    m_audioNetSink->setDecimation(m_udpDecimation);
+    m_wavFileRecord->setMono(!m_udpStereo);
+
+    if (!m_fileRecordName.isEmpty()) {
+        m_wavFileRecord->setFileName(m_fileRecordName);
+    }
+
+    if (m_recordToFile) {
+        m_wavFileRecord->startRecording();
+    }
+
+    m_recordSilenceCount = 0;
+}
+
 void AudioOutputDevice::setUdpDestination(const QString& address, uint16_t port)
 {
+    QMutexLocker mutexLocker(&m_mutex);
+    m_udpAddress = address;
+    m_udpPort = port;
+
     if (m_audioNetSink) {
         m_audioNetSink->setDestination(address, port);
     }
@@ -312,6 +361,9 @@ void AudioOutputDevice::setUdpCopyToUDP(bool copyToUDP)
 
 void AudioOutputDevice::setUdpUseRTP(bool useRTP)
 {
+    QMutexLocker mutexLocker(&m_mutex);
+    m_udpUseRTP = useRTP;
+
     if (m_audioNetSink) {
         m_audioNetSink->selectType(useRTP ? AudioNetSink::SinkRTP : AudioNetSink::SinkUDP);
     }
@@ -324,7 +376,9 @@ void AudioOutputDevice::setUdpChannelMode(UDPChannelMode udpChannelMode)
 
 void AudioOutputDevice::setUdpChannelFormat(UDPChannelCodec udpChannelCodec, bool stereo, int sampleRate)
 {
+    QMutexLocker mutexLocker(&m_mutex);
     m_udpChannelCodec = udpChannelCodec;
+    m_udpStereo = stereo;
 
     if (m_audioNetSink) {
         m_audioNetSink->setParameters((AudioNetSink::Codec) m_udpChannelCodec, stereo, sampleRate);
@@ -342,6 +396,9 @@ void AudioOutputDevice::setUdpChannelFormat(UDPChannelCodec udpChannelCodec, boo
 
 void AudioOutputDevice::setUdpDecimation(uint32_t decimation)
 {
+	QMutexLocker mutexLocker(&m_mutex);
+	m_udpDecimation = decimation;
+
 	if (m_audioNetSink) {
 		m_audioNetSink->setDecimation(decimation);
 	}
@@ -349,7 +406,16 @@ void AudioOutputDevice::setUdpDecimation(uint32_t decimation)
 
 void AudioOutputDevice::setFileRecordName(const QString& fileRecordName)
 {
-    if (!m_wavFileRecord) {
+    QMutexLocker mutexLocker(&m_mutex);
+
+    if (fileRecordName.isEmpty()) // not set: the recorder's default name, as a new recorder (start()) has it
+    {
+        m_fileRecordName.clear();
+
+        if (m_wavFileRecord) {
+            m_wavFileRecord->setFileName(WavFileRecord::m_defaultFileBase);
+        }
+
         return;
     }
 
@@ -371,12 +437,21 @@ void AudioOutputDevice::setFileRecordName(const QString& fileRecordName)
     QString fileBase;
     FileRecordInterface::guessTypeFromFileName(newFileRecordName, fileBase);
     qDebug("AudioOutputDevice::setFileRecordName: newFileRecordName: %s fileBase: %s", qPrintable(newFileRecordName), qPrintable(fileBase));
-    m_wavFileRecord->setFileName(fileBase);
+
+    m_fileRecordName = fileBase;
+
+    if (m_wavFileRecord) {
+        m_wavFileRecord->setFileName(fileBase);
+    }
 }
 
 void AudioOutputDevice::setRecordToFile(bool recordToFile)
 {
-    if (!m_wavFileRecord) {
+    QMutexLocker mutexLocker(&m_mutex);
+
+    if (!m_wavFileRecord)
+    {
+        m_recordToFile = recordToFile; // applied by start()
         return;
     }
 

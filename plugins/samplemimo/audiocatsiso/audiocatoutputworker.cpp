@@ -36,13 +36,12 @@ AudioCATOutputWorker::AudioCATOutputWorker(SampleMOFifo* sampleFifo, AudioFifo *
     m_maxThrottlems(50),
     m_pacedSamples(0),
     m_iqMapping(AudioCATSISOSettings::IQMapping::LR),
+    m_audioWriter(fifo, 0.5), // 24000 frames at 48 kHz, as before
     m_buf(nullptr),
     m_samplesChunkSize(0),
     m_sampleFifo(sampleFifo),
     m_audioFifo(fifo)
 {
-    m_audioBuffer.resize(12000);
-    m_audioBufferFill = 0;
     setSamplerate(48000);
 }
 
@@ -119,6 +118,8 @@ void AudioCATOutputWorker::tick()
 {
 	if (m_running)
 	{
+        m_audioWriter.setSampleRate(m_samplerate); // FIFO and 20 ms blocks: only when the rate changes
+
         // the samples due since the start, from the elapsed time: the rounding of each tick
         // does not add up to a rate error
         const uint64_t due = static_cast<uint64_t>(m_elapsedTimer.nsecsElapsed() * 1e-9 * m_samplerate);
@@ -154,24 +155,11 @@ void AudioCATOutputWorker::callbackPart(SampleVector& data, unsigned int iBegin,
 {
     for (unsigned int i = iBegin; i < iEnd; i++)
     {
-
-        m_audioBuffer[m_audioBufferFill].l =
+        AudioSample audioSample;
+        audioSample.l =
             ((m_iqMapping == AudioCATSISOSettings::LR || m_iqMapping == AudioCATSISOSettings::L) ? data[i].m_real : data[i].m_imag) * m_volume;
-        m_audioBuffer[m_audioBufferFill].r =
+        audioSample.r =
             ((m_iqMapping == AudioCATSISOSettings::LR || m_iqMapping == AudioCATSISOSettings::R) ? data[i].m_imag : data[i].m_real) * m_volume;
-        m_audioBufferFill++;
-
-        if (m_audioBufferFill >= m_audioBuffer.size())
-        {
-            uint res = m_audioFifo->write((const quint8*)&m_audioBuffer[0], m_audioBufferFill);
-
-            if (res != m_audioBufferFill)
-            {
-                qDebug("AudioCATOutputWorker::callbackPart: %u/%u audio samples written", res, m_audioBufferFill);
-                m_audioFifo->clear();
-            }
-
-            m_audioBufferFill = 0;
-        }
+        m_audioWriter.push(audioSample); // what does not fit is dropped, the FIFO is not cleared
     }
 }

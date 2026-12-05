@@ -33,6 +33,7 @@
 #include "util/movingaverage.h"
 #include "util/doublebufferfifo.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "dcsdetector.h"
 #include "nfmdemodsettings.h"
@@ -97,9 +98,8 @@ private:
     ChannelAPI *m_channel;
 
     int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    std::size_t m_audioBufferFill;
     AudioFifo m_audioFifo;
+    AudioBlockWriter m_audioWriter;
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;
 
@@ -118,6 +118,9 @@ private:
     unsigned int m_dcsCode;
     unsigned int m_dcsCodeSeleted;
     int m_sampleCount;
+    unsigned int m_ctcssDecimation;      //!< audio samples per CTCSS/DCS detector sample
+    unsigned int m_ctcssDecimationCount;
+    unsigned int m_ctcssDetectorRate;    //!< audio rate / decimation, near CTCSS_DETECTOR_RATE
     int m_squelchCount;
     int m_squelchGate;
     int m_filterTaps;

@@ -29,6 +29,9 @@ ILSDemodSettings:
       description: "Mute audio output (1 muted, 0 unmuted)."
       minimum: 0
       maximum: 1
+    audioDeviceName:
+      type: string
+      description: "Name of the audio device to use."
     average:
       type: integer
       description: "Average setting for Ils demod."

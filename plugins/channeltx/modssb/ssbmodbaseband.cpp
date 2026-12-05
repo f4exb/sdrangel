@@ -214,6 +214,10 @@ void SSBModBaseband::applySettings( const QStringList& settingKeys, const SSBMod
             DSPSignalNotification *msg = new DSPSignalNotification(getAudioSampleRate()/(1<<m_settings.m_spanLog2), 0);
             m_spectrumVis->getInputMessageQueue()->push(msg);
         }
+
+        if (settings.m_modAFInput == SSBModSettings::SSBModInputAudio) {
+            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        }
     }
 
     if ((settingKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)

@@ -27,6 +27,7 @@
 #include "dsp/firfilter.h"
 #include "dsp/phaselockcomplex.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/movingaverage.h"
 #include "util/doublebufferfifo.h"
 
@@ -125,9 +126,8 @@ private:
     uint32_t m_syncAMBuffIndex;
     MagAGC m_syncAMAGC;
 
-	AudioVector m_audioBuffer;
 	AudioFifo m_audioFifo;
-	std::size_t m_audioBufferFill;
+	AudioBlockWriter m_audioWriter;
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;
 

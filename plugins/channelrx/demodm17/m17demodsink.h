@@ -25,6 +25,7 @@
 #include "dsp/nco.h"
 #include "dsp/interpolator.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/movingaverage.h"
 #include "util/doublebufferfifo.h"
 
@@ -135,6 +136,9 @@ private:
 		RSRunning
 	};
 
+    //! 40 ms at 48 kHz: the squelch closed this long ends the transmission (a shorter dip adds no silence tail)
+    static constexpr int m_endOfTransmissionHold = 1920;
+
     int m_channelSampleRate;
 	int m_channelFrequencyOffset;
 	M17DemodSettings m_settings;
@@ -153,6 +157,7 @@ private:
 	double m_squelchLevel;
 	bool m_squelchOpen;
     bool m_squelchWasOpen;
+    int m_squelchClosedCount; //!< samples since the squelch closed, up to the end of transmission hold
     DoubleBufferFIFO<Real> m_squelchDelayLine;
 
     MovingAverageUtil<Real, double, 16> m_movingAverage;
@@ -169,6 +174,7 @@ private:
 	int m_scaleFromShort;
 
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter; //!< used by the processor, which makes the audio
 	BasebandSampleSink* m_scopeXY;
 	bool m_scopeEnabled;
 

@@ -102,6 +102,8 @@ public:
     };
 #pragma pack(pop)
 
+    static const QString m_defaultFileBase; //!< the file base of a recorder made without one
+
     WavFileRecord(quint32 sampleRate=0, quint64 centerFrequency=0);
     WavFileRecord(const QString& fileBase);
     virtual ~WavFileRecord();

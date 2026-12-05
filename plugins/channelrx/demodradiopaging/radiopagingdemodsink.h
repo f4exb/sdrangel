@@ -32,6 +32,7 @@
 #include "dsp/interpolator.h"
 #include "dsp/firfilter.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/movingaverage.h"
 #include "util/messagerecord.h"
 
@@ -289,8 +290,7 @@ private:
     // GSC voice audio: the GSC leg discriminator, DC blocked, low pass filtered and
     // resampled to the audio rate, only while a voice page is open
     AudioFifo m_audioFifo;
-    AudioVector m_audioBuffer;
-    std::size_t m_audioBufferFill;
+    AudioBlockWriter m_audioWriter;
     int m_audioSampleRate;
     Interpolator m_audioInterpolator;
     Real m_audioDistance;

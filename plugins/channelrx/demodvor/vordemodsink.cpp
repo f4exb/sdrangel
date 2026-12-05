@@ -46,15 +46,17 @@ VORDemodSCSink::VORDemodSCSink() :
         m_volumeAGC(0.003),
         m_audioInterpolatorDistance(0.0f),
         m_audioInterpolatorDistanceRemain(0.0f),
-        m_audioFifo(48000),
+        m_audioWriter(&m_audioFifo, 1.0),
         m_refPrev(0.0f),
         m_varGoertzel(30, VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE),
         m_refGoertzel(30, VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE)
 {
-	m_audioBuffer.resize(1<<14);
-	m_audioBufferFill = 0;
-
 	m_magsq = 0.0;
+
+    // (ICAO Annex 10 3.3.6.3) - Optional voice audio is 300Hz to 3kHz
+    // Created once: its filter does not depend on the audio rate, so a rate change keeps its history (a new one
+    // starts from zeros, an envelope dip that the squelch delay line plays 50 ms later as a click)
+    m_audioInterpolator.create(16, VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE, 3000.0f);
 
 	applySettings(QStringList(), m_settings, true);
     applyChannelSettings(m_channelSampleRate, m_channelFrequencyOffset, true);
@@ -148,22 +150,7 @@ void VORDemodSCSink::processOneAudioSample(Complex &ci)
         sample = 0;
     }
 
-    m_audioBuffer[m_audioBufferFill].l = sample;
-    m_audioBuffer[m_audioBufferFill].r = sample;
-    ++m_audioBufferFill;
-
-    if (m_audioBufferFill >= m_audioBuffer.size())
-    {
-        std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill)
-        {
-            qDebug("VORDemodSCSink::processOneAudioSample: %lu/%lu audio samples written", res, m_audioBufferFill);
-            m_audioFifo.clear();
-        }
-
-        m_audioBufferFill = 0;
-    }
+    m_audioWriter.push(AudioSample{sample, sample});
 }
 
 
@@ -334,9 +321,7 @@ void VORDemodSCSink::applyAudioSampleRate(int sampleRate)
 
     qDebug("VORDemodSCSink::applyAudioSampleRate: sampleRate: %d m_channelSampleRate: %d", sampleRate, m_channelSampleRate);
 
-    // (ICAO Annex 10 3.3.6.3) - Optional voice audio is 300Hz to 3kHz
-    m_audioInterpolator.create(16, VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE, 3000.0f);
-    m_audioInterpolatorDistanceRemain = 0;
+    m_audioInterpolatorDistanceRemain = 0; // the interpolator itself is created once (constructor)
     m_audioInterpolatorDistance = (Real) VORDemodSettings::VORDEMOD_CHANNEL_SAMPLE_RATE / (Real) sampleRate;
     if (m_settings.m_identBandpassEnable) {
         m_bandpass.create(1001, sampleRate, 970.0f, 1070.0f);
@@ -344,10 +329,16 @@ void VORDemodSCSink::applyAudioSampleRate(int sampleRate)
         m_bandpass.create(301, sampleRate, 300.0f, 3000.0f);
     }
     //m_bandpass.printTaps("audio_bpf");
-    m_audioFifo.setSize(sampleRate);
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_squelchDelayLine.resize(sampleRate/5);
 
-    m_volumeAGC.resizeNew(sampleRate/10, 0.003f);
+    // the squelch count is capped at a tenth of a second of the rate only while it grows: after a lower rate
+    // its attack would exceed 1 and the output gain with it
+    if (m_squelchCount > (uint32_t) sampleRate / 10) {
+        m_squelchCount = (uint32_t) sampleRate / 10;
+    }
+
+    m_volumeAGC.resizeNew(sampleRate/10, m_volumeAGC.getValue()); // from its current average: no click
 
     m_audioSampleRate = sampleRate;
 }

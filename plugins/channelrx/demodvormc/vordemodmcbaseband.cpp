@@ -188,7 +188,7 @@ void VORDemodMCBaseband::calculateOffset(VORDemodMCSink *sink)
 void VORDemodMCBaseband::applySettings(const VORDemodMCSettings& settings, bool force)
 {
     // Remove sub-channels no longer needed
-    for (int i = 0; i < m_sinks.size(); i++)
+    for (int i = m_sinks.size() - 1; i >= 0; i--)
     {
         if (!settings.m_subChannelSettings.contains(m_sinks[i]->m_subChannelId))
         {
@@ -221,8 +221,10 @@ void VORDemodMCBaseband::applySettings(const VORDemodMCSettings& settings, bool 
             VORDemodMCSink *sink = new VORDemodMCSink(settings, subChannelSettings->m_id, m_messageQueueToGUI);
             DownChannelizer *channelizer = new DownChannelizer(sink);
             channelizer->setBasebandSampleRate(m_basebandSampleRate);
-            DSPEngine::instance()->getAudioDeviceManager()->addAudioSink(sink->getAudioFifo(), getInputMessageQueue());
-            sink->applyAudioSampleRate(DSPEngine::instance()->getAudioDeviceManager()->getOutputSampleRate());
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);
+            audioDeviceManager->addAudioSink(sink->getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+            sink->applyAudioSampleRate(audioDeviceManager->getOutputSampleRate(audioDeviceIndex));
 
             m_sinks.append(sink);
             m_channelizers.append(channelizer);

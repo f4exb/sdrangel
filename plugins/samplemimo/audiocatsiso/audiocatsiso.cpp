@@ -469,8 +469,11 @@ void AudioCATSISO::applySettings(const AudioCATSISOSettings& settings, const QLi
         m_rxAudioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_rxDeviceName);
         AudioDeviceManager::InputDeviceInfo deviceInfo;
 
-        if (audioDeviceManager->getInputDeviceInfo(settings.m_rxDeviceName, deviceInfo))
+        // a rate of 0 comes from the GUI when it lists no rate for the device: the device rate is left as is.
+        // A device with no stored entry yet starts from the default entry.
+        if (settings.m_rxSampleRate > 0)
         {
+            audioDeviceManager->getInputDeviceInfo(settings.m_rxDeviceName, deviceInfo);
             deviceInfo.sampleRate = settings.m_rxSampleRate;
             audioDeviceManager->setInputDeviceInfo(m_rxAudioDeviceIndex, deviceInfo);
         }
@@ -491,12 +494,19 @@ void AudioCATSISO::applySettings(const AudioCATSISOSettings& settings, const QLi
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         m_txAudioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_txDeviceName);
-        AudioDeviceManager::InputDeviceInfo deviceInfo;
+        AudioDeviceManager::OutputDeviceInfo deviceInfo;
 
-        if (audioDeviceManager->getInputDeviceInfo(settings.m_txDeviceName, deviceInfo))
+        // a rate of 0 comes from the GUI when it lists no rate for the device: the device rate is left as is.
+        // The same rate (a forced apply, a preset load) is not set again: that would split a recording on the device.
+        // A device with no stored entry yet starts from the default entry at the rate it runs at.
+        if (!audioDeviceManager->getOutputDeviceInfo(settings.m_txDeviceName, deviceInfo)) {
+            deviceInfo.sampleRate = audioDeviceManager->getOutputSampleRate(m_txAudioDeviceIndex);
+        }
+
+        if ((settings.m_txSampleRate > 0) && (deviceInfo.sampleRate != settings.m_txSampleRate))
         {
             deviceInfo.sampleRate = settings.m_txSampleRate;
-            audioDeviceManager->setInputDeviceInfo(m_txAudioDeviceIndex, deviceInfo);
+            audioDeviceManager->setOutputDeviceInfo(m_txAudioDeviceIndex, deviceInfo);
         }
 
         m_txSampleRate = audioDeviceManager->getOutputSampleRate(m_txAudioDeviceIndex);

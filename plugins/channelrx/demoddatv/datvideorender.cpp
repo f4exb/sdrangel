@@ -30,6 +30,7 @@ extern "C"
 }
 
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "datvideorender.h"
 
 DATVideoRender::DATVideoRender(QWidget *parent) :
@@ -45,12 +46,15 @@ DATVideoRender::DATVideoRender(QWidget *parent) :
     m_audioDecoderCtx = nullptr;
     m_swsCtx = nullptr;
     m_audioFifo = nullptr;
+    m_audioWriter = nullptr;
     m_audioSWR = nullptr;
     m_audioSampleRate = 48000;
+    m_pendingAudioSampleRate = 0;
     m_audioFifoBufferIndex = 0;
     m_videoStreamIndex = -1;
     m_audioStreamIndex = -1;
     m_audioMute = false;
+    m_audioMuteSeen = false;
     m_videoMute = false;
     m_audioVolume = 0;
 
@@ -72,6 +76,36 @@ DATVideoRender::~DATVideoRender()
 
     if (m_audioSWR) {
         swr_free(&m_audioSWR);
+    }
+
+    delete m_audioWriter;
+}
+
+// Called before the render thread starts: the writer sizes the FIFO for the current rate
+void DATVideoRender::setAudioFIFO(AudioFifo *fifo)
+{
+    delete m_audioWriter;
+    m_audioWriter = fifo ? new AudioBlockWriter(fifo, 1.0, m_audioSampleRate) : nullptr;
+    m_audioFifo = fifo;
+}
+
+// On the render thread: a new output rate goes to the audio resampler and the writer
+void DATVideoRender::applyAudioSampleRate()
+{
+    int sampleRate = m_pendingAudioSampleRate;
+
+    if ((sampleRate <= 0) || (sampleRate == m_audioSampleRate)) {
+        return;
+    }
+
+    m_audioSampleRate = sampleRate;
+
+    if (m_audioWriter) {
+        m_audioWriter->setSampleRate(sampleRate); // FIFO and 20 ms blocks
+    }
+
+    if (m_audioSWR && m_audioDecoderCtx) { // a stream with audio is open
+        setResampler();
     }
 }
 
@@ -438,6 +472,15 @@ bool DATVideoRender::renderStream()
         return false;
     }
 
+    applyAudioSampleRate();
+    bool audioMute = m_audioMute;
+
+    if (audioMute && !m_audioMuteSeen && m_audioWriter) { // muted: the partial block is not played at unmute
+        m_audioWriter->discard();
+    }
+
+    m_audioMuteSeen = audioMute;
+
     //********** Rendering **********
     if (av_read_frame(m_formatCtx, &packet) < 0)
     {
@@ -554,7 +597,7 @@ bool DATVideoRender::renderStream()
         }
     }
     // Audio channel
-    else if ((packet.stream_index == m_audioStreamIndex) && (m_audioFifo) && (swr_is_initialized(m_audioSWR)) && (!m_audioMute))
+    else if ((packet.stream_index == m_audioStreamIndex) && (m_audioWriter) && (swr_is_initialized(m_audioSWR)) && (!audioMute))
     {
         // memset(m_frame, 0, sizeof(AVFrame));
         av_frame_unref(m_frame);
@@ -579,9 +622,8 @@ bool DATVideoRender::renderStream()
                 std::for_each(audioBuffer, audioBuffer + 2*samples_per_channel, [this](int16_t &x) {
                     x *= m_audioVolume;
                 });
-                int ret = m_audioFifo->write((const quint8*) &audioBuffer[0], samples_per_channel);
-                if (ret < samples_per_channel) {
-                    // qDebug("DATVideoRender::renderStream: audio samples missing %d/%d written", ret, samples_per_channel);
+                if (samples_per_channel > 0) { // 20 ms blocks (a short write is counted by the FIFO)
+                    m_audioWriter->push(reinterpret_cast<const AudioSample*>(audioBuffer), static_cast<unsigned int>(samples_per_channel));
                 }
 
                 // buffered writing:
@@ -689,6 +731,10 @@ bool DATVideoRender::closeStream(QIODevice *device)
     {
         qDebug() << "DATVideoRender::closeStream FFMEG Context is not initialized";
         return false;
+    }
+
+    if (m_audioWriter) {
+        m_audioWriter->flush(); // the rest of the stream's audio
     }
 
     avformat_close_input(&m_formatCtx);

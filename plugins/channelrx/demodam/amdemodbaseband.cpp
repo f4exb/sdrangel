@@ -24,6 +24,10 @@
 
 #include "amdemodbaseband.h"
 
+// The channel rate requested from the channelizer. It does not follow the audio rate: a new channelization starts its
+// filters from zeros, a dip in the envelope that the squelch delay line plays as a click. The sink resamples to audio.
+static const int kChannelSampleRate = 48000;
+
 MESSAGE_CLASS_DEFINITION(AMDemodBaseband::MsgConfigureAMDemodBaseband, Message)
 
 AMDemodBaseband::AMDemodBaseband() :
@@ -159,6 +163,22 @@ bool AMDemodBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel keeps its rate
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -169,7 +189,7 @@ void AMDemodBaseband::applySettings(const QStringList& settingsKeys, const AMDem
 {
     if ((settingsKeys.contains("inputFrequencyOffset")) || force)
     {
-        m_channelizer.setChannelization(m_sink.getAudioSampleRate(), settings.m_inputFrequencyOffset);
+        m_channelizer.setChannelization(kChannelSampleRate, settings.m_inputFrequencyOffset);
         m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
 
         if (m_channelSampleRate != m_channelizer.getChannelSampleRate())
@@ -179,7 +199,7 @@ void AMDemodBaseband::applySettings(const QStringList& settingsKeys, const AMDem
         }
     }
 
-    if ((settingsKeys.contains("audioDeviceName")) || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);
@@ -188,11 +208,8 @@ void AMDemodBaseband::applySettings(const QStringList& settingsKeys, const AMDem
         audioDeviceManager->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
 
-        if (m_sink.getAudioSampleRate() != audioSampleRate)
-        {
-            m_channelizer.setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
-            m_sink.applyChannelSettings(m_channelizer.getChannelSampleRate(), m_channelizer.getChannelFrequencyOffset());
-            m_sink.applyAudioSampleRate(audioSampleRate);
+        if (m_sink.getAudioSampleRate() != audioSampleRate) {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel keeps its rate
         }
     }
 

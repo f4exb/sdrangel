@@ -35,6 +35,7 @@
 #include "dsp/filterrc.h"
 #include "dsp/phasediscri.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "bfmcnr.h"
 #include "rdsparser.h"
@@ -137,9 +138,8 @@ private:
 	BFMDemodSettings m_settings;
 
     int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    std::size_t m_audioBufferFill;
     AudioFifo m_audioFifo;
+    AudioBlockWriter m_audioWriter;
 	SampleVector m_sampleBuffer;
 
 	NCO m_nco;

@@ -161,6 +161,7 @@ private:
 	DeviceAPI *m_deviceAPI;
 	hid_device *m_dev;
     AudioFifo m_fcdFIFO;
+    int m_fcdAudioDeviceIndex; //!< audio input of the dongle, -1 if not found
 	QMutex m_mutex;
 	FCDProSettings m_settings;
 	FCDProThread* m_FCDThread;

@@ -3579,6 +3579,120 @@ void MCPTools::registerPresetTools()
             result["created"] = !exists;
             return result;
         });
+
+    add("rename_configuration",
+        "Rename a configuration, or move it to another group. The configurations dialog lists "
+        "configurations ordered by group then name, and the Web API cannot set that order, so a "
+        "rename is how an entry is placed where it is wanted.",
+        schema({
+            {"groupName", strProp("Current group name")},
+            {"name", strProp("Current configuration name")},
+            {"newName", strProp("New configuration name")},
+            {"newGroup", strProp("New group name. Optional: the group is left unchanged when omitted")}
+        }, {"groupName", "name", "newName"}),
+        [this](const QJsonObject& args)
+        {
+            const QString groupName = argString(args, "groupName");
+            const QString name = argString(args, "name");
+            const QString newName = argString(args, "newName");
+            const bool hasNewGroup = hasArg(args, "newGroup");
+            const QString newGroup = argString(args, "newGroup", false);
+
+            MainCore *mainCore = MainCore::instance();
+            QAtomicInt done(0);
+            QString failure;
+            QJsonObject result;
+
+            // MainSettings belongs to the main thread, so the rename runs there and this
+            // HTTP thread waits for it. A queued call plus waitFor (rather than a blocking
+            // connection) keeps a stopping server from deadlocking against the main thread.
+            QMetaObject::invokeMethod(mainCore, [&]()
+            {
+                MainSettings& settings = mainCore->getMutableSettings();
+                const Configuration *found = settings.getConfiguration(groupName, name);
+
+                if (found == nullptr) {
+                    failure = QString("There is no configuration [%1, %2]").arg(groupName).arg(name);
+                    done.storeRelease(1);
+                    return;
+                }
+
+                const QString destinationGroup = hasNewGroup ? newGroup : found->getGroup();
+                const Configuration *existing = settings.getConfiguration(destinationGroup, newName);
+
+                if (existing != nullptr && existing != found) {
+                    failure = QString("A configuration [%1, %2] already exists").arg(destinationGroup).arg(newName);
+                    done.storeRelease(1);
+                    return;
+                }
+
+                Configuration *configuration = const_cast<Configuration *>(found);
+                configuration->setDescription(newName);
+                configuration->setGroup(destinationGroup);
+                settings.sortConfigurations();
+                settings.save();
+
+                result["groupName"] = configuration->getGroup();
+                result["name"] = configuration->getDescription();
+                done.storeRelease(1);
+            }, Qt::QueuedConnection);
+
+            if (!waitFor([&]() { return done.loadAcquire() != 0; }, 5000)) {
+                throw MCPToolError("Timed out waiting for the configuration rename");
+            }
+
+            if (!failure.isEmpty()) {
+                throw MCPToolError(failure);
+            }
+
+            return result;
+        });
+
+    add("delete_configuration",
+        "Delete a configuration. The configurations dialog offers the same operation.",
+        schema({
+            {"groupName", strProp("Configuration group name")},
+            {"name", strProp("Configuration name")}
+        }, {"groupName", "name"}),
+        [this](const QJsonObject& args)
+        {
+            const QString groupName = argString(args, "groupName");
+            const QString name = argString(args, "name");
+
+            MainCore *mainCore = MainCore::instance();
+            QAtomicInt done(0);
+            QString failure;
+
+            // Deleted synchronously on the main thread: the queued-message path returned
+            // before the configuration was gone, which let a caller touch a freed pointer.
+            QMetaObject::invokeMethod(mainCore, [&]()
+            {
+                MainSettings& settings = mainCore->getMutableSettings();
+                const Configuration *found = settings.getConfiguration(groupName, name);
+
+                if (found == nullptr) {
+                    failure = QString("There is no configuration [%1, %2]").arg(groupName).arg(name);
+                    done.storeRelease(1);
+                    return;
+                }
+
+                settings.deleteConfiguration(found);
+                settings.save();
+                done.storeRelease(1);
+            }, Qt::QueuedConnection);
+
+            if (!waitFor([&]() { return done.loadAcquire() != 0; }, 5000)) {
+                throw MCPToolError("Timed out waiting for the configuration deletion");
+            }
+
+            if (!failure.isEmpty()) {
+                throw MCPToolError(failure);
+            }
+
+            QJsonObject result;
+            result["deleted"] = true;
+            return result;
+        });
 }
 
 void MCPTools::registerWorkspaceTools()
