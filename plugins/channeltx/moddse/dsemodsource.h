@@ -39,6 +39,7 @@
 
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "audio/audioresampler.h"
 
 #include "dsemodsettings.h"
@@ -280,6 +281,7 @@ public:
     AudioFifo *getFeedbackAudioFifo() { return &m_feedbackAudioFifo; }
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback(); //!< at a new start: no partial block of the last one
     void playGatewayFeedback(const QByteArray& pcm, int sampleRate);
     void applyAudioSampleRate(int sampleRate);
     //! The vocoder audio rate of a mode: the resampler, tone, keyer and frame size follow
@@ -348,9 +350,8 @@ private:
     AudioFifo m_audioFifo;
     int m_feedbackAudioSampleRate;
     int m_feedbackInputSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO; used from two threads, always under m_mutex
     Interpolator m_feedbackInterpolator;
     Real m_feedbackInterpolatorDistance;
     Real m_feedbackInterpolatorDistanceRemain;

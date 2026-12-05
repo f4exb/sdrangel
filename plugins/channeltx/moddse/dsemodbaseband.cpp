@@ -62,6 +62,7 @@ void DSEModBaseband::reset()
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
     m_apiProduced = m_apiPulled = m_apiDrainAt = 0;
+    m_source.discardFeedback();
 }
 
 void DSEModBaseband::setChannel(ChannelAPI *channel)
@@ -194,12 +195,20 @@ bool DSEModBaseband::handleMessage(const Message& cmd)
         QMutexLocker mutexLocker(&m_mutex);
         const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
 
-        if (cfg.getSampleRate() > 0)
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioInput)
         {
-            if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) {
+            if (cfg.getSampleRate() > 0) {
                 m_source.applyAudioSampleRate(cfg.getSampleRate());
-            } else {
-                m_source.applyFeedbackAudioSampleRate(cfg.getSampleRate());
+            }
+        }
+        else
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
             }
         }
 

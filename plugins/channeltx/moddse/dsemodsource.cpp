@@ -71,8 +71,7 @@ DSEModSource::DSEModSource() :
     m_audioFifo(12000),
     m_feedbackAudioSampleRate(48000),
     m_feedbackInputSampleRate(8000),
-    m_feedbackAudioBufferFill(0),
-    m_feedbackAudioFifo(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
     m_feedbackInterpolatorDistance(1.0f),
     m_feedbackInterpolatorDistanceRemain(0.0f),
     m_audioUnderruns(0),
@@ -93,7 +92,6 @@ DSEModSource::DSEModSource() :
 {
     m_audioFifo.setLabel("DSEModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("DSEModSource.m_feedbackAudioFifo");
-    m_feedbackAudioBuffer.resize(1 << 14);
     m_audioReadBuffer.resize(48000);
     m_spectrumBuffer.reserve(4800);
     m_cwKeyer.setSampleRate(m_pcmSampleRate);
@@ -270,6 +268,7 @@ void DSEModSource::applyFeedbackAudioSampleRate(int sampleRate)
     QMutexLocker mlock(&m_mutex);
     m_feedbackAudioSampleRate = sampleRate;
     configureFeedbackInputRate(m_feedbackInputSampleRate);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
 }
 
 void DSEModSource::configureFeedbackInputRate(int sampleRate)
@@ -298,9 +297,13 @@ void DSEModSource::playGatewayFeedback(const QByteArray& pcm, int sampleRate)
 
 void DSEModSource::flushFeedback()
 {
-    if (!m_feedbackAudioBufferFill) return;
-    m_feedbackAudioFifo.write(reinterpret_cast<const quint8*>(m_feedbackAudioBuffer.data()), m_feedbackAudioBufferFill);
-    m_feedbackAudioBufferFill = 0;
+    m_feedbackWriter.flush();
+}
+
+void DSEModSource::discardFeedback()
+{
+    QMutexLocker mlock(&m_mutex);
+    m_feedbackWriter.discard();
 }
 
 void DSEModSource::pushFeedback(Real sample)
@@ -328,21 +331,7 @@ void DSEModSource::pushFeedback(Real sample)
 
 void DSEModSource::processOneFeedbackSample(Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = toInt16(ci.real());
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = toInt16(ci.imag());
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        uint res = m_feedbackAudioFifo.write((const quint8*) &m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill) {
-            qDebug("DSEModSource::processOneFeedbackSample: %u/%u audio samples written",
-                res, m_feedbackAudioBufferFill);
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{toInt16(ci.real()), toInt16(ci.imag())});
 }
 
 // The audio spectrum: the frame as the encoder gets it, real samples (the display shows the positive half)
@@ -851,6 +840,10 @@ void DSEModSource::applySettings(const QStringList& settingsKeys, const DSEModSe
     }
 
     bool transmitChanged = (settingsKeys.contains("transmit") && (settings.m_transmit != m_settings.m_transmit)) || force;
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        discardFeedback(); // a partial block would be played at the next enable
+    }
 
     if (force) {
         m_settings = settings;

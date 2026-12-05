@@ -34,6 +34,7 @@
 #include "dsp/filterrc.h"
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "m17modsettings.h"
 
@@ -59,6 +60,7 @@ public:
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback() { m_feedbackWriter.discard(); } //!< at a new start: no partial block of the last one
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
     double getMagSq() const { return m_magsq; }
     void getLevels(qreal& rmsLevel, qreal& peakLevel, int& numSamples) const
@@ -113,9 +115,8 @@ private:
     bool m_m17PullBERT;
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount;
     qreal m_rmsLevel;

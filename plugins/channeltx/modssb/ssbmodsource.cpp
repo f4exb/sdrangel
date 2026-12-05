@@ -31,7 +31,8 @@ const int SSBModSource::m_levelNbSamples = 480; // every 10ms
 
 SSBModSource::SSBModSource() :
     m_audioFifo(12000),
-    m_feedbackAudioFifo(12000)
+    m_feedbackAudioSampleRate(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0)
 {
     m_audioFifo.setLabel("SSBModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("SSBModSource.m_feedbackAudioFifo");
@@ -46,9 +47,6 @@ SSBModSource::SSBModSource() :
 	m_audioBufferFill = 0;
 	m_audioReadBuffer.resize(24000);
 	m_audioReadBufferFill = 0;
-
-	m_feedbackAudioBuffer.resize(4800);
-	m_feedbackAudioBufferFill = 0;
 
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -522,31 +520,12 @@ void SSBModSource::pushFeedback(Complex c)
 
 void SSBModSource::processOneSample(const Complex& ci)
 {
-    if (m_settings.m_modAFInput == SSBModSettings::SSBModInputCWTone) // minimize latency for CW
-    {
-        m_feedbackAudioBuffer[0].l = (qint16) ci.real();
-        m_feedbackAudioBuffer[0].r = (qint16) ci.imag();
-        m_feedbackAudioFifo.writeOne((const quint8*) &m_feedbackAudioBuffer[0]);
-    }
-    else
-    {
-        m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = (qint16) ci.real();
-        m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = (qint16) ci.imag();
-        ++m_feedbackAudioBufferFill;
+    AudioSample sample{(qint16) ci.real(), (qint16) ci.imag()};
 
-        if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-        {
-            uint res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-            if (res != m_feedbackAudioBufferFill)
-            {
-                qDebug("SSBModSource::pushFeedback: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                    res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-                m_feedbackAudioFifo.clear();
-            }
-
-            m_feedbackAudioBufferFill = 0;
-        }
+    if (m_settings.m_modAFInput == SSBModSettings::SSBModInputCWTone) { // minimize latency for CW
+        m_feedbackAudioFifo.writeOne((const quint8*) &sample);
+    } else {
+        m_feedbackWriter.push(sample);
     }
 }
 
@@ -651,6 +630,7 @@ void SSBModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = (float) (std::min(sampleRate, m_audioSampleRate)) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_feedbackAudioSampleRate = sampleRate;
 }
 
@@ -706,6 +686,12 @@ void SSBModSource::applySettings(const QStringList& settingKeys, const SSBModSet
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+
+        m_feedbackWriter.discard(); // CW writes each sample at once: no partial block of the old input left behind
+    }
+
+    if (settingKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if ((settingKeys.contains("cmpThresholdDB") && (settings.m_cmpThresholdDB != m_settings.m_cmpThresholdDB)) ||
