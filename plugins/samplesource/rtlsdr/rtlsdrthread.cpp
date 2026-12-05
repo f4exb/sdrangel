@@ -426,6 +426,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_sample_rate(m_dev, settings.m_devSampleRate) < 0) {
             qCritical("RTLSDRThread::applySettings: could not set sample rate: %d", settings.m_devSampleRate);
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: sample rate set to %d", settings.m_devSampleRate);
         }
@@ -459,6 +460,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             QThread::msleep(5);
             if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
                 qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
+                m_ioErrors++;
             }
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld)", deviceCenterFrequency);
@@ -481,6 +483,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_tuner_bandwidth( m_dev, settings.m_rfBandwidth) != 0) {
             qCritical("RTLSDRThread::applySettings: could not set RF bandwidth to %u", settings.m_rfBandwidth);
+            m_ioErrors++;
         } else {
             qDebug() << "RTLSDRThread::applySettings: set RF bandwidth to " << settings.m_rfBandwidth;
         }
