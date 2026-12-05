@@ -60,6 +60,7 @@ void BFMModBaseband::reset()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
+    m_source.discardFeedback();
 }
 
 void BFMModBaseband::setChannel(ChannelAPI *channel)
@@ -187,10 +188,26 @@ bool BFMModBaseband::handleMessage(const Message& cmd)
     {
         QMutexLocker mutexLocker(&m_mutex);
         const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
-        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) {
-            m_source.applyFeedbackAudioSampleRate(cfg.getSampleRate());
-        } else if (m_settings.m_modAFInput == BFMModSettings::BFMModInputAudio) {
-            m_source.applyAudioSampleRate(cfg.getSampleRate());
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
+        else if ((cfg.getAudioType() == DSPConfigureAudio::AudioInput) // the microphone
+              && (m_settings.m_modAFInput == BFMModSettings::BFMModInputAudio))
+        {
+            // Likewise the rate stored for its device; nothing changes when it is the rate in use
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(m_settings.m_audioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getAudioSampleRate())) {
+                m_source.applyAudioSampleRate(audioSampleRate);
+            }
         }
         return true;
     }

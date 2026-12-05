@@ -20,7 +20,6 @@
 #define INCLUDE_SSBMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include <iostream>
@@ -34,6 +33,8 @@
 #include "util/movingaverage.h"
 #include "audio/audiocompressorsnd.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "ssbmodsettings.h"
 
@@ -59,6 +60,7 @@ public:
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback() { m_feedbackWriter.discard(); } //!< at a new start: no partial block of the last one
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
     CWKeyer* getCWKeyer() { return m_cwKeyer; }
     void setCWKeyer(CWKeyer *cwKeyer) { m_cwKeyer = cwKeyer; }
@@ -115,16 +117,12 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate = 48000;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount = 0;
     qreal m_rmsLevel;
@@ -138,13 +136,10 @@ private:
     AudioCompressorSnd m_audioCompressor;
     int m_agcStepLength;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(const Complex& ci);
     void pullAF(Complex& sample);
-    void pullAudio(unsigned int nbSamples);
     void pushFeedback(Complex sample);
     void calculateLevel(const Complex& sample);
     void modulateSample();

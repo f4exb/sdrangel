@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include <QDebug>
 
 #include "dsp/datafifo.h"
@@ -31,18 +33,12 @@ const float NFMModSource::m_preemphasis = 120.0e-6f; // 120us
 
 NFMModSource::NFMModSource() :
     m_preemphasisFilter(m_preemphasis*48000),
-    m_audioFifo(12000),
-    m_feedbackAudioFifo(48000)
+    m_micReader(&m_audioFifo),
+    m_feedbackAudioSampleRate(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0)
 {
     m_audioFifo.setLabel("NFMModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("NFMModSource.m_feedbackAudioFifo");
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
-
-	m_feedbackAudioBuffer.resize(1<<14);
-	m_feedbackAudioBufferFill = 0;
 
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -119,26 +115,13 @@ void NFMModSource::pullOne(Sample& sample)
 
 void NFMModSource::prefetch(unsigned int nbSamples)
 {
-    unsigned int nbSamplesAudio = (unsigned int) (nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate));
-    pullAudio(nbSamplesAudio);
-}
-
-void NFMModSource::pullAudio(unsigned int nbSamplesAudio)
-{
-    QMutexLocker mlock(&m_mutex);
-
-    if (nbSamplesAudio > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamplesAudio);
+    if (m_settings.m_modAFInput != NFMModSettings::NFMModInputAudio) {
+        return;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamplesAudio], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
-
-    if (m_audioReadBufferFill > nbSamplesAudio) // copy back remaining samples at the start of the read buffer
-    {
-        std::copy(&m_audioReadBuffer[nbSamplesAudio], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamplesAudio; // adjust current read buffer fill pointer
-    }
+    // The interpolator consumes a fractional number of audio samples per block: one more than needed is asked,
+    // what the block does not use is kept for the next one
+    m_micReader.prefetch((unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1);
 }
 
 void NFMModSource::modulateSample()
@@ -238,28 +221,21 @@ void NFMModSource::pullAF(Real& sample)
         }
         break;
     case NFMModSettings::NFMModInputAudio:
-        if (m_audioBufferFill < m_audioBuffer.size())
-        {
-            if (m_settings.m_compressorEnable)
-            {
-                sample = ((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) / 3276.8f);
-                sample = clamp<float>(m_audioCompressor.compress(sample), -1.0f, 1.0f) * m_settings.m_volumeFactor * 3.0f;
-            }
-            else
-            {
-                sample = ((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) / 3276.8f) * m_settings.m_volumeFactor;
-            }
+    {
+        const AudioSample s = m_micReader.next(); // zero when the input is behind (counted by the reader)
 
-            m_audioBufferFill++;
+        if (m_settings.m_compressorEnable)
+        {
+            sample = ((s.l + s.r) / 3276.8f);
+            sample = clamp<float>(m_audioCompressor.compress(sample), -1.0f, 1.0f) * m_settings.m_volumeFactor * 3.0f;
         }
         else
         {
-            std::size_t size = m_audioBuffer.size();
-            qDebug("NFMModSource::pullAF: starve audio samples: size: %lu", size);
-            sample = ((m_audioBuffer[size-1].l + m_audioBuffer[size-1].r) / 65536.0f) * m_settings.m_volumeFactor;
+            sample = ((s.l + s.r) / 3276.8f) * m_settings.m_volumeFactor;
         }
 
         break;
+    }
     case NFMModSettings::NFMModInputCWTone:
         Real fadeFactor;
 
@@ -316,23 +292,7 @@ void NFMModSource::pushFeedback(Real sample)
 
 void NFMModSource::processOneSample(const Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = (qint16) ci.real();
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = (qint16) ci.imag();
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        uint res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill)
-        {
-            qDebug("NFMModSource::pushFeedback: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-            m_feedbackAudioFifo.clear();
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{(qint16) ci.real(), (qint16) ci.imag()});
 }
 
 void NFMModSource::calculateLevel(const Real& sample)
@@ -363,6 +323,7 @@ void NFMModSource::applyAudioSampleRate(int sampleRate)
 
     qDebug("NFMModSource::applyAudioSampleRate: %d", sampleRate);
 
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
     m_interpolatorDistanceRemain = 0;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
     m_interpolator.create(48, sampleRate, m_settings.m_rfBandwidth / 2.2, 3.0);
@@ -414,6 +375,7 @@ void NFMModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = (float) std::min(sampleRate, m_audioSampleRate) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_feedbackAudioSampleRate = sampleRate;
 }
 
@@ -443,13 +405,20 @@ void NFMModSource::applySettings(const QStringList& settingsKeys, const NFMModSe
         m_dcsMod.setPositive(settings.m_dcsPositive);
     }
 
-    if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
+    if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput)
+     || (settingsKeys.contains("audioDeviceName") && settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force)
     {
+        m_micReader.clear(); // no audio of the other device or input
+
         if (settings.m_modAFInput == NFMModSettings::NFMModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+    }
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if (force) {
@@ -484,12 +453,5 @@ void NFMModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void NFMModSource::handleAudio()
 {
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }

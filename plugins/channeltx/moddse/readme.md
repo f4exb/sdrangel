@@ -62,7 +62,7 @@ Inverts the polarity of the transmitted symbols. Use it if the receiving radio o
 
 Select the speech input. Click to select one of:
 
-  - Microphone: the audio input device. Right click on the button to select the audio input device. The button turns red if the audio device cannot be opened. The audio input sample rate has to be an integer multiple of 8 kHz.
+  - Microphone: the audio input device. Right click on the button to select the audio input device. The button turns red if the audio device cannot be opened. The audio input device may run at any sample rate: its audio is resampled to the vocoder's rate.
   - File: the audio file of the Audio file tab (24), played into the vocoder.
   - Morse keyer: a keyed tone using the CW keyer (30). Frames with the key down go out as tone frames under the same conditions as the tone below.
   - Tone: a sine wave at the frequency set by the dial next to it, which is there only while Tone is selected. With the mbevocoder back end and tone detection (13) on, an AMBE protocol carries it as AMBE tone frames rather than voice coded audio: the receiving radio regenerates a clean tone at the level set by the audio input gain (4). Frequencies outside the AMBE tone set (218.75 Hz to 3812.5 Hz in 31.25 Hz steps, plus 156.25 and 187.5 Hz) are rounded to the nearest one.

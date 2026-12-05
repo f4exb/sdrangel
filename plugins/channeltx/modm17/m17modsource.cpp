@@ -35,7 +35,8 @@ M17ModSource::M17ModSource() :
     m_modPhasor(0.0f),
     m_audioSampleRate(48000),
     m_audioFifo(12000),
-    m_feedbackAudioFifo(48000),
+    m_feedbackAudioSampleRate(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
 	m_levelCalcCount(0),
 	m_peakLevel(0.0f),
 	m_levelSum(0.0f),
@@ -53,9 +54,6 @@ M17ModSource::M17ModSource() :
     m_m17PullAudio = false;
     m_m17PullCount = 0;
     m_m17PullBERT = false;
-
-	m_feedbackAudioBuffer.resize(1<<14);
-	m_feedbackAudioBufferFill = 0;
 
     m_modBuffer.resize(1<<12);
     m_modBufferFill = 0;
@@ -437,23 +435,7 @@ void M17ModSource::pushFeedback(Real sample)
 
 void M17ModSource::processOneFeedbackSample(Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = ci.real();
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = ci.imag();
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        uint res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill)
-        {
-            qDebug("M17ModSource::processOneFeedbackSample: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-            m_feedbackAudioFifo.clear();
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{(qint16) ci.real(), (qint16) ci.imag()});
 }
 
 void M17ModSource::calculateLevel(Real& sample)
@@ -512,11 +494,11 @@ void M17ModSource::applyFeedbackAudioSampleRate(int sampleRate)
 {
     if (sampleRate < 0)
     {
-        qWarning("NFMModSource::applyFeedbackAudioSampleRate: invalid sample rate %d", sampleRate);
+        qWarning("M17ModSource::applyFeedbackAudioSampleRate: invalid sample rate %d", sampleRate);
         return;
     }
 
-    qDebug("NFMModSource::applyFeedbackAudioSampleRate: %d", sampleRate);
+    qDebug("M17ModSource::applyFeedbackAudioSampleRate: %d", sampleRate);
 
     // Resample from the audio input rate to the feedback device rate. The distance is
     // input samples per output sample and the filter is designed at the input rate.
@@ -525,6 +507,7 @@ void M17ModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = std::min(sampleRate, m_audioSampleRate) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_feedbackAudioSampleRate = sampleRate;
 }
 
@@ -566,6 +549,10 @@ void M17ModSource::applySettings(const QStringList& settingsKeys, const M17ModSe
                 m_processor->getInputMessageQueue()->push(msg);
             }
         }
+    }
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if (force) {
