@@ -88,6 +88,7 @@ void RTLSDRThread::run()
         {
             if (m_running) {
                 qCritical("RTLSDRThread: async read error: %s", strerror(errno));
+                m_errorExit = true; // a USB error, not the stop the owner asked for
             }
             break;
         }

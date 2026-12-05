@@ -113,7 +113,24 @@ RTLSDRInput::~RTLSDRInput()
         stop();
     }
 
-    closeDevice();
+    // The queued finished() handler may not have run yet: ask the worker directly.
+    const bool deviceLost = m_deviceNeedsReopen
+        || (m_rtlSDRThread && m_rtlSDRThread->errorExit());
+
+    if (deviceLost)
+    {
+        // The worker exited on a USB error and the device is gone from the bus.
+        // Calling rtlsdr_close() on that handle faults inside libusb_close()
+        // (dump 3420: INVALID_POINTER_WRITE in libusb-1.0!libusb_close). Nothing
+        // can reuse the handle once the source is destroyed, so let the OS
+        // reclaim it instead of closing it.
+        qWarning("RTLSDRInput::~RTLSDRInput: device lost, abandoning the handle");
+        m_dev = nullptr;
+    }
+    else
+    {
+        closeDevice();
+    }
 }
 
 void RTLSDRInput::destroy()
@@ -455,6 +472,13 @@ void RTLSDRInput::stop()
 
 	if (m_rtlSDRThread)
 	{
+        // The read ended on a USB error before the queued finished() handler ran:
+        // record it here, synchronously, so teardown does not close a dead handle.
+        if (m_rtlSDRThread->errorExit()) {
+            m_deviceNeedsReopen = true;
+            m_devLostElapsed.start();
+        }
+
 		m_rtlSDRThread->stopWork();
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
