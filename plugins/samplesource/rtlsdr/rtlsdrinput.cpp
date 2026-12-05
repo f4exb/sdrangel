@@ -113,7 +113,20 @@ RTLSDRInput::~RTLSDRInput()
         stop();
     }
 
-    closeDevice();
+    if (m_deviceNeedsReopen)
+    {
+        // The worker exited on a USB error and the device is gone from the bus.
+        // Calling rtlsdr_close() on that handle faults inside libusb_close()
+        // (dump 3420: INVALID_POINTER_WRITE in libusb-1.0!libusb_close). Nothing
+        // can reuse the handle once the source is destroyed, so let the OS
+        // reclaim it instead of closing it.
+        qWarning("RTLSDRInput::~RTLSDRInput: device lost, abandoning the handle");
+        m_dev = nullptr;
+    }
+    else
+    {
+        closeDevice();
+    }
 }
 
 void RTLSDRInput::destroy()
