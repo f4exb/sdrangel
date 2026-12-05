@@ -408,6 +408,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_agc_mode(m_dev, settings.m_agc ? 1 : 0) < 0) {
             qCritical("RTLSDRThread::applySettings: could not set AGC mode %s", settings.m_agc ? "on" : "off");
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: AGC mode %s", settings.m_agc ? "on" : "off");
         }
@@ -417,6 +418,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_freq_correction(m_dev, settings.m_loPpmCorrection) < 0) {
             qCritical("RTLSDRThread::applySettings: could not set LO ppm correction: %d", settings.m_loPpmCorrection);
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: LO ppm correction set to: %d", settings.m_loPpmCorrection);
         }
@@ -426,6 +428,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_sample_rate(m_dev, settings.m_devSampleRate) < 0) {
             qCritical("RTLSDRThread::applySettings: could not set sample rate: %d", settings.m_devSampleRate);
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: sample rate set to %d", settings.m_devSampleRate);
         }
@@ -459,6 +462,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             QThread::msleep(5);
             if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
                 qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
+                m_ioErrors++;
             }
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld)", deviceCenterFrequency);
@@ -481,6 +485,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_tuner_bandwidth( m_dev, settings.m_rfBandwidth) != 0) {
             qCritical("RTLSDRThread::applySettings: could not set RF bandwidth to %u", settings.m_rfBandwidth);
+            m_ioErrors++;
         } else {
             qDebug() << "RTLSDRThread::applySettings: set RF bandwidth to " << settings.m_rfBandwidth;
         }
@@ -493,6 +498,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_offset_tuning(m_dev, settings.m_offsetTuning ? 0 : 1) != 0) {
             qCritical("RTLSDRThread::applySettings: could not set offset tuning to %s", settings.m_offsetTuning ? "on" : "off");
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: offset tuning set to %s", settings.m_offsetTuning ? "on" : "off");
         }
@@ -504,9 +510,11 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         // each call to set_tuner_gain, otherwise tuner AGC seems to be reenabled
         if (rtlsdr_set_tuner_gain_mode(m_dev, 1) < 0) {
             qCritical("RTLSDRThread::applySettings: error setting tuner gain mode to manual");
+            m_ioErrors++;
         }
         if (rtlsdr_set_tuner_gain(m_dev, settings.m_gain) != 0) {
             qCritical("RTLSDRThread::applySettings: rtlsdr_set_tuner_gain() failed");
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_tuner_gain() to %d", settings.m_gain);
         }
@@ -516,6 +524,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     {
         if (rtlsdr_set_bias_tee(m_dev, settings.m_biasTee ? 1 : 0) != 0) {
             qCritical("RTLSDRThread::applySettings: rtlsdr_set_bias_tee() failed");
+            m_ioErrors++;
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_bias_tee() to %d", settings.m_biasTee ? 1 : 0);
         }
