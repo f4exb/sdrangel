@@ -284,6 +284,45 @@ static void bench(int inputRate, int outputRate, double passband, const char *na
     std::printf("bench %-28s %.1f ns per output sample (stage + writer + FIFO)\n", name, ns / outputs);
 }
 
+// The consumer's own buffer as the sink (a microphone on its way to a modulator): the same samples as the writer
+// gets, for both directions and at equal rates
+struct VectorSink
+{
+    std::vector<AudioSample> m_samples;
+    void push(const AudioSample& sample) { m_samples.push_back(sample); }
+};
+
+static void testBufferSink()
+{
+    const int cases[][2] = {{44100, 48000}, {48000, 44100}, {48000, 48000}, {11025, 48000}};
+
+    for (const auto& rates : cases)
+    {
+        std::vector<AudioSample> in = tone(1000.0, 8000.0, rates[0], rates[0]);
+        AudioRateConverter toWriter;
+        AudioRateConverter toBuffer;
+        toWriter.setRates(rates[0], rates[1], 10000.0);
+        toBuffer.setRates(rates[0], rates[1], 10000.0);
+        std::vector<AudioSample> viaWriter = run(toWriter, in, rates[1]);
+        VectorSink sink;
+
+        for (const auto& s : in) {
+            toBuffer.push(s, sink);
+        }
+
+        bool same = (viaWriter.size() == sink.m_samples.size());
+
+        for (std::size_t i = 0; same && (i < viaWriter.size()); i++) {
+            same = (viaWriter[i].l == sink.m_samples[i].l) && (viaWriter[i].r == sink.m_samples[i].r);
+        }
+
+        char what[200];
+        std::snprintf(what, sizeof(what), "buffer sink %d->%d: same samples as the writer (%zu, %zu)", rates[0], rates[1],
+            viaWriter.size(), sink.m_samples.size());
+        check(same, what);
+    }
+}
+
 int main()
 {
     testPassThrough();
@@ -291,6 +330,7 @@ int main()
     testStopBand();
     testSaturation();
     testRateChange();
+    testBufferSink();
 
     bench(48000, 48000, 4000.0, "48000->48000 (off)");
     bench(48000, 44100, 4000.0, "48000->44100 codec");

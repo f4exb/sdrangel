@@ -59,6 +59,7 @@ void SSBModBaseband::reset()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
+    m_source.discardFeedback();
 }
 
 void SSBModBaseband::setChannel(ChannelAPI *channel)
@@ -178,6 +179,29 @@ bool SSBModBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // an audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const auto& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
+        else if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) // the microphone
+        {
+            // Likewise the rate stored for its device; nothing changes when it is the rate in use
+            applyInputSampleRate(getInputSampleRate(m_settings), m_settings.m_spanLog2);
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -188,7 +212,8 @@ void SSBModBaseband::applySettings( const QStringList& settingKeys, const SSBMod
 {
     if ((settingKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
     {
-        m_channelizer->setChannelization(m_source.getAudioSampleRate(), settings.m_inputFrequencyOffset);
+        // The channel runs at 48 kHz whatever the audio rate: the source resamples the audio to it
+        m_channelizer->setChannelization(48000, settings.m_inputFrequencyOffset);
         m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
         m_source.applyAudioSampleRate(m_source.getAudioSampleRate()); // reapply in case of channel sample rate change
     }
@@ -199,37 +224,18 @@ void SSBModBaseband::applySettings( const QStringList& settingKeys, const SSBMod
         m_spectrumVis->getInputMessageQueue()->push(msg);
     }
 
-    if ((settingKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
+    if ((settingKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName))
+     || (settingKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
         audioDeviceManager->removeAudioSource(getAudioFifo());
-        int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceIndex);
-
-        if (getAudioSampleRate() != audioSampleRate)
-        {
-            m_channelizer->setChannelization(audioSampleRate, m_settings.m_inputFrequencyOffset);
-            m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
-            m_source.applyAudioSampleRate(audioSampleRate);
-            DSPSignalNotification *msg = new DSPSignalNotification(getAudioSampleRate()/(1<<m_settings.m_spanLog2), 0);
-            m_spectrumVis->getInputMessageQueue()->push(msg);
-        }
 
         if (settings.m_modAFInput == SSBModSettings::SSBModInputAudio) {
             audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         }
-    }
 
-    if ((settingKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
-    {
-        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
-        int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
-
-        if (settings.m_modAFInput == SSBModSettings::SSBModInputAudio) {
-            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
-        } else {
-            audioDeviceManager->removeAudioSource(getAudioFifo());
-        }
+        applyInputSampleRate(getInputSampleRate(settings), settings.m_spanLog2);
     }
 
     if ((settingKeys.contains("feedbackAudioDeviceName") && (settings.m_feedbackAudioDeviceName != m_settings.m_feedbackAudioDeviceName)) || force)
@@ -257,4 +263,30 @@ void SSBModBaseband::applySettings( const QStringList& settingKeys, const SSBMod
 int SSBModBaseband::getChannelSampleRate() const
 {
     return m_channelizer->getChannelSampleRate();
+}
+
+// The rate of the audio the source modulates: the input device's in audio input mode, 48 kHz for the tone,
+// the keyer and the raw file input (a 48 kHz file, whatever rate the input device has)
+int SSBModBaseband::getInputSampleRate(const SSBModSettings& settings)
+{
+    if (settings.m_modAFInput != SSBModSettings::SSBModInputAudio) {
+        return 48000;
+    }
+
+    AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    return audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName));
+}
+
+void SSBModBaseband::applyInputSampleRate(int sampleRate, int spanLog2)
+{
+    if ((sampleRate > 0) && (sampleRate != m_source.getAudioSampleRate()))
+    {
+        m_source.applyAudioSampleRate(sampleRate); // the channel keeps its rate: only the source follows
+
+        if (m_spectrumVis) // the spectrum shows the audio
+        {
+            DSPSignalNotification *msg = new DSPSignalNotification(getAudioSampleRate()/(1<<spanLog2), 0);
+            m_spectrumVis->getInputMessageQueue()->push(msg);
+        }
+    }
 }

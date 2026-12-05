@@ -39,6 +39,8 @@
 
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 #include "audio/audioresampler.h"
 
 #include "dsemodsettings.h"
@@ -280,6 +282,7 @@ public:
     AudioFifo *getFeedbackAudioFifo() { return &m_feedbackAudioFifo; }
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback(); //!< at a new start: no partial block of the last one
     void playGatewayFeedback(const QByteArray& pcm, int sampleRate);
     void applyAudioSampleRate(int sampleRate);
     //! The vocoder audio rate of a mode: the resampler, tone, keyer and frame size follow
@@ -298,7 +301,7 @@ public:
     void setSpectrumSink(BasebandSampleSink *sampleSink) { m_spectrumSink = sampleSink; }
     double getMagSq() const { return m_magsq; }
     uint32_t getAudioUnderrunCount() const { return m_audioUnderruns.load(); } //!< PCM frames short of microphone samples
-    uint32_t getAudioOverrunCount() const { return m_audioOverruns.load(); }   //!< Microphone blocks discarded (buffer full)
+    uint32_t getAudioOverrunCount() const { return m_audioOverruns.load(); }   //!< PCM frames after microphone audio was dropped (buffer full or latency limit)
     void getLevels(qreal& rmsLevel, qreal& peakLevel, int& numSamples) const
     {
         rmsLevel = m_rmsLevel;
@@ -343,14 +346,12 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
     int m_feedbackAudioSampleRate;
     int m_feedbackInputSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO; used from two threads, always under m_mutex
     Interpolator m_feedbackInterpolator;
     Real m_feedbackInterpolatorDistance;
     Real m_feedbackInterpolatorDistanceRemain;
@@ -361,6 +362,7 @@ private:
     void flushFeedback();
     std::atomic<uint32_t> m_audioUnderruns;
     std::atomic<uint32_t> m_audioOverruns;
+    uint64_t m_micDropped = 0; //!< the reader's dropped samples (trimmed + overflow) at the last frame
     // The microphone's rate to the encoder's, any ratio (44.1 kHz too), low-passed at the encoder's
     // band before the rate changes (configureMicResampler)
     Interpolator m_micInterpolator;

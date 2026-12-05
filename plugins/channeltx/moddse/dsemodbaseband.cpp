@@ -62,6 +62,7 @@ void DSEModBaseband::reset()
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
     m_apiProduced = m_apiPulled = m_apiDrainAt = 0;
+    m_source.discardFeedback();
 }
 
 void DSEModBaseband::setChannel(ChannelAPI *channel)
@@ -194,12 +195,25 @@ bool DSEModBaseband::handleMessage(const Message& cmd)
         QMutexLocker mutexLocker(&m_mutex);
         const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
 
-        if (cfg.getSampleRate() > 0)
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioInput)
         {
-            if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) {
-                m_source.applyAudioSampleRate(cfg.getSampleRate());
-            } else {
-                m_source.applyFeedbackAudioSampleRate(cfg.getSampleRate());
+            // The report names no device and may be from the one this channel just left: use the rate stored for
+            // its device; nothing changes when it is the rate in use
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(m_settings.m_audioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getAudioSampleRate())) {
+                m_source.applyAudioSampleRate(audioSampleRate);
+            }
+        }
+        else
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
             }
         }
 
@@ -304,9 +318,19 @@ void DSEModBaseband::applySettings(const QStringList& settingsKeys, const DSEMod
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
 
-        if (settings.m_modAFInput == DSEModSettings::DSEModInputAudio) {
+        if (settings.m_modAFInput == DSEModSettings::DSEModInputAudio)
+        {
             audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
-        } else {
+            // The device may run already for another channel (no report then): its rate may have changed
+            // while this channel had another input
+            int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceIndex);
+
+            if ((audioSampleRate > 0) && (getAudioSampleRate() != audioSampleRate)) {
+                m_source.applyAudioSampleRate(audioSampleRate);
+            }
+        }
+        else
+        {
             audioDeviceManager->removeAudioSource(getAudioFifo());
         }
     }

@@ -21,7 +21,6 @@
 #define INCLUDE_BFMMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include "dsp/channelsamplesource.h"
@@ -32,6 +31,8 @@
 #include "dsp/cwkeyer.h"
 #include "dsp/fmpreemphasis.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "bfmmodsettings.h"
 #include "rdsencoder.h"
@@ -58,6 +59,7 @@ public:
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
+    void discardFeedback() { m_feedbackWriter.discard(); } //!< at a new start: no partial block of the last one
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
     CWKeyer& getCWKeyer() { return m_cwKeyer; }
     double getMagSq() const { return m_magsq; }
@@ -107,16 +109,12 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount;
     qreal m_rmsLevel;
@@ -130,14 +128,10 @@ private:
     Real m_limiterGain;    //!< Stereo-linked peak limiter gain
     Real m_limiterRelease; //!< Per audio sample release coefficient of the limiter
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(Complex& ci);
     void pullAF(Real& left, Real& right);
-    void pullAudio(unsigned int nbSamples);
-    void discardAudio(unsigned int nbSamples);
     void pushFeedback(Complex sample);
     void calculateLevel(const Real& sample);
     void modulateAudio();

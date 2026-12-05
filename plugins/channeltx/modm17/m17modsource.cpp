@@ -17,6 +17,9 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <cmath>
+
 #include <QDebug>
 
 #include "dsp/datafifo.h"
@@ -34,8 +37,10 @@ M17ModSource::M17ModSource() :
     m_channelFrequencyOffset(0),
     m_modPhasor(0.0f),
     m_audioSampleRate(48000),
-    m_audioFifo(12000),
-    m_feedbackAudioFifo(48000),
+    m_micSampleRate(48000),
+    m_micReader(&m_audioFifo),
+    m_feedbackAudioSampleRate(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
 	m_levelCalcCount(0),
 	m_peakLevel(0.0f),
 	m_levelSum(0.0f),
@@ -45,17 +50,11 @@ M17ModSource::M17ModSource() :
     m_audioFifo.setLabel("M17ModSource.m_audioFifo");
     m_processorThread.setObjectName("M17ModSourceWrk");
     m_feedbackAudioFifo.setLabel("M17ModSource.m_feedbackAudioFifo");
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
-    m_audioReadBufferIndex = 0;
     m_m17PullAudio = false;
     m_m17PullCount = 0;
     m_m17PullBERT = false;
-
-	m_feedbackAudioBuffer.resize(1<<14);
-	m_feedbackAudioBufferFill = 0;
+    m_m17FramePending = false;
+    m_m17FillAfterRead = 0;
 
     m_modBuffer.resize(1<<12);
     m_modBufferFill = 0;
@@ -131,29 +130,41 @@ void M17ModSource::pullOne(Sample& sample)
 
 void M17ModSource::prefetch(unsigned int nbSamples)
 {
-    if (m_settings.m_m17Mode == M17ModSettings::M17ModeFMAudio)
+    if ((m_settings.m_m17Mode == M17ModSettings::M17ModeFMAudio) && (m_settings.m_audioType == M17ModSettings::AudioInput))
     {
-        unsigned int nbSamplesAudio = nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate);
-        pullAudio(nbSamplesAudio);
+        // The interpolator consumes a fractional number of modulator samples per block: one more than needed is
+        // asked, what the block does not use is kept for the next one (the digital modes read a frame at a time)
+        const unsigned int nbModSamples = static_cast<unsigned int>(std::ceil(nbSamples * (static_cast<double>(m_audioSampleRate) / m_channelSampleRate))) + 1;
+        m_micReader.prefetch(micSamplesFor(nbModSamples));
     }
 }
 
-void M17ModSource::pullAudio(unsigned int nbSamplesAudio)
+// Microphone samples to ask for nbSamples at the modulator's rate: as many when the rates are equal, else one
+// more than the ratio gives (the rest is kept for the next read)
+unsigned int M17ModSource::micSamplesFor(unsigned int nbSamples) const
 {
-    QMutexLocker mlock(&m_mutex);
-
-    if (nbSamplesAudio > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamplesAudio);
+    if (!m_micStage.isActive()) {
+        return nbSamples;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamplesAudio], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
+    return static_cast<unsigned int>(std::ceil(nbSamples * (static_cast<double>(m_micSampleRate) / m_audioSampleRate))) + 1;
+}
 
-    if (m_audioReadBufferFill > nbSamplesAudio) // copy back remaining samples at the start of the read buffer
+// One microphone sample at the modulator's rate. Zero when the input is behind (counted by the reader), never a
+// sample twice
+AudioSample M17ModSource::nextMicSample()
+{
+    if (!m_micStage.isActive()) {
+        return m_micReader.next();
+    }
+
+    while (m_micStageBuffer.m_index >= m_micStageBuffer.m_samples.size())
     {
-        std::copy(&m_audioReadBuffer[nbSamplesAudio], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamplesAudio; // adjust current read buffer fill pointer
+        m_micStageBuffer.clear();
+        m_micStage.push(m_micReader.next(), m_micStageBuffer);
     }
+
+    return m_micStageBuffer.m_samples[m_micStageBuffer.m_index++];
 }
 
 void M17ModSource::modulateSample()
@@ -263,17 +274,8 @@ void M17ModSource::pullAF(Real& sample, bool& carrier)
         }
         else if (m_settings.m_audioType == M17ModSettings::AudioInput)
         {
-            if (m_audioBufferFill < m_audioBuffer.size())
-            {
-                sample = ((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) / 65536.0f) * m_settings.m_volumeFactor;
-                m_audioBufferFill++;
-            }
-            else
-            {
-                unsigned int size = m_audioBuffer.size();
-                qDebug("NFMModSource::pullAF: starve audio samples: size: %u", size);
-                sample = ((m_audioBuffer[size-1].l + m_audioBuffer[size-1].r) / 65536.0f) * m_settings.m_volumeFactor;
-            }
+            const AudioSample s = nextMicSample();
+            sample = ((s.l + s.r) / 65536.0f) * m_settings.m_volumeFactor;
         }
         else
         {
@@ -284,6 +286,8 @@ void M17ModSource::pullAF(Real& sample, bool& carrier)
 
 void M17ModSource::pullM17(Real& sample, bool& carrier)
 {
+    const int fill = m_processor->getBasebandFifo()->getFill();
+
     // Prefetch audio data if buffer is low
     if (m_settings.m_m17Mode == M17ModSettings::M17ModeM17Audio)
     {
@@ -297,7 +301,15 @@ void M17ModSource::pullM17(Real& sample, bool& carrier)
             m_m17PullAudio = true;
         }
 
-        if ((m_processor->getBasebandFifo()->getFill() < 1920) && (m_m17PullCount > 192))
+        // One frame in flight at most: the processor writes it to its FIFO on its own thread, a while after the
+        // request. Asking again while the FIFO has not grown yet asked several frames at once (several frames of
+        // microphone audio at once, then none for as long): the microphone is read at the rate it is sent. A frame
+        // is asked while less than two are queued: the processor's thread may take longer than one frame to answer
+        if (m_m17FramePending && ((fill > m_m17FillAfterRead) || (m_m17PullCount > 4 * 1920))) {
+            m_m17FramePending = false; // the frame came (or never will: not waited for longer than 4 frames)
+        }
+
+        if ((fill < 2 * 1920) && (m_m17PullCount > 192) && !m_m17FramePending)
         {
             M17ModProcessor::MsgSendAudioFrame *msg = M17ModProcessor::MsgSendAudioFrame::create(m_settings.m_sourceCall, m_settings.m_destCall);
             std::array<int16_t, 1920>& audioFrame = msg->getAudioFrame();
@@ -336,28 +348,24 @@ void M17ModSource::pullM17(Real& sample, bool& carrier)
             }
             else if (m_settings.m_audioType == M17ModSettings::AudioInput)
             {
-                std::transform(
-                    m_audioReadBuffer.begin(),
-                    m_audioReadBuffer.begin() + 1920,
-                    audioFrame.begin(),
-                    [this](const AudioSample& s) -> int16_t {
-                        return (s.l + s.r) * m_settings.m_volumeFactor;
-                    }
-                );
+                // A whole frame (40 ms at 48 kHz) at once, through the stage when the microphone has another rate
+                m_micReader.prefetch(micSamplesFor(static_cast<unsigned int>(audioFrame.size())));
+
+                for (auto& frameSample : audioFrame)
+                {
+                    const AudioSample s = nextMicSample();
+                    const float value = (s.l + s.r) * m_settings.m_volumeFactor;
+                    frameSample = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, value))); // saturate
+                }
 
                 if (m_settings.m_feedbackAudioEnable) {
                     pushFeedback(audioFrame);
-                }
-
-                if (m_audioReadBufferFill > 1920) // copy back remaining samples at the start of the read buffer
-                {
-                    std::copy(&m_audioReadBuffer[1920], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-                    m_audioReadBufferFill = m_audioReadBufferFill - 1920; // adjust current read buffer fill pointer
                 }
             }
 
             m_processor->getInputMessageQueue()->push(msg);
             m_m17PullCount = 0;
+            m_m17FramePending = true;
         }
     }
     else if (m_settings.m_m17Mode == M17ModSettings::M17ModeM17BERT)
@@ -369,7 +377,7 @@ void M17ModSource::pullM17(Real& sample, bool& carrier)
             m_m17PullBERT = true;
         }
 
-        if ((m_processor->getBasebandFifo()->getFill() < 1920) && (m_m17PullCount > 192))
+        if ((fill < 1920) && (m_m17PullCount > 192))
         {
             M17ModProcessor::MsgSendBERTFrame *msg = M17ModProcessor::MsgSendBERTFrame::create();
             m_processor->getInputMessageQueue()->push(msg);
@@ -402,6 +410,8 @@ void M17ModSource::pullM17(Real& sample, bool& carrier)
         sample = 0.0f;
     }
 
+    // From the fill read above, not read again: a frame written meanwhile shows as growth at the next call
+    m_m17FillAfterRead = carrier ? fill - 1 : fill;
     m_m17PullCount++;
 }
 
@@ -437,23 +447,7 @@ void M17ModSource::pushFeedback(Real sample)
 
 void M17ModSource::processOneFeedbackSample(Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = ci.real();
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = ci.imag();
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        uint res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill)
-        {
-            qDebug("M17ModSource::processOneFeedbackSample: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-            m_feedbackAudioFifo.clear();
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{(qint16) ci.real(), (qint16) ci.imag()});
 }
 
 void M17ModSource::calculateLevel(Real& sample)
@@ -512,11 +506,11 @@ void M17ModSource::applyFeedbackAudioSampleRate(int sampleRate)
 {
     if (sampleRate < 0)
     {
-        qWarning("NFMModSource::applyFeedbackAudioSampleRate: invalid sample rate %d", sampleRate);
+        qWarning("M17ModSource::applyFeedbackAudioSampleRate: invalid sample rate %d", sampleRate);
         return;
     }
 
-    qDebug("NFMModSource::applyFeedbackAudioSampleRate: %d", sampleRate);
+    qDebug("M17ModSource::applyFeedbackAudioSampleRate: %d", sampleRate);
 
     // Resample from the audio input rate to the feedback device rate. The distance is
     // input samples per output sample and the filter is designed at the input rate.
@@ -525,7 +519,28 @@ void M17ModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = std::min(sampleRate, m_audioSampleRate) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_feedbackAudioSampleRate = sampleRate;
+}
+
+void M17ModSource::applyMicSampleRate(int sampleRate)
+{
+    if (sampleRate <= 0)
+    {
+        qWarning("M17ModSource::applyMicSampleRate: invalid sample rate %d", sampleRate);
+        return;
+    }
+
+    qDebug("M17ModSource::applyMicSampleRate: %d", sampleRate);
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
+
+    // One stage to the modulator's rate, off at equal rates. The pass band covers the FM audio mode; the digital
+    // modes decimate the frame to 8 kHz speech after it
+    if (m_micStage.setRates(sampleRate, m_audioSampleRate, 10000.0)) {
+        m_micStageBuffer.clear();
+    }
+
+    m_micSampleRate = sampleRate;
 }
 
 void M17ModSource::applySettings(const QStringList& settingsKeys, const M17ModSettings& settings, bool force)
@@ -543,10 +558,17 @@ void M17ModSource::applySettings(const QStringList& settingsKeys, const M17ModSe
     if (settingsKeys.contains("audioType") || force)
     {
         if (settings.m_audioType == M17ModSettings::AudioInput) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+    }
+
+    if ((settingsKeys.contains("audioType") && (settings.m_audioType != m_settings.m_audioType))
+     || (settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
+    {
+        m_micReader.clear(); // no audio of the other device or input
+        m_micStageBuffer.clear();
     }
 
     if (settingsKeys.contains("insertPosition") || force)
@@ -566,6 +588,10 @@ void M17ModSource::applySettings(const QStringList& settingsKeys, const M17ModSe
                 m_processor->getInputMessageQueue()->push(msg);
             }
         }
+    }
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if (force) {
@@ -601,15 +627,7 @@ void M17ModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void M17ModSource::handleAudio()
 {
-    QMutexLocker mlock(&m_mutex);
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }
 
 void M17ModSource::sendPacket()

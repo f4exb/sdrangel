@@ -20,7 +20,6 @@
 #define INCLUDE_AMMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include <iostream>
@@ -31,6 +30,8 @@
 #include "dsp/interpolator.h"
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "ammodsettings.h"
 
@@ -91,16 +92,12 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate = 48000;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;
     bool m_demodBufferEnabled;
@@ -114,13 +111,10 @@ private:
     std::ifstream *m_ifstream = nullptr;
     CWKeyer *m_cwKeyer = nullptr;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(const Complex& ci);
     void pullAF(Real& sample);
-    void pullAudio(unsigned int nbSamples);
     void pushFeedback(Real sample);
     void calculateLevel(const Real& sample);
     void modulateSample();

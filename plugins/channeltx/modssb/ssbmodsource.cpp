@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include <QDebug>
 
 #include "dsp/spectrumvis.h"
@@ -30,8 +32,9 @@ const int SSBModSource::m_ssbFftLen = 1024;
 const int SSBModSource::m_levelNbSamples = 480; // every 10ms
 
 SSBModSource::SSBModSource() :
-    m_audioFifo(12000),
-    m_feedbackAudioFifo(12000)
+    m_micReader(&m_audioFifo),
+    m_feedbackAudioSampleRate(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0)
 {
     m_audioFifo.setLabel("SSBModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("SSBModSource.m_feedbackAudioFifo");
@@ -41,14 +44,6 @@ SSBModSource::SSBModSource() :
     m_DSBFilterBuffer = new Complex[m_ssbFftLen];
     std::fill(m_SSBFilterBuffer, m_SSBFilterBuffer+(m_ssbFftLen>>1), Complex{0,0});
     std::fill(m_DSBFilterBuffer, m_DSBFilterBuffer+m_ssbFftLen, Complex{0,0});
-
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
-
-	m_feedbackAudioBuffer.resize(4800);
-	m_feedbackAudioBufferFill = 0;
 
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -131,26 +126,13 @@ void SSBModSource::pullOne(Sample& sample)
 
 void SSBModSource::prefetch(unsigned int nbSamples)
 {
-    unsigned int nbSamplesAudio = (unsigned int) (nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate));
-    pullAudio(nbSamplesAudio);
-}
-
-void SSBModSource::pullAudio(unsigned int nbSamplesAudio)
-{
-    QMutexLocker mlock(&m_mutex);
-
-    if (nbSamplesAudio > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamplesAudio);
+    if (m_settings.m_modAFInput != SSBModSettings::SSBModInputAudio) {
+        return;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamplesAudio], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
-
-    if (m_audioReadBufferFill > nbSamplesAudio) // copy back remaining samples at the start of the read buffer
-    {
-        std::copy(&m_audioReadBuffer[nbSamplesAudio], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamplesAudio; // adjust current read buffer fill pointer
-    }
+    // The interpolator consumes a fractional number of audio samples per block: one more than needed is asked,
+    // what the block does not use is kept for the next one
+    m_micReader.prefetch((unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1);
 }
 
 void SSBModSource::modulateSample()
@@ -207,6 +189,10 @@ void SSBModSource::pullAF(Complex& sample)
 {
 	if (m_settings.m_audioMute)
 	{
+        if (m_settings.m_modAFInput == SSBModSettings::SSBModInputAudio) {
+            m_micReader.next(); // the input goes on: muted audio is dropped, not delayed
+        }
+
         sample.real(0.0f);
         sample.imag(0.0f);
         return;
@@ -294,46 +280,40 @@ void SSBModSource::pullAF(Complex& sample)
         }
         break;
     case SSBModSettings::SSBModInputAudio:
+    {
+        const AudioSample s = m_micReader.next(); // zero when the input is behind (counted by the reader)
+
         if (m_settings.m_audioBinaural)
         {
             if (m_settings.m_audioFlipChannels)
             {
-                ci.real((m_audioBuffer[m_audioBufferFill].r / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
-                ci.imag((m_audioBuffer[m_audioBufferFill].l / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
+                ci.real((s.r / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
+                ci.imag((s.l / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
             }
             else
             {
-                ci.real((m_audioBuffer[m_audioBufferFill].l / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
-                ci.imag((m_audioBuffer[m_audioBufferFill].r / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
+                ci.real((s.l / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
+                ci.imag((s.r / SDR_TX_SCALEF) * m_settings.m_volumeFactor);
             }
         }
         else
         {
             if (m_settings.m_agc)
             {
-                float xsample = (m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r)  / 65536.0f;
+                float xsample = (s.l + s.r)  / 65536.0f;
                 ci.real(clamp<float>(m_audioCompressor.compress(xsample), -1.0f, 1.0f));
                 ci.imag(0.0f);
                 ci *= m_settings.m_volumeFactor;
             }
             else
             {
-                ci.real(((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r)  / 65536.0f) * m_settings.m_volumeFactor);
+                ci.real(((s.l + s.r)  / 65536.0f) * m_settings.m_volumeFactor);
                 ci.imag(0.0f);
             }
         }
 
-        if (m_audioBufferFill < m_audioBuffer.size() - 1)
-        {
-            m_audioBufferFill++;
-        }
-        else
-        {
-            qDebug("SSBModSource::pullAF: starve audio samples: size: %lu", m_audioBuffer.size());
-            m_audioBufferFill = (unsigned int) (m_audioBuffer.size() - 1);
-        }
-
         break;
+    }
     case SSBModSettings::SSBModInputCWTone:
         if (!m_cwKeyer) {
             break;
@@ -522,31 +502,12 @@ void SSBModSource::pushFeedback(Complex c)
 
 void SSBModSource::processOneSample(const Complex& ci)
 {
-    if (m_settings.m_modAFInput == SSBModSettings::SSBModInputCWTone) // minimize latency for CW
-    {
-        m_feedbackAudioBuffer[0].l = (qint16) ci.real();
-        m_feedbackAudioBuffer[0].r = (qint16) ci.imag();
-        m_feedbackAudioFifo.writeOne((const quint8*) &m_feedbackAudioBuffer[0]);
-    }
-    else
-    {
-        m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = (qint16) ci.real();
-        m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = (qint16) ci.imag();
-        ++m_feedbackAudioBufferFill;
+    AudioSample sample{(qint16) ci.real(), (qint16) ci.imag()};
 
-        if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-        {
-            uint res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-            if (res != m_feedbackAudioBufferFill)
-            {
-                qDebug("SSBModSource::pushFeedback: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                    res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-                m_feedbackAudioFifo.clear();
-            }
-
-            m_feedbackAudioBufferFill = 0;
-        }
+    if (m_settings.m_modAFInput == SSBModSettings::SSBModInputCWTone) { // minimize latency for CW
+        m_feedbackAudioFifo.writeOne((const quint8*) &sample);
+    } else {
+        m_feedbackWriter.push(sample);
     }
 }
 
@@ -580,6 +541,7 @@ void SSBModSource::applyAudioSampleRate(int sampleRate)
 
     qDebug("SSBModSource::applyAudioSampleRate: %d", sampleRate);
 
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
     m_interpolatorDistanceRemain = 0;
     m_interpolatorConsumed = false;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
@@ -651,6 +613,7 @@ void SSBModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = (float) (std::min(sampleRate, m_audioSampleRate)) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_feedbackAudioSampleRate = sampleRate;
 }
 
@@ -702,10 +665,21 @@ void SSBModSource::applySettings(const QStringList& settingKeys, const SSBModSet
     if ((settingKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
     {
         if (settings.m_modAFInput == SSBModSettings::SSBModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+
+        m_feedbackWriter.discard(); // CW writes each sample at once: no partial block of the old input left behind
+    }
+
+    if ((settingKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput))
+     || (settingKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force) {
+        m_micReader.clear(); // no audio of the other device or input
+    }
+
+    if (settingKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if ((settingKeys.contains("cmpThresholdDB") && (settings.m_cmpThresholdDB != m_settings.m_cmpThresholdDB)) ||
@@ -758,12 +732,5 @@ void SSBModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void SSBModSource::handleAudio()
 {
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }

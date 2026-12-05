@@ -16,6 +16,8 @@
 // Copyright (C) 2019-2022 Edouard Griffiths, F4EXB <f4exb06@gmail.com>          //
 // Copyright (C) 2022 Jiří Pinkava <jiri.pinkava@rossum.ai>                      //
 
+#include <cmath>
+
 #include <QDebug>
 
 #include "dsp/datafifo.h"
@@ -32,9 +34,9 @@ WFMModSource::WFMModSource() :
     m_channelFrequencyOffset(0),
     m_modPhasor(0.0f),
     m_audioSampleRate(48000),
-    m_audioFifo(12000),
+    m_micReader(&m_audioFifo),
     m_feedbackAudioSampleRate(48000),
-    m_feedbackAudioFifo(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
 	m_levelCalcCount(0),
 	m_peakLevel(0.0f),
 	m_levelSum(0.0f),
@@ -46,13 +48,7 @@ WFMModSource::WFMModSource() :
     m_rfFilterBuffer = new Complex[m_rfFilterFFTLength];
     std::fill(m_rfFilterBuffer, m_rfFilterBuffer+m_rfFilterFFTLength, Complex{0,0});
     m_rfFilterBufferIndex = 0;
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
 	m_magsq = 0.0;
-	m_feedbackAudioBuffer.resize(1<<14);
-	m_feedbackAudioBufferFill = 0;
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
 
@@ -191,26 +187,13 @@ void WFMModSource::modulateAudio()
 
 void WFMModSource::prefetch(unsigned int nbSamples)
 {
-    unsigned int nbSamplesAudio = (unsigned int) (nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate));
-    pullAudio(nbSamplesAudio);
-}
-
-void WFMModSource::pullAudio(unsigned int nbSamplesAudio)
-{
-    QMutexLocker mlock(&m_mutex);
-
-    if (nbSamplesAudio > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamplesAudio);
+    if (m_settings.m_modAFInput != WFMModSettings::WFMModInputAudio) {
+        return;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamplesAudio], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
-
-    if (m_audioReadBufferFill > nbSamplesAudio) // copy back remaining samples at the start of the read buffer
-    {
-        std::copy(&m_audioReadBuffer[nbSamplesAudio], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamplesAudio; // adjust current read buffer fill pointer
-    }
+    // The interpolator consumes a fractional number of audio samples per block: one more than needed is asked,
+    // what the block does not use is kept for the next one
+    m_micReader.prefetch((unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1);
 }
 
 void WFMModSource::pullAF(Real& sample)
@@ -252,17 +235,8 @@ void WFMModSource::pullAF(Real& sample)
         break;
     case WFMModSettings::WFMModInputAudio:
         {
-            if (m_audioBufferFill < m_audioBuffer.size())
-            {
-                sample = ((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) / 65536.0f) * m_settings.m_volumeFactor;
-                m_audioBufferFill++;
-            }
-            else
-            {
-                unsigned int size = m_audioBuffer.size();
-                qDebug("WFMModSource::pullAF: starve audio samples: size: %u", size);
-                sample = ((m_audioBuffer[size-1].l + m_audioBuffer[size-1].r) / 65536.0f) * m_settings.m_volumeFactor;
-            }
+            const AudioSample s = m_micReader.next(); // zero when the input is behind (counted by the reader)
+            sample = ((s.l + s.r) / 65536.0f) * m_settings.m_volumeFactor;
         }
         break;
     case WFMModSettings::WFMModInputCWTone:
@@ -317,23 +291,7 @@ void WFMModSource::pushFeedback(Complex c)
 
 void WFMModSource::processOneSample(Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = ci.real();
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = ci.imag();
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        unsigned int res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill)
-        {
-            qDebug("WFMModSource::processOneSample: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-            m_feedbackAudioFifo.clear();
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{(qint16) ci.real(), (qint16) ci.imag()});
 }
 
 void WFMModSource::calculateLevel(const Real& sample)
@@ -364,6 +322,7 @@ void WFMModSource::applyAudioSampleRate(int sampleRate)
 
     qDebug("WFMModSource::applyAudioSampleRate: %d", sampleRate);
 
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
     m_interpolatorDistanceRemain = 0;
     m_interpolatorConsumed = false;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
@@ -405,6 +364,7 @@ void WFMModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = std::min(sampleRate, m_audioSampleRate) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
 
     m_feedbackAudioSampleRate = sampleRate;
 }
@@ -432,13 +392,20 @@ void WFMModSource::applySettings(const QStringList& settingsKeys, const WFMModSe
         m_cwToneNco.setFreq(settings.m_toneFrequency, m_audioSampleRate);
     }
 
-    if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
+    if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput))
+     || (settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
+        m_micReader.clear(); // no audio of the other device or input
+
         if (settings.m_modAFInput == WFMModSettings::WFMModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+    }
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if (force) {
@@ -477,13 +444,5 @@ void WFMModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void WFMModSource::handleAudio()
 {
-    QMutexLocker mlock(&m_mutex);
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }

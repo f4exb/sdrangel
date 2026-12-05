@@ -57,6 +57,7 @@ void WFMModBaseband::reset()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
+    m_source.discardFeedback();
 }
 
 void WFMModBaseband::setChannel(ChannelAPI *channel)
@@ -176,6 +177,29 @@ bool WFMModBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // an audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const auto& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
+        else if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) // the microphone
+        {
+            // Likewise the rate stored for its device; nothing changes when it is the rate in use
+            applyInputSampleRate(getInputSampleRate(m_settings));
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -192,32 +216,18 @@ void WFMModBaseband::applySettings(const QStringList& settingsKeys, const WFMMod
         m_source.applyAudioSampleRate(m_source.getAudioSampleRate()); // reapply in case of channel sample rate change
     }
 
-    if ((settingsKeys.contains("audioDeviceName") && settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force)
+    if ((settingsKeys.contains("audioDeviceName") && settings.m_audioDeviceName != m_settings.m_audioDeviceName)
+     || (settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
         audioDeviceManager->removeAudioSource(getAudioFifo());
-        int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceIndex);
-
-        if (getAudioSampleRate() != audioSampleRate) {
-            m_source.applyAudioSampleRate(audioSampleRate);
-        }
 
         if (settings.m_modAFInput == WFMModSettings::WFMModInputAudio) {
             audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         }
-    }
 
-    if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
-    {
-        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
-        int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
-
-        if (settings.m_modAFInput == WFMModSettings::WFMModInputAudio) {
-            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
-        } else {
-            audioDeviceManager->removeAudioSource(getAudioFifo());
-        }
+        applyInputSampleRate(getInputSampleRate(settings));
     }
 
     if ((settingsKeys.contains("feedbackAudioDeviceName") && settings.m_feedbackAudioDeviceName != m_settings.m_feedbackAudioDeviceName) || force)
@@ -245,4 +255,23 @@ void WFMModBaseband::applySettings(const QStringList& settingsKeys, const WFMMod
 int WFMModBaseband::getChannelSampleRate() const
 {
     return m_channelizer->getChannelSampleRate();
+}
+
+// The rate of the audio the source modulates: the input device's in audio input mode, 48 kHz for the keyer
+// and the raw file input (a 48 kHz file, whatever rate the input device has)
+int WFMModBaseband::getInputSampleRate(const WFMModSettings& settings)
+{
+    if (settings.m_modAFInput != WFMModSettings::WFMModInputAudio) {
+        return 48000;
+    }
+
+    AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    return audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName));
+}
+
+void WFMModBaseband::applyInputSampleRate(int sampleRate)
+{
+    if ((sampleRate > 0) && (sampleRate != m_source.getAudioSampleRate())) {
+        m_source.applyAudioSampleRate(sampleRate);
+    }
 }

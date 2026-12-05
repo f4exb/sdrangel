@@ -57,6 +57,7 @@ void M17ModBaseband::reset()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sampleFifo.reset();
+    m_source.discardFeedback();
 }
 
 void M17ModBaseband::setChannel(ChannelAPI *channel)
@@ -166,6 +167,29 @@ bool M17ModBaseband::handleMessage(const Message& cmd)
 
 		return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // an audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const auto& cfg = static_cast<const DSPConfigureAudio&>(cmd);
+
+        if (cfg.getAudioType() == DSPConfigureAudio::AudioOutput) // the feedback device
+        {
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            // The report names no device and may be from the one this channel just left: use the rate stored for its device
+            int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_feedbackAudioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getFeedbackAudioSampleRate())) {
+                m_source.applyFeedbackAudioSampleRate(audioSampleRate);
+            }
+        }
+        else if (cfg.getAudioType() == DSPConfigureAudio::AudioInput) // the microphone
+        {
+            // Likewise the rate stored for its device; nothing changes when it is the rate in use
+            applyInputSampleRate(getInputSampleRate(m_settings));
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -176,41 +200,28 @@ void M17ModBaseband::applySettings(const M17ModSettings& settings, const QList<Q
 {
     if (settingsKeys.contains("inputFrequencyOffset") || force)
     {
+        // The modulator runs at 48 kHz in every mode, whatever the microphone's rate (the symbol rate of the
+        // digital modes is 1/10 of it): the channel too
         m_channelizer->setChannelization(m_source.getAudioSampleRate(), settings.m_inputFrequencyOffset);
         m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
         m_source.applyAudioSampleRate(m_source.getAudioSampleRate()); // reapply in case of channel sample rate change
 
     }
 
-    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName))
+     || (settingsKeys.contains("audioType") && (settings.m_audioType != m_settings.m_audioType)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
         audioDeviceManager->removeAudioSource(getAudioFifo());
-        int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceIndex);
-
-        if (getAudioSampleRate() != audioSampleRate)
-        {
-            m_channelizer->setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
-            m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
-            m_source.applyAudioSampleRate(audioSampleRate);
-        }
 
         if (settings.m_audioType == M17ModSettings::AudioInput) {
             audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         }
-    }
 
-    if (settingsKeys.contains("audioType") || force)
-    {
-        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
-        int audioDeviceIndex = audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName);
-
-        if (settings.m_audioType == M17ModSettings::AudioInput) {
-            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
-        } else {
-            audioDeviceManager->removeAudioSource(getAudioFifo());
-        }
+        // The device may run already for another channel (no report then): its rate may have changed while this
+        // channel had another device or input
+        applyInputSampleRate(getInputSampleRate(settings));
     }
 
     if ((settingsKeys.contains("feedbackAudioDeviceName") && (settings.m_feedbackAudioDeviceName != m_settings.m_feedbackAudioDeviceName)) || force)
@@ -238,4 +249,22 @@ void M17ModBaseband::applySettings(const M17ModSettings& settings, const QList<Q
 int M17ModBaseband::getChannelSampleRate() const
 {
     return m_channelizer->getChannelSampleRate();
+}
+
+// The rate of the microphone in audio input mode; the other inputs do not use it (48 kHz: the reader's default)
+int M17ModBaseband::getInputSampleRate(const M17ModSettings& settings)
+{
+    if (settings.m_audioType != M17ModSettings::AudioInput) {
+        return 48000;
+    }
+
+    AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    return audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(settings.m_audioDeviceName));
+}
+
+void M17ModBaseband::applyInputSampleRate(int sampleRate)
+{
+    if ((sampleRate > 0) && (sampleRate != m_source.getMicSampleRate())) {
+        m_source.applyMicSampleRate(sampleRate); // the modulator keeps its rate: only the microphone's stage follows
+    }
 }

@@ -20,7 +20,6 @@
 #define INCLUDE_NFMMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include <iostream>
@@ -33,6 +32,8 @@
 #include "dsp/filterrc.h"
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 #include "audio/audiocompressorsnd.h"
 
 #include "nfmmodsettings.h"
@@ -104,16 +105,12 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate = 48000;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
 
     quint32 m_levelCalcCount = 0;
     qreal m_rmsLevel;
@@ -126,14 +123,11 @@ private:
 
     AudioCompressorSnd m_audioCompressor;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
     static const float m_preemphasis;
 
     void processOneSample(const Complex& ci);
     void pullAF(Real& sample);
-    void pullAudio(unsigned int nbSamples);
     void pushFeedback(Real sample);
     void calculateLevel(const Real& sample);
     void modulateSample();

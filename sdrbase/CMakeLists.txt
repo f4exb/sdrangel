@@ -105,9 +105,11 @@ set(sdrbase_SOURCES
     audio/audioopus.cpp
     audio/audiooutputdevice.cpp
     audio/audioinputdevice.cpp
+    audio/audioinputreader.cpp
     audio/audionetsink.cpp
     audio/audioresampler.cpp
     audio/audiorateconverter.cpp
+    audio/audiotimestretch.cpp
 
     channel/channelapi.cpp
     channel/channelutils.cpp
@@ -390,9 +392,11 @@ set(sdrbase_HEADERS
     audio/audiooutputdevice.h
     audio/audioopus.h
     audio/audioinputdevice.h
+    audio/audioinputreader.h
     audio/audionetsink.h
     audio/audioresampler.h
     audio/audiorateconverter.h
+    audio/audiotimestretch.h
 
     channel/channelapi.h
     channel/channelutils.h
@@ -917,3 +921,14 @@ target_link_libraries(audiofiforeadertest Qt::Core sdrbase)
 #   cmake --build <build dir> --target audiorateconvertertest
 add_executable(audiorateconvertertest EXCLUDE_FROM_ALL audio/test/audiorateconvertertest.cpp)
 target_link_libraries(audiorateconvertertest Qt::Core sdrbase)
+
+# Self test of AudioInputReader (simulated time; replays, drops and zero fills of labelled samples), not built by
+# default:
+#   cmake --build <build dir> --target audioinputreadertest
+add_executable(audioinputreadertest EXCLUDE_FROM_ALL audio/test/audioinputreadertest.cpp)
+target_link_libraries(audioinputreadertest Qt::Core sdrbase)
+
+# Self test of AudioTimeStretch (length, pitch, level, joins, pass through, ratio change), not built by default:
+#   cmake --build <build dir> --target audiotimestretchtest
+add_executable(audiotimestretchtest EXCLUDE_FROM_ALL audio/test/audiotimestretchtest.cpp)
+target_link_libraries(audiotimestretchtest Qt::Core sdrbase)
