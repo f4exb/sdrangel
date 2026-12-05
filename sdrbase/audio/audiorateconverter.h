@@ -18,16 +18,20 @@
 #ifndef INCLUDE_AUDIORATECONVERTER_H
 #define INCLUDE_AUDIORATECONVERTER_H
 
+#include <algorithm>
+#include <cmath>
+
 #include "dsp/dsptypes.h"
 #include "dsp/interpolator.h"
 #include "audio/audioblockwriter.h"
 #include "export.h"
 
-// Converts a channel's audio from the rate it is made at to the output device's rate, on its way to an
-// AudioBlockWriter: one Kaiser low pass (80 dB) with 128 phase steps, as the WDSP receiver does.
-// - equal rates: the samples go to the writer unchanged and no filter runs
+// Converts audio from one rate to another: one Kaiser low pass (80 dB) with 128 phase steps, as the WDSP receiver
+// does. The output goes to a sink with push(const AudioSample&): an AudioBlockWriter (a channel's audio on its way
+// to the output device) or a buffer of the consumer (a microphone's audio on its way to a modulator).
+// - equal rates: the samples go to the sink unchanged and no filter runs
 // - the pass band is flat up to the given frequency; the stop band starts at half the lower rate
-// Used from the producer's thread only, like the writer.
+// Used from one thread only, the sink's.
 class SDRBASE_API AudioRateConverter
 {
 public:
@@ -44,12 +48,13 @@ public:
     int getInputRate() const { return m_inputRate; }
     int getOutputRate() const { return m_outputRate; }
 
-    void push(const AudioSample& sample, AudioBlockWriter& writer)
+    template <typename Sink>
+    void push(const AudioSample& sample, Sink& sink)
     {
         if (m_active) {
-            convert(sample, writer);
+            convert(sample, sink);
         } else {
-            writer.push(sample);
+            sink.push(sample);
         }
     }
 
@@ -62,7 +67,31 @@ private:
     Real m_distance;
     Real m_distanceRemain;
 
-    void convert(const AudioSample& sample, AudioBlockWriter& writer);
+    static qint16 toAudio(Real value)
+    {
+        return static_cast<qint16>(std::lround(std::max(-32768.0f, std::min(32767.0f, value)))); // the filter rings: saturate
+    }
+
+    template <typename Sink>
+    void convert(const AudioSample& sample, Sink& sink)
+    {
+        Complex in(sample.l, sample.r);
+        Complex out;
+
+        if (m_distance < 1.0f) // to a higher rate
+        {
+            while (!m_interpolator.interpolate(&m_distanceRemain, in, &out))
+            {
+                sink.push(AudioSample{toAudio(out.real()), toAudio(out.imag())});
+                m_distanceRemain += m_distance;
+            }
+        }
+        else if (m_interpolator.decimate(&m_distanceRemain, in, &out))
+        {
+            sink.push(AudioSample{toAudio(out.real()), toAudio(out.imag())});
+            m_distanceRemain += m_distance;
+        }
+    }
 };
 
 #endif // INCLUDE_AUDIORATECONVERTER_H

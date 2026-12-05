@@ -307,6 +307,9 @@ void FreeDVDemodSink::pushSampleToDV(int16_t sample)
 
         m_iModem = 0;
         m_iSpeech = 0;
+        // The modem asks for more or fewer samples than a frame to follow the frame timing of the signal (at most
+        // the maximum the input buffer is sized for)
+        m_nin = freedv_nin(m_freeDV);
     }
 
     m_modIn[m_iModem++] = sample;
