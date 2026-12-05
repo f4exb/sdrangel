@@ -28,6 +28,7 @@
 #include "dsp/goertzel.h"
 #include "dsp/morsedemod.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/movingaverage.h"
 #include "util/doublebufferfifo.h"
 #include "util/messagequeue.h"
@@ -113,9 +114,8 @@ private:
     Interpolator m_audioInterpolator;
     Real m_audioInterpolatorDistance;
     Real m_audioInterpolatorDistanceRemain;
-    AudioVector m_audioBuffer;
     AudioFifo m_audioFifo;
-    std::size_t m_audioBufferFill;
+    AudioBlockWriter m_audioWriter;
 
     NCO m_ncoRef;
     Lowpass<Complex> m_lowpassRef;

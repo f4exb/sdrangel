@@ -158,9 +158,16 @@ bool DABDemodBaseband::handleMessage(const Message& cmd)
         // The output device's sample rate changed (its queue is registered with the audio device manager)
         QMutexLocker mutexLocker(&m_mutex);
         const DSPConfigureAudio& configure = (const DSPConfigureAudio&) cmd;
-        if (configure.getAudioType() == DSPConfigureAudio::AudioOutput) {
-            m_sink.applyAudioSampleRate(configure.getSampleRate());
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((configure.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate);
         }
+
         return true;
     }
     else if (DABDemod::MsgDABReset::match(cmd))

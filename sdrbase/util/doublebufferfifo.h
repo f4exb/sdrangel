@@ -20,6 +20,7 @@
 #ifndef SDRBASE_UTIL_DOUBLEBUFFERFIFO_H_
 #define SDRBASE_UTIL_DOUBLEBUFFERFIFO_H_
 
+#include <algorithm>
 
 template<typename T>
 class DoubleBufferFIFO
@@ -27,7 +28,7 @@ class DoubleBufferFIFO
 public:
     DoubleBufferFIFO(int size) : m_size(size), m_writeIndex(0), m_currentIndex(0)
     {
-        m_data = new T[2*m_size];
+        m_data = new T[2*m_size]();
     }
 
     ~DoubleBufferFIFO()
@@ -38,13 +39,27 @@ public:
     DoubleBufferFIFO(const DoubleBufferFIFO&) = delete;
     DoubleBufferFIFO& operator=(const DoubleBufferFIFO&) = delete;
 
+    //! Keeps the newest samples (as many as fit); older places take the oldest one kept, so a delayed read
+    //! right after a resize (an audio rate change) continues the signal instead of reading zeros or garbage
     void resize(int size)
     {
+        T *data = new T[2*size]();
+        int kept = std::min(size, m_size);
+
+        for (int i = 0; i < size; i++)
+        {
+            // i = 0 is the newest sample, i = size - 1 the oldest
+            T value = m_data[m_currentIndex + m_size - std::min(i, kept - 1)];
+            int index = size - 1 - i;
+            data[index] = value;
+            data[index + size] = value;
+        }
+
         delete[] m_data;
+        m_data = data;
         m_size = size;
-        m_data = new T[2*m_size];
+        m_currentIndex = size - 1;
         m_writeIndex = 0;
-        m_currentIndex = 0;
     }
 
     void write(const T& element)

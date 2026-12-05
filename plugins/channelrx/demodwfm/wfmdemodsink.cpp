@@ -40,13 +40,11 @@ WFMDemodSink::WFMDemodSink() :
     m_magsqSum(0.0f),
     m_magsqPeak(0.0f),
     m_magsqCount(0),
-    m_audioFifo(250000)
+    m_audioWriter(&m_audioFifo, 250000.0 / 48000.0) // 250000 frames at 48 kHz
 {
 	m_rfFilter = new fftfilt(-50000.0 / 384000.0, 50000.0 / 384000.0, m_rfFilterFftLength);
 	m_phaseDiscri.setFMScaling(384000/75000);
 
-	m_audioBuffer.resize(1<<14);
-	m_audioBufferFill = 0;
 
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -117,21 +115,8 @@ void WFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
 			if (m_interpolator.decimate(&m_interpolatorDistanceRemain, e, &ci))
 			{
 				qint16 sample = (qint16)(ci.real() * 3276.8f * m_settings.m_volume);
-				m_audioBuffer[m_audioBufferFill].l = m_settings.m_audioMute ? 0 : sample;
-				m_audioBuffer[m_audioBufferFill].r = m_settings.m_audioMute ? 0 : sample;
-
-				++m_audioBufferFill;
-
-				if(m_audioBufferFill >= m_audioBuffer.size())
-				{
-					std::size_t res = m_audioFifo.write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-					if (res != m_audioBufferFill) {
-						qDebug("WFMDemodSink::feed: %lu/%lu audio samples written", res, m_audioBufferFill);
-					}
-
-					m_audioBufferFill = 0;
-				}
+				qint16 audio = m_settings.m_audioMute ? 0 : sample;
+				m_audioWriter.push(AudioSample{audio, audio});
 
 				m_interpolatorDistanceRemain += m_interpolatorDistance;
                 m_demodBuffer[m_demodBufferFill] = sample;
@@ -173,6 +158,7 @@ void WFMDemodSink::applyAudioSampleRate(int sampleRate)
     m_interpolator.create(16, m_channelSampleRate, m_settings.m_afBandwidth);
     m_interpolatorDistanceRemain = (Real) m_channelSampleRate / sampleRate;
     m_interpolatorDistance =  (Real) m_channelSampleRate / (Real) sampleRate;
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
     m_audioSampleRate = sampleRate;
 
     QList<ObjectPipe*> pipes;

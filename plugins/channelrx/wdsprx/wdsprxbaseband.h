@@ -87,6 +87,7 @@ private:
     WDSPRxSettings m_settings;
     unsigned int m_audioSampleRate;
     int m_channelSampleRate;
+    bool m_startBacklogCheck; //!< the first data after construction or reset: drop a backlog
     MessageQueue *m_messageQueueToGUI;
     SpectrumVis *m_spectrumVis;
     QRecursiveMutex m_mutex;

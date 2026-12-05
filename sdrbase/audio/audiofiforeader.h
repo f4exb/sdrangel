@@ -28,9 +28,11 @@ class AudioFifo;
 
 /**
  * Reads one audio FIFO for an output device whose clock differs from the producer's.
- * A variable ratio resampler follows the producer's rate (straight line fit of the audio received, taken when it
- * arrives, over the last minute, against the output's nominal rate) and keeps a reserve of audio in the FIFO
- * (corrected when it leaves its band, which also takes up the output's own clock error).
+ * A variable ratio resampler follows the producer's rate (straight line fit of the audio offered, received plus
+ * what the full FIFO refused, taken when it arrives, over the last minute, against the output's nominal rate) and
+ * keeps a reserve of audio in the FIFO (corrected when it leaves its band, which also takes up the output's own
+ * clock error). After the output stalled, the audio piled up meanwhile is dropped at once, down to the reserve and
+ * the largest write.
  * Playback starts when the FIFO holds the sink's buffer and the reserve, or when a producer that only keeps its
  * FIFO filled to a level stops adding.
  */
@@ -73,6 +75,8 @@ private:
     double m_drift;                          //!< clock difference (fit), relative
     double m_correction;                     //!< reserve correction, relative
     double m_inputTotal;                     //!< input frames taken from the FIFO since the start
+    uint64_t m_refusedBase;                  //!< the FIFO's refused count at the start (offered = taken + fill + refused)
+    uint64_t m_lastRefused;
     struct LineFit                           //!< least squares line with exponential forgetting
     {
         void clear();
@@ -91,6 +95,7 @@ private:
     int64_t m_lastArrivalMs;
     int64_t m_blockStartMs;
     double m_blockMin;                       //!< lowest reserve of the block, frames
+    bool m_afterOutputStall;                 //!< the block started when the output resumed after a stall
     std::vector<float> m_history;            //!< stereo input frames, interleaved
     unsigned int m_historyFrames;
     double m_position;                       //!< position of the next output frame in m_history

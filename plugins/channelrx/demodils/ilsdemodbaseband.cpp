@@ -160,6 +160,22 @@ bool ILSDemodBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        // The report names no device and may be from the one this channel just left: use the rate stored for its device
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel runs at its own fixed rate
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -188,11 +204,8 @@ void ILSDemodBaseband::applySettings(const QStringList& settingsKeys, const ILSD
         audioDeviceManager->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
         int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
 
-        if (m_sink.getAudioSampleRate() != audioSampleRate)
-        {
-            m_channelizer->setChannelization(audioSampleRate, settings.m_inputFrequencyOffset);
-            m_sink.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
-            m_sink.applyAudioSampleRate(audioSampleRate);
+        if (m_sink.getAudioSampleRate() != audioSampleRate) {
+            m_sink.applyAudioSampleRate(audioSampleRate); // the channel runs at its own fixed rate
         }
     }
 

@@ -28,6 +28,7 @@
 #include "util/movingaverage.h"
 #include "util/messagequeue.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "dabdemodsettings.h"
 
@@ -176,9 +177,8 @@ private:
     Interpolator m_audioInterpolator;
     Real m_audioInterpolatorDistance;
     Real m_audioInterpolatorDistanceRemain;
-    AudioVector m_audioBuffer;
     AudioFifo m_audioFifo;
-    std::size_t m_audioBufferFill;
+    AudioBlockWriter m_audioWriter;
 
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;

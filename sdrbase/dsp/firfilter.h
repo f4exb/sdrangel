@@ -100,6 +100,20 @@ public:
         this->init(nTaps);
         FirFilterGenerators::generateLowPassFilter(nTaps, sampleRate, cutoff, this->m_taps);
     }
+
+    // New taps (another rate or cutoff) that keep the delay line: the last nTaps input samples and the position in it
+    // stay, so the output goes on from them (a filter created anew starts from zeros, a dip in its output until it
+    // fills). Falls back to create when the filter has another length or none yet (never created).
+    void retune(int nTaps, double sampleRate, double cutoff)
+    {
+        if (this->m_samples.size() != (size_t) nTaps)
+        {
+            create(nTaps, sampleRate, cutoff);
+            return;
+        }
+
+        FirFilterGenerators::generateLowPassFilter(nTaps, sampleRate, cutoff, this->m_taps);
+    }
 };
 
 template <class T>

@@ -52,9 +52,15 @@ public:
 	inline uint32_t size() const { return m_size; }
 	void setLabel(const QString& label) { m_label = label; }
 	const QString& getLabel() const { return m_label; }
+	//! Samples refused because the FIFO was full, since construction (never reset): what was offered is
+	//! what was written plus this, so a reader can follow the producer's rate across an overflow
+	uint64_t getRefused();
 
 private:
 	QMutex m_mutex;
+	uint64_t m_refused;
+	uint64_t m_refusedAtRunStart; //!< m_refused when the current run of overflows began
+	bool m_overflowing;           //!< in a run of overflows: logged once when it starts and once when it ends
 
 	qint8* m_fifo;
 
@@ -67,6 +73,7 @@ private:
 	QString m_label;
 
 	bool create(uint32_t numSamples);
+	void countWrite(uint32_t offered, uint32_t written); //!< refused count and overflow run log (lock not held)
 
 signals:
 	void dataReady();

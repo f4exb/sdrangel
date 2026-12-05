@@ -26,6 +26,7 @@
 #include "dsp/fftfilt.h"
 #include "dsp/firfilter.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/doublebufferfifo.h"
 #include "bufferprobe.hpp"
 #include "pipes/datapipes.h"
@@ -59,6 +60,7 @@ public:
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
     void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel(label); }
     void getMagSqLevels(double& avg, double& peak, int& nbSamples) const;
+    static int getWdspSampleRate() { return m_wdspSampleRate; } //!< WDSP and its spectrum run at this rate, whatever the audio rate
 
 private:
     class SpectrumProbe : public WDSP::BufferProbe
@@ -112,10 +114,15 @@ private:
     SpectrumProbe m_spectrumProbe;
     int m_inCount;
 
-	AudioVector m_audioBuffer;
-	std::size_t m_audioBufferFill;
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter;
 	quint32 m_audioSampleRate;
+    // WDSP's output stays at m_wdspSampleRate (its blocks need whole-number rate ratios):
+    // resampled to the audio rate here when that differs
+    bool m_audioResample;
+    Interpolator m_audioInterpolator;
+    Real m_audioInterpolatorDistance;
+    Real m_audioInterpolatorDistanceRemain;
 
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;
@@ -126,6 +133,7 @@ private:
     static const int m_wdspBufSize;
 
     void processOneSample(const Complex &ci, QList<ObjectPipe*>& dataPipes);
+    void outputSample(const Complex &z, QList<ObjectPipe*>& dataPipes); //!< z: (right, left) at the audio rate
 };
 
 #endif // INCLUDE_SSBDEMODSINK_H

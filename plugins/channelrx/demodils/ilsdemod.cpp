@@ -490,6 +490,9 @@ void ILSDemod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("audioMute")) {
         settings.m_audioMute = response.getIlsDemodSettings()->getAudioMute();
     }
+    if (channelSettingsKeys.contains("audioDeviceName")) {
+        settings.m_audioDeviceName = *response.getIlsDemodSettings()->getAudioDeviceName();
+    }
     if (channelSettingsKeys.contains("average")) {
         settings.m_average = response.getIlsDemodSettings()->getAverage();
     }
@@ -585,6 +588,13 @@ void ILSDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& resp
     response.getIlsDemodSettings()->setSquelch(settings.m_squelch);
     response.getIlsDemodSettings()->setVolume(settings.m_volume);
     response.getIlsDemodSettings()->setAudioMute(settings.m_audioMute);
+
+    if (response.getIlsDemodSettings()->getAudioDeviceName()) {
+        *response.getIlsDemodSettings()->getAudioDeviceName() = settings.m_audioDeviceName;
+    } else {
+        response.getIlsDemodSettings()->setAudioDeviceName(new QString(settings.m_audioDeviceName));
+    }
+
     response.getIlsDemodSettings()->setAverage(settings.m_average);
     response.getIlsDemodSettings()->setDdmUnits((int) settings.m_ddmUnits);
     response.getIlsDemodSettings()->setIdentThreshold(settings.m_identThreshold);
@@ -774,6 +784,9 @@ void ILSDemod::webapiFormatChannelSettings(
     }
     if (channelSettingsKeys.contains("audioMute") || force) {
         swgILSDemodSettings->setAudioMute(settings.m_audioMute);
+    }
+    if (channelSettingsKeys.contains("audioDeviceName") || force) {
+        swgILSDemodSettings->setAudioDeviceName(new QString(settings.m_audioDeviceName));
     }
     if (channelSettingsKeys.contains("average") || force) {
         swgILSDemodSettings->setAverage(settings.m_average);

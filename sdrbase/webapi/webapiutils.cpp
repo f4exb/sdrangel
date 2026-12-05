@@ -207,6 +207,7 @@ const QMap<QString, QString> WebAPIUtils::m_channelTypeToSettingsKey = {
     {"HeatMap", "HeatMapSettings"},
     {"IEEE_802_15_4_Demod", "IEEE_802_15_4_DemodSettings"},
     {"IEEE_802_15_4_Mod", "IEEE_802_15_4_ModSettings"},
+    {"ILSDemod", "ILSDemodSettings"},
     {"M17Demod", "M17DemodSettings"},
     {"M17Mod", "M17ModSettings"},
     {"NavtexDemod", "NavtexDemodSettings"},
