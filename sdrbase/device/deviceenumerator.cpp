@@ -255,12 +255,19 @@ void DeviceEnumerator::enumerateDevices(std::initializer_list<PluginAPI::Samplin
     // We don't remove devices that are no-longer found from the enumeration list, in case their
     // index is referenced in some other object (E.g. DeviceGUI)
     // Instead we mark as removed. If later re-added, then we reuse the same index
+    // A device held open by a device set is an exception: some drivers (RTL-SDR via
+    // libusb) cannot read the USB strings of a device that is already open, so a
+    // re-enumeration while it is streaming returns no device at all. Marking it
+    // removed would hide the entry the device selection dialog must show as
+    // "[in use]", and the user would no longer see which device is in use.
     for(size_t i = 0; i < 3; i++) 
     {
         if (enumerationsArray[i] != nullptr) {
             for(auto &device : *enumerationsArray[i]) 
             {
-                device.m_samplingDevice.removed = true;
+                if (device.m_samplingDevice.claimed < 0) {
+                    device.m_samplingDevice.removed = true;
+                }
             }
         }
     }
