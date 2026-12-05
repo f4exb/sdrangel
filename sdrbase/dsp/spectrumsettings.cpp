@@ -569,7 +569,7 @@ void SpectrumSettings::updateFrom(const QStringList& keys, const SWGSDRangel::SW
 	if (keys.contains("spectrumConfig.wsSpectrum")) {
 		m_wsSpectrum = swgSpectrum->getWsSpectrum() != 0;
 	}
-    if (keys.contains("spectrumConfig.wsSpectrumAddress")) {
+    if (keys.contains("spectrumConfig.wsSpectrumAddress") && swgSpectrum->getWsSpectrumAddress()) {
 		m_wsSpectrumAddress = *swgSpectrum->getWsSpectrumAddress();
     }
 	if (keys.contains("spectrumConfig.wsSpectrumPort")) {
@@ -645,7 +645,7 @@ void SpectrumSettings::updateFrom(const QStringList& keys, const SWGSDRangel::SW
 	if (keys.contains("spectrumConfig.truncateFreqScale")) {
 		m_truncateFreqScale = swgSpectrum->getTruncateFreqScale() != 0;
 	}
-	if (keys.contains("spectrumConfig.colorMap")) {
+	if (keys.contains("spectrumConfig.colorMap") && swgSpectrum->getColorMap()) {
 		m_colorMap = *swgSpectrum->getColorMap();
 	}
 	if (keys.contains("spectrumConfig.spectrumStyle")) {
@@ -702,7 +702,7 @@ void SpectrumSettings::updateFrom(const QStringList& keys, const SWGSDRangel::SW
 	if (keys.contains("spectrumConfig.waterfallTimeUnits")) {
 		m_waterfallTimeUnits = (SpectrumSettings::WaterfallTimeUnits) swgSpectrum->getWaterfallTimeUnits();
 	}
-	if (keys.contains("spectrumConfig.waterfallTimeFormat")) {
+	if (keys.contains("spectrumConfig.waterfallTimeFormat") && swgSpectrum->getWaterfallTimeFormat()) {
 		m_waterfallTimeFormat = *swgSpectrum->getWaterfallTimeFormat();
 	}
 	if (keys.contains("spectrumConfig.scrollBar")) {
