@@ -41,7 +41,7 @@ BFMModSource::BFMModSource() :
     m_preemphasisLeft(48000),
     m_preemphasisRight(48000),
     m_audioSampleRate(48000),
-    m_audioFifo(12000),
+    m_micReader(&m_audioFifo),
     m_feedbackAudioSampleRate(48000),
     m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
 	m_levelCalcCount(0),
@@ -59,10 +59,6 @@ BFMModSource::BFMModSource() :
     m_rfFilterBuffer = new Complex[m_rfFilterFFTLength];
     std::fill(m_rfFilterBuffer, m_rfFilterBuffer+m_rfFilterFFTLength, Complex{0,0});
     m_rfFilterBufferIndex = 0;
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
 	m_magsq = 0.0;
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
@@ -249,45 +245,9 @@ void BFMModSource::prefetch(unsigned int nbSamples)
     }
 
     // The interpolator consumes a fractional number of audio samples per block, so
-    // request one more than needed. pullAudio keeps samples that are not consumed.
-    unsigned int nbSamplesAudio = (unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1;
-    pullAudio(nbSamplesAudio);
-}
-
-void BFMModSource::pullAudio(unsigned int nbSamplesAudio)
-{
-    QMutexLocker mlock(&m_mutex);
-
-    // Keep samples prefetched for the previous block that it did not consume,
-    // then top up to the number requested with as much audio as is available.
-    // If not enough is available, pullAF outputs silence after the last sample.
-    const unsigned int unconsumed = m_audioBufferFill < m_audioBuffer.size() ? m_audioBuffer.size() - m_audioBufferFill : 0;
-    std::copy(m_audioBuffer.begin() + m_audioBufferFill, m_audioBuffer.end(), m_audioBuffer.begin());
-    const unsigned int wanted = nbSamplesAudio > unconsumed ? nbSamplesAudio - unconsumed : 0;
-
-    // Audio queued beyond this block is latency. It builds up while the transmitter
-    // is stopped, or slowly when the audio device's clock is faster than the SDR's.
-    // When it exceeds 200 ms, skip the oldest audio, keeping 50 ms to absorb jitter.
-    const unsigned int backlog = m_audioReadBufferFill > wanted ? m_audioReadBufferFill - wanted : 0;
-    if (backlog > (unsigned int) m_audioSampleRate / 5) {
-        discardAudio(backlog - m_audioSampleRate / 20);
-    }
-
-    const unsigned int available = std::min(wanted, m_audioReadBufferFill);
-    m_audioBuffer.resize(unconsumed + available);
-    std::copy_n(m_audioReadBuffer.begin(), available, m_audioBuffer.begin() + unconsumed);
-    m_audioBufferFill = 0;
-
-    discardAudio(available);
-}
-
-void BFMModSource::discardAudio(unsigned int nbSamples)
-{
-    // Remove the oldest samples from the audio read buffer
-    nbSamples = std::min(nbSamples, m_audioReadBufferFill);
-    std::copy(m_audioReadBuffer.begin() + nbSamples,
-        m_audioReadBuffer.begin() + m_audioReadBufferFill, m_audioReadBuffer.begin());
-    m_audioReadBufferFill -= nbSamples;
+    // request one more than needed. The reader keeps samples that are not consumed,
+    // and drops the oldest when more than 200 ms is queued (latency), keeping 50 ms.
+    m_micReader.prefetch((unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1);
 }
 
 void BFMModSource::pullAF(Real& left, Real& right)
@@ -323,17 +283,9 @@ void BFMModSource::pullAF(Real& left, Real& right)
         break;
     case BFMModSettings::BFMModInputAudio:
         {
-            if (m_audioBufferFill < m_audioBuffer.size())
-            {
-                left = (m_audioBuffer[m_audioBufferFill].l / 32768.0f) * m_settings.m_volumeFactor;
-                right = (m_audioBuffer[m_audioBufferFill].r / 32768.0f) * m_settings.m_volumeFactor;
-                m_audioBufferFill++;
-            }
-            else
-            {
-                left = 0.0f;
-                right = 0.0f;
-            }
+            const AudioSample s = m_micReader.next(); // zero when the input is behind (counted by the reader)
+            left = (s.l / 32768.0f) * m_settings.m_volumeFactor;
+            right = (s.r / 32768.0f) * m_settings.m_volumeFactor;
         }
         break;
     case BFMModSettings::BFMModInputCWTone:
@@ -456,14 +408,7 @@ void BFMModSource::applyAudioSampleRate(int sampleRate)
     qDebug("BFMModSource::applyAudioSampleRate: %d", sampleRate);
 
     m_audioSampleRate = sampleRate;
-
-    {
-        // Hold at least 0.5 s, comfortably more than the latency allowed by pullAudio
-        QMutexLocker mlock(&m_mutex);
-        m_audioReadBuffer.resize(std::max(24000, sampleRate / 2));
-        m_audioReadBufferFill = std::min<unsigned int>(m_audioReadBufferFill, m_audioReadBuffer.size());
-    }
-
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
     createAudioInterpolator(m_settings.m_afBandwidth);
     m_toneNco.setFreq(m_settings.m_toneFrequency, sampleRate);
     m_cwToneNco.setFreq(m_settings.m_toneFrequency, sampleRate);
@@ -534,11 +479,7 @@ void BFMModSource::applySettings(const QStringList& settingsKeys, const BFMModSe
     if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput))
      || (settingsKeys.contains("audioDeviceName") && settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force)
     {
-        QMutexLocker mlock(&m_mutex);
-        m_audioFifo.clear();
-        m_audioReadBufferFill = 0;
-        m_audioBuffer.clear();
-        m_audioBufferFill = 0;
+        m_micReader.clear(); // no audio of the other device or input
         if (settings.m_modAFInput == BFMModSettings::BFMModInputAudio) {
             connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
@@ -595,21 +536,5 @@ void BFMModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void BFMModSource::handleAudio()
 {
-    QMutexLocker mlock(&m_mutex);
-    while (!m_audioFifo.isEmpty())
-    {
-        // When the buffer is full, such as while the transmitter is stopped,
-        // discard the oldest audio, so that the newest is sent when it starts
-        const unsigned int chunk = std::min<unsigned int>(m_audioFifo.fill(), 4096U);
-        if (m_audioReadBufferFill + chunk > m_audioReadBuffer.size()) {
-            discardAudio(m_audioReadBufferFill + chunk - m_audioReadBuffer.size());
-        }
-        const unsigned int nbRead = m_audioFifo.read(
-            reinterpret_cast<quint8*>(m_audioReadBuffer.data() + m_audioReadBufferFill),
-            chunk);
-        if (nbRead == 0) {
-            break;
-        }
-        m_audioReadBufferFill += nbRead;
-    }
+    m_micReader.readFifo(); // when the read buffer is full, such as while the transmitter is stopped, the oldest goes
 }

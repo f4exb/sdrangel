@@ -20,7 +20,6 @@
 #define INCLUDE_SSBMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include <iostream>
@@ -35,6 +34,7 @@
 #include "audio/audiocompressorsnd.h"
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "ssbmodsettings.h"
 
@@ -117,11 +117,8 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate = 48000;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
     AudioFifo m_feedbackAudioFifo;
@@ -139,13 +136,10 @@ private:
     AudioCompressorSnd m_audioCompressor;
     int m_agcStepLength;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(const Complex& ci);
     void pullAF(Complex& sample);
-    void pullAudio(unsigned int nbSamples);
     void pushFeedback(Complex sample);
     void calculateLevel(const Complex& sample);
     void modulateSample();

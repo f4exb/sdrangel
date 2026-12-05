@@ -100,6 +100,8 @@ private:
     void processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd);
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingKeys, const SSBModSettings& settings, bool force = false);
+    static int getInputSampleRate(const SSBModSettings& settings);
+    void applyInputSampleRate(int sampleRate, int spanLog2);
 
 private slots:
     void handleInputMessages();

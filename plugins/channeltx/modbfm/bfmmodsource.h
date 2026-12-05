@@ -21,7 +21,6 @@
 #define INCLUDE_BFMMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include "dsp/channelsamplesource.h"
@@ -33,6 +32,7 @@
 #include "dsp/fmpreemphasis.h"
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "bfmmodsettings.h"
 #include "rdsencoder.h"
@@ -109,11 +109,8 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
     AudioFifo m_feedbackAudioFifo;
@@ -131,14 +128,10 @@ private:
     Real m_limiterGain;    //!< Stereo-linked peak limiter gain
     Real m_limiterRelease; //!< Per audio sample release coefficient of the limiter
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(Complex& ci);
     void pullAF(Real& left, Real& right);
-    void pullAudio(unsigned int nbSamples);
-    void discardAudio(unsigned int nbSamples);
     void pushFeedback(Complex sample);
     void calculateLevel(const Real& sample);
     void modulateAudio();
