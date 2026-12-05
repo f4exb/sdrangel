@@ -206,6 +206,10 @@ void NFMModBaseband::applySettings(const QStringList& settingsKeys, const NFMMod
             m_source.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
             m_source.applyAudioSampleRate(audioSampleRate);
         }
+
+        if (settings.m_modAFInput == NFMModSettings::NFMModInputAudio) {
+            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        }
     }
 
     if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)

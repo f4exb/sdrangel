@@ -179,7 +179,7 @@ void AMDemodBaseband::applySettings(const QStringList& settingsKeys, const AMDem
         }
     }
 
-    if ((settingsKeys.contains("audioDeviceName")) || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);

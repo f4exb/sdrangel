@@ -159,7 +159,7 @@ void M17DemodBaseband::applySettings(const M17DemodSettings& settings, const QLi
         }
     }
 
-    if (settingsKeys.contains("audioDeviceName") || force)
+    if ((settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
         AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
         int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);

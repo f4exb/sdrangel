@@ -38,6 +38,7 @@ DATVDemodBaseband::DATVDemodBaseband() :
 
 DATVDemodBaseband::~DATVDemodBaseband()
 {
+    DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink->getAudioFifo());
     delete m_channelizer;
     delete m_sink;
 }
@@ -66,6 +67,7 @@ void DATVDemodBaseband::stopWork()
 {
     QMutexLocker mutexLocker(&m_mutex);
     m_sink->stopVideo();
+    DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink->getAudioFifo());
     disconnect(&m_inputMessageQueue, SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
     QObject::disconnect(
         &m_sampleFifo,

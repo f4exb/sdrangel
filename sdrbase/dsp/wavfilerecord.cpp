@@ -31,9 +31,11 @@
 
 #include "wavfilerecord.h"
 
+const QString WavFileRecord::m_defaultFileBase = "test";
+
 WavFileRecord::WavFileRecord(quint32 sampleRate, quint64 centerFrequency) :
     FileRecordInterface(),
-    m_fileBase("test"),
+    m_fileBase(m_defaultFileBase),
     m_fileBaseIsFileName(false),
     m_sampleRate(sampleRate),
     m_centerFrequency(centerFrequency),

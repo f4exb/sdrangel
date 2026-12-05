@@ -198,6 +198,10 @@ void FreeDVModBaseband::applySettings(const QStringList& settingsKeys, const Fre
         if (getAudioSampleRate() != audioSampleRate) {
             m_source.applyAudioSampleRate(audioSampleRate);
         }
+
+        if (settings.m_modAFInput == FreeDVModSettings::FreeDVModInputAudio) {
+            audioDeviceManager->addAudioSource(getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        }
     }
 
     if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
