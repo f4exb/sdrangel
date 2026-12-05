@@ -22,10 +22,11 @@
 
 #include "dsp/dsptypes.h"
 #include "audio/audiocompressor.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audiorateconverter.h"
 #include "M17Demodulator.h"
 #include "m17demodfilters.h"
 
-class AudioFifo;
 class MessageQueue;
 
 class M17DemodProcessor : public QObject
@@ -51,9 +52,11 @@ public:
     void pushSample(qint16 sample);
     void setDisplayLSF(bool displayLSF) { m_displayLSF = displayLSF; }
     void setNoiseBlanker(bool noiseBlanker) { m_noiseBlanker = noiseBlanker; }
-    void setAudioFifo(AudioFifo *fifo) { m_audioFifo = fifo; }
-    void setAudioMute(bool mute) { m_audioMute = mute; }
+    void setAudioWriter(AudioBlockWriter *writer) { m_audioWriter = writer; }
+    void setAudioMute(bool mute);
     void setUpsampling(int upsampling);
+    void setAudioRates(int upsampledRate, int audioSampleRate) { m_audioRateConverter.setRates(upsampledRate, audioSampleRate, 4000.0); }
+    void flushAudio();
     void setVolume(float volume);
     void setHP(bool useHP) { m_upsamplingFilter.useHP(useHP); }
     void resetInfo();
@@ -114,10 +117,10 @@ private:
     struct CODEC2 *m_codec2;
     static M17DemodProcessor *m_this;
     modemm17::M17Demodulator m_demod;
-    AudioFifo *m_audioFifo;
+    AudioBlockWriter *m_audioWriter;
+    AudioRateConverter m_audioRateConverter; //!< 48 kHz to the device rate when it is not 8, 16, 24, 32, 40 or 48 kHz
     bool m_audioMute;
-    AudioVector m_audioBuffer;
-    std::size_t m_audioBufferFill;
+    bool m_audioTailSent; //!< the end of the transmission was played (no second silence tail)
     float m_volume;
     int m_upsampling;            //!< upsampling factor
     float m_upsamplingFactors[7];

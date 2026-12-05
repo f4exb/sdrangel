@@ -30,8 +30,7 @@
 #include "maincore.h"
 #include "dsp/datafifo.h"
 
-SELCALDemodSink::SELCALDemodSink(SELCALDemod *) :
-    m_audioFifo(48000)
+SELCALDemodSink::SELCALDemodSink(SELCALDemod *)
 {
     m_demodBuffer.resize(4096);
     m_spectrumBuffer.reserve(256);
@@ -180,7 +179,7 @@ void SELCALDemodSink::reset()
     m_audioDistanceRemain = 0;
     m_demodBufferFill = 0;
     m_spectrumBuffer.clear();
-    m_audioBuffer.clear();
+    m_audioWriter.discard();
     m_audioFifo.clear();
     m_magSqSum = m_magSqPeak = 0;
     m_magSqCount = 0;
@@ -268,8 +267,7 @@ void SELCALDemodSink::applyAudioSampleRate(int sampleRate)
     m_audioDistance = static_cast<Real>(8000) / sampleRate;
     m_audioDistanceRemain = 0;
     m_demodBufferFill = 0;
-    m_audioBuffer.clear();
-    m_audioFifo.clear();
+    m_audioWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
 
     // The demod stream is at the audio rate, so tell the Demod Analyzer and
     // Denoiser features of a change, as AMDemodSink does.
@@ -306,11 +304,6 @@ void SELCALDemodSink::feed(const SampleVector::const_iterator& begin, const Samp
             processOneSample(output);
             m_distanceRemain += m_distance;
         }
-    }
-    if (!m_audioBuffer.empty())
-    {
-        m_audioFifo.write(reinterpret_cast<const quint8 *>(m_audioBuffer.data()), m_audioBuffer.size());
-        m_audioBuffer.clear();
     }
 }
 
@@ -459,12 +452,7 @@ void SELCALDemodSink::monitor(float sample)
     auto append = [this](const Complex& value) {
         qint16 audio = std::clamp(value.real() * 32768.0f, -32768.0f, 32767.0f);
         qint16 heard = m_settings.m_audioMute ? 0 : audio;
-        m_audioBuffer.push_back({heard, heard});
-        if (m_audioBuffer.size() >= 4096)
-        {
-            m_audioFifo.write(reinterpret_cast<const quint8 *>(m_audioBuffer.data()), m_audioBuffer.size());
-            m_audioBuffer.clear();
-        }
+        m_audioWriter.push(AudioSample{heard, heard});
         // As in AMDemodSink, the demod stream for the Demod Analyzer and Denoiser
         // features carries the monitoring audio before muting.
         m_demodBuffer[m_demodBufferFill++] = audio;

@@ -84,6 +84,8 @@ public:
     void setMessageQueueToGUI(MessageQueue *messageQueue) { m_messageQueueToGUI = messageQueue; }
     AudioFifo *getAudioFifo() { return &m_audioFifo; }
     void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel(label); }
+    void setAudioSampleRate(int sampleRate);
+    int getAudioSampleRate() const { return m_audioSampleRate; }
 
     float getMERAvg() const {
         return r_merMeter ? r_merMeter->m_avg : 0;
@@ -334,6 +336,7 @@ private:
 
     // Audio
 	AudioFifo m_audioFifo;
+    int m_audioSampleRate; //!< output device rate, handed to the video renderer which makes the audio
 
     NCO m_nco;
     Interpolator m_interpolator;

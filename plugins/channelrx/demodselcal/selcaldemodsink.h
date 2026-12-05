@@ -26,6 +26,7 @@
 #include "dsp/nco.h"
 #include "dsp/interpolator.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 #include "util/messagequeue.h"
 #include "selcaldemodsettings.h"
 #include "selcaldecoder.h"
@@ -105,7 +106,7 @@ private:
     std::uint64_t m_filterInputCount = 0;
     int m_statusCounter = 0;
     AudioFifo m_audioFifo;
-    AudioVector m_audioBuffer;
+    AudioBlockWriter m_audioWriter{&m_audioFifo, 1.0};
     int m_audioSampleRate = 48000;
     Interpolator m_audioInterpolator;
     Real m_audioDistance = 1.0f / 6;

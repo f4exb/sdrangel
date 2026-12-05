@@ -28,6 +28,8 @@
 #include "dsp/dsptypes.h"
 #include "dsp/datafifo.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audiorateconverter.h"
 
 #include "denoisersettings.h"
 #include "nvidiaaudioeffects.h"
@@ -154,6 +156,9 @@ private:
     int m_nbBytes;
 	AudioVector m_audioBuffer;
 	AudioFifo m_audioFifo;
+	AudioBlockWriter m_audioWriter;
+	AudioRateConverter m_audioRateConverter; //!< channel's audio rate to this output's rate, when they differ
+	int m_outputSampleRate;
 	std::size_t m_audioBufferFill;
     DenoiseState *m_rnnoiseState;
     float m_rnnoiseIn[480];
@@ -210,6 +215,8 @@ private:
     void reportNvidiaError(const QString& error);
     void resetNvidia();
     void prepareNvidia();
+    void applyOutputSampleRate(int sampleRate);
+    void applyAudioRates();
     void calculateLevel(const Real& sample);
 
 private slots:

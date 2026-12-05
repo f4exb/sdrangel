@@ -19,6 +19,8 @@
 // #include <boost/crc.hpp>
 // #include <boost/program_options.hpp>
 // #include <boost/optional.hpp>
+#include <algorithm>
+
 #include <codec2/codec2.h>
 
 #include <QDebug>
@@ -37,8 +39,9 @@ M17DemodProcessor::M17DemodProcessor() :
     m_displayLSF(true),
     m_noiseBlanker(true),
     m_demod(handle_frame),
-    m_audioFifo(nullptr),
+    m_audioWriter(nullptr),
     m_audioMute(false),
+    m_audioTailSent(true),
     m_volume(1.0f),
     m_upsamplerLastValue(0.0f),
     m_dcd(false),
@@ -58,8 +61,6 @@ M17DemodProcessor::M17DemodProcessor() :
 {
     m_this = this;
     m_codec2 = ::codec2_create(CODEC2_MODE_3200);
-    m_audioBuffer.resize(12000);
-    m_audioBufferFill = 0;
     m_srcCall = "";
     m_destCall = "";
     m_typeInfo = "";
@@ -494,7 +495,7 @@ bool M17DemodProcessor::demodulate_audio(modemm17::M17FrameDecoder::audio_buffer
         result = false;
     }
 
-    if (m_audioFifo && !m_audioMute)
+    if (m_audioWriter && !m_audioMute)
     {
         if (m_noiseBlanker && viterbi_cost > 80)
         {
@@ -509,6 +510,12 @@ bool M17DemodProcessor::demodulate_audio(modemm17::M17FrameDecoder::audio_buffer
             codec2_decode(m_codec2, buf.data(), audio.data() + 10); // second 8 bytes block input
             processAudio(buf);
         }
+
+        m_audioTailSent = false;
+    }
+
+    if (!result) { // end of stream: the last frame is played now, not at the start of the next transmission
+        flushAudio();
     }
 
     return result;
@@ -517,6 +524,33 @@ bool M17DemodProcessor::demodulate_audio(modemm17::M17FrameDecoder::audio_buffer
 void M17DemodProcessor::setUpsampling(int upsampling)
 {
     m_upsampling = upsampling < 1 ? 1 : upsampling > 6 ? 6 : upsampling;
+    setVolumeFactors(); // the interpolation weights depend on the factor
+}
+
+void M17DemodProcessor::setAudioMute(bool mute)
+{
+    if (mute && !m_audioMute) { // what is held back of the voice is played before the silence
+        flushAudio();
+    }
+
+    m_audioMute = mute;
+}
+
+// End of a transmission: 50 ms of silence then the partial block. The output reads whole periods, so the end of
+// the voice is played and only silence can stay behind. The silence goes through the rate stage, which plays
+// out the stage's own delay too. Once per transmission (end of stream and loss of carrier both come here).
+void M17DemodProcessor::flushAudio()
+{
+    if (!m_audioWriter || m_audioTailSent) {
+        return;
+    }
+
+    for (int i = 0; i < 400 * m_upsampling; i++) { // 50 ms at 8 kHz times the upsampling
+        m_audioRateConverter.push(AudioSample{0, 0}, *m_audioWriter);
+    }
+
+    m_audioWriter->flush();
+    m_audioTailSent = true;
 }
 
 void M17DemodProcessor::setVolume(float volume)
@@ -532,17 +566,6 @@ void M17DemodProcessor::processAudio(const std::array<int16_t, 160>& in)
     } else {
         noUpsample(in.data(), in.size());
     }
-
-    if (m_audioBufferFill >= m_audioBuffer.size() - 960)
-    {
-        std::size_t res = m_audioFifo->write((const quint8*)&m_audioBuffer[0], std::min(m_audioBufferFill, m_audioBuffer.size()));
-
-        if (res != m_audioBufferFill) {
-            qDebug("M17DemodProcessor::processAudio: %lu/%lu audio samples written", res, m_audioBufferFill);
-        }
-
-        m_audioBufferFill = 0;
-    }
 }
 
 void M17DemodProcessor::upsample(int upsampling, const int16_t *in, int nbSamplesIn)
@@ -555,20 +578,14 @@ void M17DemodProcessor::upsample(int upsampling, const int16_t *in, int nbSample
 
         for (int j = 1; j <= upsampling; j++)
         {
-            upsample = (qint16) m_upsamplingFilter.runLP(cur*m_upsamplingFactors[j] + prev*m_upsamplingFactors[upsampling-j]);
-            m_audioBuffer[m_audioBufferFill].l = m_compressor.compress(upsample);
-            m_audioBuffer[m_audioBufferFill].r = m_compressor.compress(upsample);
-
-            if (m_audioBufferFill < m_audioBuffer.size() - 1) {
-                ++m_audioBufferFill;
-            }
+            upsample = (qint16) std::clamp(m_upsamplingFilter.runLP(cur*m_upsamplingFactors[j] + prev*m_upsamplingFactors[upsampling-j]), -32768.0f, 32767.0f);
+            AudioSample audioSample;
+            audioSample.l = m_compressor.compress(upsample);
+            audioSample.r = m_compressor.compress(upsample);
+            m_audioRateConverter.push(audioSample, *m_audioWriter);
         }
 
         m_upsamplerLastValue = cur;
-    }
-
-    if (m_audioBufferFill >= m_audioBuffer.size() - 1) {
-        qDebug("M17DemodProcessor::upsample(%d): audio buffer is full check its size", upsampling);
     }
 }
 
@@ -577,16 +594,10 @@ void M17DemodProcessor::noUpsample(const int16_t *in, int nbSamplesIn)
     for (int i = 0; i < nbSamplesIn; i++)
     {
         float cur = m_upsamplingFilter.usesHP() ? m_upsamplingFilter.runHP((float) in[i]) : (float) in[i];
-        m_audioBuffer[m_audioBufferFill].l = cur*m_upsamplingFactors[0];
-        m_audioBuffer[m_audioBufferFill].r = cur*m_upsamplingFactors[0];
-
-        if (m_audioBufferFill < m_audioBuffer.size() - 1) {
-            ++m_audioBufferFill;
-        }
-    }
-
-    if (m_audioBufferFill >= m_audioBuffer.size() - 1) {
-        qDebug("M17DemodProcessor::noUpsample: audio buffer is full check its size");
+        AudioSample audioSample;
+        audioSample.l = (qint16) std::clamp(cur*m_upsamplingFactors[0], -32768.0f, 32767.0f);
+        audioSample.r = audioSample.l;
+        m_audioRateConverter.push(audioSample, *m_audioWriter);
     }
 }
 

@@ -107,6 +107,7 @@ set(sdrbase_SOURCES
     audio/audioinputdevice.cpp
     audio/audionetsink.cpp
     audio/audioresampler.cpp
+    audio/audiorateconverter.cpp
 
     channel/channelapi.cpp
     channel/channelutils.cpp
@@ -391,6 +392,7 @@ set(sdrbase_HEADERS
     audio/audioinputdevice.h
     audio/audionetsink.h
     audio/audioresampler.h
+    audio/audiorateconverter.h
 
     channel/channelapi.h
     channel/channelutils.h
@@ -910,3 +912,8 @@ target_link_libraries(audioblockwritertest Qt::Core sdrbase)
 #   cmake --build <build dir> --target audiofiforeadertest
 add_executable(audiofiforeadertest EXCLUDE_FROM_ALL audio/test/audiofiforeadertest.cpp)
 target_link_libraries(audiofiforeadertest Qt::Core sdrbase)
+
+# Self test of AudioRateConverter (rate, level, tone, pass through), not built by default:
+#   cmake --build <build dir> --target audiorateconvertertest
+add_executable(audiorateconvertertest EXCLUDE_FROM_ALL audio/test/audiorateconvertertest.cpp)
+target_link_libraries(audiorateconvertertest Qt::Core sdrbase)
