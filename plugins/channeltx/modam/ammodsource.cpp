@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include <QDebug>
 
 #include "dsp/datafifo.h"
@@ -28,16 +30,12 @@
 const int AMModSource::m_levelNbSamples = 480; // every 10ms
 
 AMModSource::AMModSource() :
-    m_audioFifo(12000),
+    m_micReader(&m_audioFifo),
     m_feedbackAudioSampleRate(48000),
     m_feedbackWriter(&m_feedbackAudioFifo, 1.0)
 {
     m_audioFifo.setLabel("AMModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("AMModSource.m_feedbackAudioFifo");
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
     m_demodBufferEnabled = false;
@@ -126,26 +124,13 @@ void AMModSource::pullOne(Sample& sample)
 
 void AMModSource::prefetch(unsigned int nbSamples)
 {
-    unsigned int nbSamplesAudio = (unsigned int) (nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate));
-    pullAudio(nbSamplesAudio);
-}
-
-void AMModSource::pullAudio(unsigned int nbSamples)
-{
-    QMutexLocker mlock(&m_mutex);
-
-    if (nbSamples > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamples);
+    if (m_settings.m_modAFInput != AMModSettings::AMModInputAudio) {
+        return;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamples], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
-
-    if (m_audioReadBufferFill > nbSamples) // copy back remaining samples at the start of the read buffer
-    {
-        std::copy(&m_audioReadBuffer[nbSamples], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamples; // adjust current read buffer fill pointer
-    }
+    // The interpolator consumes a fractional number of audio samples per block: one more than needed is asked,
+    // what the block does not use is kept for the next one
+    m_micReader.prefetch((unsigned int) std::ceil(nbSamples * ((double) m_audioSampleRate / m_channelSampleRate)) + 1);
 }
 
 void AMModSource::modulateSample()
@@ -159,7 +144,6 @@ void AMModSource::modulateSample()
     }
 
     calculateLevel(t);
-    m_audioBufferFill++;
 
     m_modSample.real((t*m_settings.m_modFactor + 1.0f) * 16384.0f); // modulate and scale zero frequency carrier
     m_modSample.imag(0.0f);
@@ -197,8 +181,11 @@ void AMModSource::pullAF(Real& sample)
         }
         break;
     case AMModSettings::AMModInputAudio:
-        sample = ((m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) / 65536.0f) * m_settings.m_volumeFactor;
+    {
+        const AudioSample s = m_micReader.next(); // zero when the input is behind (counted by the reader)
+        sample = ((s.l + s.r) / 65536.0f) * m_settings.m_volumeFactor;
         break;
+    }
     case AMModSettings::AMModInputCWTone:
         Real fadeFactor;
 
@@ -286,6 +273,7 @@ void AMModSource::applyAudioSampleRate(int sampleRate)
 
     qDebug("AMModSource::applyAudioSampleRate: %d", sampleRate);
 
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers: only when the rate changes
     m_interpolatorDistanceRemain = 0;
     m_interpolatorConsumed = false;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
@@ -347,10 +335,13 @@ void AMModSource::applySettings(const QStringList& settingsKeys, const AMModSett
         m_toneNco.setFreq(settings.m_toneFrequency, (float) m_audioSampleRate);
     }
 
-    if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput) || force)
+    if ((settingsKeys.contains("modAFInput") && settings.m_modAFInput != m_settings.m_modAFInput)
+     || (settingsKeys.contains("audioDeviceName") && settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force)
     {
+        m_micReader.clear(); // no audio of the other device or input
+
         if (settings.m_modAFInput == AMModSettings::AMModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
@@ -393,12 +384,5 @@ void AMModSource::applyChannelSettings(int channelSampleRate, int channelFrequen
 
 void AMModSource::handleAudio()
 {
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }

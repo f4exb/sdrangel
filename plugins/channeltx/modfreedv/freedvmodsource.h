@@ -33,6 +33,9 @@
 #include "dsp/cwkeyer.h"
 #include "audio/audiofifo.h"
 #include "audio/audioresampler.h"
+#include "audio/audioinputreader.h"
+#include "audio/audiorateconverter.h"
+#include "audio/audiotimestretch.h"
 
 #include "freedvmodsettings.h"
 
@@ -102,12 +105,21 @@ private:
     double m_magsq;
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
-    int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
+    // The stage's output until the codec takes it: at most a few samples are left over from a frame
+    struct MicStageBuffer
+    {
+        AudioVector m_samples;
+        unsigned int m_index = 0;
+        void push(const AudioSample& sample) { m_samples.push_back(sample); }
+        void clear() { m_samples.clear(); m_index = 0; }
+    };
+
+    int m_audioSampleRate; //!< the microphone's
+    int m_speechSampleRate; //!< the codec's
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
+    AudioRateConverter m_micStage; //!< microphone to 48 kHz when its rate is not a multiple of the speech rate
+    MicStageBuffer m_micStageBuffer;
 
     quint32 m_levelCalcCount;
     qreal m_rmsLevel;
@@ -121,12 +133,26 @@ private:
     struct freedv *m_freeDV;
     int m_nSpeechSamples;
     int m_nNomModemSamples;
-    int m_iSpeech;
+    int m_iSpeech; //!< speech samples of the next frame read from the microphone
     int m_iModem;
     int16_t *m_speechIn;
     int16_t *m_modOut;
     float m_scaleFactor; //!< divide by this amount to scale from int16 to float in [-1.0, 1.0] interval
     AudioResampler m_audioResampler;
+
+    // A modem frame longer than the speech it carries (2400A: 40 ms of speech per 41.67 ms): the microphone is read
+    // at real time, its speech shortened to the frame rate (pitch kept) into a backlog the codec frames take
+    struct SpeechBacklog
+    {
+        std::vector<int16_t> m_samples; //!< oldest first; capacity reserved: push does not allocate
+        void push(qint16 sample) { m_samples.push_back(sample); }
+    };
+    bool m_stretchSpeech;      //!< this mode's frames take less speech than their duration
+    double m_stretchRatio;     //!< the frames' speech per speech time (2400A 0.96)
+    double m_backlogAverage;   //!< samples in the backlog before a frame takes its speech, averaged over about 1 s
+    double m_micDue;           //!< microphone samples due to the next block (the fraction left from the last ones)
+    AudioTimeStretch m_speechStretch;
+    SpeechBacklog m_speechBacklog;
 
     QRecursiveMutex m_mutex;
 
@@ -134,8 +160,14 @@ private:
 
     void processOneSample(Complex& ci);
     void pullAF(Complex& sample);
-    void pullAudio(unsigned int nbSamples);
+    void applyMicRates();
+    void readMicSpeech(int nbSpeech);
+    AudioSample nextMicSample();
     qint16 getAudioSample();
+    qint16 toSpeechInput(const AudioSample& s) const;
+    void readMicStretched(unsigned int nbSamples);
+    void takeStretchedSpeech();
+    void resetSpeechStretch();
     void pushFeedback(Real sample);
     void calculateLevel(Complex& sample);
     void calculateLevel(qint16& sample);

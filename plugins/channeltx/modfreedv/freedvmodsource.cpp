@@ -16,6 +16,10 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
 #include <QDebug>
 
 #include "codec2/freedv_api.h"
@@ -36,7 +40,8 @@ FreeDVModSource::FreeDVModSource() :
 	m_SSBFilterBuffer(nullptr),
 	m_SSBFilterBufferIndex(0),
     m_audioSampleRate(48000),
-    m_audioFifo(12000),
+    m_speechSampleRate(8000),
+    m_micReader(&m_audioFifo),
 	m_levelCalcCount(0),
 	m_peakLevel(0.0f),
 	m_levelSum(0.0f),
@@ -47,17 +52,16 @@ FreeDVModSource::FreeDVModSource() :
 	m_iModem(0),
 	m_speechIn(nullptr),
 	m_modOut(nullptr),
-	m_scaleFactor(SDR_TX_SCALEF)
+	m_scaleFactor(SDR_TX_SCALEF),
+	m_stretchSpeech(false),
+	m_stretchRatio(1.0),
+	m_backlogAverage(0.0),
+	m_micDue(0.0)
 {
     m_audioFifo.setLabel("FreeDVModSource.m_audioFifo");
     m_SSBFilter = new fftfilt(m_lowCutoff / m_audioSampleRate, m_hiCutoff / m_audioSampleRate, m_ssbFftLen);
     m_SSBFilterBuffer = new Complex[m_ssbFftLen>>1]; // filter returns data exactly half of its size
     std::fill(m_SSBFilterBuffer, m_SSBFilterBuffer+(m_ssbFftLen>>1), Complex{0,0});
-
-	m_audioBuffer.resize(24000);
-	m_audioBufferFill = 0;
-	m_audioReadBuffer.resize(24000);
-	m_audioReadBufferFill = 0;
 
     m_sum.real(0.0f);
     m_sum.imag(0.0f);
@@ -66,6 +70,7 @@ FreeDVModSource::FreeDVModSource() :
 
 	m_magsq = 0.0;
 
+    applyMicRates(); // the codec decimation for the default rates, before any device or mode is applied
     applySettings(QStringList(), m_settings, true);
     applyChannelSettings(m_channelSampleRate, m_channelFrequencyOffset, true);
 }
@@ -128,48 +133,163 @@ void FreeDVModSource::pullOne(Sample& sample)
 	sample.m_imag = (FixReal) ci.imag();
 }
 
+// The microphone is read once per channel block, as much as the block's modem samples take speech for: the codec
+// frame is filled from it a speech sample at a time while the frame before it is sent (pullAF). One more speech
+// sample than the ratio gives, and one more microphone sample through the stage, are asked: what the block does not
+// use is kept for the next one
 void FreeDVModSource::prefetch(unsigned int nbSamples)
 {
-    unsigned int nbSamplesAudio = nbSamples * ((Real) m_audioSampleRate / (Real) m_channelSampleRate);
-    pullAudio(nbSamplesAudio);
-}
-
-void FreeDVModSource::pullAudio(unsigned int nbSamples)
-{
     QMutexLocker mlock(&m_mutex);
-    unsigned int nbSamplesAudio = nbSamples * ((Real) m_audioSampleRate / (Real) m_modemSampleRate);
 
-    if (nbSamplesAudio > m_audioBuffer.size()) {
-        m_audioBuffer.resize(nbSamplesAudio);
+    if ((m_settings.m_modAFInput != FreeDVModSettings::FreeDVModInputAudio) || (m_nNomModemSamples <= 0)) {
+        return;
     }
 
-    std::copy(&m_audioReadBuffer[0], &m_audioReadBuffer[nbSamplesAudio], &m_audioBuffer[0]);
-    m_audioBufferFill = 0;
-
-    if (m_audioReadBufferFill > nbSamplesAudio) // copy back remaining samples at the start of the read buffer
+    if (m_stretchSpeech)
     {
-        std::copy(&m_audioReadBuffer[nbSamplesAudio], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-        m_audioReadBufferFill = m_audioReadBufferFill - nbSamplesAudio; // adjust current read buffer fill pointer
+        readMicStretched(nbSamples);
+        return;
+    }
+
+    const double nbModem = std::ceil(nbSamples * m_interpolatorDistance) + 1.0;
+    const double nbSpeech = std::ceil(nbModem * m_nSpeechSamples / m_nNomModemSamples) + 1.0;
+    const double nbDecimated = nbSpeech * m_audioResampler.getDecimation();
+    const unsigned int nbMic = m_micStage.isActive() ?
+        static_cast<unsigned int>(std::ceil(nbDecimated * (static_cast<double>(m_audioSampleRate) / m_micStage.getOutputRate()))) + 1
+        : static_cast<unsigned int>(nbDecimated);
+    m_micReader.prefetch(nbMic);
+}
+
+// One sample at the rate the codec's decimation runs at: the microphone's, or 48 kHz through the stage.
+// Zero when the input is behind (counted by the reader), never a sample twice
+AudioSample FreeDVModSource::nextMicSample()
+{
+    if (!m_micStage.isActive()) {
+        return m_micReader.next();
+    }
+
+    while (m_micStageBuffer.m_index >= m_micStageBuffer.m_samples.size())
+    {
+        m_micStageBuffer.clear();
+        m_micStage.push(m_micReader.next(), m_micStageBuffer);
+    }
+
+    return m_micStageBuffer.m_samples[m_micStageBuffer.m_index++];
+}
+
+// The frame's speech samples from m_iSpeech up to nbSpeech, from the block prefetch() read: each from the
+// decimation's number of samples at the microphone's rate, or at 48 kHz from the stage
+void FreeDVModSource::readMicSpeech(int nbSpeech)
+{
+    for (; m_iSpeech < nbSpeech; m_iSpeech++)
+    {
+        qint16 audioSample = getAudioSample();
+
+        while (!m_audioResampler.downSample(audioSample, m_speechIn[m_iSpeech])) {
+            audioSample = getAudioSample();
+        }
+
+        if (m_settings.m_gaugeInputElseModem) {
+            calculateLevel(m_speechIn[m_iSpeech]);
+        }
     }
 }
 
 qint16 FreeDVModSource::getAudioSample()
 {
-    qint16 sample;
+    return toSpeechInput(nextMicSample());
+}
 
-    if (m_audioBufferFill < m_audioBuffer.size())
+qint16 FreeDVModSource::toSpeechInput(const AudioSample& s) const
+{
+    const float sample = (s.l + s.r) * (m_settings.m_volumeFactor / 2.0f);
+    return static_cast<qint16>(std::max(-32768.0f, std::min(32767.0f, sample)));
+}
+
+// The block's time of microphone, read whole: decimated to the speech rate, shortened to the frames' speech rate
+// (pitch kept), into the backlog. The microphone is used at real time: the reader holds no excess to trim
+void FreeDVModSource::readMicStretched(unsigned int nbSamples)
+{
+    m_micDue += (static_cast<double>(nbSamples) * m_audioSampleRate) / m_channelSampleRate;
+    const auto nbMic = static_cast<unsigned int>(m_micDue);
+    m_micDue -= nbMic;
+    m_micReader.prefetch(nbMic);
+
+    for (unsigned int i = 0; i < nbMic; i++)
     {
-        sample = (m_audioBuffer[m_audioBufferFill].l + m_audioBuffer[m_audioBufferFill].r) * (m_settings.m_volumeFactor / 2.0f);
-        m_audioBufferFill++;
-    }
-    else
-    {
-        unsigned int size = m_audioBuffer.size();
-        qDebug("FreeDVModSource::getAudioSample: starve audio samples: size: %u", size);
-        sample = (m_audioBuffer[size-1].l + m_audioBuffer[size-1].r) * (m_settings.m_volumeFactor / 2.0f);
+        m_micStageBuffer.clear();
+        m_micStage.push(m_micReader.next(), m_micStageBuffer);
+
+        for (const AudioSample& s : m_micStageBuffer.m_samples)
+        {
+            qint16 speech;
+
+            if (m_audioResampler.downSample(toSpeechInput(s), speech)) {
+                m_speechStretch.push(speech, m_speechBacklog);
+            }
+        }
     }
 
-    return sample;
+    m_micStageBuffer.clear();
+    const auto limit = static_cast<std::size_t>(m_nSpeechSamples + (m_speechSampleRate * 160) / 1000);
+
+    if (m_speechBacklog.m_samples.size() > limit) // not while the ratio follows the backlog: a frame and 24 ms
+    {
+        qWarning("FreeDVModSource::readMicStretched: %zu speech samples dropped", m_speechBacklog.m_samples.size() - limit);
+        m_speechBacklog.m_samples.erase(m_speechBacklog.m_samples.begin(), m_speechBacklog.m_samples.end() - limit);
+    }
+}
+
+// The next codec frame from the backlog. The stretch ratio is the frames' own (speech per frame time) trimmed by up
+// to 1 % from the backlog averaged over about 1 s: it holds a frame and 24 ms more when the frame is taken, so the
+// latency stays bounded whatever the microphone's clock. A frame of zeros when the backlog is short (the start)
+void FreeDVModSource::takeStretchedSpeech()
+{
+    std::vector<int16_t>& backlog = m_speechBacklog.m_samples;
+    const auto nbSpeech = static_cast<std::size_t>(m_nSpeechSamples);
+    const double target = nbSpeech + (m_speechSampleRate * 24.0) / 1000.0;
+    m_backlogAverage += (backlog.size() - m_backlogAverage) / 24.0;
+    const double trim = std::max(-0.01, std::min(0.01, (m_backlogAverage - target) / 32000.0));
+    m_speechStretch.setRatio(m_stretchRatio * (1.0 - trim));
+
+    if (backlog.size() < nbSpeech)
+    {
+        std::fill(m_speechIn, m_speechIn + nbSpeech, 0);
+        return;
+    }
+
+    std::copy(backlog.begin(), backlog.begin() + nbSpeech, m_speechIn);
+    backlog.erase(backlog.begin(), backlog.begin() + nbSpeech);
+
+    if (m_settings.m_gaugeInputElseModem)
+    {
+        for (std::size_t i = 0; i < nbSpeech; i++) {
+            calculateLevel(m_speechIn[i]);
+        }
+    }
+}
+
+// Nothing of the speech before (start, other device, rate or mode). The stretch only for a mode whose modem frame
+// lasts longer than its speech; the backlog sized for 160 ms of speech beyond what the ratio holds
+void FreeDVModSource::resetSpeechStretch()
+{
+    const double frameSpeechTime = (static_cast<double>(m_nNomModemSamples) * m_speechSampleRate) / m_modemSampleRate;
+    m_stretchSpeech = (m_nSpeechSamples > 0) && (frameSpeechTime > m_nSpeechSamples);
+    m_stretchRatio = m_stretchSpeech ? m_nSpeechSamples / frameSpeechTime : 1.0;
+    m_micDue = 0.0;
+    m_backlogAverage = 0.0;
+    m_speechBacklog.m_samples.clear();
+
+    if (m_stretchSpeech)
+    {
+        if (m_speechStretch.getSampleRate() != m_speechSampleRate) {
+            m_speechStretch.setSampleRate(m_speechSampleRate);
+        }
+
+        m_speechStretch.reset();
+        m_speechStretch.setRatio(m_stretchRatio);
+        m_speechBacklog.m_samples.reserve(2 * (m_nSpeechSamples + (m_speechSampleRate * 160) / 1000));
+    }
 }
 
 void FreeDVModSource::modulateSample()
@@ -258,19 +378,12 @@ void FreeDVModSource::pullAF(Complex& sample)
             }
             break;
         case FreeDVModSettings::FreeDVModInputAudio:
-            for (int i = 0; i < m_nSpeechSamples; i++)
-            {
-                qint16 audioSample = getAudioSample();
-
-                while (!m_audioResampler.downSample(audioSample, m_speechIn[i]))
-                {
-                    audioSample = getAudioSample();
-                }
-
-                if (m_settings.m_gaugeInputElseModem) {
-                    calculateLevel(m_speechIn[i]);
-                }
+            if (m_stretchSpeech) {
+                takeStretchedSpeech();
+            } else {
+                readMicSpeech(m_nSpeechSamples); // the rest of the frame
             }
+
             freedv_tx(m_freeDV, m_modOut, m_speechIn);
             break;
         case FreeDVModSettings::FreeDVModInputCWTone:
@@ -310,10 +423,22 @@ void FreeDVModSource::pullAF(Complex& sample)
         }
 
         m_iModem = 0;
+        m_iSpeech = 0; // the next frame's speech: none read yet
     }
 
     ci.real(m_modOut[m_iModem++] / m_scaleFactor);
     ci.imag(0.0f);
+
+    // The next frame's speech is taken while this one is sent, in step with it (the rest when the codec takes the
+    // frame): the microphone is used at the rate it is sent, from the block prefetch() read
+    if ((m_settings.m_modAFInput == FreeDVModSettings::FreeDVModInputAudio) && !m_stretchSpeech && (m_iModem < m_nNomModemSamples))
+    {
+        const int nbSpeechDue = (m_iModem * m_nSpeechSamples) / m_nNomModemSamples;
+
+        if (m_iSpeech < nbSpeechDue) {
+            readMicSpeech(nbSpeechDue);
+        }
+    }
 
     n_out = m_SSBFilter->runSSB(ci, &filtered, true); // USB
 
@@ -391,13 +516,35 @@ void FreeDVModSource::calculateLevel(qint16& sample)
 
 void FreeDVModSource::applyAudioSampleRate(unsigned int sampleRate)
 {
-    qDebug("FreeDVModSource::applyAudioSampleRate: %d", sampleRate);
-    // TODO: put up simple IIR interpolator when sampleRate < m_modemSampleRate
+    if ((sampleRate == 0) || (sampleRate > INT32_MAX))
+    {
+        qWarning("FreeDVModSource::applyAudioSampleRate: invalid sample rate %u", sampleRate);
+        return;
+    }
 
-    m_audioResampler.setDecimation(sampleRate / m_channelSampleRate);
-    m_audioResampler.setAudioFilters(sampleRate, sampleRate, 250, 3300);
+    qDebug("FreeDVModSource::applyAudioSampleRate: %u", sampleRate);
+    QMutexLocker mlock(&m_mutex);
+    m_micReader.setInputSampleRate(static_cast<int>(sampleRate)); // FIFO and buffers: only when the rate changes
+    m_audioSampleRate = static_cast<int>(sampleRate);
+    applyMicRates();
+}
 
-    m_audioSampleRate = sampleRate;
+// The codec takes speech at its own rate (8 kHz): a microphone rate that is a multiple of it is decimated by the
+// whole ratio; any other goes to 48 kHz through one stage first, then is decimated by 6
+void FreeDVModSource::applyMicRates()
+{
+    const int dspRate = (m_audioSampleRate % m_speechSampleRate == 0) ? m_audioSampleRate : 48000;
+
+    if (m_micStage.setRates(m_audioSampleRate, dspRate, m_speechSampleRate / 2.0)) {
+        m_micStageBuffer.clear();
+    }
+
+    m_audioResampler.setDecimation(dspRate / m_speechSampleRate);
+    m_audioResampler.setAudioFilters(dspRate, dspRate, 250, 3300);
+    resetSpeechStretch();
+    qDebug("FreeDVModSource::applyMicRates: microphone %d S/s, stage %s, decimation %d to %d S/s speech, stretch %s %.4f",
+        m_audioSampleRate, m_micStage.isActive() ? "to 48000 S/s" : "off", dspRate / m_speechSampleRate, m_speechSampleRate,
+        m_stretchSpeech ? "on" : "off", m_stretchRatio);
 }
 
 void FreeDVModSource::applyChannelSettings(int channelSampleRate, int channelFrequencyOffset, bool force)
@@ -472,7 +619,7 @@ void FreeDVModSource::applyFreeDVMode(FreeDVModSettings::FreeDVMode mode)
     case FreeDVModSettings::FreeDVMode2400A:
     default:
         fdv_mode = FREEDV_MODE_2400A;
-        m_scaleFactor = SDR_TX_SCALEF / 10.3f;
+        m_scaleFactor = SDR_TX_SCALEF / 2.0f; // the FSK modem's output peaks at half scale: IQ peak about -6 dBFS
         break;
     }
 
@@ -524,6 +671,14 @@ void FreeDVModSource::applyFreeDVMode(FreeDVModSettings::FreeDVMode mode)
         m_iSpeech = 0;
         m_iModem = 0;
 
+        int speechSampleRate = freedv_get_speech_sample_rate(m_freeDV);
+
+        if (speechSampleRate > 0)
+        {
+            m_speechSampleRate = speechSampleRate;
+            applyMicRates();
+        }
+
         qDebug() << "FreeDVMod::applyFreeDVMode:"
                 << " fdv_mode: " << fdv_mode
                 << " m_modemSampleRate: " << m_modemSampleRate
@@ -531,6 +686,7 @@ void FreeDVModSource::applyFreeDVMode(FreeDVModSettings::FreeDVMode mode)
                 << " m_hiCutoff: " << m_hiCutoff
                 << " Fs: " << Fs
                 << " Rs: " << Rs
+                << " m_speechSampleRate: " << m_speechSampleRate
                 << " m_nSpeechSamples: " << m_nSpeechSamples
                 << " m_nNomModemSamples: " << m_nNomModemSamples;
     }
@@ -545,10 +701,19 @@ void FreeDVModSource::applySettings(const QStringList& settingsKeys, const FreeD
     if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
     {
         if (settings.m_modAFInput == FreeDVModSettings::FreeDVModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+    }
+
+    if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput))
+     || (settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
+    {
+        QMutexLocker mlock(&m_mutex);
+        m_micReader.clear(); // no audio of the other device or input
+        m_micStageBuffer.clear();
+        resetSpeechStretch();
     }
 
     if (force) {
@@ -560,12 +725,5 @@ void FreeDVModSource::applySettings(const QStringList& settingsKeys, const FreeD
 
 void FreeDVModSource::handleAudio()
 {
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        }
-    }
+    m_micReader.readFifo();
 }

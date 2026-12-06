@@ -96,6 +96,8 @@ private:
     void processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd);
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const FreeDVModSettings& settings, bool force = false);
+    static int getInputSampleRate(const FreeDVModSettings& settings);
+    void applyInputSampleRate(int sampleRate);
 
 private slots:
     void handleInputMessages();

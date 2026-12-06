@@ -20,7 +20,6 @@
 #define INCLUDE_M17MODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 #include <QThread>
 
@@ -35,6 +34,8 @@
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
+#include "audio/audiorateconverter.h"
 
 #include "m17modsettings.h"
 
@@ -56,9 +57,11 @@ public:
     void setInputFileStream(std::ifstream *ifstream) { m_ifstream = ifstream; }
     AudioFifo *getAudioFifo() { return &m_audioFifo; }
     AudioFifo *getFeedbackAudioFifo() { return &m_feedbackAudioFifo; }
-    void applyAudioSampleRate(int sampleRate);
+    void applyAudioSampleRate(int sampleRate); //!< the modulator's rate (48 kHz): filters and NCOs rebuilt
+    void applyMicSampleRate(int sampleRate); //!< the microphone's rate: converted to the modulator's
     void applyFeedbackAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
+    int getMicSampleRate() const { return m_micSampleRate; }
     int getFeedbackAudioSampleRate() const { return m_feedbackAudioSampleRate; }
     void discardFeedback() { m_feedbackWriter.discard(); } //!< at a new start: no partial block of the last one
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
@@ -103,15 +106,25 @@ private:
     double m_magsq;
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
-    int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
-    unsigned int m_audioReadBufferIndex;
+    // The stage's output until the modulator takes it: at most a few samples are left over from a block
+    struct MicStageBuffer
+    {
+        AudioVector m_samples;
+        unsigned int m_index = 0;
+        void push(const AudioSample& sample) { m_samples.push_back(sample); }
+        void clear() { m_samples.clear(); m_index = 0; }
+    };
+
+    int m_audioSampleRate; //!< the modulator's: 48 kHz in every mode, whatever the microphone's rate
+    int m_micSampleRate;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
+    AudioRateConverter m_micStage; //!< microphone to the modulator's rate when they differ
+    MicStageBuffer m_micStageBuffer;
     bool m_m17PullAudio;
     int m_m17PullCount;
+    bool m_m17FramePending; //!< an audio frame was asked and is not in the processor's FIFO yet
+    int m_m17FillAfterRead; //!< the processor's FIFO fill after the last sample was taken
     bool m_m17PullBERT;
 
     int m_feedbackAudioSampleRate;
@@ -129,15 +142,14 @@ private:
     QThread m_processorThread;
     HighPassFilterRC m_preemphasisFilter;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
     static const float m_preemphasis;
 
     void processOneFeedbackSample(Complex& ci);
     void pullAF(Real& sample, bool& carrier);
     void pullM17(Real& sample, bool& carrier);
-    void pullAudio(unsigned int nbSamples);
+    AudioSample nextMicSample();
+    unsigned int micSamplesFor(unsigned int nbSamples) const;
     void pushFeedback(Real sample);
     void pushFeedback(std::array<int16_t, 1920>& audioFrame);
     void calculateLevel(Real& sample);

@@ -95,6 +95,8 @@ private:
     void processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd);
     bool handleMessage(const Message& cmd);
     void applySettings(const M17ModSettings& settings, const QList<QString>& settingsKeys, bool force = false);
+    static int getInputSampleRate(const M17ModSettings& settings);
+    void applyInputSampleRate(int sampleRate);
 
 private slots:
     void handleInputMessages();
