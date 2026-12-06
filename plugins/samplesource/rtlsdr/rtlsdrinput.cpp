@@ -402,7 +402,14 @@ void RTLSDRInput::restartAfterError()
     // Do not ask the engine to start while the dongle is not enumerated: a
     // failed start puts the engine in the error state and raises an error box,
     // which blocks the retry timer behind it. Check the device list first.
-    if (rtlsdr_get_index_by_serial(qPrintable(m_deviceAPI->getSamplingDeviceSerial())) < 0)
+    // The serial cannot be read while our own handle still claims the device, but
+    // the device count still reports it, which is what matters here: a stalled
+    // handle on a live device must lead to a reopen, not to "not present".
+    const bool devicePresent =
+        (rtlsdr_get_index_by_serial(qPrintable(m_deviceAPI->getSamplingDeviceSerial())) >= 0)
+        || (rtlsdr_get_device_count() > 0);
+
+    if (!devicePresent)
     {
         if (m_restartAttempts >= m_maxRestartAttempts)
         {
@@ -434,19 +441,19 @@ void RTLSDRInput::closeDevice()
 {
     if (m_dev != nullptr)
     {
-        // rtlsdr_close() releases the interface and exits the device's libusb
-        // context. Once the kernel has fully removed a device that went away
-        // during streaming, that faults inside libusb; closing the same handle
-        // a few seconds after the loss is fine, which is what the reopen in
-        // start() does. So close a recently lost handle, and leave one that has
-        // been dead for a while (teardown after the device stayed away) alone.
-        if (!m_deviceNeedsReopen || !m_devLostElapsed.hasExpired(m_devLostCloseWindowMs))
+        // Close the handle unless the device is really gone. A stalled handle on a
+        // device that is still on the bus must be closed: otherwise it keeps
+        // claiming the device and no reopen can succeed. If the device has left,
+        // closing faults inside libusb_close(), so abandon the handle instead.
+        // rtlsdr_get_device_count() reports the device even while it is claimed,
+        // unlike the serial lookup.
+        if (!m_deviceNeedsReopen || (rtlsdr_get_device_count() > 0))
         {
             rtlsdr_close(m_dev);
         }
         else
         {
-            qWarning("RTLSDRInput::closeDevice: device lost %lld ms ago, abandoning the handle",
+            qWarning("RTLSDRInput::closeDevice: device absent for %lld ms, abandoning the handle",
                 (long long) m_devLostElapsed.elapsed());
         }
 
