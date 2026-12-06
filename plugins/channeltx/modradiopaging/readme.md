@@ -47,7 +47,7 @@ The preamble is 576 bits of reversals. The address codeword goes in the frame of
 
 * Transmissions: auto (a batch of the messages of the same preamble value, a message alone after its own preamble), single, batch, or non battery saver (all queued messages of a polarity after one pattern).
 * The address is the cap code with the address number 1 to 4 (function A to D), or 7 digits with the suffix digit.
-* Voice pages: the voice of a WAV file, or of the microphone, after the alert time, then the turn off code. The voice length is limited by the voice setting (default 30 s). The voice sent is kept in WAV files.
+* Voice pages: the voice of a WAV file, or of the microphone, after the alert time, then the turn off code. The voice length is limited by the voice setting (default 30 s). The voice of the microphone starts once 200 ms of it waits; the carrier is unmodulated while it waits and does not count in the voice length, but the voice time on air is at most 1 s longer than the voice length (pagers count their timeout in time). At most 1.2 s of voice waits: more is dropped, shown and logged. The voice sent is kept in WAV files.
 
 <h2>Interface</h2>
 
@@ -99,7 +99,7 @@ The composer of a message:
 
 <h3>Queue</h3>
 
-* The state and the queue as boxes: the state (idle, ramp up, transmitting, ramp down, and the FLEX re-synchronization being sent), Waiting (messages not sent yet), Sending (the message going out), Sent, Dropped (when some were) and Refused (requests refused, from this window, the Message Center or the WebAPI; the tooltip gives the last reason). Click Waiting, Sent or Dropped to show only those messages in the table, again to show all. Click Sending to show the message on air: the table follows it until you scroll or select a row.
+* The state and the queue as boxes: the state (idle, ramp up, transmitting, ramp down, and the FLEX re-synchronization being sent), Waiting (messages not sent yet), Sending (the message going out), Sent, Dropped (when some were), Refused (requests refused, from this window, the Message Center or the WebAPI; the tooltip gives the last reason) and Voice dropped (voice of the live voice page, or of the last one, the transmitter did not take in time). Click Waiting, Sent or Dropped to show only those messages in the table, again to show all. Click Sending to show the message on air: the table follows it until you scroll or select a row.
 * Max: the queue size, 1 to 100000 (default 10000). Lowered below the messages queued, they stay and new ones are refused until the queue is down.
 * Clear drops the messages waiting. Abort drops them and, in one-shot mode, ends the transmission being sent.
 * The Message Center button: green while there is a Message Center (it takes the messages of every paging channel); a click opens it, or adds one when there is none.

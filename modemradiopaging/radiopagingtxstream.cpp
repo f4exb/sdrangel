@@ -938,16 +938,18 @@ bool RadioPagingGscTxStream::addLive(const RadioPagingGsc::TxMessage& message, b
 
 void RadioPagingGscTxStream::pushLive(const float *samples, size_t count)
 {
-    // About a second of voice at most waits: the voice is sent as it comes
-    const size_t maxWaiting = RadioPagingWav::m_sampleRate;
+    const size_t maxWaiting = (size_t) RadioPagingWav::m_sampleRate * m_liveMaxWaitingMs / 1000;
 
     if ((m_live != LiveVoice) || m_liveEnding) {
         return;
     }
 
-    for (size_t i = 0; (i < count) && (m_liveSamples.size() < maxWaiting); i++) {
-        m_liveSamples.push_back(samples[i]);
-    }
+    size_t taken = std::min(count, maxWaiting - std::min(maxWaiting, m_liveSamples.size()));
+    m_liveSamples.insert(m_liveSamples.end(), samples, samples + taken);
+
+    // The rest is dropped: it counts as voice taken (the voice length is what the microphone gave)
+    m_liveDropped += count - taken;
+    m_liveSent += count - taken;
 }
 
 void RadioPagingGscTxStream::endLive()
@@ -957,26 +959,50 @@ void RadioPagingGscTxStream::endLive()
     }
 }
 
-// The live page: the voice pushed, then the turn-off word. The voice is sent once 100 ms of it is
-// waiting, so that the uneven arrival from the audio input does not cut it; before that, and if it
+// The live page: the voice pushed, then the turn-off word. The voice is sent once m_liveReserveMs of it
+// is waiting, so that the uneven arrival from the audio input does not cut it; before that, and if it
 // runs out, the carrier is left unmodulated for 10 ms at a time and the reserve is waited for again.
-// The voice ends at the longest voice length, counted in time (what is waiting is sent first)
+// The voice ends at the longest voice length of voice taken (the carrier left unmodulated does not
+// count), or when its air time is m_liveAirMarginMs longer; the samples still in the voice processor
+// follow, then the turn-off word
 bool RadioPagingGscTxStream::nextLive(RadioPagingTxBlock& block)
 {
     const size_t chunk = RadioPagingWav::m_sampleRate / 40;     // 25 ms
     const size_t silence = RadioPagingWav::m_sampleRate / 100;  // 10 ms
-    const size_t reserve = RadioPagingWav::m_sampleRate / 10;   // 100 ms
+    const size_t reserve = (size_t) RadioPagingWav::m_sampleRate * m_liveReserveMs / 1000;
+    const size_t airMargin = (size_t) RadioPagingWav::m_sampleRate * m_liveAirMarginMs / 1000;
 
     if (m_live == LiveAlert)
     {
         m_live = LiveVoice;
         m_liveSent = 0;
+        m_liveAir = 0;
         m_livePlaying = false;
+        m_liveFlushed = false;
+        m_liveSkip = m_liveProcessor.delay();
     }
 
-    bool limit = (m_liveSent >= m_liveLimit);
+    bool limit = (m_liveSent >= m_liveLimit) || (m_liveAir >= m_liveLimit + airMargin);
+    block.m_baud = RadioPagingWav::m_sampleRate;
+    block.m_shaping = RadioPagingWav::m_sampleRate / 2.0;
 
-    if (limit || (m_liveEnding && m_liveSamples.empty()))
+    if ((limit || (m_liveEnding && m_liveSamples.empty())) && !m_liveFlushed)
+    {
+        // The end of the voice still in the processor, as for a sound file
+        for (int i = 0; i < m_liveProcessor.delay(); i++)
+        {
+            float sample = m_liveProcessor.process(0.0f);
+            block.m_levels.push_back(m_liveInverted ? -sample : sample);
+        }
+
+        m_liveFlushed = true;
+
+        if (!block.m_levels.empty()) {
+            return true;
+        }
+    }
+
+    if (m_liveFlushed)
     {
         block = m_liveEnd;
         m_live = LiveNone;
@@ -984,9 +1010,6 @@ bool RadioPagingGscTxStream::nextLive(RadioPagingTxBlock& block)
         m_liveSamples.clear();
         return true;
     }
-
-    block.m_baud = RadioPagingWav::m_sampleRate;
-    block.m_shaping = RadioPagingWav::m_sampleRate / 2.0;
 
     if (!m_livePlaying && ((m_liveSamples.size() >= reserve) || m_liveEnding)) {
         m_livePlaying = true;
@@ -996,20 +1019,33 @@ bool RadioPagingGscTxStream::nextLive(RadioPagingTxBlock& block)
     {
         m_livePlaying = false;
         block.m_levels.assign(silence, 0.0f);
-        m_liveSent += silence;
+        m_liveAir += silence;
         return true;
     }
 
-    size_t n = std::min(chunk, m_liveSamples.size());
+    // Not past the voice length (the samples dropped counted in it)
+    size_t n = std::min(std::min(chunk, m_liveSamples.size()), m_liveLimit - m_liveSent);
 
     for (size_t i = 0; i < n; i++)
     {
         float sample = m_liveProcessor.process(m_liveSamples.front());
-        block.m_levels.push_back(m_liveInverted ? -sample : sample);
         m_liveSamples.pop_front();
+
+        // The first samples out of the processor are its delay, not voice (as for a sound file)
+        if (m_liveSkip > 0) {
+            m_liveSkip--;
+        } else {
+            block.m_levels.push_back(m_liveInverted ? -sample : sample);
+        }
     }
 
     m_liveSent += n;
+    m_liveAir += block.m_levels.size();
+
+    if (block.m_levels.empty()) {
+        return nextLive(block);     // All of it was the delay: the next voice, silence or the end
+    }
+
     return true;
 }
 
@@ -1203,6 +1239,8 @@ bool RadioPagingGscTxStream::next(RadioPagingTxBlock& block)
         m_liveEnding = false;
         m_liveLimit = (size_t) first.m_liveSeconds * RadioPagingWav::m_sampleRate;
         m_liveSent = 0;
+        m_liveAir = 0;
+        m_liveDropped = 0;
         m_liveSamples.clear();
         m_liveProcessor.reset();
     }

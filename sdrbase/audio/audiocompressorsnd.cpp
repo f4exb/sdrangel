@@ -52,8 +52,13 @@ AudioCompressorSnd::AudioCompressorSnd() :
 AudioCompressorSnd::~AudioCompressorSnd()
 {}
 
+// A new start: the parameters applied, the samples held (the block being filled, the block being returned and the
+// predelay line) cleared, so that nothing of before comes out after it
 void AudioCompressorSnd::initState()
 {
+    std::fill(m_storageBuffer, m_storageBuffer + AUDIOCOMPRESSORSND_SF_COMPRESSOR_CHUNKSIZE, 0.0f);
+    std::fill(m_processedBuffer, m_processedBuffer + AUDIOCOMPRESSORSND_SF_COMPRESSOR_CHUNKSIZE, 0.0f);
+    m_sampleIndex = 0;
     m_compressorState.sf_advancecomp(
         m_rate,
         m_pregain,
@@ -112,8 +117,9 @@ void AudioCompressorSnd::CompressorState::sf_advancecomp(
     else if (delaybufsize > AUDIOCOMPRESSORSND_SF_COMPRESSOR_MAXDELAY)
     {
 		delaybufsize = AUDIOCOMPRESSORSND_SF_COMPRESSOR_MAXDELAY;
-        std::fill(delaybuf, delaybuf+delaybufsize, 0.0f);
     }
+
+    std::fill(delaybuf, delaybuf+delaybufsize, 0.0f);
 
 	// useful values
 	float linearpregain = db2lin(pregain);

@@ -78,7 +78,9 @@ void RadioPagingModSource::pullOne(Sample& sample)
 
     modulateSample();
 
-    Complex ci = m_modSample * m_carrierNco.nextIQ();
+    // -1 dB as the other modulators: at the full scale a peak of the unit amplitude carrier would wrap in the
+    // 16 bit samples of the transmitter
+    Complex ci = m_modSample * m_carrierNco.nextIQ() * 0.891235351562f;
 
     double magsq = ci.real() * ci.real() + ci.imag() * ci.imag();
     m_movingAverage(magsq);
@@ -671,6 +673,7 @@ RadioPagingModSource::Status RadioPagingModSource::getStatus() const
         status.m_liveActive = gsc->liveActive();
         status.m_liveOpen = gsc->liveOpen();
         status.m_liveId = gsc->liveId();
+        status.m_liveDropped = gsc->liveDropped();
     }
     if (m_stream && (m_streamProtocol == RadioPagingModSettings::Flex))
     {

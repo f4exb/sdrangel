@@ -326,6 +326,17 @@ public:
     typedef std::shared_ptr<const RadioPagingWav::Audio> Voice;
 
     static const int m_alertMs = 2000;          //!< Alert time of a voice page, the carrier unmodulated
+    //!< Live voice: what is waiting when the voice starts (and starts again after it ran out). The microphone
+    //!< comes in deliveries of 50 to 100 ms and the transmitter takes it in blocks (50 ms from a file output): between
+    //!< two deliveries up to 150 ms were taken. One block more of margin
+    static const int m_liveReserveMs = 200;
+    //!< Live voice: the most that waits, the reserve and what the microphone delivers at once at most (its FIFO
+    //!< holds 1 s: after a stall of the thread that reads it). The voice beyond it is dropped, counted
+    static const int m_liveMaxWaitingMs = m_liveReserveMs + 1000;
+    //!< Live voice: the air time of the voice (the carrier unmodulated when no voice is waiting included) is at most
+    //!< the voice length and this: the pager counts its timeout in time (Motorola GSC manual, Code Word Automatic
+    //!< Reset: 20 or 50 s), and a microphone that delivers nothing does not hold the page open
+    static const int m_liveAirMarginMs = 1000;
 
     explicit RadioPagingGscTxStream(RadioPagingGsc::Mode mode);
 
@@ -335,15 +346,19 @@ public:
         const Voice& voice = Voice());
     //!< Queue a live voice page: the page and the alert time, then the voice as it is pushed with
     //!< pushLive (the carrier unmodulated when none is waiting), until endLive or maxSeconds of
-    //!< voice, then the turn-off word. The voice message of the live page is sent once it has ended
+    //!< voice pushed (the air time of the voice at most m_liveAirMarginMs more), then the turn-off word.
+    //!< The voice message of the live page is sent once it has ended
     bool addLive(const RadioPagingGsc::TxMessage& message, bool inverted, uint64_t id, std::string& error, int maxSeconds);
     //!< The alert time is over: the voice is taken. False for a page not in this phase
     bool liveOpen() const { return m_live == LiveVoice; }
     //!< A live page is being sent (any phase), and its id
     bool liveActive() const { return m_live != LiveNone; }
     uint64_t liveId() const { return m_liveId; }
-    //!< Voice samples of the live page, at m_sampleRate, -1 to +1 (taken when the voice is open)
+    //!< Voice samples of the live page, at m_sampleRate, -1 to +1 (taken when the voice is open). Beyond
+    //!< m_liveMaxWaitingMs waiting, they are dropped and counted
     void pushLive(const float *samples, size_t count);
+    //!< Voice samples of the live page being sent, or of the last one, dropped by pushLive
+    uint64_t liveDropped() const { return m_liveDropped; }
     //!< The voice is over: the turn-off word follows what is pushed
     void endLive();
     void setMode(RadioPagingGsc::Mode mode) { m_mode = mode; }
@@ -382,9 +397,13 @@ private:
     bool m_liveInverted = false;
     bool m_liveEnding = false;          //!< endLive was called
     size_t m_liveLimit = 0;             //!< Samples of the longest voice
-    size_t m_liveSent = 0;              //!< Voice samples sent
+    size_t m_liveSent = 0;              //!< Voice samples taken: sent, and dropped by pushLive
+    size_t m_liveAir = 0;               //!< Samples of air time since the voice opened: voice and unmodulated carrier
+    uint64_t m_liveDropped = 0;         //!< Voice samples dropped by pushLive
     std::deque<float> m_liveSamples;    //!< Voice waiting to be sent
     bool m_livePlaying = false;         //!< The reserve was there: the voice is sent as it comes
+    bool m_liveFlushed = false;         //!< The voice is over and the samples still in the processor were sent
+    int m_liveSkip = 0;                 //!< Samples still to drop from the start of the processor's output (its delay)
     RadioPagingVoiceProcessor m_liveProcessor{RadioPagingWav::m_sampleRate};    //!< Voice of the live page
     RadioPagingTxBlock m_liveEnd;       //!< The turn-off word
     bool nextLive(RadioPagingTxBlock& block);

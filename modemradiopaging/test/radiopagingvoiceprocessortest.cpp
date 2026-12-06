@@ -129,6 +129,15 @@ int main()
     std::snprintf(what, sizeof(what), "-70 dBFS pause after the voice: peak %.4f", pause.m_peak);
     check(pause.m_peak < 0.02, what);
 
+    // A new voice after reset starts from silence: nothing of the voice before it (the first 50 ms of a silent voice)
+    p.reset();
+    tones(p, {{0.5, 0.0}}, 1000.0, 1.0);
+    p.reset();
+    out = tones(p, {{0.0, 0.0}}, 1000.0, 0.05);
+    Level after = level(out, 0.0, 0.05);
+    std::snprintf(what, sizeof(what), "Silence after reset: peak %.4f", after.m_peak);
+    check(after.m_peak == 0.0, what);
+
     std::printf("%d passed, %d failed\n", passes, failures);
     return failures ? 1 : 0;
 }
