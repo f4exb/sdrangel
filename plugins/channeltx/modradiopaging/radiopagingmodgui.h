@@ -143,8 +143,10 @@ private:
     quint64 m_liveId = 0;                       //!< The live voice page being sent, 0 if none
     bool m_liveSeen = false;                    //!< The transmitter has started it
     bool m_liveWaiting = false;                 //!< Its request was posted, the id is not known yet
+    bool m_liveDropReported = false;            //!< Voice dropped by the transmitter was logged
     void startMic();
     void stopMic();
+    void applyMicRate();
     void readMic();
     void endLive();
     void updateLive(const RadioPagingModSource::Status& status);

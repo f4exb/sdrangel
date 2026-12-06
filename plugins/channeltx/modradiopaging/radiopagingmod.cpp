@@ -1271,6 +1271,17 @@ bool RadioPagingMod::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd))
+    {
+        // The microphone of a live voice page reports its rate (the device restarted): the GUI reads the microphone
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioInput) && getMessageQueueToGUI()) {
+            getMessageQueueToGUI()->push(new DSPConfigureAudio(cfg));
+        }
+
+        return true;
+    }
     else
     {
         return false;

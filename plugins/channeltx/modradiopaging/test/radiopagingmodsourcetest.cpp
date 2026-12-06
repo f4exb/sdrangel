@@ -47,6 +47,9 @@ int failures = 0;
 // Clock of the tests: 2026-01-01 00:00:00 UTC, a cycle boundary (frame 0) of the FLEX time grid
 const qint64 flexEpochMs = 1767225600000LL;
 
+// Magnitude of the carrier at full power: -1 dB, the peak below the full scale of the samples
+const float fullPower = 0.891235351562f;
+
 void check(bool ok, const std::string& what)
 {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", what.c_str());
@@ -332,9 +335,9 @@ void testRamps()
 
     bool off = (first >= 1000) && (last > first);
     bool rampUp = off && (magnitudes[first] < 0.01f) && (magnitudes[first + 120] > 0.02f)
-        && (magnitudes[first + 120] < 0.1f) && (std::fabs(magnitudes[first + 300] - 1.0f) < 0.01f);
+        && (magnitudes[first + 120] < 0.1f) && (std::fabs(magnitudes[first + 300] - fullPower) < 0.01f);
     bool rampDown = off && (last > 300) && (magnitudes[last - 1] < 0.01f)
-        && (std::fabs(magnitudes[last - 300] - 1.0f) < 0.01f);
+        && (std::fabs(magnitudes[last - 300] - fullPower) < 0.01f);
     std::printf("      carrier on %zu to %zu, %.4f %.4f %.4f ... %.4f %.4f\n", first, last,
         off ? magnitudes[first] : 0.0f, off ? magnitudes[first + 120] : 0.0f, off ? magnitudes[first + 300] : 0.0f,
         off ? magnitudes[last - 300] : 0.0f, off ? magnitudes[last - 1] : 0.0f);
@@ -480,7 +483,7 @@ void testZeroRamps()
 
         size_t first, last;
         carrierSpan(magnitudes, first, last);
-        bool full = (last > first) && (std::fabs(magnitudes[first] - 1.0f) < 0.01f) && (std::fabs(magnitudes[last - 1] - 1.0f) < 0.01f);
+        bool full = (last > first) && (std::fabs(magnitudes[first] - fullPower) < 0.01f) && (std::fabs(magnitudes[last - 1] - fullPower) < 0.01f);
         check(full && contains(received, expected(1200, false, 0)) && (loop.m_source.getStatus().m_sent == 1),
             variant == 0 ? "Ramp range 0 dB: full power at once, page received" : "Ramps of 0 ms: full power at once, page received");
     }
@@ -557,7 +560,7 @@ void testPocsagNetwork()
     RadioPagingModSource::Status idle = loop.m_source.getStatus();
     bool carrier = true;
     for (size_t i = sampleRate / 10; i < magnitudes.size(); i++) {
-        carrier = carrier && (std::fabs(magnitudes[i] - 1.0f) < 0.01f);
+        carrier = carrier && (std::fabs(magnitudes[i] - fullPower) < 0.01f);
     }
     check((idle.m_state == RadioPagingModSource::Tx) && carrier && (idle.m_sent == 0),
         "POCSAG network: carrier on with idle batches, nothing to send");
