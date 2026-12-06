@@ -24,6 +24,7 @@
 #include <QThread>
 #include <QMutex>
 #include <QWaitCondition>
+#include <atomic>
 #include <rtl-sdr.h>
 
 #include "rtlsdrsettings.h"
@@ -42,11 +43,13 @@ public:
 	void startWork();
 	void stopWork();
 	MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
+    bool errorExit() const { return m_errorExit.load(); }
 
 private:
 	QMutex m_startWaitMutex;
 	QWaitCondition m_startWaiter;
 	bool m_running;
+    std::atomic<bool> m_errorExit{false}; //!< the read ended with a USB error, not a requested stop
 
 	rtlsdr_dev_t* m_dev;
 	SampleVector m_convertBuffer;
