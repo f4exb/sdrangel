@@ -20,7 +20,6 @@
 #define INCLUDE_WFMMODSOURCE_H
 
 #include <QObject>
-#include <QRecursiveMutex>
 #include <QVector>
 
 #include <iostream>
@@ -35,6 +34,7 @@
 #include "dsp/cwkeyer.h"
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
+#include "audio/audioinputreader.h"
 
 #include "wfmmodsettings.h"
 
@@ -105,11 +105,8 @@ private:
     MovingAverageUtil<double, double, 16> m_movingAverage;
 
     int m_audioSampleRate;
-    AudioVector m_audioBuffer;
-    unsigned int m_audioBufferFill;
-    AudioVector m_audioReadBuffer;
-    unsigned int m_audioReadBufferFill;
     AudioFifo m_audioFifo;
+    AudioInputReader m_micReader; //!< after its FIFO
 
     int m_feedbackAudioSampleRate;
     AudioFifo m_feedbackAudioFifo;
@@ -124,13 +121,10 @@ private:
     std::ifstream *m_ifstream;
     CWKeyer m_cwKeyer;
 
-    QRecursiveMutex m_mutex;
-
     static const int m_levelNbSamples;
 
     void processOneSample(Complex& ci);
     void pullAF(Real& sample);
-    void pullAudio(unsigned int nbSamples);
     void pushFeedback(Complex sample);
     void calculateLevel(const Real& sample);
     void modulateAudio();

@@ -198,9 +198,16 @@ bool BFMModBaseband::handleMessage(const Message& cmd)
                 m_source.applyFeedbackAudioSampleRate(audioSampleRate);
             }
         }
-        else if (m_settings.m_modAFInput == BFMModSettings::BFMModInputAudio)
+        else if ((cfg.getAudioType() == DSPConfigureAudio::AudioInput) // the microphone
+              && (m_settings.m_modAFInput == BFMModSettings::BFMModInputAudio))
         {
-            m_source.applyAudioSampleRate(cfg.getSampleRate());
+            // Likewise the rate stored for its device; nothing changes when it is the rate in use
+            AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+            int audioSampleRate = audioDeviceManager->getInputSampleRate(audioDeviceManager->getInputDeviceIndex(m_settings.m_audioDeviceName));
+
+            if ((audioSampleRate > 0) && (audioSampleRate != m_source.getAudioSampleRate())) {
+                m_source.applyAudioSampleRate(audioSampleRate);
+            }
         }
         return true;
     }

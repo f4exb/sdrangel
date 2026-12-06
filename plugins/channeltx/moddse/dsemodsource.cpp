@@ -67,8 +67,7 @@ DSEModSource::DSEModSource() :
     m_interpolatorDistanceRemain(0.0f),
     m_magsq(0.0),
     m_audioSampleRate(48000),
-    m_audioReadBufferFill(0),
-    m_audioFifo(12000),
+    m_micReader(&m_audioFifo),
     m_feedbackAudioSampleRate(48000),
     m_feedbackInputSampleRate(8000),
     m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
@@ -92,7 +91,6 @@ DSEModSource::DSEModSource() :
 {
     m_audioFifo.setLabel("DSEModSource.m_audioFifo");
     m_feedbackAudioFifo.setLabel("DSEModSource.m_feedbackAudioFifo");
-    m_audioReadBuffer.resize(48000);
     m_spectrumBuffer.reserve(4800);
     m_cwKeyer.setSampleRate(m_pcmSampleRate);
     m_toneNco.setFreq(1000.0, m_pcmSampleRate);
@@ -567,17 +565,28 @@ int DSEModSource::fillPCM(int16_t *pcm)
     case DSEModSettings::DSEModInputAudio:
     {
         QMutexLocker mlock(&m_mutex);
-        unsigned int index = 0;
         bool short_ = false;
         int produced = 0;
+
+        // The resampler takes a fractional number of the device's samples per frame: one more than needed is
+        // asked, what the frame does not use is kept for the next one. Audio the reader dropped since the last
+        // frame (its buffer full, or more than 200 ms queued: dropped down to 50 ms) counts as an overrun
+        m_micReader.prefetch((unsigned int) std::ceil(n * m_micDistance) + 1);
+        const uint64_t dropped = m_micReader.getTrimmedSamples() + m_micReader.getOverflowSamples();
+
+        if (dropped != m_micDropped)
+        {
+            m_audioOverruns++;
+            m_micDropped = dropped;
+        }
 
         // The device's samples through the resampler until the frame is full (a fractional ratio:
         // the whole quotient took 44.1 kHz for 40 or 24 kHz and played it 10% sharp or worse)
         while (produced < n)
         {
-            if (index < m_audioReadBufferFill)
+            if (m_micReader.remaining() > 0)
             {
-                const AudioSample& s = m_audioReadBuffer[index++];
+                const AudioSample s = m_micReader.next();
                 resampleMic((qint16) std::max(-32768.0f, std::min(32767.0f, (s.l + s.r) * (m_settings.m_volumeFactor / 2.0f))), pcm, produced, n);
             }
             else
@@ -586,16 +595,6 @@ int DSEModSource::fillPCM(int16_t *pcm)
                 std::fill(pcm + produced, pcm + n, 0);
                 produced = n;
             }
-        }
-
-        if (index < m_audioReadBufferFill)
-        {
-            std::copy(&m_audioReadBuffer[index], &m_audioReadBuffer[m_audioReadBufferFill], &m_audioReadBuffer[0]);
-            m_audioReadBufferFill -= index;
-        }
-        else
-        {
-            m_audioReadBufferFill = 0;
         }
 
         if (short_) {
@@ -695,7 +694,7 @@ void DSEModSource::applyAudioSampleRate(int sampleRate)
     QMutexLocker mlock(&m_mutex);
     m_audioSampleRate = sampleRate;
     configureMicResampler();
-    m_audioReadBufferFill = 0;
+    m_micReader.setInputSampleRate(sampleRate); // FIFO and buffers, emptied: only when the rate changes
 }
 
 void DSEModSource::configureMicResampler()
@@ -750,7 +749,7 @@ void DSEModSource::applyPcmSampleRate(int sampleRate)
     m_toneNco.setFreq(m_settings.m_toneFrequency, m_pcmSampleRate);
 
     configureMicResampler();
-    m_audioReadBufferFill = 0;
+    m_micReader.clear();
 }
 
 void DSEModSource::setChannel(ChannelAPI *channel)
@@ -815,10 +814,13 @@ void DSEModSource::applySettings(const QStringList& settingsKeys, const DSEModSe
     // old tone would have stayed with a tone and mode changed together)
     const bool toneChanged = (settingsKeys.contains("toneFrequency") && (settings.m_toneFrequency != m_settings.m_toneFrequency)) || force;
 
-    if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput)) || force)
+    if ((settingsKeys.contains("modAFInput") && (settings.m_modAFInput != m_settings.m_modAFInput))
+     || (settingsKeys.contains("audioDeviceName") && (settings.m_audioDeviceName != m_settings.m_audioDeviceName)) || force)
     {
+        m_micReader.clear(); // no audio of the other device or input
+
         if (settings.m_modAFInput == DSEModSettings::DSEModInputAudio) {
-            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
+            connect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()), Qt::UniqueConnection);
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
@@ -864,9 +866,11 @@ void DSEModSource::applySettings(const QStringList& settingsKeys, const DSEModSe
 
         if (m_settings.m_transmit)
         {
+            m_micReader.clear(); // the transmission starts on fresh audio, not on what was queued while idle
             m_audioUnderruns = 0;
             m_audioOverruns = 0;
-            m_liveDTMF.reset();     // the last transmission's delayed speech and a key it cut off
+            m_micDropped = m_micReader.getTrimmedSamples() + m_micReader.getOverflowSamples(); // not what was dropped while idle
+            m_liveDTMF.reset();    // the last transmission's delayed speech and a key it cut off
         }
         m_processor->getInputMessageQueue()->push(DSEModProcessor::MsgTransmit::create(m_settings.m_transmit));
 
@@ -908,17 +912,6 @@ void DSEModSource::applyChannelSettings(int channelSampleRate, int channelFreque
 
 void DSEModSource::handleAudio()
 {
-    QMutexLocker mlock(&m_mutex);
-    unsigned int nbRead;
-
-    while ((nbRead = m_audioFifo.read(reinterpret_cast<quint8*>(&m_audioReadBuffer[m_audioReadBufferFill]), 4096)) != 0)
-    {
-        if (!m_settings.m_transmit) { // idle: discard, so that the transmission starts on fresh audio, not a full buffer
-            m_audioReadBufferFill = 0;
-        } else if (m_audioReadBufferFill + nbRead + 4096 < m_audioReadBuffer.size()) {
-            m_audioReadBufferFill += nbRead;
-        } else {
-            m_audioOverruns++; // the microphone is ahead: block discarded
-        }
-    }
+    // While idle the reader keeps the newest 0.5 s: it is emptied when the transmission starts
+    m_micReader.readFifo();
 }
