@@ -20,11 +20,6 @@
 
 #include "audiorateconverter.h"
 
-static qint16 toAudio(Real value)
-{
-    return static_cast<qint16>(std::lround(std::max(-32768.0f, std::min(32767.0f, value)))); // the filter rings: saturate
-}
-
 AudioRateConverter::AudioRateConverter() :
     m_inputRate(0),
     m_outputRate(0),
@@ -58,24 +53,4 @@ bool AudioRateConverter::setRates(int inputRate, int outputRate, double passband
     }
 
     return true;
-}
-
-void AudioRateConverter::convert(const AudioSample& sample, AudioBlockWriter& writer)
-{
-    Complex in(sample.l, sample.r);
-    Complex out;
-
-    if (m_distance < 1.0f) // to a higher rate
-    {
-        while (!m_interpolator.interpolate(&m_distanceRemain, in, &out))
-        {
-            writer.push(AudioSample{toAudio(out.real()), toAudio(out.imag())});
-            m_distanceRemain += m_distance;
-        }
-    }
-    else if (m_interpolator.decimate(&m_distanceRemain, in, &out))
-    {
-        writer.push(AudioSample{toAudio(out.real()), toAudio(out.imag())});
-        m_distanceRemain += m_distance;
-    }
 }

@@ -123,6 +123,7 @@ struct SimConfig
     unsigned int splitEvery = 0;                 //!< every n-th block is prefetched in two pieces (0: never)
     unsigned int splitPiece = 7;                 //!< the first piece
     double slotPeriod = 0.0;                     //!< readFifo() only this often (0: every step)
+    bool framePrefetch = false;                  //!< exactly the block is asked (a codec frame read at once)
     unsigned int seed = 1;
     // Start-up: the reader hands out nothing until the request plus its reserve (largest chunk + 10 ms) is there:
     // zeros and latency are counted from 1 s on
@@ -221,7 +222,8 @@ static SimResult simulate(Reader& reader, AudioFifo& fifo, const SimConfig& c)
             // Every splitEvery-th block comes in two pieces: splitPiece samples first, then the rest
             const bool split = (c.splitEvery > 0) && ((blockCount++ % c.splitEvery) == 0) && (c.splitPiece < n);
             const unsigned int pieceEnd = split ? c.splitPiece : n;
-            reader.prefetch(c.legacyPrefetch ? (unsigned int) need : (split ? c.splitPiece + 1 : (unsigned int) std::ceil(need) + 1));
+            reader.prefetch(c.legacyPrefetch ? (unsigned int) need :
+                (split ? c.splitPiece + 1 : (c.framePrefetch ? n : (unsigned int) std::ceil(need) + 1)));
 
             for (unsigned int i = 0; i < n; i++)
             {
@@ -629,6 +631,75 @@ static void testFragments(double jitter, double ppm, double consumerJitter = 0.0
     check(phasesWithZeros == 0, what);
 }
 
+// Frame consumers (codec modulators): a whole frame is read at once, one frame per frame period, against 50 ms
+// device chunks with 10 ms jitter, in every phase. modRate: the rate the frame is counted at (the microphone's on
+// the integer path, exactly the frame asked; 48 kHz through a stage, one more than the ratio asked)
+static void testFrames(const char *name, int micRate, int modRate, unsigned int frame, double ppm, uint64_t maxLateZeros,
+    bool pairs = false)
+{
+    char what[240];
+    int phasesWithZeros = 0;
+    uint64_t worstZeros = 0, worstLatency = 0, worstStart = 0;
+
+    for (int p = 0; p < 50; p++)
+    {
+        AudioFifo fifo;
+        AudioInputReader reader(&fifo, 0.2, 0.05, micRate);
+        SimConfig c;
+        c.micRate = micRate;
+        c.producerChunk = static_cast<unsigned int>(micRate / 20); // 50 ms
+        c.channelRate = modRate;
+        c.blockChannel = frame;
+        c.framePrefetch = (micRate == modRate);
+        c.jitter = 0.010;
+
+        if (pairs) // two frames asked back to back in one channel block, every two frame periods, blocks late up to 10 ms
+        {
+            c.blockChannel = 2 * frame;
+            c.splitEvery = 1;
+            c.splitPiece = frame;
+            c.consumerJitter = 0.010;
+        }
+        c.producerPpm = ppm;
+        c.startPhase = p * 0.001; // every phase of the 50 ms chunks
+        c.seed = 2000 + p;
+        c.seconds = 30.0;
+        c.countFrom = 1.0;
+        SimResult r = simulate(reader, fifo, c);
+
+        if (r.zerosLate > 0)
+        {
+            phasesWithZeros++;
+            std::printf("  %s, phase %d ms: %llu zeros after 1 s, the last at %.3f s, %llu trimmed\n", name, p,
+                (unsigned long long) r.zerosLate, r.lastZeroTime, (unsigned long long) reader.getTrimmedSamples());
+        }
+
+        worstZeros = std::max(worstZeros, r.zerosLate);
+        worstStart = std::max(worstStart, r.zeros - r.zerosLate);
+        worstLatency = std::max(worstLatency, r.maxLatency);
+
+        if ((r.replays != 0) || (r.zeros != reader.getUnderrunSamples()))
+        {
+            std::snprintf(what, sizeof(what), "%s, phase %d: no replay, zeros counted (%llu, %llu/%llu)", name, p,
+                (unsigned long long) r.replays, (unsigned long long) r.zeros, (unsigned long long) reader.getUnderrunSamples());
+            check(false, what);
+        }
+    }
+
+    std::printf("%s: %d of 50 phases zero filled after 1 s (worst %llu samples), start-up zeros up to %llu, worst latency %llu (%.1f ms)\n",
+        name, phasesWithZeros, (unsigned long long) worstZeros, (unsigned long long) worstStart,
+        (unsigned long long) worstLatency, worstLatency * 1000.0 / micRate);
+
+    if (maxLateZeros == 0) {
+        std::snprintf(what, sizeof(what), "%s: no zero after 1 s (%d phases)", name, phasesWithZeros);
+    } else {
+        std::snprintf(what, sizeof(what), "%s: zeros after 1 s at most %llu in any phase (worst %llu)", name,
+            (unsigned long long) maxLateZeros, (unsigned long long) worstZeros);
+    }
+
+    check(worstZeros <= maxLateZeros, what);
+}
+
 // Disturbances with the measured capture (50 ms fragments, 10 ms jitter, -100 ppm) against 50 ms blocks with up to
 // 10 ms jitter, every phase: after the disturbance and one second, no zero, and the zero fill of the disturbance
 // itself bounded
@@ -787,6 +858,21 @@ int main()
     testProvoke("device paused 400 ms at 5 s", -1.0, 0.0, 5.0, 0.4, 16000 + 19200 + 9600);
     testSplitBlocks(7);
     testSplitBlocks(1);
+    // codec frames read whole: M17 (40 ms at 48 kHz); 40, 80 and 160 ms frames as a consumer that reads them whole
+    // (the FreeDV modulator reads once per channel block, its frames are filled from that). A frame longer than the
+    // 100 ms the refill counts leaves no room for a late chunk at the start: one hole of up to the reserve's 10 ms
+    // margin, in a few phases, once
+    testFrames("frames 40 ms, 48 kHz", 48000, 48000, 1920, -100.0, 0);
+    testFrames("frames 40 ms, 48 kHz, +1000 ppm", 48000, 48000, 1920, 1000.0, 0);
+    testFrames("frames 40 ms, 8 kHz", 8000, 8000, 320, -100.0, 0);
+    testFrames("frames 40 ms, 44.1 kHz through a stage", 44100, 48000, 1920, -100.0, 0);
+    testFrames("frames 80 ms, 48 kHz", 48000, 48000, 3840, -100.0, 0);
+    testFrames("frames 160 ms, 48 kHz", 48000, 48000, 7680, -100.0, 480);
+    testFrames("frames 160 ms, 48 kHz, 0 ppm", 48000, 48000, 7680, 0.0, 480);
+    testFrames("frames 160 ms, 48 kHz, +1000 ppm", 48000, 48000, 7680, 1000.0, 480);
+    testFrames("frames 160 ms, 44.1 kHz through a stage", 44100, 48000, 7680, -100.0, 441);
+    testFrames("frames 40 ms in pairs, 48 kHz", 48000, 48000, 1920, -100.0, 0, true);
+    testFrames("frames 40 ms in pairs, 44.1 kHz through a stage", 44100, 48000, 1920, -100.0, 0, true);
     testLegacyFails();
     std::printf("audioinputreadertest: %d passed, %d failed\n", s_passed, s_failed);
     return s_failed == 0 ? 0 : 1;
