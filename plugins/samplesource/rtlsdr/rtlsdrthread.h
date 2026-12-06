@@ -44,6 +44,7 @@ public:
 	void stopWork();
 	MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
     bool errorExit() const { return m_errorExit.load(); }
+    int ioErrorCount() const { return m_ioErrors.load(); }
 
 private:
 	QMutex m_startWaitMutex;
@@ -58,6 +59,11 @@ private:
 
 	RTLSDRSettings m_settings;
 	MessageQueue m_inputMessageQueue;  //!< Queue for asynchronous inbound communication
+
+    // Incremented by applySettings() when a control transfer to the device fails.
+    // A device that has left the bus accepts the calls but they all fail; the input
+    // uses this to tell the difference between "running" and "pretending to run".
+    std::atomic<int> m_ioErrors{0};
 
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, true> m_decimatorsIQ;
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, false> m_decimatorsQI;

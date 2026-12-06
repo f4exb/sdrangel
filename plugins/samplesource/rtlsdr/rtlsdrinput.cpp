@@ -27,6 +27,7 @@
 #include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
+#include <QTimer>
 
 #include "SWGDeviceSettings.h"
 #include "SWGRtlSdrSettings.h"
@@ -361,6 +362,11 @@ bool RTLSDRInput::start()
 
 	applySettings(m_settings, QList<QString>(), true);
 
+    // A device that has left the bus accepts startWork() and then fails every
+    // control transfer in the worker. Without this the engine reports "running"
+    // with no samples and the UI keeps offering a Run button that cannot work.
+    QTimer::singleShot(2500, this, &RTLSDRInput::checkDeviceResponsive);
+
 	return true;
 }
 
@@ -435,6 +441,49 @@ void RTLSDRInput::restartAfterError()
     qWarning("RTLSDRInput::restartAfterError: restarting streaming");
     m_deviceAPI->startDeviceEngine();
     scheduleRestart();
+}
+
+void RTLSDRInput::checkDeviceResponsive()
+{
+    int errors = 0;
+
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+
+        if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() < 2)) {
+            return;
+        }
+
+        errors = m_rtlSDRThread->ioErrorCount();
+        m_rtlSDRThread->stopWork();
+        m_rtlSDRThread = nullptr;
+        ++m_workerGeneration; // ignore the finished() signal from this stop
+        m_running = false;
+        m_deviceNeedsReopen = true;
+        m_devLostElapsed.start();
+        m_autoRestart = false; // do not probe a device that is not responding
+    }
+
+    qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
+
+    // Stop the engine before raising the error: gotoError() does not stop the
+    // baseband sinks, and a later Stop would return early from StError.
+    m_deviceAPI->stopDeviceEngine();
+
+    // The error state recolours the Run/Stop button but leaves it checked, so the
+    // next click would send Stop instead of Run.
+    if (m_guiMessageQueue) {
+        m_guiMessageQueue->push(MsgStartStop::create(false));
+    }
+
+    // Put the device in the error state with a message the operator can act on,
+    // instead of leaving a "running" device that produces nothing and a Run
+    // button that cannot work.
+    if (m_deviceAPI->getDeviceEngineInputMessageQueue()) {
+        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
+            new DSPAcquisitionError(QStringLiteral("RTL-SDR device is not responding. Press Reload, or replug the device, then Run."))
+        );
+    }
 }
 
 void RTLSDRInput::closeDevice()
