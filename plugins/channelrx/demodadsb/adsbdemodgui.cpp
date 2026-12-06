@@ -36,6 +36,14 @@
 #include <QJsonObject>
 #include <QSettings>
 #include <QDir>
+#include <QDialog>
+#include <QTableWidget>
+#include <QMenu>
+#include <QPushButton>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QToolButton>
 #ifdef QT_LOCATION_FOUND
 #include <QGeoServiceProvider>
 #endif
@@ -1646,6 +1654,10 @@ void ADSBDemodGUI::adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, i
 {
     (void) oldVisualIndex;
     m_settings.m_columnIndexes[logicalIndex] = newVisualIndex;
+    if (!m_applyingColumnLayout && m_doApplySettings)
+    {
+        m_saveColumnLayoutTimer.start();
+    }
 }
 
 // Column in table resized (when hidden size is 0)
@@ -1653,35 +1665,354 @@ void ADSBDemodGUI::adsbData_sectionResized(int logicalIndex, int oldSize, int ne
 {
     (void) oldSize;
     m_settings.m_columnSizes[logicalIndex] = newSize;
-}
-
-// Right click in ADSB table header - show column select menu
-void ADSBDemodGUI::columnSelectMenu(QPoint pos)
-{
-    menu->popup(ui->adsbData->horizontalHeader()->viewport()->mapToGlobal(pos));
-}
-
-// Hide/show column when menu selected
-void ADSBDemodGUI::columnSelectMenuChecked(bool checked)
-{
-    (void) checked;
-    QAction* action = qobject_cast<QAction*>(sender());
-    if (action != nullptr)
+    if (!m_applyingColumnLayout && m_doApplySettings)
     {
-        int idx = action->data().toInt(nullptr);
-        ui->adsbData->setColumnHidden(idx, !action->isChecked());
+        m_saveColumnLayoutTimer.start();
     }
 }
 
-// Create column select menu item
-QAction *ADSBDemodGUI::createCheckableItem(QString &text, int idx, bool checked)
+namespace {
+
+// Table item that sorts checkboxes by state and the hidden order column numerically
+class SortableTableItem : public QTableWidgetItem
 {
-    QAction *action = new QAction(text, this);
-    action->setCheckable(true);
-    action->setChecked(checked);
-    action->setData(QVariant(idx));
-    connect(action, SIGNAL(triggered()), this, SLOT(columnSelectMenuChecked()));
-    return action;
+public:
+    explicit SortableTableItem(const QString& text = QString()) : QTableWidgetItem(text) {}
+
+    bool operator<(const QTableWidgetItem& other) const override
+    {
+        if ((column() == 1) || (column() == 2)) {
+            return checkState() < other.checkState();
+        }
+        if (column() == 3) {
+            return data(Qt::DisplayRole).toInt() < other.data(Qt::DisplayRole).toInt();
+        }
+        return QTableWidgetItem::operator<(other);
+    }
+};
+
+}
+
+// Choose, show/hide and order the table columns
+void ADSBDemodGUI::openColumnDialog()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Aircraft table columns"));
+    QVBoxLayout *layout = new QVBoxLayout(&dialog);
+    QTableWidget *table = new QTableWidget(ADSBDEMOD_COLUMNS, 4, &dialog);
+    table->setHorizontalHeaderLabels({tr("Column"), tr("Hide"), tr("Hide if empty"), tr("Original order")});
+    table->verticalHeader()->setVisible(false);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setColumnWidth(0, 560);
+    table->setColumnWidth(1, 70);
+    table->setColumnWidth(2, 120);
+    table->setColumnHidden(3, true); // Hidden original order, used by the unsorted state
+    dialog.resize(820, 600);
+
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    const QString *names = ADSBAircraftTableModel::columnNames();
+
+    for (int visual = 0; visual < header->count(); visual++)
+    {
+        int logical = header->logicalIndex(visual);
+        bool hideEmpty = m_settings.m_columnHideIfEmpty[logical];
+
+        SortableTableItem *name = new SortableTableItem(names[logical]);
+        name->setData(Qt::UserRole, logical);
+        name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+        table->setItem(visual, 0, name);
+
+        SortableTableItem *hide = new SortableTableItem;
+        hide->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        hide->setCheckState((!hideEmpty && header->isSectionHidden(logical)) ? Qt::Checked : Qt::Unchecked);
+        table->setItem(visual, 1, hide);
+
+        SortableTableItem *empty = new SortableTableItem;
+        empty->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        empty->setCheckState(hideEmpty ? Qt::Checked : Qt::Unchecked);
+        table->setItem(visual, 2, empty);
+
+        // Hidden original order, so a third header click can restore it
+        SortableTableItem *original = new SortableTableItem;
+        original->setFlags(Qt::ItemIsEnabled);
+        original->setData(Qt::DisplayRole, visual);
+        table->setItem(visual, 3, original);
+    }
+
+    // Hide and Hide if empty are alternatives
+    connect(table, &QTableWidget::itemChanged, this, [table](QTableWidgetItem *item) {
+        if ((item->column() == 1) || (item->column() == 2))
+        {
+            if (item->checkState() == Qt::Checked)
+            {
+                int other = item->column() == 1 ? 2 : 1;
+                QTableWidgetItem *otherItem = table->item(item->row(), other);
+                if (otherItem && (otherItem->checkState() == Qt::Checked))
+                {
+                    table->blockSignals(true);
+                    otherItem->setCheckState(Qt::Unchecked);
+                    table->blockSignals(false);
+                }
+            }
+        }
+    });
+
+    // Three-state sort: ascending (up arrow), descending (down arrow), unsorted (no arrow)
+    connect(table->horizontalHeader(), &QHeaderView::sectionClicked, &dialog,
+        [table, sortColumn = -1, sortState = 0](int column) mutable {
+            if (column == 3) {
+                return;
+            }
+            if (column != sortColumn) {
+                sortColumn = column;
+                sortState = 1;
+            } else {
+                sortState = (sortState + 1) % 3;
+            }
+
+            QHeaderView *header = table->horizontalHeader();
+            if (sortState == 0)
+            {
+                // Restore the order the dialog opened with
+                table->sortItems(3, Qt::AscendingOrder);
+                header->setSortIndicatorShown(false);
+            }
+            else
+            {
+                Qt::SortOrder order = (sortState == 1) ? Qt::AscendingOrder : Qt::DescendingOrder;
+                table->sortItems(column, order);
+                header->setSortIndicatorShown(true);
+                header->setSortIndicator(column, order);
+            }
+        });
+
+    // Context menu on each boolean column header; never on a cell
+    table->setContextMenuPolicy(Qt::NoContextMenu);
+    QHeaderView *tableHeader = table->horizontalHeader();
+    tableHeader->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tableHeader, &QHeaderView::customContextMenuRequested, &dialog, [table, tableHeader](const QPoint& pos) {
+        int section = tableHeader->logicalIndexAt(pos);
+        if ((section != 1) && (section != 2)) {
+            return;
+        }
+
+        QMenu menu(tableHeader);
+        QAction *selectAll = menu.addAction(tr("Select All"));
+        QAction *clearAll = menu.addAction(tr("Unselect All"));
+
+        QAction *chosen = menu.exec(tableHeader->viewport()->mapToGlobal(pos));
+        if (!chosen) {
+            return;
+        }
+
+        table->blockSignals(true);
+        for (int row = 0; row < table->rowCount(); row++)
+        {
+            QTableWidgetItem *hide = table->item(row, 1);
+            QTableWidgetItem *empty = table->item(row, 2);
+            if (section == 1) {
+                if (chosen == selectAll) {
+                    hide->setCheckState(Qt::Checked);
+                    empty->setCheckState(Qt::Unchecked);
+                } else {
+                    hide->setCheckState(Qt::Unchecked);
+                }
+            } else {
+                if (chosen == selectAll) {
+                    empty->setCheckState(Qt::Checked);
+                    hide->setCheckState(Qt::Unchecked);
+                } else {
+                    empty->setCheckState(Qt::Unchecked);
+                }
+            }
+        }
+        table->blockSignals(false);
+    });
+
+    layout->addWidget(table);
+
+    QHBoxLayout *moveLayout = new QHBoxLayout();
+    QPushButton *upButton = new QPushButton(tr("Up"), &dialog);
+    QPushButton *downButton = new QPushButton(tr("Down"), &dialog);
+    QPushButton *topButton = new QPushButton(tr("Top"), &dialog);
+    moveLayout->addWidget(upButton);
+    moveLayout->addWidget(downButton);
+    moveLayout->addWidget(topButton);
+    moveLayout->addStretch();
+    layout->addLayout(moveLayout);
+
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    auto swapRows = [table](int a, int b) {
+        for (int column = 0; column < table->columnCount(); column++)
+        {
+            QTableWidgetItem *itemA = table->takeItem(a, column);
+            QTableWidgetItem *itemB = table->takeItem(b, column);
+            table->setItem(a, column, itemB);
+            table->setItem(b, column, itemA);
+        }
+        table->setCurrentCell(b, 0);
+    };
+    connect(upButton, &QPushButton::clicked, &dialog, [table, swapRows]() {
+        int row = table->currentRow();
+        if (row > 0) swapRows(row, row - 1);
+    });
+    connect(downButton, &QPushButton::clicked, &dialog, [table, swapRows]() {
+        int row = table->currentRow();
+        if ((row >= 0) && (row + 1 < table->rowCount())) swapRows(row, row + 1);
+    });
+    connect(topButton, &QPushButton::clicked, &dialog, [table, swapRows]() {
+        int row = table->currentRow();
+        if (row > 0) swapRows(row, 0);
+    });
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    blockApplySettings(true);
+    m_applyingColumnLayout = true;
+
+    for (int row = 0; row < table->rowCount(); row++)
+    {
+        int logical = table->item(row, 0)->data(Qt::UserRole).toInt();
+        bool hide = table->item(row, 1)->checkState() == Qt::Checked;
+        bool hideEmpty = table->item(row, 2)->checkState() == Qt::Checked;
+
+        m_settings.m_columnIndexes[logical] = row;
+        m_settings.m_columnHideIfEmpty[logical] = hideEmpty;
+        ui->adsbData->setColumnHidden(logical, hide);
+        if (!hide && (ui->adsbData->columnWidth(logical) <= 0)) {
+            ui->adsbData->setColumnWidth(logical, 80);
+        }
+    }
+
+    for (int row = 0; row < table->rowCount(); row++)
+    {
+        int logical = table->item(row, 0)->data(Qt::UserRole).toInt();
+        int current = header->visualIndex(logical);
+        if (current != row) {
+            header->moveSection(current, row);
+        }
+    }
+
+    m_applyingColumnLayout = false;
+    blockApplySettings(false);
+    applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
+    saveColumnLayout();
+    applyHideIfEmpty();
+}
+
+// Hide columns marked Hide if empty that have no data, show them when data arrives
+void ADSBDemodGUI::applyHideIfEmpty()
+{
+    m_applyingColumnLayout = true;
+
+    for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
+    {
+        if (!m_settings.m_columnHideIfEmpty[column]) {
+            continue;
+        }
+
+        bool hasData = m_aircraftTableModel.columnHasData(column);
+        bool hidden = ui->adsbData->isColumnHidden(column);
+
+        if (!hasData && !hidden)
+        {
+            ui->adsbData->setColumnHidden(column, true);
+        }
+        else if (hasData && hidden)
+        {
+            ui->adsbData->setColumnHidden(column, false);
+            if (ui->adsbData->columnWidth(column) <= 0) {
+                ui->adsbData->setColumnWidth(column, 80);
+            }
+        }
+    }
+
+    m_applyingColumnLayout = false;
+}
+
+// Load the column layout saved in the application settings
+void ADSBDemodGUI::loadColumnLayout()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    QStringList order = settings.value("order").toStringList();
+    QStringList hidden = settings.value("hidden").toStringList();
+    QStringList hideEmpty = settings.value("hideIfEmpty").toStringList();
+    QStringList widths = settings.value("widths").toStringList();
+    settings.endGroup();
+
+    if (order.count() != ADSBDEMOD_COLUMNS) {
+        return;
+    }
+
+    // Reject a corrupt layout rather than feeding bad indexes to moveSection
+    bool seen[ADSBDEMOD_COLUMNS] = {false};
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        int visual = order[i].toInt();
+        if ((visual < 0) || (visual >= ADSBDEMOD_COLUMNS) || seen[visual]) {
+            return;
+        }
+        seen[visual] = true;
+    }
+
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    m_applyingColumnLayout = true;
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        m_settings.m_columnIndexes[i] = order[i].toInt();
+        m_settings.m_columnHideIfEmpty[i] = (i < hideEmpty.count()) && (hideEmpty[i] == "1");
+        bool hiddenColumn = (i < hidden.count()) && (hidden[i] == "1");
+        ui->adsbData->setColumnHidden(i, hiddenColumn);
+        int width = (i < widths.count()) ? widths[i].toInt() : -1;
+        if (width > 0) {
+            ui->adsbData->setColumnWidth(i, width);
+        }
+    }
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        int current = header->visualIndex(i);
+        if (current != m_settings.m_columnIndexes[i]) {
+            header->moveSection(current, m_settings.m_columnIndexes[i]);
+        }
+    }
+
+    m_applyingColumnLayout = false;
+    applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
+}
+
+// Save the column layout in the application settings
+void ADSBDemodGUI::saveColumnLayout()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    QStringList order;
+    QStringList hidden;
+    QStringList hideEmpty;
+    QStringList widths;
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        order << QString::number(m_settings.m_columnIndexes[i]);
+        hidden << (ui->adsbData->isColumnHidden(i) ? "1" : "0");
+        hideEmpty << (m_settings.m_columnHideIfEmpty[i] ? "1" : "0");
+        widths << QString::number(ui->adsbData->columnWidth(i));
+    }
+
+    settings.setValue("order", order);
+    settings.setValue("hidden", hidden);
+    settings.setValue("hideIfEmpty", hideEmpty);
+    settings.setValue("widths", widths);
+    settings.endGroup();
+    settings.sync();
 }
 
 void ADSBDemodGUI::on_spb_currentIndexChanged(int value)
@@ -2463,6 +2794,7 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_aircraftYAxis(nullptr),
     m_speech(nullptr),
     m_progressDialog(nullptr),
+    m_applyingColumnLayout(false),
     m_networkManager(nullptr)
 {
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -2603,18 +2935,27 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     ui->adsbData->horizontalHeader()->setSectionsMovable(true);
     // Allow user to sort table by clicking on headers
     ui->adsbData->setSortingEnabled(true);
-    // Add context menu to allow hiding/showing of columns
-    menu = new QMenu(ui->adsbData);
-    for (int i = 0; i < ui->adsbData->horizontalHeader()->count(); i++)
-    {
-        QString text = ADSBAircraftTableModel::columnNames()[i];
-        menu->addAction(createCheckableItem(text, i, true));
-    }
-    ui->adsbData->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(ui->adsbData->horizontalHeader(), SIGNAL(customContextMenuRequested(QPoint)), SLOT(columnSelectMenu(QPoint)));
     // Get signals when columns change
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionMoved(int, int, int)), SLOT(adsbData_sectionMoved(int, int, int)));
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionResized(int, int, int)), SLOT(adsbData_sectionResized(int, int, int)));
+    // Column chooser button
+    QToolButton *columnsButton = new QToolButton(this);
+    columnsButton->setText(tr("CO"));
+    columnsButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    columnsButton->setAutoRaise(true);
+    columnsButton->setFixedSize(24, 20);
+    columnsButton->setToolTip(tr("Choose, show/hide and order the table columns"));
+    connect(columnsButton, &QToolButton::clicked, this, &ADSBDemodGUI::openColumnDialog);
+    ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->displaySettings) + 1, columnsButton);
+    m_hideEmptyTimer.setInterval(1000);
+    connect(&m_hideEmptyTimer, &QTimer::timeout, this, &ADSBDemodGUI::applyHideIfEmpty);
+    m_hideEmptyTimer.start();
+    m_saveColumnLayoutTimer.setSingleShot(true);
+    m_saveColumnLayoutTimer.setInterval(500);
+    connect(&m_saveColumnLayoutTimer, &QTimer::timeout, this, [this]() {
+        saveColumnLayout();
+        applySettings(QStringList() << "columnIndexes" << "columnSizes");
+    });
     // Context menu
     ui->adsbData->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->adsbData, SIGNAL(customContextMenuRequested(QPoint)), SLOT(adsbData_customContextMenuRequested(QPoint)));
@@ -2868,7 +3209,6 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
         {
             bool hidden = m_settings.m_columnSizes[i] == 0;
             header->setSectionHidden(i, hidden);
-            menu->actions().at(i)->setChecked(!hidden);
             if (m_settings.m_columnSizes[i] > 0)
                 ui->adsbData->setColumnWidth(i, m_settings.m_columnSizes[i]);
             header->moveSection(header->visualIndex(i), m_settings.m_columnIndexes[i]);
@@ -2912,6 +3252,7 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
 
     getRollupContents()->restoreState(m_rollupState);
     blockApplySettings(false);
+    loadColumnLayout();
     enableSpeechIfNeeded();
 
     if (settingsKeys.contains("mapProvider")

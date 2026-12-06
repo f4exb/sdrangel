@@ -357,6 +357,33 @@ int ADSBAircraftTableModel::columnCount(const QModelIndex& parent) const
     return ADSBDEMOD_COLUMNS;
 }
 
+bool ADSBAircraftTableModel::columnHasData(int column) const
+{
+    if ((column < 0) || (column >= ADSBDEMOD_COLUMNS)) {
+        return false;
+    }
+
+    for (int row = 0; row < m_aircraft.size(); row++)
+    {
+        QVariant value = data(index(row, column), Qt::DisplayRole);
+        if (!value.isValid()) {
+            continue;
+        }
+        if (value.canConvert<QString>())
+        {
+            if (!value.toString().isEmpty()) {
+                return true;
+            }
+        }
+        else
+        {
+            return true; // Icons and other non-text values count as data
+        }
+    }
+
+    return false;
+}
+
 QVariant ADSBAircraftTableModel::data(const QModelIndex& index, int role) const
 {
     int row = index.row();
