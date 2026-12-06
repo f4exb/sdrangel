@@ -31,6 +31,7 @@
 #include "dsp/interpolator.h"
 #include "util/movingaverage.h"
 #include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
 
 #include "ammodsettings.h"
 
@@ -98,9 +99,8 @@ private:
     AudioFifo m_audioFifo;
 
     int m_feedbackAudioSampleRate;
-    AudioVector m_feedbackAudioBuffer;
-    uint m_feedbackAudioBufferFill;
     AudioFifo m_feedbackAudioFifo;
+    AudioBlockWriter m_feedbackWriter; //!< after its FIFO
     QVector<qint16> m_demodBuffer;
     int m_demodBufferFill;
     bool m_demodBufferEnabled;

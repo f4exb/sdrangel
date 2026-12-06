@@ -43,7 +43,7 @@ BFMModSource::BFMModSource() :
     m_audioSampleRate(48000),
     m_audioFifo(12000),
     m_feedbackAudioSampleRate(48000),
-    m_feedbackAudioFifo(48000),
+    m_feedbackWriter(&m_feedbackAudioFifo, 1.0),
 	m_levelCalcCount(0),
 	m_rmsLevel(0.0),
 	m_peakLevelOut(0.0),
@@ -64,8 +64,6 @@ BFMModSource::BFMModSource() :
 	m_audioReadBuffer.resize(24000);
 	m_audioReadBufferFill = 0;
 	m_magsq = 0.0;
-	m_feedbackAudioBuffer.resize(1<<14);
-	m_feedbackAudioBufferFill = 0;
     m_demodBuffer.resize(1<<12);
     m_demodBufferFill = 0;
 
@@ -392,23 +390,7 @@ void BFMModSource::pushFeedback(Complex c)
 
 void BFMModSource::processOneSample(Complex& ci)
 {
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].l = ci.real();
-    m_feedbackAudioBuffer[m_feedbackAudioBufferFill].r = ci.imag();
-    ++m_feedbackAudioBufferFill;
-
-    if (m_feedbackAudioBufferFill >= m_feedbackAudioBuffer.size())
-    {
-        unsigned int res = m_feedbackAudioFifo.write((const quint8*)&m_feedbackAudioBuffer[0], m_feedbackAudioBufferFill);
-
-        if (res != m_feedbackAudioBufferFill)
-        {
-            qDebug("BFMModSource::processOneSample: %u/%u audio samples written m_feedbackInterpolatorDistance: %f",
-                res, m_feedbackAudioBufferFill, m_feedbackInterpolatorDistance);
-            m_feedbackAudioFifo.clear();
-        }
-
-        m_feedbackAudioBufferFill = 0;
-    }
+    m_feedbackWriter.push(AudioSample{(qint16) ci.real(), (qint16) ci.imag()});
 }
 
 void BFMModSource::applyLimiter(Real& left, Real& right)
@@ -510,6 +492,7 @@ void BFMModSource::applyFeedbackAudioSampleRate(int sampleRate)
     m_feedbackInterpolatorDistance = (Real) m_audioSampleRate / (Real) sampleRate;
     Real cutoff = std::min(sampleRate, m_audioSampleRate) / 2.2f;
     m_feedbackInterpolator.create(48, m_audioSampleRate, cutoff, 3.0);
+    m_feedbackWriter.setSampleRate(sampleRate); // FIFO and 20 ms blocks: only when the rate changes
 
     m_feedbackAudioSampleRate = sampleRate;
 }
@@ -561,6 +544,10 @@ void BFMModSource::applySettings(const QStringList& settingsKeys, const BFMModSe
         } else {
             disconnect(&m_audioFifo, SIGNAL(dataReady()), this, SLOT(handleAudio()));
         }
+    }
+
+    if (settingsKeys.contains("feedbackAudioEnable") && !settings.m_feedbackAudioEnable) {
+        m_feedbackWriter.discard(); // a partial block would be played at the next enable
     }
 
     if (force) {
