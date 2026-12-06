@@ -1701,6 +1701,10 @@ void ADSBDemodGUI::openColumnDialog()
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
     QTableWidget *table = new QTableWidget(ADSBDEMOD_COLUMNS, 4, &dialog);
     table->setHorizontalHeaderLabels({tr("Column"), tr("Hide"), tr("Hide if empty"), tr("Original order")});
+    table->horizontalHeaderItem(0)->setToolTip(tr("Column name"));
+    table->horizontalHeaderItem(1)->setToolTip(tr("Always hide this column"));
+    table->horizontalHeaderItem(2)->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
+    table->horizontalHeaderItem(3)->setToolTip(tr("Original order, used when sorting is cleared"));
     table->verticalHeader()->setVisible(false);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setColumnWidth(0, 560);
@@ -1711,6 +1715,7 @@ void ADSBDemodGUI::openColumnDialog()
 
     QHeaderView *header = ui->adsbData->horizontalHeader();
     const QString *names = ADSBAircraftTableModel::columnNames();
+    const QString *tips = ADSBAircraftTableModel::columnTips();
 
     for (int visual = 0; visual < header->count(); visual++)
     {
@@ -1720,16 +1725,19 @@ void ADSBDemodGUI::openColumnDialog()
         SortableTableItem *name = new SortableTableItem(names[logical]);
         name->setData(Qt::UserRole, logical);
         name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+        name->setToolTip(tips[logical].isEmpty() ? names[logical] : tips[logical]);
         table->setItem(visual, 0, name);
 
         SortableTableItem *hide = new SortableTableItem;
         hide->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         hide->setCheckState((!hideEmpty && header->isSectionHidden(logical)) ? Qt::Checked : Qt::Unchecked);
+        hide->setToolTip(tr("Always hide this column"));
         table->setItem(visual, 1, hide);
 
         SortableTableItem *empty = new SortableTableItem;
         empty->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         empty->setCheckState(hideEmpty ? Qt::Checked : Qt::Unchecked);
+        empty->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
         table->setItem(visual, 2, empty);
 
         // Hidden original order, so a third header click can restore it

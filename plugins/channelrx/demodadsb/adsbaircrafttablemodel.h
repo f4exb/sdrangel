@@ -79,6 +79,7 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
     static const QString *columnNames();
+    static const QString *columnTips();
     // The icons are 85x20 pixel images. On a scaled display Qt will not draw them
     // larger than that in device pixels, which leaves them undersized, so they are
     // scaled for the display when they are loaded
