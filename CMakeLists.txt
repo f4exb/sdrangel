@@ -249,11 +249,24 @@ option(ENABLE_FEATURE_FREQDISPLAY "Enable feature freqdisplay plugin" ON)
 option(ENABLE_FEATURE_MESSAGECENTER "Enable feature messagecenter plugin" ON)
 option(ENABLE_FEATURE_MCPSERVER "Enable feature mcpserver plugin" ON)
 
+# When ENABLE_EXTERNAL_LIBRARIES is ON, we build most of the required 3rd party libraries from source
+# When ENABLE_EXTERNAL_LIBRARIES is AUTO, we only build 3rd party libraries that aren't already available
+# When ENABLE_EXTERNAL_LIBRARIES is OFF, we only use prebuilt libraries
+
+set(ENABLE_EXTERNAL_LIBRARIES "OFF" CACHE STRING "Build external libraries (ON, AUTO, OFF)")
+set_property(CACHE ENABLE_EXTERNAL_LIBRARIES PROPERTY STRINGS ON AUTO OFF)
+
 # on windows always build external libraries
 if(WIN32)
-  set(ENABLE_EXTERNAL_LIBRARIES ON CACHE BOOL "Build external libraries" FORCE)
+  set(ENABLE_EXTERNAL_LIBRARIES ON CACHE STRING "Build external libraries" FORCE)
   # to run fixup_bundle()
   set(BUNDLE ON CACHE BOOL "Enable distribution bundle" FORCE)
+endif()
+
+if(NOT ENABLE_EXTERNAL_LIBRARIES MATCHES "^(ON|AUTO|OFF)$")
+    message(FATAL_ERROR
+        "Unknown ENABLE_EXTERNAL_LIBRARIES = ${ENABLE_EXTERNAL_LIBRARIES}. "
+        "Expected ON, AUTO or OFF.")
 endif()
 
 # Set additional project information
@@ -983,10 +996,6 @@ if(WIN32)
     "${OpenCV_LIBS_BIN_DIR}"
   )
 endif()
-
-# When ENABLE_EXTERNAL_LIBRARIES is ON, we build most of the required 3rd party libraries from source
-# When ENABLE_EXTERNAL_LIBRARIES is AUTO, we only build 3rd party libraries that aren't already available
-# When ENABLE_EXTERNAL_LIBRARIES is OFF, we only use prebuilt libraries
 
 if (NOT ENABLE_EXTERNAL_LIBRARIES)
     find_package(Boost REQUIRED)
