@@ -1681,10 +1681,10 @@ public:
 
     bool operator<(const QTableWidgetItem& other) const override
     {
-        if ((column() == 1) || (column() == 2)) {
+        if ((column() == 2) || (column() == 3)) {
             return checkState() < other.checkState();
         }
-        if (column() == 3) {
+        if (column() == 4) {
             return data(Qt::DisplayRole).toInt() < other.data(Qt::DisplayRole).toInt();
         }
         return QTableWidgetItem::operator<(other);
@@ -1693,25 +1693,127 @@ public:
 
 }
 
+// Category for each aircraft table column
+static QString columnCategory(int column)
+{
+    switch (column)
+    {
+    case ADSB_COL_ICAO:
+    case ADSB_COL_CALLSIGN:
+    case ADSB_COL_ATC_CALLSIGN:
+    case ADSB_COL_MODEL:
+    case ADSB_COL_TYPE:
+    case ADSB_COL_SIDEVIEW:
+    case ADSB_COL_AIRLINE:
+    case ADSB_COL_COUNTRY:
+    case ADSB_COL_CATEGORY:
+    case ADSB_COL_STATUS:
+    case ADSB_COL_SQUAWK:
+    case ADSB_COL_IDENT:
+    case ADSB_COL_REGISTRATION:
+    case ADSB_COL_REGISTERED:
+    case ADSB_COL_MANUFACTURER:
+    case ADSB_COL_OWNER:
+    case ADSB_COL_OPERATOR_ICAO:
+    case ADSB_COL_MAX_SPEED:
+    case ADSB_COL_LENGTH:
+    case ADSB_COL_WIDTH:
+        return QStringLiteral("Identity & Registration");
+
+    case ADSB_COL_GROUND_SPEED:
+    case ADSB_COL_TRUE_AIRSPEED:
+    case ADSB_COL_INDICATED_AIRSPEED:
+    case ADSB_COL_MACH:
+    case ADSB_COL_ALTITUDE:
+    case ADSB_COL_VERTICALRATE:
+    case ADSB_COL_HEADING:
+    case ADSB_COL_TRACK:
+    case ADSB_COL_TURNRATE:
+    case ADSB_COL_ROLL:
+    case ADSB_COL_LATITUDE:
+    case ADSB_COL_LONGITUDE:
+        return QStringLiteral("Position & Movement");
+
+    case ADSB_COL_SEL_ALTITUDE:
+    case ADSB_COL_SEL_HEADING:
+    case ADSB_COL_BARO:
+    case ADSB_COL_AP:
+    case ADSB_COL_V_MODE:
+    case ADSB_COL_L_MODE:
+    case ADSB_COL_TCAS:
+    case ADSB_COL_ACAS:
+    case ADSB_COL_RA:
+        return QStringLiteral("Autopilot / Selected State");
+
+    case ADSB_COL_FLIGHT_STATUS:
+    case ADSB_COL_DEP:
+    case ADSB_COL_ARR:
+    case ADSB_COL_STOPS:
+    case ADSB_COL_STD:
+    case ADSB_COL_ETD:
+    case ADSB_COL_ATD:
+    case ADSB_COL_STA:
+    case ADSB_COL_ETA:
+    case ADSB_COL_ATA:
+        return QStringLiteral("Flight & Route Info");
+
+    case ADSB_COL_RANGE:
+    case ADSB_COL_AZEL:
+    case ADSB_COL_VERSION:
+    case ADSB_COL_IC:
+    case ADSB_COL_TIME:
+    case ADSB_COL_FRAMECOUNT:
+    case ADSB_COL_ADSB_FRAMECOUNT:
+    case ADSB_COL_MODES_FRAMECOUNT:
+    case ADSB_COL_NON_TRANSPONDER:
+    case ADSB_COL_TIS_B_FRAMECOUNT:
+    case ADSB_COL_ADSR_FRAMECOUNT:
+    case ADSB_COL_RADIUS:
+    case ADSB_COL_NACP:
+    case ADSB_COL_NACV:
+    case ADSB_COL_GVA:
+    case ADSB_COL_NIC:
+    case ADSB_COL_NIC_BARO:
+    case ADSB_COL_SIL:
+    case ADSB_COL_CORRELATION:
+    case ADSB_COL_RSSI:
+        return QStringLiteral("Signal & Receiver Metrics");
+
+    case ADSB_COL_HEADWIND:
+    case ADSB_COL_EST_AIR_TEMP:
+    case ADSB_COL_WIND_SPEED:
+    case ADSB_COL_WIND_DIR:
+    case ADSB_COL_STATIC_PRESSURE:
+    case ADSB_COL_STATIC_AIR_TEMP:
+    case ADSB_COL_HUMIDITY:
+        return QStringLiteral("Weather & Derived");
+
+    default:
+        return QStringLiteral("Other");
+    }
+}
+
 // Choose, show/hide and order the table columns
 void ADSBDemodGUI::openColumnDialog()
 {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Aircraft table columns"));
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
-    QTableWidget *table = new QTableWidget(ADSBDEMOD_COLUMNS, 4, &dialog);
-    table->setHorizontalHeaderLabels({tr("Column"), tr("Hide"), tr("Hide if empty"), tr("Original order")});
+    QTableWidget *table = new QTableWidget(ADSBDEMOD_COLUMNS, 5, &dialog);
+    table->setHorizontalHeaderLabels({tr("Column"), tr("Category"), tr("Hide"), tr("Hide if empty"), tr("Original order")});
     table->horizontalHeaderItem(0)->setToolTip(tr("Column name"));
-    table->horizontalHeaderItem(1)->setToolTip(tr("Always hide this column"));
-    table->horizontalHeaderItem(2)->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
-    table->horizontalHeaderItem(3)->setToolTip(tr("Original order, used when sorting is cleared"));
+    table->horizontalHeaderItem(1)->setToolTip(tr("Category the column belongs to"));
+    table->horizontalHeaderItem(2)->setToolTip(tr("Always hide this column"));
+    table->horizontalHeaderItem(3)->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
+    table->horizontalHeaderItem(4)->setToolTip(tr("Original order, used when sorting is cleared"));
     table->verticalHeader()->setVisible(false);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setColumnWidth(0, 560);
-    table->setColumnWidth(1, 70);
-    table->setColumnWidth(2, 120);
-    table->setColumnHidden(3, true); // Hidden original order, used by the unsorted state
-    dialog.resize(820, 600);
+    table->setColumnWidth(0, 300);
+    table->setColumnWidth(1, 190);
+    table->setColumnWidth(2, 60);
+    table->setColumnWidth(3, 110);
+    table->setColumnHidden(4, true); // Hidden original order, used by the unsorted state
+    dialog.resize(900, 600);
 
     QHeaderView *header = ui->adsbData->horizontalHeader();
     const QString *names = ADSBAircraftTableModel::columnNames();
@@ -1728,32 +1830,38 @@ void ADSBDemodGUI::openColumnDialog()
         name->setToolTip(tips[logical].isEmpty() ? names[logical] : tips[logical]);
         table->setItem(visual, 0, name);
 
+        QString category = columnCategory(logical);
+        SortableTableItem *categoryItem = new SortableTableItem(category);
+        categoryItem->setFlags(categoryItem->flags() & ~Qt::ItemIsEditable);
+        categoryItem->setToolTip(category);
+        table->setItem(visual, 1, categoryItem);
+
         SortableTableItem *hide = new SortableTableItem;
         hide->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         hide->setCheckState((!hideEmpty && header->isSectionHidden(logical)) ? Qt::Checked : Qt::Unchecked);
         hide->setToolTip(tr("Always hide this column"));
-        table->setItem(visual, 1, hide);
+        table->setItem(visual, 2, hide);
 
         SortableTableItem *empty = new SortableTableItem;
         empty->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         empty->setCheckState(hideEmpty ? Qt::Checked : Qt::Unchecked);
         empty->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
-        table->setItem(visual, 2, empty);
+        table->setItem(visual, 3, empty);
 
         // Hidden original order, so a third header click can restore it
         SortableTableItem *original = new SortableTableItem;
         original->setFlags(Qt::ItemIsEnabled);
         original->setData(Qt::DisplayRole, visual);
-        table->setItem(visual, 3, original);
+        table->setItem(visual, 4, original);
     }
 
     // Hide and Hide if empty are alternatives
     connect(table, &QTableWidget::itemChanged, this, [table](QTableWidgetItem *item) {
-        if ((item->column() == 1) || (item->column() == 2))
+        if ((item->column() == 2) || (item->column() == 3))
         {
             if (item->checkState() == Qt::Checked)
             {
-                int other = item->column() == 1 ? 2 : 1;
+                int other = item->column() == 2 ? 3 : 2;
                 QTableWidgetItem *otherItem = table->item(item->row(), other);
                 if (otherItem && (otherItem->checkState() == Qt::Checked))
                 {
@@ -1768,7 +1876,7 @@ void ADSBDemodGUI::openColumnDialog()
     // Three-state sort: ascending (up arrow), descending (down arrow), unsorted (no arrow)
     connect(table->horizontalHeader(), &QHeaderView::sectionClicked, &dialog,
         [table, sortColumn = -1, sortState = 0](int column) mutable {
-            if (column == 3) {
+            if (column == 4) {
                 return;
             }
             if (column != sortColumn) {
@@ -1782,7 +1890,7 @@ void ADSBDemodGUI::openColumnDialog()
             if (sortState == 0)
             {
                 // Restore the order the dialog opened with
-                table->sortItems(3, Qt::AscendingOrder);
+                table->sortItems(4, Qt::AscendingOrder);
                 header->setSortIndicatorShown(false);
             }
             else
@@ -1800,7 +1908,7 @@ void ADSBDemodGUI::openColumnDialog()
     tableHeader->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tableHeader, &QHeaderView::customContextMenuRequested, &dialog, [table, tableHeader](const QPoint& pos) {
         int section = tableHeader->logicalIndexAt(pos);
-        if ((section != 1) && (section != 2)) {
+        if ((section != 2) && (section != 3)) {
             return;
         }
 
@@ -1816,9 +1924,9 @@ void ADSBDemodGUI::openColumnDialog()
         table->blockSignals(true);
         for (int row = 0; row < table->rowCount(); row++)
         {
-            QTableWidgetItem *hide = table->item(row, 1);
-            QTableWidgetItem *empty = table->item(row, 2);
-            if (section == 1) {
+            QTableWidgetItem *hide = table->item(row, 2);
+            QTableWidgetItem *empty = table->item(row, 3);
+            if (section == 2) {
                 if (chosen == selectAll) {
                     hide->setCheckState(Qt::Checked);
                     empty->setCheckState(Qt::Unchecked);
@@ -1887,8 +1995,8 @@ void ADSBDemodGUI::openColumnDialog()
     for (int row = 0; row < table->rowCount(); row++)
     {
         int logical = table->item(row, 0)->data(Qt::UserRole).toInt();
-        bool hide = table->item(row, 1)->checkState() == Qt::Checked;
-        bool hideEmpty = table->item(row, 2)->checkState() == Qt::Checked;
+        bool hide = table->item(row, 2)->checkState() == Qt::Checked;
+        bool hideEmpty = table->item(row, 3)->checkState() == Qt::Checked;
 
         m_settings.m_columnIndexes[logical] = row;
         m_settings.m_columnHideIfEmpty[logical] = hideEmpty;
