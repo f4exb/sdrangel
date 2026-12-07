@@ -27,6 +27,8 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QInputDialog>
+#include <QEventLoop>
+#include <QTimer>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QLabel>
@@ -3560,6 +3562,25 @@ void MainWindow::sampleDeviceChange(int deviceType, int deviceSetIndex, int newD
     emit MainCore::instance()->deviceChanged(deviceSetIndex);
 }
 
+// Setting a device on an engine only posts a message, so the pointer the engine and the Web API
+// use stays live until that message is handled. Wait for the engine to confirm the swap before
+// the caller destroys the instance; the wait is bounded so a stalled engine cannot freeze the GUI.
+static void clearDeviceFromEngine(QObject *engine, const std::function<void()> &clear)
+{
+    if (!engine)
+    {
+        clear();
+        return;
+    }
+
+    QEventLoop loop;
+    QMetaObject::Connection conn = QObject::connect(engine, SIGNAL(sampleSet()), &loop, SLOT(quit()));
+    clear();
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    loop.exec();
+    QObject::disconnect(conn);
+}
+
 void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
 {
     if (deviceSetIndex >= 0)
@@ -3581,9 +3602,11 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         DeviceSampleSource *oldSource = deviceUISet->m_deviceAPI->getSampleSource();
         oldSource->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
         // Detach it from the engine before destroying it. The engine's source pointer is what the
-        // Web API reads from its own thread, so between the delete below and the new source being
-        // set, a status query would read freed memory (webapiadapter.cpp getDeviceSet()).
-        deviceUISet->m_deviceAPI->setSampleSource(nullptr);
+        // Web API reads from its own thread, so it must be cleared by the engine thread before the
+        // instance goes away.
+        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceSourceEngine(), [&deviceUISet]() {
+            deviceUISet->m_deviceAPI->setSampleSource(nullptr);
+        });
 
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
@@ -3632,7 +3655,9 @@ void MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Worksp
         // deletes old UI and output object
         DeviceSampleSink *oldSink = deviceUISet->m_deviceAPI->getSampleSink();
         oldSink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
-        deviceUISet->m_deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
+        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceSinkEngine(), [&deviceUISet]() {
+            deviceUISet->m_deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
+        });
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
         delete oldDeviceGUI;
@@ -3680,7 +3705,9 @@ void MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
         // deletes old UI and output object
         DeviceSampleMIMO *oldMIMO = deviceUISet->m_deviceAPI->getSampleMIMO();
         oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
-        deviceUISet->m_deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
+        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceMIMOEngine(), [&deviceUISet]() {
+            deviceUISet->m_deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
+        });
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
         delete oldDeviceGUI;
