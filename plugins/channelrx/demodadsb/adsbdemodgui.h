@@ -830,6 +830,7 @@ private:
     void applyAllSettings();
     void displaySettings(const QStringList& settingsKeys, bool force);
     void loadColumnLayout();
+    void applySavedColumnLayout();
     void saveColumnLayout();
     bool handleMessage(const Message& message);
     void makeUIConnections();
