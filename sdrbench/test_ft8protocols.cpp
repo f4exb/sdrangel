@@ -25,11 +25,10 @@
 #include "mainbench.h"
 
 #ifndef HAS_FT8
-void MainBench::testFT8(const QString& wavFile, const QString& argsStr)
+void MainBench::testFT8Protocols(const QString& argsStr)
 {
-    (void) wavFile;
     (void) argsStr;
-    qWarning("MainBench::testFT8: this version has no FT8 support");
+    qWarning("MainBench::testFT8Protocols: this version has no FT8 support");
 }
 #else
 
