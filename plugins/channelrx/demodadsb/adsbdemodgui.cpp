@@ -1800,11 +1800,11 @@ void ADSBDemodGUI::openColumnDialog()
     dialog.setWindowTitle(tr("Aircraft table columns"));
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
     QTableWidget *table = new QTableWidget(ADSBDEMOD_COLUMNS, 5, &dialog);
-    table->setHorizontalHeaderLabels({tr("Column"), tr("Category"), tr("Hide"), tr("Hide if empty"), tr("Original order")});
+    table->setHorizontalHeaderLabels({tr("Column"), tr("Category"), tr("Show"), tr("Show if non-empty"), tr("Original order")});
     table->horizontalHeaderItem(0)->setToolTip(tr("Column name"));
     table->horizontalHeaderItem(1)->setToolTip(tr("Category the column belongs to"));
-    table->horizontalHeaderItem(2)->setToolTip(tr("Always hide this column"));
-    table->horizontalHeaderItem(3)->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
+    table->horizontalHeaderItem(2)->setToolTip(tr("Always show this column"));
+    table->horizontalHeaderItem(3)->setToolTip(tr("Show this column only when at least one aircraft has a value"));
     table->horizontalHeaderItem(4)->setToolTip(tr("Original order, used when sorting is cleared"));
     table->verticalHeader()->setVisible(false);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1822,7 +1822,7 @@ void ADSBDemodGUI::openColumnDialog()
     for (int visual = 0; visual < header->count(); visual++)
     {
         int logical = header->logicalIndex(visual);
-        bool hideEmpty = m_settings.m_columnHideIfEmpty[logical];
+        bool showIfNonEmpty = m_settings.m_columnHideIfEmpty[logical];
 
         SortableTableItem *name = new SortableTableItem(names[logical]);
         name->setData(Qt::UserRole, logical);
@@ -1836,17 +1836,17 @@ void ADSBDemodGUI::openColumnDialog()
         categoryItem->setToolTip(category);
         table->setItem(visual, 1, categoryItem);
 
-        SortableTableItem *hide = new SortableTableItem;
-        hide->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-        hide->setCheckState((!hideEmpty && header->isSectionHidden(logical)) ? Qt::Checked : Qt::Unchecked);
-        hide->setToolTip(tr("Always hide this column"));
-        table->setItem(visual, 2, hide);
+        SortableTableItem *show = new SortableTableItem;
+        show->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        show->setCheckState((!showIfNonEmpty && !header->isSectionHidden(logical)) ? Qt::Checked : Qt::Unchecked);
+        show->setToolTip(tr("Always show this column"));
+        table->setItem(visual, 2, show);
 
-        SortableTableItem *empty = new SortableTableItem;
-        empty->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-        empty->setCheckState(hideEmpty ? Qt::Checked : Qt::Unchecked);
-        empty->setToolTip(tr("Hide this column when no aircraft has a value; unchecked = always show"));
-        table->setItem(visual, 3, empty);
+        SortableTableItem *nonEmpty = new SortableTableItem;
+        nonEmpty->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        nonEmpty->setCheckState(showIfNonEmpty ? Qt::Checked : Qt::Unchecked);
+        nonEmpty->setToolTip(tr("Show this column only when at least one aircraft has a value"));
+        table->setItem(visual, 3, nonEmpty);
 
         // Hidden original order, so a third header click can restore it
         SortableTableItem *original = new SortableTableItem;
@@ -1855,7 +1855,7 @@ void ADSBDemodGUI::openColumnDialog()
         table->setItem(visual, 4, original);
     }
 
-    // Hide and Hide if empty are alternatives
+    // Show and Show if non-empty are alternatives; neither means always hidden
     connect(table, &QTableWidget::itemChanged, this, [table](QTableWidgetItem *item) {
         if ((item->column() == 2) || (item->column() == 3))
         {
@@ -1924,21 +1924,21 @@ void ADSBDemodGUI::openColumnDialog()
         table->blockSignals(true);
         for (int row = 0; row < table->rowCount(); row++)
         {
-            QTableWidgetItem *hide = table->item(row, 2);
-            QTableWidgetItem *empty = table->item(row, 3);
+            QTableWidgetItem *show = table->item(row, 2);
+            QTableWidgetItem *nonEmpty = table->item(row, 3);
             if (section == 2) {
                 if (chosen == selectAll) {
-                    hide->setCheckState(Qt::Checked);
-                    empty->setCheckState(Qt::Unchecked);
+                    show->setCheckState(Qt::Checked);
+                    nonEmpty->setCheckState(Qt::Unchecked);
                 } else {
-                    hide->setCheckState(Qt::Unchecked);
+                    show->setCheckState(Qt::Unchecked);
                 }
             } else {
                 if (chosen == selectAll) {
-                    empty->setCheckState(Qt::Checked);
-                    hide->setCheckState(Qt::Unchecked);
+                    nonEmpty->setCheckState(Qt::Checked);
+                    show->setCheckState(Qt::Unchecked);
                 } else {
-                    empty->setCheckState(Qt::Unchecked);
+                    nonEmpty->setCheckState(Qt::Unchecked);
                 }
             }
         }
@@ -1995,11 +1995,12 @@ void ADSBDemodGUI::openColumnDialog()
     for (int row = 0; row < table->rowCount(); row++)
     {
         int logical = table->item(row, 0)->data(Qt::UserRole).toInt();
-        bool hide = table->item(row, 2)->checkState() == Qt::Checked;
-        bool hideEmpty = table->item(row, 3)->checkState() == Qt::Checked;
+        bool show = table->item(row, 2)->checkState() == Qt::Checked;
+        bool showIfNonEmpty = table->item(row, 3)->checkState() == Qt::Checked;
+        bool hide = !show && !showIfNonEmpty;
 
         m_settings.m_columnIndexes[logical] = row;
-        m_settings.m_columnHideIfEmpty[logical] = hideEmpty;
+        m_settings.m_columnHideIfEmpty[logical] = showIfNonEmpty;
         ui->adsbData->setColumnHidden(logical, hide);
         if (!hide && (ui->adsbData->columnWidth(logical) <= 0)) {
             ui->adsbData->setColumnWidth(logical, 80);
