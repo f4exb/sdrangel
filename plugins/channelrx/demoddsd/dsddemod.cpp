@@ -70,6 +70,7 @@ const int DSDDemod::m_udpBlockSize = 512;
 DSDDemod::DSDDemod(DeviceAPI *deviceAPI) :
         ChannelAPI(m_channelIdURI, ChannelAPI::StreamSingleSink),
         m_deviceAPI(deviceAPI),
+        m_thread(nullptr),
         m_basebandSink(nullptr),
         m_running(false),
         m_basebandSampleRate(0),
@@ -188,12 +189,14 @@ void DSDDemod::start()
         m_basebandSink,
         &QObject::deleteLater
     );
+#ifdef __EMSCRIPTEN__
     QObject::connect(
         m_thread,
         &QThread::finished,
         m_thread,
         &QThread::deleteLater
     );
+#endif
 
     m_basebandSink->setScopeXYSink(m_scopeXYSink);
     m_basebandSink->setAMBEPort(m_connectedAMBEPort); // a fresh sink, the connection as before the stop
@@ -223,8 +226,12 @@ void DSDDemod::stop()
 
     qDebug() << "DSDDemod::stop";
     m_running = false;
-	m_thread->exit();
-	m_thread->wait();
+    m_thread->exit();
+#ifndef __EMSCRIPTEN__
+    m_thread->wait();
+    delete m_thread;
+#endif
+    m_thread = nullptr;
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }
 

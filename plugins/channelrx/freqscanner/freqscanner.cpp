@@ -173,12 +173,14 @@ void FreqScanner::start()
         m_basebandSink,
         &QObject::deleteLater
     );
+#ifdef __EMSCRIPTEN__
     QObject::connect(
         m_thread,
         &QThread::finished,
         m_thread,
         &QThread::deleteLater
     );
+#endif
 
     m_thread->start();
 
@@ -201,16 +203,18 @@ void FreqScanner::stop()
 
     qDebug("FreqScanner::stop");
     m_running = false;
+    if (m_basebandSink) {
+        // Keep the last known scanner rate before exiting m_thread: finished -> deleteLater
+        // frees m_basebandSink inside QThreadPrivate::finish() before wait() returns.
+        m_scannerSampleRate = m_basebandSink->getChannelSampleRate();
+        m_basebandSink = nullptr; // Freed by deleteLater when the thread finishes
+    }
     m_thread->exit();
 #ifndef __EMSCRIPTEN__
     m_thread->wait();
-    if (m_basebandSink) {
-        // Keep the last known scanner rate: a report requested after this stop
-        // falls back to it instead of a value that was never set.
-        m_scannerSampleRate = m_basebandSink->getChannelSampleRate();
-    }
-    m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    delete m_thread;
 #endif
+    m_thread = nullptr;
 }
 
 bool FreqScanner::handleMessage(const Message& cmd)
@@ -1359,12 +1363,14 @@ void FreqScanner::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& r
 
 void FreqScanner::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response)
 {
-    // stop() clears m_basebandSink after the worker thread is gone. A report can
-    // still be requested after that (for example by an MCP scan that reclaimed the
-    // scanner channel), so fall back to the last known scanner rate instead of
-    // dereferencing a null pointer.
-    response.getFreqScannerReport()->setChannelSampleRate(
-        m_basebandSink ? m_basebandSink->getChannelSampleRate() : m_scannerSampleRate);
+    // Lock m_mutex while reading m_basebandSink so stop() cannot tear it down mid-report.
+    // After stop() clears m_basebandSink, fall back to the cached scanner rate.
+    int channelSampleRate;
+    {
+        QMutexLocker m_lock(&m_mutex);
+        channelSampleRate = m_basebandSink ? m_basebandSink->getChannelSampleRate() : m_scannerSampleRate;
+    }
+    response.getFreqScannerReport()->setChannelSampleRate(channelSampleRate);
     response.getFreqScannerReport()->setScanState((int) m_state);
 
     QList<SWGSDRangel::SWGFreqScannerChannelState *> *list = response.getFreqScannerReport()->getChannelState();
@@ -1546,5 +1552,6 @@ void FreqScanner::notifyUpdateChannels(const QStringList& renameFrom, const QStr
 
 int FreqScanner::getChannelSampleRate() const
 {
+    QMutexLocker m_lock(&m_mutex);
     return m_basebandSink ? m_basebandSink->getChannelSampleRate() : 0;
 }
