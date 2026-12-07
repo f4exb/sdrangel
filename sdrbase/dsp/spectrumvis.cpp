@@ -807,20 +807,14 @@ void SpectrumVis::applySettings(const SpectrumSettings& settings, bool force)
         m_fftEngineSequence = fftFactory->getEngine(fftSize, false, &m_fft);
         m_powFFTMul = 1.0f / (fftSize * fftSize);
 
-        // Never shrink these buffers. Comparing with the previous setting is not the same as
-        // comparing with the buffer: going 8192 -> 64 -> 128 makes 128 larger than the previous
-        // setting while the buffer still holds 8192 elements, and resizing it down there leaves
-        // every other user of the buffer with the old size, which corrupts the heap.
-        if ((int) m_fftBuffer.size() < fftSize)
+        // Size the working buffers to the active FFT size. Shrinking a vector keeps its capacity,
+        // so this costs no allocation in the common case, and it keeps every size-based consumer
+        // (the feed copies and the math loops) working on the active samples only. Leaving the
+        // buffers at their largest size makes those loops process inactive data.
+        if (fftSize != m_settings.m_fftSize)
         {
             m_fftBuffer.resize(fftSize);
-        }
-        if ((int) m_powerSpectrum.size() < fftSize)
-        {
             m_powerSpectrum.resize(fftSize);
-        }
-        if ((int) m_mathMemory.size() < fftSize)
-        {
             m_mathMemory.resize(fftSize);
         }
     }
