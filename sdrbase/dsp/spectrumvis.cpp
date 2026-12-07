@@ -807,10 +807,20 @@ void SpectrumVis::applySettings(const SpectrumSettings& settings, bool force)
         m_fftEngineSequence = fftFactory->getEngine(fftSize, false, &m_fft);
         m_powFFTMul = 1.0f / (fftSize * fftSize);
 
-        if (fftSize > m_settings.m_fftSize)
+        // Never shrink these buffers. Comparing with the previous setting is not the same as
+        // comparing with the buffer: going 8192 -> 64 -> 128 makes 128 larger than the previous
+        // setting while the buffer still holds 8192 elements, and resizing it down there leaves
+        // every other user of the buffer with the old size, which corrupts the heap.
+        if ((int) m_fftBuffer.size() < fftSize)
         {
             m_fftBuffer.resize(fftSize);
+        }
+        if ((int) m_powerSpectrum.size() < fftSize)
+        {
             m_powerSpectrum.resize(fftSize);
+        }
+        if ((int) m_mathMemory.size() < fftSize)
+        {
             m_mathMemory.resize(fftSize);
         }
     }
