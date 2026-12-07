@@ -1681,6 +1681,9 @@ public:
 
     bool operator<(const QTableWidgetItem& other) const override
     {
+        if (column() == 1) {
+            return data(Qt::UserRole + 1).toInt() < other.data(Qt::UserRole + 1).toInt();
+        }
         if ((column() == 2) || (column() == 3)) {
             return checkState() < other.checkState();
         }
@@ -1793,6 +1796,30 @@ static QString columnCategory(int column)
     }
 }
 
+// Logical order of the categories in the chooser
+static int categoryRank(const QString& category)
+{
+    if (category == QStringLiteral("Identity & Registration")) {
+        return 1;
+    }
+    if (category == QStringLiteral("Position & Movement")) {
+        return 2;
+    }
+    if (category == QStringLiteral("Autopilot / Selected State")) {
+        return 3;
+    }
+    if (category == QStringLiteral("Flight & Route Info")) {
+        return 4;
+    }
+    if (category == QStringLiteral("Signal & Receiver Metrics")) {
+        return 5;
+    }
+    if (category == QStringLiteral("Weather & Derived")) {
+        return 6;
+    }
+    return 7;
+}
+
 // Choose, show/hide and order the table columns
 void ADSBDemodGUI::openColumnDialog()
 {
@@ -1833,6 +1860,7 @@ void ADSBDemodGUI::openColumnDialog()
         QString category = columnCategory(logical);
         SortableTableItem *categoryItem = new SortableTableItem(category);
         categoryItem->setFlags(categoryItem->flags() & ~Qt::ItemIsEditable);
+        categoryItem->setData(Qt::UserRole + 1, categoryRank(category));
         categoryItem->setToolTip(category);
         table->setItem(visual, 1, categoryItem);
 
