@@ -97,6 +97,14 @@ M17Demod::~M17Demod()
 	m_deviceAPI->removeChannelSinkAPI(this);
     m_deviceAPI->removeChannelSink(this, true);
     stop();
+
+    // stop() has normally cleared m_thread; this covers a thread that was left behind.
+    if (m_thread)
+    {
+        m_thread->quit();
+        m_thread->wait();
+        m_thread = nullptr;
+    }
 }
 
 void M17Demod::setDeviceAPI(DeviceAPI *deviceAPI)
@@ -128,6 +136,14 @@ void M17Demod::feed(const SampleVector::const_iterator& begin, const SampleVecto
 void M17Demod::start()
 {
     if (m_running) {
+        return;
+    }
+
+    // Never build a second worker thread over the top of a live one: the old thread stays
+    // parented to this object, is never stopped by anyone, and Qt aborts when it is destroyed
+    // while running.
+    if (m_thread) {
+        qWarning("M17Demod::start: worker thread already exists, not starting again");
         return;
     }
 
@@ -166,6 +182,7 @@ void M17Demod::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    m_thread = nullptr; // the QThread deletes itself through the finished -> deleteLater connection
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }
 

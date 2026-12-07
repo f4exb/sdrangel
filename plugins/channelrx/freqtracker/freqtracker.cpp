@@ -94,6 +94,14 @@ FreqTracker::~FreqTracker()
     m_deviceAPI->removeChannelSinkAPI(this);
     m_deviceAPI->removeChannelSink(this, true);
     stop();
+
+    // stop() has normally cleared m_thread; this covers a thread left behind.
+    if (m_thread)
+    {
+        m_thread->quit();
+        m_thread->wait();
+        m_thread = nullptr;
+    }
 }
 
 void FreqTracker::setDeviceAPI(DeviceAPI *deviceAPI)
@@ -125,6 +133,13 @@ void FreqTracker::feed(const SampleVector::const_iterator& begin, const SampleVe
 void FreqTracker::start()
 {
     if (m_running) {
+        return;
+    }
+
+    // Never build a second worker thread over a live one: the old thread stays parented to this
+    // object and nobody stops it, so Qt aborts when it is destroyed while running.
+    if (m_thread) {
+        qWarning("FreqTracker::start: worker thread already exists, not starting again");
         return;
     }
 
@@ -161,6 +176,7 @@ void FreqTracker::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    m_thread = nullptr; // the QThread deletes itself through the finished -> deleteLater connection
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }
 
