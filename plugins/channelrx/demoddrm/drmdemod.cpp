@@ -83,7 +83,10 @@ DRMDemod::DRMDemod(DeviceAPI *deviceAPI) :
 
 DRMDemod::~DRMDemod()
 {
-    if (m_basebandSink->isRunning()) {
+    // The thread can be running while the baseband sink has not yet flagged itself as running:
+    // a channel added and removed straight away hits that window, and Qt aborts the process with
+    // "QThread: Destroyed while thread is still running" if the thread is left alive here.
+    if (m_basebandSink->isRunning() || m_thread.isRunning()) {
         stop();
     }
 
