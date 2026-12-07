@@ -3578,13 +3578,18 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         deviceUISet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and input object
-        deviceUISet->m_deviceAPI->getSampleSource()->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
+        DeviceSampleSource *oldSource = deviceUISet->m_deviceAPI->getSampleSource();
+        oldSource->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
+        // Detach it from the engine before destroying it. The engine's source pointer is what the
+        // Web API reads from its own thread, so between the delete below and the new source being
+        // set, a status query would read freed memory (webapiadapter.cpp getDeviceSet()).
+        deviceUISet->m_deviceAPI->setSampleSource(nullptr);
 
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
         delete oldDeviceGUI;
         deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSourcePluginInstanceInput(deviceUISet->m_deviceAPI->getSampleSource());
+        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSourcePluginInstanceInput(oldSource);
         deviceUISet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
         sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
@@ -3625,12 +3630,14 @@ void MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Worksp
         deviceUISet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and output object
-        deviceUISet->m_deviceAPI->getSampleSink()->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        DeviceSampleSink *oldSink = deviceUISet->m_deviceAPI->getSampleSink();
+        oldSink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        deviceUISet->m_deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
         delete oldDeviceGUI;
         deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(deviceUISet->m_deviceAPI->getSampleSink());
+        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(oldSink);
         deviceUISet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
         sampleSinkCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
@@ -3671,12 +3678,14 @@ void MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
         deviceUISet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and output object
-        deviceUISet->m_deviceAPI->getSampleMIMO()->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        DeviceSampleMIMO *oldMIMO = deviceUISet->m_deviceAPI->getSampleMIMO();
+        oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        deviceUISet->m_deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
         DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
         deviceUISet->m_deviceGUI = nullptr;
         delete oldDeviceGUI;
         deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(deviceUISet->m_deviceAPI->getSampleMIMO());
+        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
 
         sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
         sampleMIMOCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
