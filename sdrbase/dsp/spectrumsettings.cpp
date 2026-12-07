@@ -736,7 +736,10 @@ void SpectrumSettings::updateFrom(const QStringList& keys, const SWGSDRangel::SW
 		{
 			m_spectrumMemory[i].m_display = swgSpectrumMemory->at(i)->getDisplay() != 0;
 			m_spectrumMemory[i].m_color = (QRgb) swgSpectrumMemory->at(i)->getColor();
-			m_spectrumMemory[i].m_label = *swgSpectrumMemory->at(i)->getLabel();
+			// label is optional in the request and is null when it is left out
+			if (swgSpectrumMemory->at(i)->getLabel()) {
+				m_spectrumMemory[i].m_label = *swgSpectrumMemory->at(i)->getLabel();
+			}
 		}
 	}
 
