@@ -29,7 +29,7 @@
 const PluginDescriptor DSEModPlugin::m_pluginDescriptor = {
     DSEMod::m_channelId,
     QStringLiteral("DSE Modulator"),
-    QStringLiteral("8.2.0"),
+    QStringLiteral("8.3.0"),
     QStringLiteral("(c) Jon Beniston, M7RCE"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,

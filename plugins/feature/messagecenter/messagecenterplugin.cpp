@@ -30,7 +30,7 @@
 const PluginDescriptor MessageCenterPlugin::m_pluginDescriptor = {
     MessageCenter::m_featureId,
     QStringLiteral("Message Center"),
-    QStringLiteral("8.1.0"),
+    QStringLiteral("8.3.0"),
     QStringLiteral("(c) Vasyl Samoilov"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,

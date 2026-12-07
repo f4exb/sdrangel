@@ -28,7 +28,7 @@
 const PluginDescriptor RadioPagingModPlugin::m_pluginDescriptor = {
     RadioPagingMod::m_channelId,
     QStringLiteral("Radio Paging Modulator"),
-    QStringLiteral("8.1.0"),
+    QStringLiteral("8.3.0"),
     QStringLiteral("(c) Vasyl Samoilov"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,

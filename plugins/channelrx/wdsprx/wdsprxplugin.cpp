@@ -33,7 +33,7 @@
 const PluginDescriptor WDSPRxPlugin::m_pluginDescriptor = {
     WDSPRx::m_channelId,
 	QStringLiteral("WDSP Receiver"),
-    QStringLiteral("8.0.0"),
+    QStringLiteral("8.3.0"),
 	QStringLiteral("(c) Edouard Griffiths, F4EXB"),
 	QStringLiteral("https://github.com/f4exb/sdrangel"),
 	true,
