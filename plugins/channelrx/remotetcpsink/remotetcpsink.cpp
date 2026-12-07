@@ -26,6 +26,7 @@
 #include <QThread>
 #include <QJsonDocument>
 #include <QEventLoop>
+#include <QTimer>
 
 #include "SWGChannelSettings.h"
 #include "SWGWorkspaceInfo.h"
@@ -90,13 +91,22 @@ RemoteTCPSink::~RemoteTCPSink()
 {
     qDebug("RemoteTCPSink::~RemoteTCPSink");
 
-    // Wait until remove listing request is finished
+    // Wait until remove listing request is finished, but not forever: an unreachable server
+    // leaves the reply pending, and this runs on the GUI thread, so an unbounded wait freezes
+    // the whole application.
     if (m_removeRequest && !m_removeRequest->isFinished())
     {
         qDebug() << "RemoteTCPSink::~RemoteTCPSink: Waiting for remove listing request to finish";
         QEventLoop loop;
+        QTimer::singleShot(3000, &loop, &QEventLoop::quit);
         connect(m_removeRequest, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();
+
+        if (!m_removeRequest->isFinished())
+        {
+            qWarning("RemoteTCPSink::~RemoteTCPSink: remove listing request did not finish, aborting it");
+            m_removeRequest->abort();
+        }
     }
 
     if (m_basebandSink->isRunning()) {
