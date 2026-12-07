@@ -1662,7 +1662,7 @@ void ADSBDemodGUI::adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, i
 {
     (void) oldVisualIndex;
     m_settings.m_columnIndexes[logicalIndex] = newVisualIndex;
-    if (!m_applyingColumnLayout && m_doApplySettings)
+    if (!m_applyingColumnLayout && m_doApplySettings && m_columnLayoutReady)
     {
         m_saveColumnLayoutTimer.start();
     }
@@ -1673,7 +1673,7 @@ void ADSBDemodGUI::adsbData_sectionResized(int logicalIndex, int oldSize, int ne
 {
     (void) oldSize;
     m_settings.m_columnSizes[logicalIndex] = newSize;
-    if (!m_applyingColumnLayout && m_doApplySettings)
+    if (!m_applyingColumnLayout && m_doApplySettings && m_columnLayoutReady)
     {
         m_saveColumnLayoutTimer.start();
     }
@@ -2195,6 +2195,7 @@ void ADSBDemodGUI::applyHideIfEmpty()
 void ADSBDemodGUI::loadColumnLayout()
 {
     applySavedColumnLayout();
+    m_columnLayoutReady = true;
     applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
 }
 
@@ -2234,11 +2235,16 @@ void ADSBDemodGUI::applySavedColumnLayout()
         m_settings.m_columnIndexes[i] = order[i].toInt();
         m_settings.m_columnHideIfEmpty[i] = (i < hideEmpty.count()) && (hideEmpty[i] == "1");
         bool hiddenColumn = (i < hidden.count()) && (hidden[i] == "1");
-        ui->adsbData->setColumnHidden(i, hiddenColumn);
         int width = (i < widths.count()) ? widths[i].toInt() : -1;
+
+        ui->adsbData->setColumnHidden(i, hiddenColumn);
+
         if (width > 0) {
             ui->adsbData->setColumnWidth(i, width);
         }
+
+        // 0 marks a column the user chose to hide; hide-if-empty must not change this
+        m_settings.m_columnSizes[i] = hiddenColumn ? 0 : (width > 0 ? width : ui->adsbData->columnWidth(i));
     }
 
     for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
@@ -2265,10 +2271,14 @@ void ADSBDemodGUI::saveColumnLayout()
 
     for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
     {
+        // Visibility is recorded from the settings, not from the header: hide-if-empty hides
+        // columns temporarily and that must never be saved as the user's choice.
+        const bool userHidden = m_settings.m_columnSizes[i] == 0;
+
         order << QString::number(m_settings.m_columnIndexes[i]);
-        hidden << (ui->adsbData->isColumnHidden(i) ? "1" : "0");
+        hidden << (userHidden ? "1" : "0");
         hideEmpty << (m_settings.m_columnHideIfEmpty[i] ? "1" : "0");
-        widths << QString::number(ui->adsbData->columnWidth(i));
+        widths << QString::number(userHidden ? 0 : ui->adsbData->columnWidth(i));
     }
 
     settings.setValue("order", order);
@@ -3059,6 +3069,7 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_speech(nullptr),
     m_progressDialog(nullptr),
     m_applyingColumnLayout(false),
+    m_columnLayoutReady(false),
     m_networkManager(nullptr)
 {
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -3217,6 +3228,12 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_saveColumnLayoutTimer.setSingleShot(true);
     m_saveColumnLayoutTimer.setInterval(500);
     connect(&m_saveColumnLayoutTimer, &QTimer::timeout, this, [this]() {
+        // Never write the layout back before the saved one has been applied: the column resizes
+        // that happen while the table is being built would otherwise overwrite it with defaults.
+        if (!m_columnLayoutReady) {
+            return;
+        }
+
         saveColumnLayout();
         applySettings(QStringList() << "columnIndexes" << "columnSizes");
     });
