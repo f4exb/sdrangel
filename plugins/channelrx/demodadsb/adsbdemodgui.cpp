@@ -1291,7 +1291,7 @@ void ADSBDemodGUI::removeAircraft(QHash<int, Aircraft *>::iterator& i, Aircraft 
         m_trackAircraft = nullptr;
     }
     if (m_highlightAircraft == aircraft) {
-        m_highlightAircraft = nullptr;
+        highlightAircraft(nullptr);
     }
 
     m_aircraftModel.removeAircraft(aircraft);
@@ -2140,10 +2140,14 @@ void ADSBDemodGUI::highlightAircraft(Aircraft *aircraft)
 {
     if (aircraft != m_highlightAircraft)
     {
-        // Hide photo of old aircraft
+        // Hide and clear the photo of the old aircraft
         ui->photoHeader->setVisible(false);
         ui->photoFlag->setVisible(false);
         ui->photo->setVisible(false);
+        ui->photoHeader->setText(QString());
+        ui->photoFlag->setPixmap(QPixmap());
+        ui->photo->setPixmap(QPixmap());
+        m_photoLink.clear();
         ui->flightDetails->setVisible(false);
         ui->aircraftDetails->setVisible(false);
         if (m_highlightAircraft)
