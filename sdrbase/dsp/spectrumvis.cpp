@@ -615,7 +615,9 @@ void SpectrumVis::processFFT(const Complex* fftOut, bool reorder, bool positiveO
         }
 
         // Calculate maximum value in spectrum
-        m_specMax = *std::max_element(&m_powerSpectrum[0], &m_powerSpectrum[m_settings.m_fftSize]);
+        // Range is taken from the vector's own iterators: indexing at m_fftSize is one past the end
+        // when the vector has been resized down to exactly the FFT size, which is undefined behaviour
+        m_specMax = *std::max_element(m_powerSpectrum.begin(), m_powerSpectrum.begin() + m_settings.m_fftSize);
 
         // Perform math operation on linear value
         if (m_settings.m_mathMode != SpectrumSettings::MathModeNone) {
