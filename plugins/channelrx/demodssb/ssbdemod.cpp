@@ -161,14 +161,6 @@ void SSBDemod::start()
         m_basebandSink,
         &QObject::deleteLater
     );
-#ifdef __EMSCRIPTEN__
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
-#endif
 
     m_thread->start();
 
@@ -192,10 +184,12 @@ void SSBDemod::stop()
     qDebug() << "SSBDemod::stop";
     m_running = false;
     m_thread->exit();
-#ifndef __EMSCRIPTEN__
     m_thread->wait();
-    delete m_thread;
-#endif
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_thread = nullptr;
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }

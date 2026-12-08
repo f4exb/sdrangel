@@ -133,9 +133,6 @@ void AMDemod::start()
     m_basebandSink->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSink, &QObject::deleteLater);
-#ifdef __EMSCRIPTEN__
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
-#endif
 
     m_basebandSink->reset();
     m_basebandSink->startWork();
@@ -159,10 +156,12 @@ void AMDemod::stop()
     qDebug("AMDemod::stop");
     m_running = false;
     m_thread->quit();
-#ifndef __EMSCRIPTEN__
     m_thread->wait();
-    delete m_thread;
-#endif
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_thread = nullptr;
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }
