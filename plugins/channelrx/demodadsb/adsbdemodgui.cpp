@@ -2115,14 +2115,15 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
 
     for (const QString& category : categories)
     {
-        // Shown / total, so the width of what is already on screen can be read at a glance
-        int shown = 0;
+        // Chosen / total. The count is the user's choice, not what the header happens to show:
+        // with Hide empty columns on, a chosen column that is empty right now is still chosen.
+        int chosen = 0;
         int total = 0;
         for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
             if (columnCategory(logical) == category) {
                 total++;
-                if (!ui->adsbData->isColumnHidden(logical)) {
-                    shown++;
+                if (m_settings.m_columnSizes[logical] != 0) {
+                    chosen++;
                 }
             }
         }
@@ -2131,7 +2132,7 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
         // category name is mangled ("Identity_Registration")
         QString categoryTitle = category;
         categoryTitle.replace("&", "&&");
-        categoryTitle += QStringLiteral(" (%1/%2)").arg(shown).arg(total);
+        categoryTitle += QStringLiteral(" (%1/%2)").arg(chosen).arg(total);
 
         categoryMenus.insert(category, menu.addMenu(categoryTitle));
     }
@@ -2145,17 +2146,28 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
             continue;
         }
 
-        QAction *action = categoryMenu->addAction(names[logical]);
+        // Three states are kept apart: the tick is the user's choice (a size of 0 means hidden),
+        // "(empty)" says the column has never carried a value, and whether it is on screen right
+        // now is left to Hide empty columns.
+        const bool hasData = m_columnsSeenWithData.contains(logical)
+                          || m_aircraftTableModel.columnHasData(logical);
+        const QString itemText = hasData ? names[logical]
+                                         : QStringLiteral("%1  (empty)").arg(names[logical]);
+
+        QAction *action = categoryMenu->addAction(itemText);
         action->setCheckable(true);
-        action->setChecked(!ui->adsbData->isColumnHidden(logical));
+        action->setChecked(m_settings.m_columnSizes[logical] != 0);
 
         if (!tips[logical].isEmpty()) {
             action->setToolTip(tips[logical]);
         }
 
         connect(action, &QAction::triggered, this, [this, logical](bool checked) {
+            // The tick is the choice, so it must survive Hide empty columns: the size decides,
+            // and hide-if-empty never touches a column whose size is 0.
+            const int width = ui->adsbData->columnWidth(logical);
+            m_settings.m_columnSizes[logical] = checked ? (width > 0 ? width : 80) : 0;
             ui->adsbData->setColumnHidden(logical, !checked);
-            m_settings.m_columnSizes[logical] = checked ? ui->adsbData->columnWidth(logical) : 0;
             saveColumnLayout();
             applySettings(QStringList() << "columnSizes");
         });
