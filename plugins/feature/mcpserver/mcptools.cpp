@@ -2483,9 +2483,22 @@ void MCPTools::registerDeviceSetTools()
                 }
                 catch (const MCPToolError& e)
                 {
-                    throw MCPToolError(QString("Device set %1 was created but the requested device could not be selected: %2. "
-                        "Use set_device on that device set, or remove_last_deviceset. Do not call add_deviceset again.")
-                        .arg(deviceSetIndex).arg(e.message));
+                    // Do not leave behind a device set the caller did not ask for: creating the
+                    // set and selecting the device are one operation from the caller's point of
+                    // view, and a rejected request should change nothing.
+                    const QString reason = e.message;
+                    const int removedBefore = m_events.m_deviceSetRemoved.loadAcquire();
+                    SWGSDRangel::SWGSuccessResponse removeResponse;
+                    SWGSDRangel::SWGErrorResponse removeError;
+                    removeError.init();
+
+                    if (m_adapter->instanceDeviceSetDelete(removeResponse, removeError) < 300) {
+                        waitFor([&]() { return m_events.m_deviceSetRemoved.loadAcquire() > removedBefore; });
+                    }
+
+                    throw MCPToolError(QString("The requested device could not be selected: %1. "
+                        "The device set created for it has been removed, so nothing was changed.")
+                        .arg(reason));
                 }
             }
 
