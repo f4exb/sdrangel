@@ -2572,7 +2572,11 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
         QMenu *categoryMenu = categoryMenus.value(rank, nullptr);
 
         if (categoryMenu == nullptr) {
-            categoryMenu = menu.addMenu(category);
+            // '&' introduces a keyboard mnemonic in Qt menu text, so it has to be doubled
+            // or the category name is mangled ("Identity_Registration")
+            QString categoryTitle = category;
+            categoryTitle.replace("&", "&&");
+            categoryMenu = menu.addMenu(categoryTitle);
             categoryMenus.insert(rank, categoryMenu);
         }
 
