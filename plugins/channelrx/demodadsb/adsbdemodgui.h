@@ -835,6 +835,8 @@ bool m_columnLayoutReady;           // The saved layout has been applied; only t
     bool applySavedColumnLayout();
     void applySettingsColumnLayout();
     void saveColumnLayout();
+    void columnMenuRequested(QPoint pos);
+    void applyColumnPreset(const QList<int>& columns, bool hideOthers);
     void loadColumnSurvey();
     void saveColumnSurvey();
     bool handleMessage(const Message& message);

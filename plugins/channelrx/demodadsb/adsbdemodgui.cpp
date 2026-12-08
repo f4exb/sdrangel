@@ -2554,6 +2554,147 @@ void ADSBDemodGUI::saveColumnLayout()
     settings.sync();
 }
 
+// Right click on the table header. This keeps the menu the plugin already had, rather than
+// adding a dialog, so the table behaves like the other tables in the application: columns
+// grouped by category, one hide-if-empty switch, and presets to start from.
+void ADSBDemodGUI::columnMenuRequested(QPoint pos)
+{
+    const QString *names = ADSBAircraftTableModel::columnNames();
+    const QString *tips = ADSBAircraftTableModel::columnTips();
+
+    QMenu menu(this);
+    QMap<int, QMenu*> categoryMenus;
+
+    for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+    {
+        const QString category = columnCategory(logical);
+        const int rank = categoryRank(category);
+        QMenu *categoryMenu = categoryMenus.value(rank, nullptr);
+
+        if (categoryMenu == nullptr) {
+            categoryMenu = menu.addMenu(category);
+            categoryMenus.insert(rank, categoryMenu);
+        }
+
+        QAction *action = categoryMenu->addAction(names[logical]);
+        action->setCheckable(true);
+        action->setChecked(!ui->adsbData->isColumnHidden(logical));
+
+        if (!tips[logical].isEmpty()) {
+            action->setToolTip(tips[logical]);
+        }
+
+        connect(action, &QAction::triggered, this, [this, logical](bool checked) {
+            ui->adsbData->setColumnHidden(logical, !checked);
+            m_settings.m_columnSizes[logical] = checked ? ui->adsbData->columnWidth(logical) : 0;
+            saveColumnLayout();
+            applySettings(QStringList() << "columnSizes");
+        });
+    }
+
+    menu.addSeparator();
+
+    QAction *hideEmpty = menu.addAction(tr("Hide empty columns"));
+    hideEmpty->setCheckable(true);
+    hideEmpty->setToolTip(tr("Show a column only when at least one aircraft has a value for it"));
+
+    bool anyHideEmpty = false;
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        anyHideEmpty = anyHideEmpty || m_settings.m_columnHideIfEmpty[i];
+    }
+    hideEmpty->setChecked(anyHideEmpty);
+
+    connect(hideEmpty, &QAction::triggered, this, [this](bool checked) {
+        for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+            m_settings.m_columnHideIfEmpty[i] = checked;
+        }
+        saveColumnLayout();
+        applyHideIfEmpty();
+        applySettings(QStringList() << "columnHideIfEmpty");
+    });
+
+    QMenu *presetsMenu = menu.addMenu(tr("Show columns for"));
+    QList<QPair<QString, QList<int>>> presets;
+
+    presets.append(qMakePair(
+        tr("Minimum - callsign, altitude, speed, track, squawk"),
+        QList<int>() << ADSB_COL_CALLSIGN << ADSB_COL_ALTITUDE << ADSB_COL_GROUND_SPEED
+                     << ADSB_COL_TRACK << ADSB_COL_SQUAWK));
+    presets.append(qMakePair(
+        tr("Tracking - minimum plus address, type, vertical rate, distance"),
+        QList<int>() << ADSB_COL_ICAO << ADSB_COL_CALLSIGN << ADSB_COL_TYPE << ADSB_COL_ALTITUDE
+                     << ADSB_COL_GROUND_SPEED << ADSB_COL_TRACK << ADSB_COL_VERTICALRATE << ADSB_COL_RANGE));
+    presets.append(qMakePair(
+        tr("Receiving - signal strength and frame count with the flight data"),
+        QList<int>() << ADSB_COL_ICAO << ADSB_COL_CALLSIGN << ADSB_COL_ALTITUDE << ADSB_COL_GROUND_SPEED
+                     << ADSB_COL_SQUAWK << ADSB_COL_RSSI << ADSB_COL_FRAMECOUNT << ADSB_COL_RANGE));
+    presets.append(qMakePair(
+        tr("Flight info - airline, route and status"),
+        QList<int>() << ADSB_COL_CALLSIGN << ADSB_COL_TYPE << ADSB_COL_AIRLINE << ADSB_COL_ALTITUDE
+                     << ADSB_COL_GROUND_SPEED << ADSB_COL_SQUAWK << ADSB_COL_FLIGHT_STATUS
+                     << ADSB_COL_DEP << ADSB_COL_ARR));
+
+    for (const auto& preset : presets)
+    {
+        QList<int> columns = preset.second;
+        QAction *action = presetsMenu->addAction(preset.first);
+        connect(action, &QAction::triggered, this, [this, columns]() { applyColumnPreset(columns, true); });
+    }
+
+    // Columns that have actually carried a value in this session: a starting point built from
+    // the traffic rather than from a guess.
+    QList<int> found = m_columnsSeenWithData.values();
+    std::sort(found.begin(), found.end());
+
+    QAction *foundAction = presetsMenu->addAction(
+        tr("Found data - %1 of %2 columns").arg(found.count()).arg(ADSBDEMOD_COLUMNS));
+    foundAction->setEnabled(!found.isEmpty());
+    foundAction->setToolTip(tr("Columns that have held a value since the tally was last reset"));
+    connect(foundAction, &QAction::triggered, this, [this, found]() { applyColumnPreset(found, true); });
+
+    menu.exec(ui->adsbData->horizontalHeader()->viewport()->mapToGlobal(pos));
+}
+
+// Show the given columns in this order and hide the rest. Order and sizes are written into
+// the settings first, then applied the same way a saved layout is, so there is one code path.
+void ADSBDemodGUI::applyColumnPreset(const QList<int>& columns, bool hideOthers)
+{
+    QSet<int> chosen;
+    int visual = 0;
+
+    for (int logical : columns)
+    {
+        if ((logical < 0) || (logical >= ADSBDEMOD_COLUMNS) || chosen.contains(logical)) {
+            continue;
+        }
+
+        chosen.insert(logical);
+        m_settings.m_columnIndexes[logical] = visual++;
+        ui->adsbData->setColumnHidden(logical, false);
+
+        if (ui->adsbData->columnWidth(logical) <= 0) {
+            ui->adsbData->setColumnWidth(logical, 80);
+        }
+
+        m_settings.m_columnSizes[logical] = ui->adsbData->columnWidth(logical);
+    }
+
+    if (hideOthers)
+    {
+        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+        {
+            if (!chosen.contains(logical)) {
+                m_settings.m_columnIndexes[logical] = visual++;
+                m_settings.m_columnSizes[logical] = 0;
+            }
+        }
+    }
+
+    applySettingsColumnLayout();
+    saveColumnLayout();
+    applySettings(QStringList() << "columnIndexes" << "columnSizes");
+}
+
 void ADSBDemodGUI::on_spb_currentIndexChanged(int value)
 {
     m_settings.m_samplesPerBit = (value + 1) * 2;
@@ -3480,15 +3621,9 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     // Get signals when columns change
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionMoved(int, int, int)), SLOT(adsbData_sectionMoved(int, int, int)));
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionResized(int, int, int)), SLOT(adsbData_sectionResized(int, int, int)));
-    // Column chooser button
-    QToolButton *columnsButton = new QToolButton(this);
-    columnsButton->setText(tr("CO"));
-    columnsButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    columnsButton->setAutoRaise(true);
-    columnsButton->setFixedSize(24, 20);
-    columnsButton->setToolTip(tr("Choose, show/hide and order the table columns"));
-    connect(columnsButton, &QToolButton::clicked, this, &ADSBDemodGUI::openColumnDialog);
-    ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->displaySettings) + 1, columnsButton);
+    // Right click on the header: choose, group and preset the columns
+    ui->adsbData->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->adsbData->horizontalHeader(), &QHeaderView::customContextMenuRequested, this, &ADSBDemodGUI::columnMenuRequested);
     m_hideEmptyTimer.setInterval(1000);
     connect(&m_hideEmptyTimer, &QTimer::timeout, this, &ADSBDemodGUI::applyHideIfEmpty);
     m_hideEmptyTimer.start();
