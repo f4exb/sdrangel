@@ -667,7 +667,7 @@ void GLSpectrumGUI::on_load_clicked(bool checked)
 {
     (void) checked;
 
-    QString filename = QFileDialog::getSaveFileName(this, "Select file to read data from", "", "*.csv");
+    QString filename = QFileDialog::getOpenFileName(this, "Select file to read data from", "", "*.csv");
     if (!filename.isEmpty())
     {
         QFile file(filename);
