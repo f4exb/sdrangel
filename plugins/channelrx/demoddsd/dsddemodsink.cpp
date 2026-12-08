@@ -450,6 +450,7 @@ void DSDDemodSink::processFrame(const DSDVoiceFrame& frame)
 
     if (frame.m_rate == DSDVoiceFrame::RateCodec23200)
     {
+#ifdef DSDDEMOD_HAS_CODEC2
         // M17: Codec2 3200, 160 samples at 8 kHz, linked in rather than loaded
         float audio[DSDVocoderCodec2::m_samplesPerFrame];
 
@@ -462,6 +463,9 @@ void DSDDemodSink::processFrame(const DSDVoiceFrame& frame)
         m_noVocoderText.clear();
         detectDTMF(stream, audio, DSDVocoderCodec2::m_samplesPerFrame);
         outputAudio(stream, index, audio, DSDVocoderCodec2::m_samplesPerFrame, DSDVocoderCodec2::m_sampleRate);
+#else
+        m_noVocoderText = "voice unavailable: Codec2 not installed";
+#endif
         return;
     }
 

@@ -21,7 +21,6 @@ set(moddse_SOURCES
     dsemodvocodermbelib.cpp
     dsemodvocoderopus.cpp
     dsemodvocodervocos.cpp
-    dsemodvocodercodec2.cpp
     dsemodangel61.cpp
     dsemodchannelaccess.cpp
     dsemodlivedtmf.cpp
@@ -57,7 +56,6 @@ set(moddse_HEADERS
     dsemodvocodermbelib.h
     dsemodvocoderopus.h
     dsemodvocodervocos.h
-    dsemodvocodercodec2.h
     dsemodangel61.h
     dsemodlivedtmf.h
     dsemodangel61data.h
@@ -75,6 +73,11 @@ set(moddse_HEADERS
     dsemodsettings.h
     dsemodwebapiadapter.h
 )
+
+if(CODEC2_FOUND)
+    list(APPEND moddse_SOURCES dsemodvocodercodec2.cpp)
+    list(APPEND moddse_HEADERS dsemodvocodercodec2.h)
+endif()
 
 include_directories(
     ${CODEC2_INCLUDE_DIR}
@@ -125,6 +128,10 @@ target_link_libraries(${TARGET_NAME} PRIVATE
     ${CODEC2_LIBRARIES}
 )
 target_include_directories(${TARGET_NAME} PRIVATE ${DSDDEMOD_DIR})
+
+if(CODEC2_FOUND)
+    target_compile_definitions(${TARGET_NAME} PRIVATE DSEMOD_HAS_CODEC2)
+endif()
 
 if(CODEC2_EXTERNAL)
     add_dependencies(${TARGET_NAME} codec2)
