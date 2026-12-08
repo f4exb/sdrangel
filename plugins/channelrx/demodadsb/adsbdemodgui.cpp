@@ -1661,8 +1661,13 @@ void ADSBDemodGUI::adsbData_doubleClicked(const QModelIndex& modelIndex)
 void ADSBDemodGUI::adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, int newVisualIndex)
 {
     (void) oldVisualIndex;
+    // While a layout is being applied the moves are ours; taking them as the user's would
+    // record the intermediate order rather than the one asked for.
+    if (m_applyingColumnLayout) {
+        return;
+    }
     m_settings.m_columnIndexes[logicalIndex] = newVisualIndex;
-    if (!m_applyingColumnLayout && m_doApplySettings && m_columnLayoutReady)
+    if (m_doApplySettings && m_columnLayoutReady)
     {
         m_saveColumnLayoutTimer.start();
     }
@@ -1672,8 +1677,16 @@ void ADSBDemodGUI::adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, i
 void ADSBDemodGUI::adsbData_sectionResized(int logicalIndex, int oldSize, int newSize)
 {
     (void) oldSize;
+
+    // A size of zero means the column was hidden, by hide-if-empty or by applying a layout;
+    // it is not a width the user chose. Recording it turned "hidden at the moment" into "the
+    // user hid this", so a saved layout quietly lost columns between runs.
+    if (m_applyingColumnLayout || (newSize == 0)) {
+        return;
+    }
+
     m_settings.m_columnSizes[logicalIndex] = newSize;
-    if (!m_applyingColumnLayout && m_doApplySettings && m_columnLayoutReady)
+    if (m_doApplySettings && m_columnLayoutReady)
     {
         m_saveColumnLayoutTimer.start();
     }
@@ -2260,6 +2273,13 @@ void ADSBDemodGUI::applyColumnPreset(const QList<int>& columns, bool hideOthers)
 {
     QSet<int> chosen;
     int visual = 0;
+
+    // A preset is an explicit statement of what to show, so it overrides Hide empty columns:
+    // otherwise applying "Flight info" with hide-empty on collapses straight back to the few
+    // columns that happen to have data, which reads as the preset doing nothing.
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        m_settings.m_columnHideIfEmpty[i] = false;
+    }
 
     for (int logical : columns)
     {
