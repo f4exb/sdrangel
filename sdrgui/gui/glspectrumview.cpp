@@ -824,13 +824,17 @@ void GLSpectrumView::setScrolling(bool enabled, int length)
     {
         while (m_spectrumBuffer.size() > (std::size_t) length)
         {
-            if (m_currentSpectrum == m_spectrumBuffer.takeFirst().m_spectrum) {
+            // Take the element once: comparing with one element and freeing the next left
+            // m_currentSpectrum dangling whenever the current spectrum was the one freed,
+            // and it was freed a second time by clearSpectrumBuffer().
+            Spectrum spectrumData = m_spectrumBuffer.takeFirst();
+            if (m_currentSpectrum == spectrumData.m_spectrum) {
                 m_currentSpectrum = nullptr;
             }
-            delete[] m_spectrumBuffer.takeFirst().m_spectrum;
+            delete[] spectrumData.m_spectrum;
         }
     }
-    m_spectrumBuffer.resize(length);
+    m_spectrumBuffer.resize(length); // capacity: append() takes the modulo of it
     m_spectrumBufferMaxSize = length;
     m_scrollBarEnabled = enabled;
 }

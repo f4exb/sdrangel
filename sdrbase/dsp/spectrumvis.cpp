@@ -615,7 +615,9 @@ void SpectrumVis::processFFT(const Complex* fftOut, bool reorder, bool positiveO
         }
 
         // Calculate maximum value in spectrum
-        m_specMax = *std::max_element(&m_powerSpectrum[0], &m_powerSpectrum[m_settings.m_fftSize]);
+        // Range is taken from the vector's own iterators: indexing at m_fftSize is one past the end
+        // when the vector has been resized down to exactly the FFT size, which is undefined behaviour
+        m_specMax = *std::max_element(m_powerSpectrum.begin(), m_powerSpectrum.begin() + m_settings.m_fftSize);
 
         // Perform math operation on linear value
         if (m_settings.m_mathMode != SpectrumSettings::MathModeNone) {
@@ -805,7 +807,11 @@ void SpectrumVis::applySettings(const SpectrumSettings& settings, bool force)
         m_fftEngineSequence = fftFactory->getEngine(fftSize, false, &m_fft);
         m_powFFTMul = 1.0f / (fftSize * fftSize);
 
-        if (fftSize > m_settings.m_fftSize)
+        // Size the working buffers to the active FFT size. Shrinking a vector keeps its capacity,
+        // so this costs no allocation in the common case, and it keeps every size-based consumer
+        // (the feed copies and the math loops) working on the active samples only. Leaving the
+        // buffers at their largest size makes those loops process inactive data.
+        if (fftSize != m_settings.m_fftSize)
         {
             m_fftBuffer.resize(fftSize);
             m_powerSpectrum.resize(fftSize);
