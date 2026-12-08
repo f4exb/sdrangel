@@ -831,7 +831,8 @@ bool m_columnLayoutReady;           // The saved layout has been applied; only t
     void applyAllSettings();
     void displaySettings(const QStringList& settingsKeys, bool force);
     void loadColumnLayout();
-    void applySavedColumnLayout();
+    bool applySavedColumnLayout();
+    void applySettingsColumnLayout();
     void saveColumnLayout();
     bool handleMessage(const Message& message);
     void makeUIConnections();

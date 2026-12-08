@@ -2194,15 +2194,22 @@ void ADSBDemodGUI::applyHideIfEmpty()
 // Load the column layout saved in the application settings
 void ADSBDemodGUI::loadColumnLayout()
 {
-    applySavedColumnLayout();
+    // Prefer the user's saved layout. With none - the first run of a build that keeps one, or
+    // cleared settings - keep the layout the configuration carries instead of resetting the
+    // table to its default order.
+    if (!applySavedColumnLayout()) {
+        applySettingsColumnLayout();
+    }
+
     m_columnLayoutReady = true;
     applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
 }
 
 // Apply the layout held in the application settings. This is used both at start-up and whenever a
 // preset or configuration is applied, so a configuration reload cannot undo the user's choice of
-// columns and their order.
-void ADSBDemodGUI::applySavedColumnLayout()
+// columns and their order. Returns false when there is no usable layout to apply, in which case
+// the caller falls back to the one the settings message carries.
+bool ADSBDemodGUI::applySavedColumnLayout()
 {
     QSettings settings;
     settings.beginGroup("ADSBDemodColumns");
@@ -2213,7 +2220,7 @@ void ADSBDemodGUI::applySavedColumnLayout()
     settings.endGroup();
 
     if (order.count() != ADSBDEMOD_COLUMNS) {
-        return;
+        return false;
     }
 
     // Reject a corrupt layout rather than feeding bad indexes to moveSection
@@ -2222,7 +2229,7 @@ void ADSBDemodGUI::applySavedColumnLayout()
     {
         int visual = order[i].toInt();
         if ((visual < 0) || (visual >= ADSBDEMOD_COLUMNS) || seen[visual]) {
-            return;
+            return false;
         }
         seen[visual] = true;
     }
@@ -2257,6 +2264,45 @@ void ADSBDemodGUI::applySavedColumnLayout()
 
     m_applyingColumnLayout = false;
     applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
+
+    return true;
+}
+
+// Apply the layout the settings message carries: the one a preset or configuration was saved with.
+// Used when there is no saved user layout, and it is applied the way it was before the layout
+// became a user preference.
+void ADSBDemodGUI::applySettingsColumnLayout()
+{
+    // Reject a corrupt order rather than feeding duplicate indexes to moveSection
+    bool seen[ADSBDEMOD_COLUMNS] = {false};
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        int visual = m_settings.m_columnIndexes[i];
+        if ((visual < 0) || (visual >= ADSBDEMOD_COLUMNS) || seen[visual]) {
+            return;
+        }
+        seen[visual] = true;
+    }
+
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    m_applyingColumnLayout = true;
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        const bool hidden = m_settings.m_columnSizes[i] == 0;
+
+        ui->adsbData->setColumnHidden(i, hidden);
+
+        if (m_settings.m_columnSizes[i] > 0) {
+            ui->adsbData->setColumnWidth(i, m_settings.m_columnSizes[i]);
+        }
+
+        if (header->visualIndex(i) != m_settings.m_columnIndexes[i]) {
+            header->moveSection(header->visualIndex(i), m_settings.m_columnIndexes[i]);
+        }
+    }
+
+    m_applyingColumnLayout = false;
 }
 
 // Save the column layout in the application settings
@@ -3336,6 +3382,12 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
 
 ADSBDemodGUI::~ADSBDemodGUI()
 {
+    // Keep the arrangement the user left behind: the debounced save only runs after a drag, so
+    // without this a layout applied from a configuration would never become the saved one.
+    if (m_columnLayoutReady) {
+        saveColumnLayout();
+    }
+
     m_adsbDemod->setMessageQueueToGUI(nullptr);
     disconnect(&MainCore::instance()->getSettings(), &MainSettings::preferenceChanged, this, &ADSBDemodGUI::preferenceChanged);
     if (m_templateServer)
@@ -3483,10 +3535,13 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
     }
 
     // Order and size columns. The column layout is a user preference kept in the application
-    // settings, so a preset or configuration reload must not undo it.
+    // settings, so a preset or configuration reload must not undo it. Without a saved preference
+    // the configuration's layout is kept, as it was before.
     if (!m_applyingColumnLayout && (settingsKeys.contains("columnSizes") || settingsKeys.contains("columnIndexes") || force))
     {
-        applySavedColumnLayout();
+        if (!applySavedColumnLayout()) {
+            applySettingsColumnLayout();
+        }
     }
 
     // Only update airports on map if settings have changed
