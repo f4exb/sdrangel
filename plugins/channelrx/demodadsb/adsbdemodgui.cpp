@@ -1887,6 +1887,9 @@ void ADSBDemodGUI::openColumnDialog()
     }
     schemeCombo->setToolTip(tr("Replace the lists with a ready made column set; nothing is applied until Save or OK"));
     schemeLayout->addWidget(schemeCombo);
+    QPushButton *resetTallyButton = new QPushButton(tr("Reset tally"), &dialog);
+    resetTallyButton->setToolTip(tr("Forget which columns have been seen; the tally starts again"));
+    schemeLayout->addWidget(resetTallyButton);
     QLabel *schemeHint = new QLabel(tr("Pick a starting set, then adjust the lists below"), &dialog);
     schemeHint->setWordWrap(true);
     schemeLayout->addWidget(schemeHint, 1);
@@ -2152,41 +2155,64 @@ void ADSBDemodGUI::openColumnDialog()
         {
             // Survey the table rather than a fixed list: most ADS-B message types never carry
             // the aircraft state, weather or route fields, so a hand-written set is mostly
-            // blank columns. Use everything seen this session plus what is there right now.
+            // blank columns. Everything seen since the tally was last reset counts, plus whatever
+            // is there right now.
             //
-            // Order it for the user: category first (identity, movement, state, signal), then by
-            // how many aircraft carry a value, so a column filled for every aircraft comes
-            // before one that turned up once.
-            QList<QPair<int, int>> candidates;
+            // The order the user already has is kept. Columns already displayed stay where they
+            // are, columns that have never held a value are dropped, and anything newly found is
+            // appended, fullest first within its category. Re-running the scheme adds to a layout
+            // instead of replacing the sorting that was done by hand.
+            QList<int> ranked;
+            int fillCounts[ADSBDEMOD_COLUMNS];
 
             for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
             {
-                if (m_columnsSeenWithData.contains(logical) || m_aircraftTableModel.columnHasData(logical)) {
-                    candidates.append(qMakePair(logical, m_aircraftTableModel.columnFillCount(logical)));
+                if (!m_columnsSeenWithData.contains(logical) && !m_aircraftTableModel.columnHasData(logical)) {
+                    fillCounts[logical] = 0;
+                    continue;
                 }
+
+                ranked.append(logical);
+                fillCounts[logical] = m_aircraftTableModel.columnFillCount(logical);
             }
 
-            std::sort(candidates.begin(), candidates.end(), [&](const QPair<int, int>& a, const QPair<int, int>& b) {
-                const int rankA = categoryRank(columnCategory(a.first));
-                const int rankB = categoryRank(columnCategory(b.first));
+            std::sort(ranked.begin(), ranked.end(), [&](int a, int b) {
+                const int rankA = categoryRank(columnCategory(a));
+                const int rankB = categoryRank(columnCategory(b));
 
                 if (rankA != rankB) {
                     return rankA < rankB;
                 }
-                if (a.second != b.second) {
-                    return a.second > b.second;
+                if (fillCounts[a] != fillCounts[b]) {
+                    return fillCounts[a] > fillCounts[b];
                 }
-                return QString::localeAwareCompare(names[a.first], names[b.first]) < 0;
+                return QString::localeAwareCompare(names[a], names[b]) < 0;
             });
 
+            QSet<int> withData;
+            for (int logical : ranked) {
+                withData.insert(logical);
+            }
+
             columns.clear();
-            for (const QPair<int, int>& candidate : candidates) {
-                columns.append(candidate.first);
+
+            for (int row = 0; row < shown->count(); row++)
+            {
+                int logical = shown->item(row)->data(Qt::UserRole).toInt();
+                if (withData.contains(logical)) {
+                    columns.append(logical);
+                }
+            }
+
+            for (int logical : ranked)
+            {
+                if (!columns.contains(logical)) {
+                    columns.append(logical);
+                }
             }
 
             if (columns.isEmpty()) {
-                schemeHint->setText(tr("Nothing has been received yet in this session - leave it "
-                                       "running and try again"));
+                schemeHint->setText(tr("Nothing has been received yet - leave it running and try again"));
                 return;
             }
         }
@@ -2214,7 +2240,8 @@ void ADSBDemodGUI::openColumnDialog()
 
         rebuildAvailable();
         schemeHint->setText(scheme.foundData
-            ? tr("%1 of %2 columns have had a value this session").arg(shown->count()).arg(ADSBDEMOD_COLUMNS)
+            ? tr("%1 of %2 columns have been seen since the tally was reset; your order is kept")
+                  .arg(shown->count()).arg(ADSBDEMOD_COLUMNS)
             : scheme.description);
     };
 
@@ -2222,6 +2249,12 @@ void ADSBDemodGUI::openColumnDialog()
         if (index > 0) {
             applyScheme(index - 1);
         }
+    });
+
+    connect(resetTallyButton, &QPushButton::clicked, &dialog, [&]() {
+        m_columnsSeenWithData.clear();
+        saveColumnSurvey();
+        schemeHint->setText(tr("Tally cleared - columns are recorded again as data arrives"));
     });
 
     auto commit = [&]() {
@@ -2287,6 +2320,43 @@ void ADSBDemodGUI::openColumnDialog()
 }
 
 // Hide columns marked Hide if empty that have no data, show them when data arrives
+// Columns seen with data are remembered across runs: the answer is only worth having after a
+// long run, and restarting the application should not throw it away.
+void ADSBDemodGUI::loadColumnSurvey()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    QStringList seen = settings.value("seenWithData").toStringList();
+    settings.endGroup();
+
+    for (const QString& entry : seen)
+    {
+        bool ok = false;
+        int column = entry.toInt(&ok);
+
+        if (ok && (column >= 0) && (column < ADSBDEMOD_COLUMNS)) {
+            m_columnsSeenWithData.insert(column);
+        }
+    }
+}
+
+void ADSBDemodGUI::saveColumnSurvey()
+{
+    QList<int> columns = m_columnsSeenWithData.values();
+    std::sort(columns.begin(), columns.end());
+
+    QStringList seen;
+    for (int column : columns) {
+        seen << QString::number(column);
+    }
+
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    settings.setValue("seenWithData", seen);
+    settings.endGroup();
+    settings.sync();
+}
+
 void ADSBDemodGUI::applyHideIfEmpty()
 {
     m_applyingColumnLayout = true;
@@ -2295,16 +2365,23 @@ void ADSBDemodGUI::applyHideIfEmpty()
     // visible: the selection can then be checked without a working receiver.
     const bool tableEmpty = ui->adsbData->model()->rowCount() == 0;
 
-    // Remember every column that has had a value at least once this session. A table only holds
-    // the aircraft currently heard, so a snapshot misses whatever passed earlier; over a long run
-    // this is what shows which of the 78 columns the decoder actually fills in.
+    // Remember every column that has had a value at least once. A table only holds the aircraft
+    // currently heard, so a snapshot misses whatever passed earlier; over a long run this is what
+    // shows which of the 78 columns the decoder actually fills in. Kept across runs.
     if (!tableEmpty)
     {
+        bool grown = false;
+
         for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
         {
             if (!m_columnsSeenWithData.contains(column) && m_aircraftTableModel.columnHasData(column)) {
                 m_columnsSeenWithData.insert(column);
+                grown = true;
             }
+        }
+
+        if (grown) {
+            saveColumnSurvey();
         }
     }
 
@@ -3264,6 +3341,8 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_helpURL = "plugins/channelrx/demodadsb/readme.md";
     RollupContents *rollupContents = getRollupContents();
 	ui->setupUi(rollupContents);
+
+    loadColumnSurvey();
 
     ui->statsTable->setItemDelegate(new FastItemDelegate(ui->statsTable));
     ui->statsTable->setHorizontalHeader(new FastHeaderView(Qt::Horizontal, ui->statsTable));
