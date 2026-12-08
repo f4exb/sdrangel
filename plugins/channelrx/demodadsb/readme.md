@@ -430,7 +430,9 @@ The table displays the decoded ADS-B and Mode S data for each aircraft along sid
 If an ADS-B frame has not been received from an aircraft for 60 seconds, the aircraft is removed from the table and map. This timeout can be adjusted in the Display Settings dialog.
 
 * Single clicking in a cell will highlight the row and the corresponding aircraft information box on the map will be coloured orange, rather than blue.
-* Right clicking on the table header will open a menu allowing you to select which columns are visible.
+* Right clicking on the table header opens a menu for choosing the columns. Each category of column is a submenu, with the number of columns shown out of the total in that category, and a tick beside each column on display.
+* The end of that menu has **Hide empty columns**, which shows a column only when at least one aircraft has a value for it, and **Show columns for**, which replaces the current set with a ready made one: a minimum set, a tracking set, a receiving set, a flight information set, or **Found data**, the columns that have actually carried a value since the tally was last reset. Applying a preset sets the order too; after that the order can be changed by dragging.
+* The found data tally is kept between runs, so it improves with use. **Reset found-data tally** in the same menu clears it, after asking.
 * To reorder the columns, left click and drag left or right a column header.
 * Left click on a header to sort the table by the data in that column.
 * Double clicking in an ICAO ID cell will open a Web browser and search for the corresponding aircraft on https://www.planespotters.net/

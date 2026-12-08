@@ -838,7 +838,7 @@ bool m_columnLayoutReady;           // The saved layout has been applied; only t
     void columnMenuRequested(QPoint pos);
     void applyColumnPreset(const QList<int>& columns, bool hideOthers);
     void loadColumnSurvey();
-    void saveColumnSurvey();
+    void saveColumnSurvey(bool allowEmpty = false);
     bool handleMessage(const Message& message);
     void makeUIConnections();
     void updateAbsoluteCenterFrequency();
@@ -900,7 +900,6 @@ private slots:
     void adsbData_doubleClicked(const QModelIndex& index);
     void adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, int newVisualIndex);
     void adsbData_sectionResized(int logicalIndex, int oldSize, int newSize);
-    void openColumnDialog();
     void applyHideIfEmpty();
     void on_spb_currentIndexChanged(int value);
     void on_demodModeS_clicked(bool checked);

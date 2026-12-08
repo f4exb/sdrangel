@@ -1828,506 +1828,23 @@ static int categoryRank(const QString& category)
     return 7;
 }
 
-// Choose, show/hide and order the table columns
-void ADSBDemodGUI::openColumnDialog()
-{
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Aircraft table columns"));
-    dialog.setMinimumSize(800, 600);
-
-    QVBoxLayout *layout = new QVBoxLayout(&dialog);
-
-    QLabel *hint = new QLabel(
-        tr("Move columns to the right to display them. The right hand list is the order they appear "
-           "in the aircraft table; it is never sorted, only moved up and down. Tick a column there to "
-           "show it only when at least one aircraft has a value for it."),
-        &dialog
-    );
-    hint->setWordWrap(true);
-    layout->addWidget(hint);
-
-    // Named column schemes. The column sets follow what the common ADS-B viewers show: tar1090
-    // and ADS-B Exchange both lead with callsign, altitude, speed and track, with squawk and
-    // distance next, so those make up the minimum set.
-    struct ColumnScheme
-    {
-        QString name;
-        QString description;
-        QList<int> columns;
-        bool foundData;         // Build the list from the columns the table currently has values for
-    };
-
-    const QList<ColumnScheme> schemes = {
-        { tr("Found data"),
-          tr("Only the columns that have a value for at least one aircraft right now"),
-          {}, true },
-        { tr("Minimum"),
-          tr("Callsign, altitude, speed, track, squawk - the set the web viewers lead with"),
-          { ADSB_COL_CALLSIGN, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED, ADSB_COL_TRACK, ADSB_COL_SQUAWK }, false },
-        { tr("Tracking"),
-          tr("Minimum plus ICAO address, type, vertical rate and distance"),
-          { ADSB_COL_ICAO, ADSB_COL_CALLSIGN, ADSB_COL_TYPE, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED,
-            ADSB_COL_TRACK, ADSB_COL_VERTICALRATE, ADSB_COL_RANGE }, false },
-        { tr("Receiving"),
-          tr("What the receiver is hearing: signal strength and frame count with the flight data"),
-          { ADSB_COL_ICAO, ADSB_COL_CALLSIGN, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED, ADSB_COL_SQUAWK,
-            ADSB_COL_RSSI, ADSB_COL_FRAMECOUNT, ADSB_COL_RANGE }, false },
-        { tr("Flight info"),
-          tr("Airline, route and status, for spotting"),
-          { ADSB_COL_CALLSIGN, ADSB_COL_TYPE, ADSB_COL_AIRLINE, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED,
-            ADSB_COL_SQUAWK, ADSB_COL_FLIGHT_STATUS, ADSB_COL_DEP, ADSB_COL_ARR }, false }
-    };
-
-    QHBoxLayout *schemeLayout = new QHBoxLayout();
-    schemeLayout->addWidget(new QLabel(tr("Layout:"), &dialog));
-    QComboBox *schemeCombo = new QComboBox(&dialog);
-    schemeCombo->addItem(tr("Custom (current)"));
-    for (const ColumnScheme& scheme : schemes) {
-        schemeCombo->addItem(scheme.name);
-    }
-    schemeCombo->setToolTip(tr("Replace the lists with a ready made column set; nothing is applied until Save or OK"));
-    schemeLayout->addWidget(schemeCombo);
-    QPushButton *resetTallyButton = new QPushButton(tr("Reset tally"), &dialog);
-    resetTallyButton->setToolTip(tr("Forget which columns have been seen; the tally starts again"));
-    schemeLayout->addWidget(resetTallyButton);
-    QLabel *schemeHint = new QLabel(tr("Pick a starting set, then adjust the lists below"), &dialog);
-    schemeHint->setWordWrap(true);
-    schemeLayout->addWidget(schemeHint, 1);
-    layout->addLayout(schemeLayout);
-
-    QHBoxLayout *listsLayout = new QHBoxLayout();
-
-    QVBoxLayout *availableLayout = new QVBoxLayout();
-    QHBoxLayout *availableHeader = new QHBoxLayout();
-    availableHeader->addWidget(new QLabel(tr("Available columns:"), &dialog));
-    availableHeader->addStretch();
-    availableHeader->addWidget(new QLabel(tr("Sort by:"), &dialog));
-    QComboBox *sortCombo = new QComboBox(&dialog);
-    sortCombo->addItem(tr("Category"));
-    sortCombo->addItem(tr("Name"));
-    sortCombo->addItem(tr("Default order"));
-    availableHeader->addWidget(sortCombo);
-    availableLayout->addLayout(availableHeader);
-    QListWidget *available = new QListWidget(&dialog);
-    available->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    availableLayout->addWidget(available, 1);
-    listsLayout->addLayout(availableLayout, 1);
-
-    QVBoxLayout *transferLayout = new QVBoxLayout();
-    QPushButton *addButton = new QPushButton(tr(">"), &dialog);
-    QPushButton *removeButton = new QPushButton(tr("<"), &dialog);
-    QPushButton *addAllButton = new QPushButton(tr(">>"), &dialog);
-    QPushButton *removeAllButton = new QPushButton(tr("<<"), &dialog);
-    addButton->setToolTip(tr("Display the selected columns"));
-    removeButton->setToolTip(tr("Stop displaying the selected columns"));
-    addAllButton->setToolTip(tr("Display every column"));
-    removeAllButton->setToolTip(tr("Display no columns"));
-    transferLayout->addStretch();
-    transferLayout->addWidget(addButton);
-    transferLayout->addWidget(removeButton);
-    transferLayout->addSpacing(16);
-    transferLayout->addWidget(addAllButton);
-    transferLayout->addWidget(removeAllButton);
-    transferLayout->addStretch();
-    listsLayout->addLayout(transferLayout);
-
-    QVBoxLayout *shownLayout = new QVBoxLayout();
-    shownLayout->addWidget(new QLabel(tr("Displayed columns, in this order:"), &dialog));
-    QListWidget *shown = new QListWidget(&dialog);
-    shown->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    shownLayout->addWidget(shown, 1);
-
-    QHBoxLayout *orderLayout = new QHBoxLayout();
-    QPushButton *upButton = new QPushButton(tr("Move Up"), &dialog);
-    QPushButton *downButton = new QPushButton(tr("Move Down"), &dialog);
-    orderLayout->addWidget(upButton);
-    orderLayout->addWidget(downButton);
-    orderLayout->addStretch();
-    shownLayout->addLayout(orderLayout);
-
-    listsLayout->addLayout(shownLayout, 1);
-    layout->addLayout(listsLayout);
-
-    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    QPushButton *saveButton = buttons->addButton(tr("Save"), QDialogButtonBox::ApplyRole);
-    QPushButton *resetButton = buttons->addButton(tr("Restore Defaults"), QDialogButtonBox::ResetRole);
-    saveButton->setToolTip(tr("Apply and remember this layout without closing the dialog"));
-    layout->addWidget(buttons);
-
-    QHeaderView *header = ui->adsbData->horizontalHeader();
-    const QString *names = ADSBAircraftTableModel::columnNames();
-    const QString *tips = ADSBAircraftTableModel::columnTips();
-
-    QSet<int> availableColumns;
-
-    for (int visual = 0; visual < header->count(); visual++)
-    {
-        int logical = header->logicalIndex(visual);
-
-        if (header->isSectionHidden(logical)) {
-            availableColumns.insert(logical);
-        } else {
-            QListWidgetItem *item = new QListWidgetItem(names[logical], shown);
-            item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
-            item->setData(Qt::UserRole, logical);
-            item->setCheckState(m_settings.m_columnHideIfEmpty[logical] ? Qt::Checked : Qt::Unchecked);
-            item->setToolTip(tr("Ticked: show only when at least one aircraft has a value"));
-
-            QString tip = tips[logical];
-            if (!tip.isEmpty()) {
-                item->setToolTip(tr("Ticked: show only when at least one aircraft has a value\n%1").arg(tip));
-            }
-        }
-    }
-
-    // The left list is sorted; the right list is only ever reordered by hand
-    auto rebuildAvailable = [&]() {
-        while (available->count() > 0) delete available->takeItem(0);
-
-        QList<int> items = availableColumns.values();
-        const int mode = sortCombo->currentIndex();
-
-        auto addColumn = [&](int logical, const QString& text) {
-            QListWidgetItem *item = new QListWidgetItem(text, available);
-            item->setData(Qt::UserRole, logical);
-
-            QString tip = tips[logical];
-            if (!tip.isEmpty()) {
-                item->setToolTip(tip);
-            }
-        };
-
-        if (mode == 0) // by category, then name
-        {
-            std::sort(items.begin(), items.end(), [&](int a, int b) {
-                int rankA = categoryRank(columnCategory(a));
-                int rankB = categoryRank(columnCategory(b));
-                if (rankA != rankB) return rankA < rankB;
-                return QString::localeAwareCompare(names[a], names[b]) < 0;
-            });
-
-            QString currentCategory;
-
-            for (int logical : items)
-            {
-                QString category = columnCategory(logical);
-
-                if (category != currentCategory)
-                {
-                    currentCategory = category;
-                    QListWidgetItem *groupItem = new QListWidgetItem(category, available);
-                    groupItem->setFlags(Qt::NoItemFlags);
-                    QFont font = groupItem->font();
-                    font.setBold(true);
-                    groupItem->setFont(font);
-                    groupItem->setData(Qt::UserRole, -1);
-                }
-
-                addColumn(logical, tr("    %1").arg(names[logical]));
-            }
-        }
-        else if (mode == 1) // by name
-        {
-            std::sort(items.begin(), items.end(), [&](int a, int b) {
-                return QString::localeAwareCompare(names[a], names[b]) < 0;
-            });
-
-            for (int logical : items) {
-                addColumn(logical, names[logical]);
-            }
-        }
-        else // default order
-        {
-            std::sort(items.begin(), items.end());
-
-            for (int logical : items) {
-                addColumn(logical, names[logical]);
-            }
-        }
-    };
-
-    rebuildAvailable();
-    connect(sortCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&](int) { rebuildAvailable(); });
-
-    auto addToShown = [&](int logical) {
-        QListWidgetItem *item = new QListWidgetItem(names[logical], shown);
-        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
-        item->setData(Qt::UserRole, logical);
-        item->setCheckState(m_settings.m_columnHideIfEmpty[logical] ? Qt::Checked : Qt::Unchecked);
-        item->setToolTip(tr("Ticked: show only when at least one aircraft has a value"));
-    };
-
-    auto moveSelectedToShown = [&]() {
-        QList<QListWidgetItem*> items = available->selectedItems();
-
-        for (QListWidgetItem *item : items)
-        {
-            int logical = item->data(Qt::UserRole).toInt();
-            if (logical < 0) continue; // category heading
-
-            availableColumns.remove(logical);
-            addToShown(logical);
-            delete available->takeItem(available->row(item));
-        }
-    };
-
-    auto moveSelectedToAvailable = [&]() {
-        QList<QListWidgetItem*> items = shown->selectedItems();
-
-        for (QListWidgetItem *item : items)
-        {
-            availableColumns.insert(item->data(Qt::UserRole).toInt());
-            delete shown->takeItem(shown->row(item));
-        }
-
-        rebuildAvailable();
-    };
-
-    connect(addButton, &QPushButton::clicked, &dialog, moveSelectedToShown);
-    connect(removeButton, &QPushButton::clicked, &dialog, moveSelectedToAvailable);
-    connect(addAllButton, &QPushButton::clicked, &dialog, [&]() {
-        QList<int> remaining = availableColumns.values();
-        std::sort(remaining.begin(), remaining.end());
-
-        for (int logical : remaining) {
-            addToShown(logical);
-        }
-
-        availableColumns.clear();
-        rebuildAvailable();
-    });
-    connect(removeAllButton, &QPushButton::clicked, &dialog, [&]() {
-        while (shown->count() > 0)
-        {
-            QListWidgetItem *item = shown->takeItem(0);
-            availableColumns.insert(item->data(Qt::UserRole).toInt());
-            delete item;
-        }
-
-        rebuildAvailable();
-    });
-
-    connect(upButton, &QPushButton::clicked, &dialog, [shown]() {
-        for (int i = 1; i < shown->count(); i++)
-        {
-            if (shown->item(i) && shown->item(i)->isSelected())
-            {
-                shown->insertItem(i - 1, shown->takeItem(i));
-                shown->setCurrentRow(i - 1);
-            }
-        }
-    });
-    connect(downButton, &QPushButton::clicked, &dialog, [shown]() {
-        for (int i = shown->count() - 2; i >= 0; i--)
-        {
-            if (shown->item(i) && shown->item(i)->isSelected())
-            {
-                shown->insertItem(i + 1, shown->takeItem(i));
-                shown->setCurrentRow(i + 1);
-            }
-        }
-    });
-
-    connect(resetButton, &QPushButton::clicked, &dialog, [&]() {
-        while (shown->count() > 0) delete shown->takeItem(0);
-
-        availableColumns.clear();
-
-        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
-            addToShown(logical);
-        }
-
-        for (int i = 0; i < shown->count(); i++) {
-            shown->item(i)->setCheckState(Qt::Unchecked);
-        }
-
-        rebuildAvailable();
-    });
-
-    // Replace both lists with a scheme. The transfer buttons and Move Up/Down still work
-    // afterwards, so a scheme is a starting point rather than a fixed choice.
-    auto applyScheme = [&](int schemeIndex) {
-        const ColumnScheme& scheme = schemes[schemeIndex];
-
-        QList<int> columns = scheme.columns;
-
-        if (scheme.foundData)
-        {
-            // Survey the table rather than a fixed list: most ADS-B message types never carry
-            // the aircraft state, weather or route fields, so a hand-written set is mostly
-            // blank columns. Everything seen since the tally was last reset counts, plus whatever
-            // is there right now.
-            //
-            // The order the user already has is kept. Columns already displayed stay where they
-            // are, columns that have never held a value are dropped, and anything newly found is
-            // appended, fullest first within its category. Re-running the scheme adds to a layout
-            // instead of replacing the sorting that was done by hand.
-            QList<int> ranked;
-            int fillCounts[ADSBDEMOD_COLUMNS];
-
-            for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
-            {
-                if (!m_columnsSeenWithData.contains(logical) && !m_aircraftTableModel.columnHasData(logical)) {
-                    fillCounts[logical] = 0;
-                    continue;
-                }
-
-                ranked.append(logical);
-                fillCounts[logical] = m_aircraftTableModel.columnFillCount(logical);
-            }
-
-            std::sort(ranked.begin(), ranked.end(), [&](int a, int b) {
-                const int rankA = categoryRank(columnCategory(a));
-                const int rankB = categoryRank(columnCategory(b));
-
-                if (rankA != rankB) {
-                    return rankA < rankB;
-                }
-                if (fillCounts[a] != fillCounts[b]) {
-                    return fillCounts[a] > fillCounts[b];
-                }
-                return QString::localeAwareCompare(names[a], names[b]) < 0;
-            });
-
-            QSet<int> withData;
-            for (int logical : ranked) {
-                withData.insert(logical);
-            }
-
-            columns.clear();
-
-            for (int row = 0; row < shown->count(); row++)
-            {
-                int logical = shown->item(row)->data(Qt::UserRole).toInt();
-                if (withData.contains(logical)) {
-                    columns.append(logical);
-                }
-            }
-
-            for (int logical : ranked)
-            {
-                if (!columns.contains(logical)) {
-                    columns.append(logical);
-                }
-            }
-
-            if (columns.isEmpty()) {
-                schemeHint->setText(tr("Nothing has been received yet - leave it running and try again"));
-                return;
-            }
-        }
-
-        while (shown->count() > 0) {
-            delete shown->takeItem(0);
-        }
-
-        availableColumns.clear();
-
-        QSet<int> chosen;
-        for (int logical : columns)
-        {
-            if ((logical >= 0) && (logical < ADSBDEMOD_COLUMNS) && !chosen.contains(logical)) {
-                chosen.insert(logical);
-                addToShown(logical);
-            }
-        }
-
-        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
-            if (!chosen.contains(logical)) {
-                availableColumns.insert(logical);
-            }
-        }
-
-        rebuildAvailable();
-        schemeHint->setText(scheme.foundData
-            ? tr("%1 of %2 columns have been seen since the tally was reset; your order is kept")
-                  .arg(shown->count()).arg(ADSBDEMOD_COLUMNS)
-            : scheme.description);
-    };
-
-    connect(schemeCombo, QOverload<int>::of(&QComboBox::activated), &dialog, [&](int index) {
-        if (index > 0) {
-            applyScheme(index - 1);
-        }
-    });
-
-    connect(resetTallyButton, &QPushButton::clicked, &dialog, [&]() {
-        m_columnsSeenWithData.clear();
-        saveColumnSurvey();
-        schemeHint->setText(tr("Tally cleared - columns are recorded again as data arrives"));
-    });
-
-    auto commit = [&]() {
-        const int shownCount = shown->count();
-
-        blockApplySettings(true);
-        m_applyingColumnLayout = true;
-
-        for (int row = 0; row < shownCount; row++)
-        {
-            QListWidgetItem *item = shown->item(row);
-            int logical = item->data(Qt::UserRole).toInt();
-
-            m_settings.m_columnIndexes[logical] = row;
-            m_settings.m_columnHideIfEmpty[logical] = item->checkState() == Qt::Checked;
-            ui->adsbData->setColumnHidden(logical, false);
-
-            if (ui->adsbData->columnWidth(logical) <= 0) {
-                ui->adsbData->setColumnWidth(logical, 80);
-            }
-
-            m_settings.m_columnSizes[logical] = ui->adsbData->columnWidth(logical);
-        }
-
-        QList<int> hiddenColumns = availableColumns.values();
-        std::sort(hiddenColumns.begin(), hiddenColumns.end());
-
-        for (int i = 0; i < hiddenColumns.size(); i++)
-        {
-            int logical = hiddenColumns.at(i);
-
-            m_settings.m_columnIndexes[logical] = shownCount + i;
-            m_settings.m_columnHideIfEmpty[logical] = false;
-            m_settings.m_columnSizes[logical] = 0; // 0 marks the column as hidden
-            ui->adsbData->setColumnHidden(logical, true);
-        }
-
-        QHeaderView *dataHeader = ui->adsbData->horizontalHeader();
-
-        for (int row = 0; row < shownCount; row++)
-        {
-            int logical = shown->item(row)->data(Qt::UserRole).toInt();
-            int current = dataHeader->visualIndex(logical);
-
-            if (current != row) {
-                dataHeader->moveSection(current, row);
-            }
-        }
-
-        m_applyingColumnLayout = false;
-        blockApplySettings(false);
-
-        saveColumnLayout();
-        applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
-        applyHideIfEmpty();
-    };
-
-    connect(saveButton, &QPushButton::clicked, &dialog, commit);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() { commit(); dialog.accept(); });
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-    dialog.exec();
-}
-
 // Hide columns marked Hide if empty that have no data, show them when data arrives
 // Columns seen with data are remembered across runs: the answer is only worth having after a
 // long run, and restarting the application should not throw it away.
 void ADSBDemodGUI::loadColumnSurvey()
 {
     QSettings settings;
-    settings.beginGroup("ADSBDemodColumns");
-    QStringList seen = settings.value("seenWithData").toStringList();
+    settings.beginGroup("ADSBDemodSurvey");
+    QStringList seen = settings.value("columns").toStringList();
     settings.endGroup();
+
+    // Older builds stored it beside the column layout; read that if the new place is empty.
+    if (seen.isEmpty())
+    {
+        settings.beginGroup("ADSBDemodColumns");
+        seen = settings.value("seenWithData").toStringList();
+        settings.endGroup();
+    }
 
     for (const QString& entry : seen)
     {
@@ -2340,10 +1857,17 @@ void ADSBDemodGUI::loadColumnSurvey()
     }
 }
 
-void ADSBDemodGUI::saveColumnSurvey()
+void ADSBDemodGUI::saveColumnSurvey(bool allowEmpty)
 {
     QList<int> columns = m_columnsSeenWithData.values();
     std::sort(columns.begin(), columns.end());
+
+    // Never let an empty set overwrite a good one: QSettings removes a key whose value is an
+    // empty list, so writing it unconditionally is how a long run's tally disappears. Only the
+    // explicit reset passes allowEmpty.
+    if (columns.isEmpty() && !allowEmpty) {
+        return;
+    }
 
     QStringList seen;
     for (int column : columns) {
@@ -2351,8 +1875,8 @@ void ADSBDemodGUI::saveColumnSurvey()
     }
 
     QSettings settings;
-    settings.beginGroup("ADSBDemodColumns");
-    settings.setValue("seenWithData", seen);
+    settings.beginGroup("ADSBDemodSurvey");
+    settings.setValue("columns", seen);
     settings.endGroup();
     settings.sync();
 }
@@ -2563,21 +2087,54 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
     const QString *tips = ADSBAircraftTableModel::columnTips();
 
     QMenu menu(this);
-    QMap<int, QMenu*> categoryMenus;
+    QMap<QString, QMenu*> categoryMenus;
+
+    // The categories are created first and in rank order. A submenu is placed where it is added,
+    // not where its entries are, so creating them as each category is first met would order the
+    // menu by the first column in each group instead of by the categories themselves.
+    QStringList categories;
+    for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+    {
+        const QString category = columnCategory(logical);
+        if (!categories.contains(category)) {
+            categories << category;
+        }
+    }
+
+    std::sort(categories.begin(), categories.end(), [](const QString& a, const QString& b) {
+        return categoryRank(a) < categoryRank(b);
+    });
+
+    for (const QString& category : categories)
+    {
+        // Shown / total, so the width of what is already on screen can be read at a glance
+        int shown = 0;
+        int total = 0;
+        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
+            if (columnCategory(logical) == category) {
+                total++;
+                if (!ui->adsbData->isColumnHidden(logical)) {
+                    shown++;
+                }
+            }
+        }
+
+        // '&' introduces a keyboard mnemonic in Qt menu text, so it has to be doubled or the
+        // category name is mangled ("Identity_Registration")
+        QString categoryTitle = category;
+        categoryTitle.replace("&", "&&");
+        categoryTitle += QStringLiteral(" (%1/%2)").arg(shown).arg(total);
+
+        categoryMenus.insert(category, menu.addMenu(categoryTitle));
+    }
 
     for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
     {
         const QString category = columnCategory(logical);
-        const int rank = categoryRank(category);
-        QMenu *categoryMenu = categoryMenus.value(rank, nullptr);
+        QMenu *categoryMenu = categoryMenus.value(category, nullptr);
 
         if (categoryMenu == nullptr) {
-            // '&' introduces a keyboard mnemonic in Qt menu text, so it has to be doubled
-            // or the category name is mangled ("Identity_Registration")
-            QString categoryTitle = category;
-            categoryTitle.replace("&", "&&");
-            categoryMenu = menu.addMenu(categoryTitle);
-            categoryMenus.insert(rank, categoryMenu);
+            continue;
         }
 
         QAction *action = categoryMenu->addAction(names[logical]);
@@ -2615,6 +2172,24 @@ void ADSBDemodGUI::columnMenuRequested(QPoint pos)
         saveColumnLayout();
         applyHideIfEmpty();
         applySettings(QStringList() << "columnHideIfEmpty");
+    });
+
+    // The tally is the result of a long run, so clearing it is deliberate and confirmed.
+    QAction *resetTally = menu.addAction(tr("Reset found-data tally..."));
+    resetTally->setToolTip(tr("Forget which columns have carried a value (asks first)"));
+
+    connect(resetTally, &QAction::triggered, this, [this]() {
+        const QMessageBox::StandardButton answer = QMessageBox::question(
+            this,
+            tr("Reset found-data tally"),
+            tr("Forget every column seen with a value? The tally only becomes useful after a long run."),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+
+        if (answer == QMessageBox::Yes) {
+            m_columnsSeenWithData.clear();
+            saveColumnSurvey(true);
+        }
     });
 
     QMenu *presetsMenu = menu.addMenu(tr("Show columns for"));
@@ -3618,6 +3193,9 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     ADSBAircraftTableModel::setDevicePixelRatio(ui->adsbData->devicePixelRatioF());
     // Size the columns to fit representative data
     resizeTable();
+    // Scroll by pixel rather than by column: with per-item scrolling, a column wider than the
+    // viewport leaves its far edge unreachable, which is what made the rightmost columns stick.
+    ui->adsbData->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     // Allow user to reorder columns
     ui->adsbData->horizontalHeader()->setSectionsMovable(true);
     // Allow user to sort table by clicking on headers
@@ -3747,6 +3325,9 @@ ADSBDemodGUI::~ADSBDemodGUI()
     if (m_columnLayoutReady) {
         saveColumnLayout();
     }
+
+    // The tally is the result of a long run: save it on the way out as well as on change.
+    saveColumnSurvey();
 
     m_adsbDemod->setMessageQueueToGUI(nullptr);
     disconnect(&MainCore::instance()->getSettings(), &MainSettings::preferenceChanged, this, &ADSBDemodGUI::preferenceChanged);
