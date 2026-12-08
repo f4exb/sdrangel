@@ -389,6 +389,37 @@ bool ADSBAircraftTableModel::columnHasData(int column) const
     return false;
 }
 
+// How many aircraft have a value in this column. Used to order a set of columns by how much
+// real data they carry: one filled for every aircraft belongs before one that appears once.
+int ADSBAircraftTableModel::columnFillCount(int column) const
+{
+    if ((column < 0) || (column >= ADSBDEMOD_COLUMNS)) {
+        return 0;
+    }
+
+    int count = 0;
+
+    for (int row = 0; row < m_aircraft.size(); row++)
+    {
+        QVariant value = data(index(row, column), Qt::DisplayRole);
+        if (!value.isValid()) {
+            continue;
+        }
+        if (value.canConvert<QString>())
+        {
+            if (!value.toString().isEmpty()) {
+                count++;
+            }
+        }
+        else
+        {
+            count++; // Icons and other non-text values count as data
+        }
+    }
+
+    return count;
+}
+
 QVariant ADSBAircraftTableModel::data(const QModelIndex& index, int role) const
 {
     int row = index.row();

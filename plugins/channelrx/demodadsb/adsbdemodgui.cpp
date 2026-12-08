@@ -2152,14 +2152,36 @@ void ADSBDemodGUI::openColumnDialog()
         {
             // Survey the table rather than a fixed list: most ADS-B message types never carry
             // the aircraft state, weather or route fields, so a hand-written set is mostly
-            // blank columns. Use everything seen this session plus what is there right now, in
-            // the order the table already has.
-            columns.clear();
-            for (int visual = 0; visual < header->count(); visual++) {
-                int logical = header->logicalIndex(visual);
+            // blank columns. Use everything seen this session plus what is there right now.
+            //
+            // Order it for the user: category first (identity, movement, state, signal), then by
+            // how many aircraft carry a value, so a column filled for every aircraft comes
+            // before one that turned up once.
+            QList<QPair<int, int>> candidates;
+
+            for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+            {
                 if (m_columnsSeenWithData.contains(logical) || m_aircraftTableModel.columnHasData(logical)) {
-                    columns.append(logical);
+                    candidates.append(qMakePair(logical, m_aircraftTableModel.columnFillCount(logical)));
                 }
+            }
+
+            std::sort(candidates.begin(), candidates.end(), [&](const QPair<int, int>& a, const QPair<int, int>& b) {
+                const int rankA = categoryRank(columnCategory(a.first));
+                const int rankB = categoryRank(columnCategory(b.first));
+
+                if (rankA != rankB) {
+                    return rankA < rankB;
+                }
+                if (a.second != b.second) {
+                    return a.second > b.second;
+                }
+                return QString::localeAwareCompare(names[a.first], names[b.first]) < 0;
+            });
+
+            columns.clear();
+            for (const QPair<int, int>& candidate : candidates) {
+                columns.append(candidate.first);
             }
 
             if (columns.isEmpty()) {
