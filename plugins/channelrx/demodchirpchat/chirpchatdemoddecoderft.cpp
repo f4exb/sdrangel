@@ -22,13 +22,25 @@
 void ChirpChatDemodDecoderFT::decodeSymbols(
     const std::vector<std::vector<float>>& mags, // vector of symbols magnitudes
     int nbSymbolBits, //!< number of bits per symbol
-    QString& msg,     //!< formatted message
-    QString& call1,   //!< 1st callsign or shorthand
-    QString& call2,   //!< 2nd callsign
-    QString& loc,     //!< locator, report or shorthand
-    bool& reply       //!< true if message is a reply report
+    std::string& msg,   //!< formatted message
+    std::string& call1, //!< 1st callsign or shorthand
+    std::string& call2, //!< 2nd callsign
+    std::string& loc,   //!< locator, report or shorthand
+    bool& reply,        //!< true if message is a reply report
+    int& payloadParityStatus,
+    bool& payloadCRCStatus
 )
 {
+    (void) mags;
+    (void) nbSymbolBits;
+    (void) msg;
+    (void) call1;
+    (void) call2;
+    (void) loc;
+    (void) reply;
+    (void) payloadParityStatus;
+    (void) payloadCRCStatus;
+
     qWarning("ChirpChatDemodDecoderFT::decodeSymbols: not implemented");
 }
 #else
