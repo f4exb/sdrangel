@@ -130,6 +130,10 @@ The LMS7002M uses the same clock for both the ADCs and DACs therefore this sampl
 
 The TSP block in the LMS7002M hardware has a decimation/interpolation chain that acts on both Rx/Tx channels. It is composed of 5 halfband decimation/interpolation stages and therefore can achieve decimation/interpolation between 1 (no decimation/interpolation) and 32 in increasing powers of 2: 1, 2, 4, 8, 16, 32.
 
+This combo serves the Rx (decimation) or the Tx (interpolation) depending on the Rx/Tx settings selection (1). The first entry "A" lets the driver choose the factor. This is the default for a new device. Settings saved before keep their factor. The factor the driver actually set is read back: with "A" the tooltip shows "A: chosen by the driver, now N" where N is this factor and the ADC/DAC sample rate (9) shows the resulting rate.
+
+The factor 1 is offered only where the driver bypasses the decimation or interpolation filters for it and its own automatic choice would do the same: on the boards the driver handles as LimeSDR Mini class (LimeSDR Mini, LimeSDR Mini 2.0, LimeNET Micro) above 20 MS/s. Elsewhere the "1" entry is hidden and a request for 1 (for example from settings saved before) is changed to automatic. With the filters bypassed the ADC or DAC runs at the stream rate with only the analog low pass filter so signals outside the band fold in on Rx and images outside the band are not filtered on Tx. On the other boards the driver sets a factor of 2 when 1 is requested.
+
 <h4>A.9. Software decimation factor</h4>
 
 The I/Q stream from the LimeSDR is downsampled/upsampled by a power of two by software inside the plugin before being sent to the passband/device. Possible values are increasing powers of two: 1 (no decimation/interpolation), 2, 4, 8, 16, 32.
@@ -234,7 +238,9 @@ The FIFO is selected with the side (3) and stream (4) display selectors.
 
 <h3>15. Board temperature</h3>
 
-This is the board temperature in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+These are the temperatures in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+
+The first label is the temperature of the LMS7002M chip (on the LimeSDR QPCIe the first chip, which serves the two channels used by this plugin). A second label shows the board temperature sensor, only on the boards that have one (all except the LimeSDR Mini v1).
 
 <h3>16. GPIO pins status</h3>
 

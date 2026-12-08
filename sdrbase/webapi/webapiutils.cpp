@@ -342,6 +342,7 @@ const QMap<QString, QString> WebAPIUtils::m_sinkDeviceHwIdToActionsKey = {
 const QMap<QString, QString> WebAPIUtils::m_mimoDeviceHwIdToSettingsKey = {
     {"AudioCATSISO", "audioCATSISOSettings"},
     {"BladeRF2", "bladeRF2MIMOSettings"},
+    {"LimeSDR", "limeSdrMIMOSettings"},
     {"MetisMISO", "metisMISOSettings"},
     {"TestMI", "testMISettings"},
     {"TestMOSync", "testMOSyncSettings"},

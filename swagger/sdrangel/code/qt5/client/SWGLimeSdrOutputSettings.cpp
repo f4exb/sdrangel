@@ -36,6 +36,8 @@ SWGLimeSdrOutputSettings::SWGLimeSdrOutputSettings() {
     m_dev_sample_rate_isSet = false;
     log2_hard_interp = 0;
     m_log2_hard_interp_isSet = false;
+    hard_interp_auto = 0;
+    m_hard_interp_auto_isSet = false;
     log2_soft_interp = 0;
     m_log2_soft_interp_isSet = false;
     lpf_bw = 0;
@@ -88,6 +90,8 @@ SWGLimeSdrOutputSettings::init() {
     m_dev_sample_rate_isSet = false;
     log2_hard_interp = 0;
     m_log2_hard_interp_isSet = false;
+    hard_interp_auto = 0;
+    m_hard_interp_auto_isSet = false;
     log2_soft_interp = 0;
     m_log2_soft_interp_isSet = false;
     lpf_bw = 0;
@@ -149,6 +153,7 @@ SWGLimeSdrOutputSettings::cleanup() {
 
 
 
+
     if(reverse_api_address != nullptr) { 
         delete reverse_api_address;
     }
@@ -174,6 +179,8 @@ SWGLimeSdrOutputSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&dev_sample_rate, pJson["devSampleRate"], "qint32", "");
     
     ::SWGSDRangel::setValue(&log2_hard_interp, pJson["log2HardInterp"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&hard_interp_auto, pJson["hardInterpAuto"], "qint32", "");
     
     ::SWGSDRangel::setValue(&log2_soft_interp, pJson["log2SoftInterp"], "qint32", "");
     
@@ -238,6 +245,9 @@ SWGLimeSdrOutputSettings::asJsonObject() {
     }
     if(m_log2_hard_interp_isSet){
         obj->insert("log2HardInterp", QJsonValue(log2_hard_interp));
+    }
+    if(m_hard_interp_auto_isSet){
+        obj->insert("hardInterpAuto", QJsonValue(hard_interp_auto));
     }
     if(m_log2_soft_interp_isSet){
         obj->insert("log2SoftInterp", QJsonValue(log2_soft_interp));
@@ -335,6 +345,16 @@ void
 SWGLimeSdrOutputSettings::setLog2HardInterp(qint32 log2_hard_interp) {
     this->log2_hard_interp = log2_hard_interp;
     this->m_log2_hard_interp_isSet = true;
+}
+
+qint32
+SWGLimeSdrOutputSettings::getHardInterpAuto() {
+    return hard_interp_auto;
+}
+void
+SWGLimeSdrOutputSettings::setHardInterpAuto(qint32 hard_interp_auto) {
+    this->hard_interp_auto = hard_interp_auto;
+    this->m_hard_interp_auto_isSet = true;
 }
 
 qint32
@@ -532,6 +552,9 @@ SWGLimeSdrOutputSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_log2_hard_interp_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_hard_interp_auto_isSet){
             isObjectUpdated = true; break;
         }
         if(m_log2_soft_interp_isSet){

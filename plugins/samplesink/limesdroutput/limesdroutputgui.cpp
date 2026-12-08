@@ -16,10 +16,14 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include <QDebug>
 #include <QMessageBox>
+#include <QListView>
 
 #include "ui_limesdroutputgui.h"
+#include "limesdr/devicelimesdr.h"
 #include "gui/messagedialog.h"
 #include "gui/colormapper.h"
 #include "gui/glspectrum.h"
@@ -48,6 +52,7 @@ LimeSDROutputGUI::LimeSDROutputGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     m_limeSDROutput = (LimeSDROutput*) m_deviceUISet->m_deviceAPI->getSampleSink();
 
     ui->setupUi(getContents());
+    ui->boardTemperatureText->hide(); // shown with the first reading: boards without the sensor keep the room
     sizeToContents();
     getContents()->setStyleSheet("#LimeSDROutputGUI { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesink/limesdroutput/readme.md";
@@ -219,10 +224,15 @@ bool LimeSDROutputGUI::handleMessage(const Message& message)
     {
         LimeSDROutput::MsgCalibrationResult& report = (LimeSDROutput::MsgCalibrationResult&) message;
 
-        if (report.getSuccess()) {
+        if (report.getSuccess())
+        {
             ui->calibrationLabel->setStyleSheet("QLabel { background:rgb(79,79,79); }");
-        } else {
+            ui->calibrationLabel->setToolTip(tr("Red if calibration failed (check log for error)"));
+        }
+        else
+        {
             ui->calibrationLabel->setStyleSheet("QLabel { background-color : red; }");
+            ui->calibrationLabel->setToolTip(DeviceLimeSDR::calibrationFailedToolTip(true, report.getError()));
         }
 
         return true;
@@ -273,7 +283,10 @@ bool LimeSDROutputGUI::handleMessage(const Message& message)
     else if (DeviceLimeSDRShared::MsgReportDeviceInfo::match(message))
     {
         DeviceLimeSDRShared::MsgReportDeviceInfo& report = (DeviceLimeSDRShared::MsgReportDeviceInfo&) message;
-        ui->temperatureText->setText(tr("%1C").arg(QString::number(report.getTemperature(), 'f', 0)));
+        float chipTemperature = report.getTemperature(m_limeSDROutput->getChannelIndex());
+        ui->temperatureText->setText(std::isnan(chipTemperature) ? QString() : tr("%1C").arg(QString::number(chipTemperature, 'f', 0)));
+        ui->boardTemperatureText->setText(std::isnan(report.getBoardTemperature()) ? QString() : tr("%1C").arg(QString::number(report.getBoardTemperature(), 'f', 0)));
+        ui->boardTemperatureText->setVisible(!std::isnan(report.getBoardTemperature()));
         ui->gpioText->setText(tr("%1").arg(report.getGPIOPins(), 2, 16, QChar('0')).toUpper());
         return true;
     }
@@ -349,6 +362,23 @@ void LimeSDROutputGUI::checkLPF()
     }
 }
 
+void LimeSDROutputGUI::displayHardInterp()
+{
+    // A factor of 1 is offered only where the driver bypasses the filters for it at this rate, else it is
+    // used as automatic (row 1 hidden, the rows keep their index)
+    QListView *view = qobject_cast<QListView*>(ui->hwInterp->view());
+    bool oneAllowed = m_limeSDROutput->hardFactorOneAllowed(m_settings.m_devSampleRate);
+
+    if (view) {
+        view->setRowHidden(1, !oneAllowed);
+    }
+
+    ui->hwInterp->setCurrentIndex(m_settings.m_hardInterpAuto ? 0 : m_settings.m_log2HardInterp + 1);
+    ui->hwInterp->setToolTip(m_settings.m_hardInterpAuto ?
+        tr("TSP hardware interpolation factor (A: chosen by the driver, now %1)").arg(1<<m_settings.m_log2HardInterp) :
+        tr("TSP hardware interpolation factor (A: chosen by the driver)"));
+}
+
 void LimeSDROutputGUI::updateDACRate()
 {
     uint32_t dacRate = m_settings.m_devSampleRate * (1<<m_settings.m_log2HardInterp);
@@ -406,7 +436,7 @@ void LimeSDROutputGUI::displaySettings()
     setCenterFrequencyDisplay();
     displaySampleRate();
 
-    ui->hwInterp->setCurrentIndex(m_settings.m_log2HardInterp);
+    displayHardInterp();
     ui->swInterp->setCurrentIndex(m_settings.m_log2SoftInterp);
 
     updateDACRate();
@@ -589,6 +619,7 @@ void LimeSDROutputGUI::on_sampleRate_changed(quint64 value)
         m_settings.m_devSampleRate = value * (1 << m_settings.m_log2SoftInterp);
     }
 
+    displayHardInterp(); // the factor 1 may come or go with the rate
     updateDACRate();
     setNCODisplay();
     m_settingsKeys.append("devSampleRate");
@@ -596,14 +627,27 @@ void LimeSDROutputGUI::on_sampleRate_changed(quint64 value)
 
 void LimeSDROutputGUI::on_hwInterp_currentIndexChanged(int index)
 {
-    if ((index <0) || (index > 5)) {
+    if ((index < 0) || (index > 6)) {
         return;
     }
 
-    m_settings.m_log2HardInterp = index;
+    // The combo set to what the settings already are (shown after a change from elsewhere): nothing to send,
+    // else the same settings were applied again (a second stream restart)
+    if ((index == 0) ? m_settings.m_hardInterpAuto : (!m_settings.m_hardInterpAuto && (m_settings.m_log2HardInterp == (uint32_t) (index - 1)))) {
+        return;
+    }
+
+    // index 0: automatic (the plugin reports the factor the driver chose), 1 to 6: factor 1 to 32
+    m_settings.m_hardInterpAuto = index == 0;
+
+    if (index > 0) {
+        m_settings.m_log2HardInterp = index - 1;
+    }
+
     updateDACRate();
     setNCODisplay();
     m_settingsKeys.append("log2HardInterp");
+    m_settingsKeys.append("hardInterpAuto");
     sendSettings();
 }
 

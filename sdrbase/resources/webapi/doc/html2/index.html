@@ -15992,7 +15992,12 @@ margin-bottom: 20px;
     "temperature" : {
       "type" : "number",
       "format" : "float",
-      "description" : "Reported device temperature."
+      "description" : "Reported device temperature: the LMS7002M chip of the channel (degrees C)."
+    },
+    "boardTemperature" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Board temperature sensor (degrees C), absent on boards without one."
     },
     "gpioDir" : {
       "type" : "integer",
@@ -16024,17 +16029,19 @@ margin-bottom: 20px;
     },
     "log2HardDecim" : {
       "type" : "integer",
-      "description" : "Base-2 exponent of the hardware decimation factor."
+      "description" : "Base-2 exponent of the hardware decimation factor. With hardDecimAuto the factor the driver chose (read back)."
+    },
+    "hardDecimAuto" : {
+      "type" : "integer",
+      "description" : "Hardware decimation chosen by the driver (1 automatic, 0 log2HardDecim). A log2HardDecim given without hardDecimAuto is manual. A factor of 1 is used only where the driver itself would choose it, else automatic.",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "dcBlock" : {
       "type" : "integer",
       "description" : "Enable DSP DC-offset correction (1 enabled, 0 disabled).",
       "minimum" : 0,
       "maximum" : 1
-    },
-    "splitFreq" : {
-      "type" : "integer",
-      "description" : "Split freq setting for Lime sdr input."
     },
     "iqCorrection" : {
       "type" : "integer",
@@ -16164,7 +16171,12 @@ margin-bottom: 20px;
     "temperature" : {
       "type" : "number",
       "format" : "float",
-      "description" : "Reported device temperature."
+      "description" : "Reported device temperature: the LMS7002M chip of the channel (degrees C)."
+    },
+    "boardTemperature" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Board temperature sensor (degrees C), absent on boards without one."
     },
     "gpioDir" : {
       "type" : "integer",
@@ -16302,7 +16314,13 @@ margin-bottom: 20px;
     },
     "log2HardDecim" : {
       "type" : "integer",
-      "description" : "Base-2 exponent of the hardware decimation factor."
+      "description" : "Base-2 exponent of the hardware decimation factor. With hardDecimAuto the factor the driver chose (read back)."
+    },
+    "hardDecimAuto" : {
+      "type" : "integer",
+      "description" : "Hardware decimation chosen by the driver (1 automatic, 0 log2HardDecim). A log2HardDecim given without hardDecimAuto is manual. A factor of 1 is used only where the driver itself would choose it, else automatic.",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "log2SoftDecim" : {
       "type" : "integer",
@@ -16442,7 +16460,13 @@ margin-bottom: 20px;
     },
     "log2HardInterp" : {
       "type" : "integer",
-      "description" : "Base-2 exponent of the hardware interpolation factor."
+      "description" : "Base-2 exponent of the hardware interpolation factor. With hardInterpAuto the factor the driver chose (read back)."
+    },
+    "hardInterpAuto" : {
+      "type" : "integer",
+      "description" : "Hardware interpolation chosen by the driver (1 automatic, 0 log2HardInterp). A log2HardInterp given without hardInterpAuto is manual. A factor of 1 is used only where the driver itself would choose it, else automatic.",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "log2SoftInterp" : {
       "type" : "integer",
@@ -16569,7 +16593,12 @@ margin-bottom: 20px;
     "temperature" : {
       "type" : "number",
       "format" : "float",
-      "description" : "Reported device temperature."
+      "description" : "Reported device temperature: the LMS7002M chip of the channel (degrees C)."
+    },
+    "boardTemperature" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Board temperature sensor (degrees C), absent on boards without one."
     },
     "gpioDir" : {
       "type" : "integer",
@@ -16601,7 +16630,13 @@ margin-bottom: 20px;
     },
     "log2HardInterp" : {
       "type" : "integer",
-      "description" : "Base-2 exponent of the hardware interpolation factor."
+      "description" : "Base-2 exponent of the hardware interpolation factor. With hardInterpAuto the factor the driver chose (read back)."
+    },
+    "hardInterpAuto" : {
+      "type" : "integer",
+      "description" : "Hardware interpolation chosen by the driver (1 automatic, 0 log2HardInterp). A log2HardInterp given without hardInterpAuto is manual. A factor of 1 is used only where the driver itself would choose it, else automatic.",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "log2SoftInterp" : {
       "type" : "integer",

@@ -16,6 +16,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include <QDebug>
 
 #include <QTime>
@@ -23,6 +25,7 @@
 #include <QString>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QListView>
 
 #include "device/deviceapi.h"
 #include "device/deviceuiset.h"
@@ -68,6 +71,7 @@ LimeSDRMIMOGUI::LimeSDRMIMOGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     m_deviceUISet = deviceUISet;
     setAttribute(Qt::WA_DeleteOnClose, true);
     ui->setupUi(getContents());
+    ui->boardTemperatureText->hide(); // shown with the first reading: boards without the sensor keep the room
     sizeToContents();
     getContents()->setStyleSheet("#LimeSDRMIMOGUI { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplemimo/limesdrmimo/readme.md";
@@ -249,7 +253,10 @@ bool LimeSDRMIMOGUI::handleMessage(const Message& message)
     else if (DeviceLimeSDRShared::MsgReportDeviceInfo::match(message))
     {
         DeviceLimeSDRShared::MsgReportDeviceInfo& report = (DeviceLimeSDRShared::MsgReportDeviceInfo&) message;
-        ui->temperatureText->setText(tr("%1C").arg(QString::number(report.getTemperature(), 'f', 0)));
+        float chipTemperature = report.getTemperature(0); // the MIMO device uses the two channels of the first chip
+        ui->temperatureText->setText(std::isnan(chipTemperature) ? QString() : tr("%1C").arg(QString::number(chipTemperature, 'f', 0)));
+        ui->boardTemperatureText->setText(std::isnan(report.getBoardTemperature()) ? QString() : tr("%1C").arg(QString::number(report.getBoardTemperature(), 'f', 0)));
+        ui->boardTemperatureText->setVisible(!std::isnan(report.getBoardTemperature()));
         ui->gpioText->setText(tr("%1").arg(report.getGPIOPins(), 2, 16, QChar('0')).toUpper());
         return true;
     }
@@ -298,7 +305,7 @@ void LimeSDRMIMOGUI::displaySettings()
         ui->dcOffset->setChecked(m_settings.m_dcBlock);
         ui->iqImbalance->setChecked(m_settings.m_iqCorrection);
 
-        ui->hwDecim->setCurrentIndex(m_settings.m_log2HardDecim);
+        displayHardDecim();
         ui->swDecim->setCurrentIndex(m_settings.m_log2SoftDecim);
 
         updateADCRate();
@@ -381,7 +388,7 @@ void LimeSDRMIMOGUI::displaySettings()
         setTxCenterFrequencyDisplay();
         displayTxSampleRate();
 
-        ui->hwDecim->setCurrentIndex(m_settings.m_log2HardInterp);
+        displayHardDecim();
         ui->swDecim->setCurrentIndex(m_settings.m_log2SoftInterp);
 
         updateDACRate();
@@ -474,6 +481,33 @@ void LimeSDRMIMOGUI::setRxCenterFrequencySetting(uint64_t kHzValue)
 
     m_settings.m_rxCenterFrequency = centerFrequency < 0 ? 0 : (uint64_t) centerFrequency;
     ui->centerFrequency->setToolTip(QString("Main center frequency in kHz (LO: %1 kHz)").arg(centerFrequency/1000));
+}
+
+void LimeSDRMIMOGUI::displayHardDecim()
+{
+    // A factor of 1 is offered only where the driver bypasses the filters for it at this rate, else it is
+    // used as automatic (row 1 hidden, the rows keep their index)
+    QListView *view = qobject_cast<QListView*>(ui->hwDecim->view());
+    bool oneAllowed = m_limeSDRMIMO->hardFactorOneAllowed(m_settings.m_devSampleRate);
+
+    if (view) {
+        view->setRowHidden(1, !oneAllowed);
+    }
+
+    if (m_rxElseTx)
+    {
+        ui->hwDecim->setCurrentIndex(m_settings.m_hardDecimAuto ? 0 : m_settings.m_log2HardDecim + 1);
+        ui->hwDecim->setToolTip(m_settings.m_hardDecimAuto ?
+            tr("TSP hardware decimation factor (A: chosen by the driver, now %1)").arg(1<<m_settings.m_log2HardDecim) :
+            tr("TSP hardware decimation factor (A: chosen by the driver)"));
+    }
+    else
+    {
+        ui->hwDecim->setCurrentIndex(m_settings.m_hardInterpAuto ? 0 : m_settings.m_log2HardInterp + 1);
+        ui->hwDecim->setToolTip(m_settings.m_hardInterpAuto ?
+            tr("TSP hardware interpolation factor (A: chosen by the driver, now %1)").arg(1<<m_settings.m_log2HardInterp) :
+            tr("TSP hardware interpolation factor (A: chosen by the driver)"));
+    }
 }
 
 void LimeSDRMIMOGUI::updateADCRate()
@@ -875,20 +909,42 @@ void LimeSDRMIMOGUI::on_extClock_clicked()
 
 void LimeSDRMIMOGUI::on_hwDecim_currentIndexChanged(int index)
 {
-    if ((index <0) || (index > 5)) {
+    if ((index < 0) || (index > 6)) {
         return;
     }
 
+    // The combo set to what the settings already are (shown after a change from elsewhere): nothing to send,
+    // else the same settings were applied again (a second stream restart)
+    bool isAuto = m_rxElseTx ? m_settings.m_hardDecimAuto : m_settings.m_hardInterpAuto;
+    uint32_t log2Factor = m_rxElseTx ? m_settings.m_log2HardDecim : m_settings.m_log2HardInterp;
+
+    if ((index == 0) ? isAuto : (!isAuto && (log2Factor == (uint32_t) (index - 1)))) {
+        return;
+    }
+
+    // index 0: automatic (the plugin reports the factor the driver chose), 1 to 6: factor 1 to 32
     if (m_rxElseTx)
     {
-        m_settings.m_log2HardDecim = index;
+        m_settings.m_hardDecimAuto = index == 0;
+
+        if (index > 0) {
+            m_settings.m_log2HardDecim = index - 1;
+        }
+
         m_settingsKeys.append("log2HardDecim");
+        m_settingsKeys.append("hardDecimAuto");
         updateADCRate();
     }
     else
     {
-        m_settings.m_log2HardInterp = index;
+        m_settings.m_hardInterpAuto = index == 0;
+
+        if (index > 0) {
+            m_settings.m_log2HardInterp = index - 1;
+        }
+
         m_settingsKeys.append("log2HardInterp");
+        m_settingsKeys.append("hardInterpAuto");
         updateDACRate();
     }
 
@@ -965,6 +1021,7 @@ void LimeSDRMIMOGUI::on_sampleRate_changed(quint64 value)
         updateDACRate();
     }
 
+    displayHardDecim(); // the factor 1 may come or go with the rate
     setNCODisplay();
     m_settingsKeys.append("devSampleRate");
     sendSettings();

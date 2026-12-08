@@ -77,6 +77,7 @@ private:
     void updateSampleRateAndFrequency();
     void checkLPF();
     void updateADCRate();
+    void displayHardDecim();
     void updateFrequencyLimits();
     void blockApplySettings(bool block);
     bool handleMessage(const Message& message);
@@ -89,7 +90,6 @@ private slots:
     void on_ncoFrequency_changed(qint64 value);
     void on_ncoEnable_toggled(bool checked);
     void on_dcOffset_toggled(bool checked);
-    void on_splitFreq_toggled(bool checked);
     void on_iqImbalance_toggled(bool checked);
     void on_sampleRate_changed(quint64 value);
     void on_hwDecim_currentIndexChanged(int index);

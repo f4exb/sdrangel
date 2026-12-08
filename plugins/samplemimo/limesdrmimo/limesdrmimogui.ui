@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="sizePolicy">
-   <sizepolicy hsizetype="Minimum" vsizetype="Minimum">
+   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
     <horstretch>0</horstretch>
     <verstretch>0</verstretch>
    </sizepolicy>
@@ -588,11 +588,16 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>TSP hardware decimation factor</string>
+        <string>TSP hardware decimation factor (A: chosen by the driver)</string>
        </property>
        <property name="currentIndex">
         <number>0</number>
        </property>
+       <item>
+        <property name="text">
+         <string>A</string>
+        </property>
+       </item>
        <item>
         <property name="text">
          <string>1</string>
@@ -997,10 +1002,10 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>Manual PGA gain</string>
+        <string>Manual PGA gain (dB)</string>
        </property>
        <property name="maximum">
-        <number>32</number>
+        <number>19</number>
        </property>
        <property name="pageStep">
         <number>1</number>
@@ -1240,6 +1245,12 @@
      </item>
      <item>
       <widget class="QProgressBar" name="fifoBar">
+       <property name="minimumSize">
+        <size>
+         <width>50</width>
+         <height>0</height>
+        </size>
+       </property>
        <property name="maximumSize">
         <size>
          <width>16777215</width>
@@ -1280,10 +1291,29 @@ QToolTip{background-color: white; color: black;}</string>
         </size>
        </property>
        <property name="toolTip">
-        <string>Board temperature (degrees C)</string>
+        <string>LMS7002M chip temperature (degrees C)</string>
        </property>
        <property name="text">
         <string>00C</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="boardTemperatureText">
+       <property name="minimumSize">
+        <size>
+         <width>24</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Board temperature sensor (degrees C), shown on boards with one</string>
+       </property>
+       <property name="text">
+        <string/>
        </property>
        <property name="alignment">
         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>

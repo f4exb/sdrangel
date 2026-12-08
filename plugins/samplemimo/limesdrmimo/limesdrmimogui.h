@@ -86,6 +86,7 @@ private:
     void setRxCenterFrequencyDisplay();
     void setRxCenterFrequencySetting(uint64_t kHzValue);
     void displayRxSampleRate();
+    void displayHardDecim();
     void updateADCRate();
     void setTxCenterFrequencyDisplay();
     void setTxCenterFrequencySetting(uint64_t kHzValue);

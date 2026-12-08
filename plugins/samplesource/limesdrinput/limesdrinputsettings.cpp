@@ -31,8 +31,8 @@ void LimeSDRInputSettings::resetToDefaults()
     m_centerFrequency = 435000*1000;
     m_devSampleRate = 5000000;
     m_log2HardDecim = 3;
+    m_hardDecimAuto = true;
     m_dcBlock = false;
-    m_splitFreq = false;
     m_iqCorrection = false;
     m_log2SoftDecim = 0;
     m_lpfBW = 4.5e6f;
@@ -41,7 +41,7 @@ void LimeSDRInputSettings::resetToDefaults()
     m_gain = 50;
     m_ncoEnable = false;
     m_ncoFrequency = 0;
-    m_antennaPath = PATH_RFE_NONE;
+    m_antennaPath = PATH_RFE_LNAW; // wideband input, low band input on the Mini; not connected on the LimeNET Micro (choose LNAL or LNAH there)
     m_gainMode = GAIN_AUTO;
     m_lnaGain = 15;
     m_tiaGain = 2;
@@ -98,8 +98,8 @@ QByteArray LimeSDRInputSettings::serialize() const
     s.writeFloat(30, m_replayLength);
     s.writeFloat(31, m_replayStep);
     s.writeBool(32, m_replayLoop);
-    s.writeBool(33, m_splitFreq);
     s.writeString(34, m_title);
+    s.writeBool(35, m_hardDecimAuto);
 
     return s.final();
 }
@@ -162,8 +162,8 @@ bool LimeSDRInputSettings::deserialize(const QByteArray& data)
         d.readFloat(30, &m_replayLength, 20.0f);
         d.readFloat(31, &m_replayStep, 5.0f);
         d.readBool(32, &m_replayLoop, false);
-        d.readBool(33, &m_splitFreq, false);
         d.readString(34, &m_title, "LimeSDR");
+        d.readBool(35, &m_hardDecimAuto, false); // settings saved before keep their hardware decimation
 
         return true;
     }
@@ -189,11 +189,11 @@ void LimeSDRInputSettings::applySettings(const QStringList& settingsKeys, const 
     if (settingsKeys.contains("log2HardDecim")) {
         m_log2HardDecim = settings.m_log2HardDecim;
     }
+    if (settingsKeys.contains("hardDecimAuto")) {
+        m_hardDecimAuto = settings.m_hardDecimAuto;
+    }
     if (settingsKeys.contains("dcBlock")) {
         m_dcBlock = settings.m_dcBlock;
-    }
-    if (settingsKeys.contains("splitFreq")) {
-        m_splitFreq = settings.m_splitFreq;
     }
     if (settingsKeys.contains("iqCorrection")) {
         m_iqCorrection = settings.m_iqCorrection;
@@ -297,11 +297,11 @@ QString LimeSDRInputSettings::getDebugString(const QStringList& settingsKeys, bo
     if (settingsKeys.contains("log2HardDecim") || force) {
         ostr << " m_log2HardDecim: " << m_log2HardDecim;
     }
+    if (settingsKeys.contains("hardDecimAuto") || force) {
+        ostr << " m_hardDecimAuto: " << m_hardDecimAuto;
+    }
     if (settingsKeys.contains("dcBlock") || force) {
         ostr << " m_dcBlock: " << m_dcBlock;
-    }
-    if (settingsKeys.contains("splitFreq") || force) {
-        ostr << " m_splitFreq: " << m_splitFreq;
     }
     if (settingsKeys.contains("iqCorrection") || force) {
         ostr << " m_iqCorrection: " << m_iqCorrection;

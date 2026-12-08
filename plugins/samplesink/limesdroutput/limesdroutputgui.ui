@@ -406,11 +406,16 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>TSP hardware interpolation factor</string>
+        <string>TSP hardware interpolation factor (A: chosen by the driver)</string>
        </property>
        <property name="currentIndex">
         <number>0</number>
        </property>
+       <item>
+        <property name="text">
+         <string>A</string>
+        </property>
+       </item>
        <item>
         <property name="text">
          <string>1</string>
@@ -865,6 +870,12 @@
      </item>
      <item>
       <widget class="QProgressBar" name="fifoBar">
+       <property name="minimumSize">
+        <size>
+         <width>50</width>
+         <height>0</height>
+        </size>
+       </property>
        <property name="maximumSize">
         <size>
          <width>16777215</width>
@@ -904,8 +915,30 @@ QToolTip{background-color: white; color: black;}</string>
          <height>0</height>
         </size>
        </property>
+       <property name="toolTip">
+        <string>LMS7002M chip temperature (degrees C)</string>
+       </property>
        <property name="text">
         <string>00C</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="boardTemperatureText">
+       <property name="minimumSize">
+        <size>
+         <width>24</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Board temperature sensor (degrees C), shown on boards with one</string>
+       </property>
+       <property name="text">
+        <string/>
        </property>
        <property name="alignment">
         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>

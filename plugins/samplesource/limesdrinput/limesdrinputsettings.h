@@ -49,10 +49,10 @@ struct LimeSDRInputSettings
     QString  m_title;
     uint64_t m_centerFrequency;
     int      m_devSampleRate;
-    uint32_t m_log2HardDecim;
+    uint32_t m_log2HardDecim;  //!< with m_hardDecimAuto the factor the driver chose (read back)
+    bool     m_hardDecimAuto;  //!< hardware decimation chosen by the driver
     // channel settings
     bool     m_dcBlock;
-    bool     m_splitFreq;
     bool     m_iqCorrection;
     uint32_t m_log2SoftDecim;
     float    m_lpfBW;        //!< LMS amalog lowpass filter bandwidth (Hz)

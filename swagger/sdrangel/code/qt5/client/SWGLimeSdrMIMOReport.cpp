@@ -32,6 +32,8 @@ SWGLimeSdrMIMOReport::SWGLimeSdrMIMOReport() {
     m_hw_timestamp_isSet = false;
     temperature = 0.0f;
     m_temperature_isSet = false;
+    board_temperature = 0.0f;
+    m_board_temperature_isSet = false;
     gpio_dir = 0;
     m_gpio_dir_isSet = false;
     gpio_pins = 0;
@@ -80,6 +82,8 @@ SWGLimeSdrMIMOReport::init() {
     m_hw_timestamp_isSet = false;
     temperature = 0.0f;
     m_temperature_isSet = false;
+    board_temperature = 0.0f;
+    m_board_temperature_isSet = false;
     gpio_dir = 0;
     m_gpio_dir_isSet = false;
     gpio_pins = 0;
@@ -140,6 +144,7 @@ SWGLimeSdrMIMOReport::cleanup() {
 
 
 
+
 }
 
 SWGLimeSdrMIMOReport*
@@ -156,6 +161,8 @@ SWGLimeSdrMIMOReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&hw_timestamp, pJson["hwTimestamp"], "qint64", "");
     
     ::SWGSDRangel::setValue(&temperature, pJson["temperature"], "float", "");
+    
+    ::SWGSDRangel::setValue(&board_temperature, pJson["boardTemperature"], "float", "");
     
     ::SWGSDRangel::setValue(&gpio_dir, pJson["gpioDir"], "qint32", "");
     
@@ -214,6 +221,9 @@ SWGLimeSdrMIMOReport::asJsonObject() {
     }
     if(m_temperature_isSet){
         obj->insert("temperature", QJsonValue(temperature));
+    }
+    if(m_board_temperature_isSet){
+        obj->insert("boardTemperature", QJsonValue(board_temperature));
     }
     if(m_gpio_dir_isSet){
         obj->insert("gpioDir", QJsonValue(gpio_dir));
@@ -291,6 +301,16 @@ void
 SWGLimeSdrMIMOReport::setTemperature(float temperature) {
     this->temperature = temperature;
     this->m_temperature_isSet = true;
+}
+
+float
+SWGLimeSdrMIMOReport::getBoardTemperature() {
+    return board_temperature;
+}
+void
+SWGLimeSdrMIMOReport::setBoardTemperature(float board_temperature) {
+    this->board_temperature = board_temperature;
+    this->m_board_temperature_isSet = true;
 }
 
 qint32
@@ -482,6 +502,9 @@ SWGLimeSdrMIMOReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_temperature_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_board_temperature_isSet){
             isObjectUpdated = true; break;
         }
         if(m_gpio_dir_isSet){

@@ -65,7 +65,8 @@ struct LimeSDRMIMOSettings
 
     // Rx general
     quint64   m_rxCenterFrequency;
-    uint32_t  m_log2HardDecim;
+    uint32_t  m_log2HardDecim;    //!< with m_hardDecimAuto the factor the driver chose (read back)
+    bool      m_hardDecimAuto;    //!< hardware decimation chosen by the driver
     uint32_t  m_log2SoftDecim;
     bool      m_dcBlock;
     bool      m_iqCorrection;
@@ -99,7 +100,8 @@ struct LimeSDRMIMOSettings
 
     // Tx general
     quint64   m_txCenterFrequency;
-    uint32_t  m_log2HardInterp;
+    uint32_t  m_log2HardInterp;   //!< with m_hardInterpAuto the factor the driver chose (read back)
+    bool      m_hardInterpAuto;   //!< hardware interpolation chosen by the driver
     uint32_t  m_log2SoftInterp;
     bool      m_txTransverterMode;
     qint64    m_txTransverterDeltaFrequency;

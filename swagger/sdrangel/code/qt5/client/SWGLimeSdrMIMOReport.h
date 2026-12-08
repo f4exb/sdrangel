@@ -47,6 +47,9 @@ public:
     float getTemperature();
     void setTemperature(float temperature);
 
+    float getBoardTemperature();
+    void setBoardTemperature(float board_temperature);
+
     qint32 getGpioDir();
     void setGpioDir(qint32 gpio_dir);
 
@@ -110,6 +113,9 @@ private:
 
     float temperature;
     bool m_temperature_isSet;
+
+    float board_temperature;
+    bool m_board_temperature_isSet;
 
     qint32 gpio_dir;
     bool m_gpio_dir_isSet;

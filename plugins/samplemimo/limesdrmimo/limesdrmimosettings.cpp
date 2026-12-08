@@ -39,6 +39,7 @@ void LimeSDRMIMOSettings::resetToDefaults()
 
     m_rxCenterFrequency = 435000*1000;
     m_log2HardDecim = 3;
+    m_hardDecimAuto = true;
     m_log2SoftDecim = 0;
     m_dcBlock = false;
     m_iqCorrection = false;
@@ -52,7 +53,7 @@ void LimeSDRMIMOSettings::resetToDefaults()
     m_lpfFIREnableRx0 = false;
     m_lpfFIRBWRx0 = 2.5e6f;
     m_gainRx0 = 50;
-    m_antennaPathRx0 = PATH_RFE_RX_NONE;
+    m_antennaPathRx0 = PATH_RFE_LNAW; // see LimeSDRInputSettings
     m_gainModeRx0 = GAIN_AUTO;
     m_lnaGainRx0 = 15;
     m_tiaGainRx0 = 2;
@@ -62,7 +63,7 @@ void LimeSDRMIMOSettings::resetToDefaults()
     m_lpfFIREnableRx1 = false;
     m_lpfFIRBWRx1 = 2.5e6f;
     m_gainRx1 = 50;
-    m_antennaPathRx1 = PATH_RFE_RX_NONE;
+    m_antennaPathRx1 = PATH_RFE_LNAW;
     m_gainModeRx1 = GAIN_AUTO;
     m_lnaGainRx1 = 15;
     m_tiaGainRx1 = 2;
@@ -70,6 +71,7 @@ void LimeSDRMIMOSettings::resetToDefaults()
 
     m_txCenterFrequency = 435000*1000;
     m_log2HardInterp = 3;
+    m_hardInterpAuto = true;
     m_log2SoftInterp = 0;
     m_txTransverterMode = false;
     m_txTransverterDeltaFrequency = 0;
@@ -114,6 +116,7 @@ QByteArray LimeSDRMIMOSettings::serialize() const
     s.writeBool(27, m_ncoEnableRx);
     s.writeS32(28, m_ncoFrequencyRx);
     s.writeBool(29, m_iqOrder);
+    s.writeBool(39, m_hardDecimAuto);
 
     s.writeFloat(30, m_lpfBWRx0);
     s.writeBool(31, m_lpfFIREnableRx0);
@@ -142,6 +145,7 @@ QByteArray LimeSDRMIMOSettings::serialize() const
     s.writeS64(74, m_txTransverterDeltaFrequency);
     s.writeBool(75, m_ncoEnableTx);
     s.writeS32(76, m_ncoFrequencyTx);
+    s.writeBool(77, m_hardInterpAuto);
 
     s.writeFloat(80, m_lpfBWTx0);
     s.writeBool(81, m_lpfFIREnableTx0);
@@ -206,6 +210,7 @@ bool LimeSDRMIMOSettings::deserialize(const QByteArray& data)
         d.readBool(27, &m_ncoEnableRx, false);
         d.readS32(28, &m_ncoFrequencyRx, 0);
         d.readBool(29, &m_iqOrder, true);
+        d.readBool(39, &m_hardDecimAuto, false); // settings saved before keep their hardware decimation
 
         d.readFloat(30, &m_lpfBWRx0, 1.5e6);
         d.readBool(31, &m_lpfFIREnableRx0, false);
@@ -238,6 +243,7 @@ bool LimeSDRMIMOSettings::deserialize(const QByteArray& data)
         d.readS64(74, &m_txTransverterDeltaFrequency, 0);
         d.readBool(75, &m_ncoEnableTx, false);
         d.readS32(76, &m_ncoFrequencyTx, 0);
+        d.readBool(77, &m_hardInterpAuto, false); // settings saved before keep their hardware interpolation
 
         d.readFloat(80, &m_lpfBWTx0, 1.5e6);
         d.readBool(81, &m_lpfFIREnableTx0, false);
@@ -299,6 +305,9 @@ void LimeSDRMIMOSettings::applySettings(const QStringList& settingsKeys, const L
     }
     if (settingsKeys.contains("log2HardDecim")) {
         m_log2HardDecim = settings.m_log2HardDecim;
+    }
+    if (settingsKeys.contains("hardDecimAuto")) {
+        m_hardDecimAuto = settings.m_hardDecimAuto;
     }
     if (settingsKeys.contains("log2SoftDecim")) {
         m_log2SoftDecim = settings.m_log2SoftDecim;
@@ -383,6 +392,9 @@ void LimeSDRMIMOSettings::applySettings(const QStringList& settingsKeys, const L
     }
     if (settingsKeys.contains("log2HardInterp")) {
         m_log2HardInterp = settings.m_log2HardInterp;
+    }
+    if (settingsKeys.contains("hardInterpAuto")) {
+        m_hardInterpAuto = settings.m_hardInterpAuto;
     }
     if (settingsKeys.contains("log2SoftInterp")) {
         m_log2SoftInterp = settings.m_log2SoftInterp;
@@ -471,6 +483,9 @@ QString LimeSDRMIMOSettings::getDebugString(const QStringList& settingsKeys, boo
     if (settingsKeys.contains("log2HardDecim") || force) {
         ostr << " m_log2HardDecim: " << m_log2HardDecim;
     }
+    if (settingsKeys.contains("hardDecimAuto") || force) {
+        ostr << " m_hardDecimAuto: " << m_hardDecimAuto;
+    }
     if (settingsKeys.contains("log2SoftDecim") || force) {
         ostr << " m_log2SoftDecim: " << m_log2SoftDecim;
     }
@@ -554,6 +569,9 @@ QString LimeSDRMIMOSettings::getDebugString(const QStringList& settingsKeys, boo
     }
     if (settingsKeys.contains("log2HardInterp") || force) {
         ostr << " m_log2HardInterp: " << m_log2HardInterp;
+    }
+    if (settingsKeys.contains("hardInterpAuto") || force) {
+        ostr << " m_hardInterpAuto: " << m_hardInterpAuto;
     }
     if (settingsKeys.contains("log2SoftInterp") || force) {
         ostr << " m_log2SoftInterp: " << m_log2SoftInterp;

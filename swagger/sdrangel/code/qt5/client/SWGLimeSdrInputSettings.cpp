@@ -36,10 +36,10 @@ SWGLimeSdrInputSettings::SWGLimeSdrInputSettings() {
     m_dev_sample_rate_isSet = false;
     log2_hard_decim = 0;
     m_log2_hard_decim_isSet = false;
+    hard_decim_auto = 0;
+    m_hard_decim_auto_isSet = false;
     dc_block = 0;
     m_dc_block_isSet = false;
-    split_freq = 0;
-    m_split_freq_isSet = false;
     iq_correction = 0;
     m_iq_correction_isSet = false;
     log2_soft_decim = 0;
@@ -104,10 +104,10 @@ SWGLimeSdrInputSettings::init() {
     m_dev_sample_rate_isSet = false;
     log2_hard_decim = 0;
     m_log2_hard_decim_isSet = false;
+    hard_decim_auto = 0;
+    m_hard_decim_auto_isSet = false;
     dc_block = 0;
     m_dc_block_isSet = false;
-    split_freq = 0;
-    m_split_freq_isSet = false;
     iq_correction = 0;
     m_iq_correction_isSet = false;
     log2_soft_decim = 0;
@@ -215,9 +215,9 @@ SWGLimeSdrInputSettings::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&log2_hard_decim, pJson["log2HardDecim"], "qint32", "");
     
-    ::SWGSDRangel::setValue(&dc_block, pJson["dcBlock"], "qint32", "");
+    ::SWGSDRangel::setValue(&hard_decim_auto, pJson["hardDecimAuto"], "qint32", "");
     
-    ::SWGSDRangel::setValue(&split_freq, pJson["splitFreq"], "qint32", "");
+    ::SWGSDRangel::setValue(&dc_block, pJson["dcBlock"], "qint32", "");
     
     ::SWGSDRangel::setValue(&iq_correction, pJson["iqCorrection"], "qint32", "");
     
@@ -295,11 +295,11 @@ SWGLimeSdrInputSettings::asJsonObject() {
     if(m_log2_hard_decim_isSet){
         obj->insert("log2HardDecim", QJsonValue(log2_hard_decim));
     }
+    if(m_hard_decim_auto_isSet){
+        obj->insert("hardDecimAuto", QJsonValue(hard_decim_auto));
+    }
     if(m_dc_block_isSet){
         obj->insert("dcBlock", QJsonValue(dc_block));
-    }
-    if(m_split_freq_isSet){
-        obj->insert("splitFreq", QJsonValue(split_freq));
     }
     if(m_iq_correction_isSet){
         obj->insert("iqCorrection", QJsonValue(iq_correction));
@@ -418,6 +418,16 @@ SWGLimeSdrInputSettings::setLog2HardDecim(qint32 log2_hard_decim) {
 }
 
 qint32
+SWGLimeSdrInputSettings::getHardDecimAuto() {
+    return hard_decim_auto;
+}
+void
+SWGLimeSdrInputSettings::setHardDecimAuto(qint32 hard_decim_auto) {
+    this->hard_decim_auto = hard_decim_auto;
+    this->m_hard_decim_auto_isSet = true;
+}
+
+qint32
 SWGLimeSdrInputSettings::getDcBlock() {
     return dc_block;
 }
@@ -425,16 +435,6 @@ void
 SWGLimeSdrInputSettings::setDcBlock(qint32 dc_block) {
     this->dc_block = dc_block;
     this->m_dc_block_isSet = true;
-}
-
-qint32
-SWGLimeSdrInputSettings::getSplitFreq() {
-    return split_freq;
-}
-void
-SWGLimeSdrInputSettings::setSplitFreq(qint32 split_freq) {
-    this->split_freq = split_freq;
-    this->m_split_freq_isSet = true;
 }
 
 qint32
@@ -694,10 +694,10 @@ SWGLimeSdrInputSettings::isSet(){
         if(m_log2_hard_decim_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_dc_block_isSet){
+        if(m_hard_decim_auto_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_split_freq_isSet){
+        if(m_dc_block_isSet){
             isObjectUpdated = true; break;
         }
         if(m_iq_correction_isSet){

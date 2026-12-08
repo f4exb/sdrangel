@@ -281,6 +281,7 @@ public:
 
     bool getRxRunning() const { return m_runningRx; }
     bool getTxRunning() const { return m_runningTx; }
+    bool hardFactorOneAllowed(int sampleRate) const;
 
 private:
 	DeviceAPI *m_deviceAPI;
@@ -310,7 +311,7 @@ private:
     bool setupTxStream(unsigned int channel);
     void destroyTxStream(unsigned int channel);
 
-	bool applySettings(const LimeSDRMIMOSettings& settings, const QList<QString>& settingsKeys, bool force);
+	bool applySettings(const LimeSDRMIMOSettings& requestedSettings, const QList<QString>& requestedKeys, bool force);
     void applyRxGainMode(
         unsigned int channel,
         bool& doCalibration,
@@ -337,6 +338,7 @@ private:
     bool setTxDeviceCenterFrequency(struct bladerf *dev, quint64 freq_hz, int loPpmTenths);
     void applyTxCalibration(unsigned int channel, qint32 devSampleRate);
     void applyTxLPCalibration(unsigned int channel, float lpfBW);
+    int setSampleRateStreamsStopped(bool tx, int devSampleRate, int oversampling);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response);
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const LimeSDRMIMOSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);

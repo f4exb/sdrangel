@@ -48,7 +48,8 @@ struct LimeSDROutputSettings
     QString  m_title;
     uint64_t m_centerFrequency;
     int      m_devSampleRate;
-    uint32_t m_log2HardInterp;
+    uint32_t m_log2HardInterp;  //!< with m_hardInterpAuto the factor the driver chose (read back)
+    bool     m_hardInterpAuto;  //!< hardware interpolation chosen by the driver
     // channel settings
     uint32_t m_log2SoftInterp;
     float    m_lpfBW;        //!< LMS amalog lowpass filter bandwidth (Hz)

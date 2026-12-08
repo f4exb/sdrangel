@@ -54,11 +54,11 @@ public:
     qint32 getLog2HardDecim();
     void setLog2HardDecim(qint32 log2_hard_decim);
 
+    qint32 getHardDecimAuto();
+    void setHardDecimAuto(qint32 hard_decim_auto);
+
     qint32 getDcBlock();
     void setDcBlock(qint32 dc_block);
-
-    qint32 getSplitFreq();
-    void setSplitFreq(qint32 split_freq);
 
     qint32 getIqCorrection();
     void setIqCorrection(qint32 iq_correction);
@@ -148,11 +148,11 @@ private:
     qint32 log2_hard_decim;
     bool m_log2_hard_decim_isSet;
 
+    qint32 hard_decim_auto;
+    bool m_hard_decim_auto_isSet;
+
     qint32 dc_block;
     bool m_dc_block_isSet;
-
-    qint32 split_freq;
-    bool m_split_freq_isSet;
 
     qint32 iq_correction;
     bool m_iq_correction_isSet;

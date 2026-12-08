@@ -24,6 +24,8 @@ The top and bottom bars of the device window are described [here](../../../sdrgu
 
 This is the center frequency of reception in kHz.
 
+The Tx frequency is independent of the Rx frequency: Rx and Tx have their own synthesizers. Only the sample rate is shared between the Rx and Tx of a device.
+
 The NCO must be enabled with a negative value in order to set this below 30MHz.
 
 <h4>1.2: Start/Stop</h4>
@@ -36,7 +38,7 @@ Device start / stop button.
 
 <h4>1.4: ADC sample rate</h4>
 
-This is the sample rate at which the ADC runs in kS/s (k) or MS/s (M) before hardware decimation (8). Thus this is the device to host sample rate (5) multiplied by the hardware decimation factor (3).
+This is the sample rate at which the ADC runs in kS/s (k) or MS/s (M) before hardware decimation (3), as read back from the device once it has been started. Thus this is the device to host sample rate (5) multiplied by the hardware decimation factor (3) that the driver actually set.
 
 &#9758; Note that changing the hardware decimation factor (3) or the device to host sample rate (5) may change the DAC clock sample rate and therefore the Tx side hardware interpolation factor and/or host to device sample rate.
 
@@ -106,6 +108,10 @@ The TSP block in the LMS7002M hardware has a decimation chain that acts on both 
 
 Thus the actual sample rate of the ADC is the stream sample rate (5) multiplied by this factor.
 
+The first entry "A" lets the driver choose the factor. This is the default for a new device. Settings saved before keep their factor. The factor the driver actually set is read back: with "A" the tooltip shows "A: chosen by the driver, now N" where N is this factor and the ADC sample rate (1.4) shows the resulting rate.
+
+The factor 1 is offered only where the driver bypasses the decimation filters for it and its own automatic choice would do the same: on the boards the driver handles as LimeSDR Mini class (LimeSDR Mini, LimeSDR Mini 2.0, LimeNET Micro) above 20 MS/s. Elsewhere the "1" entry is hidden and a request for 1 (for example from settings saved before) is changed to automatic. With the filters bypassed the ADC runs at the stream rate with only the analog low pass filter before it so strong signals outside the band fold into it: an FM broadcast station 4 MHz below the center frequency was measured about 10 dB above the noise floor at its frequency plus the sample rate. On the other boards the driver sets a factor of 2 when 1 is requested.
+
 <h3>4: Software decimation factor</h3>
 
 The I/Q stream from the LimeSDR is downsampled by a power of two by software inside the plugin before being sent to the passband. Possible values are increasing powers of two: 1 (no decimation), 2, 4, 8, 16, 32.
@@ -173,7 +179,7 @@ Use this combo to select the TIA gain in dB when manual gain mode is set (8.1). 
 
 <h4>8.5: PGA manual gain</h4>
 
-Use this button to adjust the gain of the PGA when manual gain mode is set (8.1). Gain can be set between 0 and 32 dB in 1 dB steps. The value in dB appears at the right of the button.
+Use this button to adjust the gain of the PGA when manual gain mode is set (8.1). Gain can be set between 0 and 19 dB in 1 dB steps (19 dB is the maximum of the chip). The value in dB appears at the right of the button.
 
 <h3>9: Antenna select</h3>
 
@@ -195,7 +201,7 @@ This label turns green when status can be obtained from the current stream. Usua
   - **U**: turns red if stream experiences underruns
   - **O**: turns red if stream experiences overruns
   - **P**: turns red if stream experiences packet drop outs
-  - **C**: turns red if calibration fails
+  - **C**: turns red if calibration fails. Its tooltip then shows the driver's message. For MCU error 5 (internal loopback signal too weak at this setting) the tooltip explains that the receiver still works without DC offset and IQ imbalance correction (the DC spike and image may be stronger) and that another frequency or more gain may pass. For MCU error 3 the tooltip notes that the calibration fails for example with the Rx and the Tx on the same frequency (seen on the LimeSDR-USB) and that another Tx frequency may pass.
 
 <h3>12: Stream global (all Rx) throughput in MB/s</h3>
 
@@ -207,7 +213,9 @@ This is the fill percentage of the Rx FIFO in the LimeSuite interface. It should
 
 <h3>14: Board temperature</h3>
 
-This is the board temperature in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+These are the temperatures in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+
+The first label is the temperature of the LMS7002M chip (on the LimeSDR QPCIe the chip of this channel). A second label shows the board temperature sensor, only on the boards that have one (all except the LimeSDR Mini v1).
 
 <h3>15: GPIO pins status</h3>
 

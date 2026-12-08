@@ -78,6 +78,9 @@ public:
     qint32 getLog2HardDecim();
     void setLog2HardDecim(qint32 log2_hard_decim);
 
+    qint32 getHardDecimAuto();
+    void setHardDecimAuto(qint32 hard_decim_auto);
+
     qint32 getLog2SoftDecim();
     void setLog2SoftDecim(qint32 log2_soft_decim);
 
@@ -161,6 +164,9 @@ public:
 
     qint32 getLog2HardInterp();
     void setLog2HardInterp(qint32 log2_hard_interp);
+
+    qint32 getHardInterpAuto();
+    void setHardInterpAuto(qint32 hard_interp_auto);
 
     qint32 getLog2SoftInterp();
     void setLog2SoftInterp(qint32 log2_soft_interp);
@@ -247,6 +253,9 @@ private:
     qint32 log2_hard_decim;
     bool m_log2_hard_decim_isSet;
 
+    qint32 hard_decim_auto;
+    bool m_hard_decim_auto_isSet;
+
     qint32 log2_soft_decim;
     bool m_log2_soft_decim_isSet;
 
@@ -330,6 +339,9 @@ private:
 
     qint32 log2_hard_interp;
     bool m_log2_hard_interp_isSet;
+
+    qint32 hard_interp_auto;
+    bool m_hard_interp_auto_isSet;
 
     qint32 log2_soft_interp;
     bool m_log2_soft_interp_isSet;
