@@ -1885,8 +1885,9 @@ void ADSBDemodGUI::applyHideIfEmpty()
 {
     m_applyingColumnLayout = true;
 
-    // With no aircraft in the table there is nothing to judge a column by, so keep the columns
-    // visible: the selection can then be checked without a working receiver.
+    // With no aircraft in the table there is nothing to judge a column by, so the only safe
+    // answer is to leave the columns exactly as they are. This used to show every hidden column
+    // whenever the table was empty, which undid a preset (or a manual hide) within a second.
     const bool tableEmpty = ui->adsbData->model()->rowCount() == 0;
 
     // Remember every column that has had a value at least once. A table only holds the aircraft
@@ -1909,20 +1910,27 @@ void ADSBDemodGUI::applyHideIfEmpty()
         }
     }
 
-    for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
+    for (int column = 0; (!tableEmpty) && (column < ADSBDEMOD_COLUMNS); column++)
     {
         if (!m_settings.m_columnHideIfEmpty[column]) {
+            continue;
+        }
+
+        // A column hidden by hand, or by a preset, is not ours to show: a size of 0 is the
+        // record of that choice. Without this, hiding a column and then applying a preset
+        // lasted only until the next idle tick.
+        if (m_settings.m_columnSizes[column] == 0) {
             continue;
         }
 
         bool hasData = m_aircraftTableModel.columnHasData(column);
         bool hidden = ui->adsbData->isColumnHidden(column);
 
-        if (!hasData && !hidden && !tableEmpty)
+        if (!hasData && !hidden)
         {
             ui->adsbData->setColumnHidden(column, true);
         }
-        else if ((hasData || tableEmpty) && hidden)
+        else if (hasData && hidden)
         {
             ui->adsbData->setColumnHidden(column, false);
             if (ui->adsbData->columnWidth(column) <= 0) {
