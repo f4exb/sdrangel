@@ -1846,6 +1846,52 @@ void ADSBDemodGUI::openColumnDialog()
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
+    // Named column schemes. The column sets follow what the common ADS-B viewers show: tar1090
+    // and ADS-B Exchange both lead with callsign, altitude, speed and track, with squawk and
+    // distance next, so those make up the minimum set.
+    struct ColumnScheme
+    {
+        QString name;
+        QString description;
+        QList<int> columns;
+        bool foundData;         // Build the list from the columns the table currently has values for
+    };
+
+    const QList<ColumnScheme> schemes = {
+        { tr("Found data"),
+          tr("Only the columns that have a value for at least one aircraft right now"),
+          {}, true },
+        { tr("Minimum"),
+          tr("Callsign, altitude, speed, track, squawk - the set the web viewers lead with"),
+          { ADSB_COL_CALLSIGN, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED, ADSB_COL_TRACK, ADSB_COL_SQUAWK }, false },
+        { tr("Tracking"),
+          tr("Minimum plus ICAO address, type, vertical rate and distance"),
+          { ADSB_COL_ICAO, ADSB_COL_CALLSIGN, ADSB_COL_TYPE, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED,
+            ADSB_COL_TRACK, ADSB_COL_VERTICALRATE, ADSB_COL_RANGE }, false },
+        { tr("Receiving"),
+          tr("What the receiver is hearing: signal strength and frame count with the flight data"),
+          { ADSB_COL_ICAO, ADSB_COL_CALLSIGN, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED, ADSB_COL_SQUAWK,
+            ADSB_COL_RSSI, ADSB_COL_FRAMECOUNT, ADSB_COL_RANGE }, false },
+        { tr("Flight info"),
+          tr("Airline, route and status, for spotting"),
+          { ADSB_COL_CALLSIGN, ADSB_COL_TYPE, ADSB_COL_AIRLINE, ADSB_COL_ALTITUDE, ADSB_COL_GROUND_SPEED,
+            ADSB_COL_SQUAWK, ADSB_COL_FLIGHT_STATUS, ADSB_COL_DEP, ADSB_COL_ARR }, false }
+    };
+
+    QHBoxLayout *schemeLayout = new QHBoxLayout();
+    schemeLayout->addWidget(new QLabel(tr("Layout:"), &dialog));
+    QComboBox *schemeCombo = new QComboBox(&dialog);
+    schemeCombo->addItem(tr("Custom (current)"));
+    for (const ColumnScheme& scheme : schemes) {
+        schemeCombo->addItem(scheme.name);
+    }
+    schemeCombo->setToolTip(tr("Replace the lists with a ready made column set; nothing is applied until Save or OK"));
+    schemeLayout->addWidget(schemeCombo);
+    QLabel *schemeHint = new QLabel(tr("Pick a starting set, then adjust the lists below"), &dialog);
+    schemeHint->setWordWrap(true);
+    schemeLayout->addWidget(schemeHint, 1);
+    layout->addLayout(schemeLayout);
+
     QHBoxLayout *listsLayout = new QHBoxLayout();
 
     QVBoxLayout *availableLayout = new QVBoxLayout();
@@ -2095,6 +2141,67 @@ void ADSBDemodGUI::openColumnDialog()
         rebuildAvailable();
     });
 
+    // Replace both lists with a scheme. The transfer buttons and Move Up/Down still work
+    // afterwards, so a scheme is a starting point rather than a fixed choice.
+    auto applyScheme = [&](int schemeIndex) {
+        const ColumnScheme& scheme = schemes[schemeIndex];
+
+        QList<int> columns = scheme.columns;
+
+        if (scheme.foundData)
+        {
+            // Survey the table rather than a fixed list: most ADS-B message types never carry
+            // the aircraft state, weather or route fields, so a hand-written set is mostly
+            // blank columns. Use everything seen this session plus what is there right now, in
+            // the order the table already has.
+            columns.clear();
+            for (int visual = 0; visual < header->count(); visual++) {
+                int logical = header->logicalIndex(visual);
+                if (m_columnsSeenWithData.contains(logical) || m_aircraftTableModel.columnHasData(logical)) {
+                    columns.append(logical);
+                }
+            }
+
+            if (columns.isEmpty()) {
+                schemeHint->setText(tr("Nothing has been received yet in this session - leave it "
+                                       "running and try again"));
+                return;
+            }
+        }
+
+        while (shown->count() > 0) {
+            delete shown->takeItem(0);
+        }
+
+        availableColumns.clear();
+
+        QSet<int> chosen;
+        for (int logical : columns)
+        {
+            if ((logical >= 0) && (logical < ADSBDEMOD_COLUMNS) && !chosen.contains(logical)) {
+                chosen.insert(logical);
+                addToShown(logical);
+            }
+        }
+
+        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
+            if (!chosen.contains(logical)) {
+                availableColumns.insert(logical);
+            }
+        }
+
+        rebuildAvailable();
+        schemeHint->setText(scheme.foundData
+            ? tr("%1 of %2 columns have had a value this session").arg(shown->count()).arg(ADSBDEMOD_COLUMNS)
+            : scheme.description);
+    };
+
+    connect(schemeCombo, QOverload<int>::of(&QComboBox::activated), &dialog, [&](int index) {
+        if (index > 0) {
+            applyScheme(index - 1);
+        }
+    });
+
     auto commit = [&]() {
         const int shownCount = shown->count();
 
@@ -2165,6 +2272,19 @@ void ADSBDemodGUI::applyHideIfEmpty()
     // With no aircraft in the table there is nothing to judge a column by, so keep the columns
     // visible: the selection can then be checked without a working receiver.
     const bool tableEmpty = ui->adsbData->model()->rowCount() == 0;
+
+    // Remember every column that has had a value at least once this session. A table only holds
+    // the aircraft currently heard, so a snapshot misses whatever passed earlier; over a long run
+    // this is what shows which of the 78 columns the decoder actually fills in.
+    if (!tableEmpty)
+    {
+        for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
+        {
+            if (!m_columnsSeenWithData.contains(column) && m_aircraftTableModel.columnHasData(column)) {
+                m_columnsSeenWithData.insert(column);
+            }
+        }
+    }
 
     for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
     {

@@ -814,6 +814,7 @@ private:
     QTimer m_redrawMapTimer;
     QTimer m_hideEmptyTimer;            // Periodically applies the hide-if-empty column policy
     QTimer m_saveColumnLayoutTimer;     // Debounces saving the column layout while dragging
+    QSet<int> m_columnsSeenWithData;    // Columns that have had a value at least once this session
     bool m_applyingColumnLayout;        // Applying a saved column layout, so do not save it back
 bool m_columnLayoutReady;           // The saved layout has been applied; only then may it be saved
     QNetworkAccessManager *m_networkManager;
