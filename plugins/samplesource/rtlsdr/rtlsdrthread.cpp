@@ -105,7 +105,8 @@ void RTLSDRThread::run()
         if ((res = rtlsdr_read_async(m_dev, &RTLSDRThread::callbackHelper, this, 32, FCD_BLOCKSIZE)) < 0)
         {
             if (m_running) {
-                qCritical("RTLSDRThread: async read error: %s", strerror(errno));
+                // res is the code the library returned: the only record of why the read stopped
+                qCritical("RTLSDRThread: async read error: %d", res);
                 m_errorExit = true; // a USB error, not the stop the owner asked for
             }
             break;
@@ -434,8 +435,13 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     if ((settingsKeys.contains("loPpmCorrection") && (settings.m_loPpmCorrection != m_settings.m_loPpmCorrection)) || force)
     {
-        if (rtlsdr_set_freq_correction(m_dev, settings.m_loPpmCorrection) < 0) {
-            qCritical("RTLSDRThread::applySettings: could not set LO ppm correction: %d", settings.m_loPpmCorrection);
+        int rc = rtlsdr_set_freq_correction(m_dev, settings.m_loPpmCorrection);
+
+        // -2 means the correction already had this value. Startup applies the
+        // settings with force, so 0 ppm would otherwise always be reported as
+        // a failure on a device that is working perfectly.
+        if ((rc < 0) && (rc != -2)) {
+            qCritical("RTLSDRThread::applySettings: could not set LO ppm correction: %d (error %d)", settings.m_loPpmCorrection, rc);
         } else {
             qDebug("RTLSDRThread::applySettings: LO ppm correction set to: %d", settings.m_loPpmCorrection);
         }
@@ -510,13 +516,28 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         }
     }
 
+    // Offset tuning exists on some tuners only (E4000, FC0012/13, FC2580). The
+    // R820T family does not have it: librtlsdr reports that as a non-zero return,
+    // and the rtl-sdr blog fork uses the call to switch the bias tee instead,
+    // which would briefly override the bias tee setting applied below.
+    int offsetTunerType = rtlsdr_get_tuner_type(m_dev);
+    bool offsetTuningSupported = (offsetTunerType != RTLSDR_TUNER_R820T) && (offsetTunerType != RTLSDR_TUNER_R828D);
+
     // Reapply offset_tuning setting if bandwidth is changed, otherwise frequency response of filter looks wrong on E4000
-    if (   (settingsKeys.contains("offsetTuning") && (settings.m_offsetTuning != m_settings.m_offsetTuning))
-        || (settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
-        || force)
+    if (offsetTuningSupported
+        && (   (settingsKeys.contains("offsetTuning") && (settings.m_offsetTuning != m_settings.m_offsetTuning))
+            || (settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
+            || force))
     {
-        if (rtlsdr_set_offset_tuning(m_dev, settings.m_offsetTuning ? 0 : 1) != 0) {
-            qCritical("RTLSDRThread::applySettings: could not set offset tuning to %s", settings.m_offsetTuning ? "on" : "off");
+        // The setting is passed through as it is: the value used to be inverted,
+        // so ticking "Ofs" turned offset tuning off and the log said the opposite
+        // of what the driver had been told.
+        int rc = rtlsdr_set_offset_tuning(m_dev, settings.m_offsetTuning ? 1 : 0);
+
+        // -2: the tuner does not do offset tuning, -3: it cannot be changed in
+        // direct sampling. Neither is a failure of this setting.
+        if ((rc != 0) && (rc != -2) && (rc != -3)) {
+            qCritical("RTLSDRThread::applySettings: could not set offset tuning to %s (error %d)", settings.m_offsetTuning ? "on" : "off", rc);
         } else {
             qDebug("RTLSDRThread::applySettings: offset tuning set to %s", settings.m_offsetTuning ? "on" : "off");
         }
