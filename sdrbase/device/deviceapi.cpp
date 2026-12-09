@@ -444,7 +444,9 @@ void DeviceAPI::getDeviceEngineStateStr(QString& state, int subsystemIndex) cons
 
 ChannelAPI *DeviceAPI::getChanelSinkAPIAt(int index)
 {
-    if (index < m_channelSinkAPIs.size()) {
+    // index is a signed caller value: a negative one must not pass the upper bound test
+    // (-1 < size() is true) and reach at() out of bounds
+    if ((index >= 0) && (index < m_channelSinkAPIs.size())) {
         return m_channelSinkAPIs.at(index);
     } else {
         return nullptr;
@@ -453,7 +455,9 @@ ChannelAPI *DeviceAPI::getChanelSinkAPIAt(int index)
 
 ChannelAPI *DeviceAPI::getChanelSourceAPIAt(int index)
 {
-    if (index < m_channelSourceAPIs.size()) {
+    // index is a signed caller value: a negative one must not pass the upper bound test
+    // (-1 < size() is true) and reach at() out of bounds
+    if ((index >= 0) && (index < m_channelSourceAPIs.size())) {
         return m_channelSourceAPIs.at(index);
     } else {
         return nullptr;
@@ -462,7 +466,9 @@ ChannelAPI *DeviceAPI::getChanelSourceAPIAt(int index)
 
 ChannelAPI *DeviceAPI::getMIMOChannelAPIAt(int index)
 {
-    if (index < m_mimoChannelAPIs.size()) {
+    // index is a signed caller value: a negative one must not pass the upper bound test
+    // (-1 < size() is true) and reach at() out of bounds
+    if ((index >= 0) && (index < m_mimoChannelAPIs.size())) {
         return m_mimoChannelAPIs.at(index);
     } else {
         return nullptr;
