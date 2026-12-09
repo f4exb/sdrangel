@@ -19,6 +19,7 @@
 // returns non-zero if any check fails.
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -894,7 +895,7 @@ void testPocsagSyncLookAlike()
             w = (w << 1) | bits[i + k];
         }
         if ((i - RadioPagingPocsag::m_preambleBits) % 32 != 0) {
-            closest = std::min(closest, __builtin_popcount(w ^ RadioPagingPocsag::m_syncWord));
+            closest = std::min(closest, (int) std::bitset<32>(w ^ RadioPagingPocsag::m_syncWord).count());
         }
     }
     check(closest <= RadioPagingPocsagDecoder::m_maxSoftSyncErrors, "POCSAG: the text has a sync codeword look alike in its codewords");

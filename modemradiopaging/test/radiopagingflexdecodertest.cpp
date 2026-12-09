@@ -22,6 +22,7 @@
 // Prints one line per check and returns non-zero if any check fails.
 
 #include <algorithm>
+#include <bitset>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -826,7 +827,7 @@ void testErrors()
         {
             uint32_t mask = 0;
 
-            while (__builtin_popcount(mask) < errors) {
+            while ((int) std::bitset<32>(mask).count() < errors) {
                 mask |= 1u << (1 + rng() % 31);
             }
 
