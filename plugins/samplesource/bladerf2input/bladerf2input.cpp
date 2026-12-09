@@ -1264,7 +1264,7 @@ void BladeRF2Input::webapiReverseSendSettings(const QList<QString>& deviceSettin
     if (deviceSettingsKeys.contains("log2Decim") || force) {
         swgBladeRF2Settings->setLog2Decim(settings.m_log2Decim);
     }
-    if (deviceSettingsKeys.contains("log2Decim") || force) {
+    if (deviceSettingsKeys.contains("iqOrder") || force) {
         swgBladeRF2Settings->setIqOrder(settings.m_iqOrder ? 1 : 0);
     }
     if (deviceSettingsKeys.contains("fcPos") || force) {
@@ -1282,19 +1282,19 @@ void BladeRF2Input::webapiReverseSendSettings(const QList<QString>& deviceSettin
     if (deviceSettingsKeys.contains("transverterMode") || force) {
         swgBladeRF2Settings->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("devSampleRate")) {
+    if (deviceSettingsKeys.contains("devSampleRate") || force) {
         swgBladeRF2Settings->setDevSampleRate(settings.m_devSampleRate);
     }
-    if (deviceSettingsKeys.contains("bandwidth")) {
+    if (deviceSettingsKeys.contains("bandwidth") || force) {
         swgBladeRF2Settings->setBandwidth(settings.m_bandwidth);
     }
-    if (deviceSettingsKeys.contains("biasTee")) {
+    if (deviceSettingsKeys.contains("biasTee") || force) {
         swgBladeRF2Settings->setBiasTee(settings.m_biasTee);
     }
-    if (deviceSettingsKeys.contains("gainMode")) {
+    if (deviceSettingsKeys.contains("gainMode") || force) {
         swgBladeRF2Settings->setGainMode(settings.m_gainMode);
     }
-    if (deviceSettingsKeys.contains("globalGain")) {
+    if (deviceSettingsKeys.contains("globalGain") || force) {
         swgBladeRF2Settings->setGlobalGain(settings.m_globalGain);
     }
 
