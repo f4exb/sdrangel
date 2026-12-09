@@ -26,7 +26,6 @@ set(dsddemod_CORE_SOURCES
     dsdvocodermbelib.cpp
     dsdvocoderopus.cpp
     dsdvocodervocos.cpp
-    dsdvocodercodec2.cpp
 )
 
 set(dsddemod_CORE_HEADERS
@@ -55,8 +54,12 @@ set(dsddemod_CORE_HEADERS
     dsdvocodermbelib.h
     dsdvocoderopus.h
     dsdvocodervocos.h
-    dsdvocodercodec2.h
 )
+
+if(CODEC2_FOUND)
+    list(APPEND dsddemod_CORE_SOURCES dsdvocodercodec2.cpp)
+    list(APPEND dsddemod_CORE_HEADERS dsdvocodercodec2.h)
+endif()
 
 set(dsddemod_SOURCES
     dsddemod.cpp
@@ -121,6 +124,10 @@ if(NOT Qt6_FOUND)
 else()
     qt_add_plugin(${TARGET_NAME} CLASS_NAME DSDDemodPlugin)
     target_sources(${TARGET_NAME} PRIVATE ${dsddemod_SOURCES})
+endif()
+
+if(CODEC2_FOUND)
+    target_compile_definitions(${TARGET_NAME} PRIVATE DSDDEMOD_HAS_CODEC2)
 endif()
 
 if(NOT BUILD_SHARED_LIBS)

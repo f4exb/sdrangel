@@ -31,7 +31,9 @@
 #include "dsemodvocodernull.h"
 #include "dsemodvocoderambefeature.h"
 #include "dsemodvocodermbelib.h"
+#ifdef DSEMOD_HAS_CODEC2
 #include "dsemodvocodercodec2.h"
+#endif
 #include "dsemodvocoderopus.h"
 #include "dsemodprocessor.h"
 #include "dsemodsource.h"
@@ -498,7 +500,13 @@ void DSEModProcessor::createVocoder()
     else if (m_protocol && (m_protocol->getVocoderRate() == DSEModVocoder::RateCodec23200))
     {
         // M17: Codec2, whatever the vocoder setting says (it is for the MBE protocols)
+#ifdef DSEMOD_HAS_CODEC2
         m_vocoder = new DSEModVocoderCodec2();
+#else
+        // M17 voice transmission is unavailable without Codec2.
+        qWarning("DSEModProcessor::createVocoder: Codec2 encoder not built in: using null vocoder");
+        m_vocoder = new DSEModVocoderNull();
+#endif
     }
     else if (m_protocol && DSEModVocoder::isOpus(m_protocol->getVocoderRate()))
     {

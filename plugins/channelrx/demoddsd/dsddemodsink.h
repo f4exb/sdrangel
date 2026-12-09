@@ -43,7 +43,9 @@
 #include "dsdangel61gateway.h"
 #include "dsdprotocoldmr.h"
 #include "dsdvocodermbelib.h"
+#ifdef DSDDEMOD_HAS_CODEC2
 #include "dsdvocodercodec2.h"
+#endif
 #include "dsdvocoderopus.h"
 #include "dsdvocodervocos.h"
 #include "dsp/dv/dvdtmf.h"
@@ -183,7 +185,9 @@ private:
         DSDVocoderMbelib m_vocoder;
         DSDVocoderOpus m_opus;                  //!< Angel61 WB audio (48 kHz)
         DSDVocoderVocos m_vocos;                //!< Angel61 revision 3 voice, V1 (24 kHz)
+#ifdef DSDDEMOD_HAS_CODEC2
         DSDVocoderCodec2 m_codec2;              //!< M17 voice
+#endif
         MBEAudioInterpolatorFilter m_filter;    //!< The optional high pass on the 8 kHz audio
         Interpolator m_resampler;               //!< The vocoder rate (8, 16 or 48 kHz) to the audio device rate, any ratio
         int m_vocoderRate = 8000;               //!< The rate the resampler was created for
@@ -216,7 +220,9 @@ private:
             m_vocoder.reset();
             m_opus.reset();
             m_vocos.reset();
+#ifdef DSDDEMOD_HAS_CODEC2
             m_codec2.reset();
+#endif
             m_resampleRemain = 0.0f; // the audio filters settle in a few samples on their own
         }
     };
