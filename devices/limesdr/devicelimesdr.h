@@ -63,6 +63,17 @@ public:
     static bool setTxAntennaPath(lms_device_t *device, std::size_t chan, int path);
     /** Set clock source and external clock frequency if required */
     static bool setClockSource(lms_device_t *device, bool extClock, uint32_t extClockFrequency);
+    /** Whether a hardware decimation or interpolation of 1 is offered at this sample rate: only on the boards whose
+     *  driver bypasses the decimation and interpolation filters for it, and only where the driver's own automatic
+     *  choice bypasses them too, else the ADC and DAC would run at the stream rate without anti-alias filtering */
+    static bool hardFactorOneAllowed(lms_device_t *device, int sampleRate);
+    /** Temperatures: each LMS7002M chip (index channel / 2: two on the QPCIe) and the board sensor where the board
+     *  has one (custom board parameter 1). NaN where there is no reading. */
+    static void readTemperatures(lms_device_t *device, float chipTemperatures[2], float& boardTemperature);
+    /** Whether the driver handles the board with its Mini class (LimeSDR Mini, Mini 2.0, LimeNET-Micro) */
+    static bool isMiniClass(lms_device_t *device);
+    /** Tooltip of the calibration light after a failure: the driver's message and what it means */
+    static QString calibrationFailedToolTip(bool tx, const QString& error);
 
     static const unsigned int blockSize = (1<<15);
 

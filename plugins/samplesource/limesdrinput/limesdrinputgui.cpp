@@ -18,13 +18,17 @@
 
 #include "limesdrinputgui.h"
 
+#include <cmath>
+
 #include <QDebug>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QListView>
 
 #include <algorithm>
 
 #include "ui_limesdrinputgui.h"
+#include "limesdr/devicelimesdr.h"
 #include "gui/messagedialog.h"
 #include "gui/colormapper.h"
 #include "gui/glspectrum.h"
@@ -53,6 +57,7 @@ LimeSDRInputGUI::LimeSDRInputGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     m_limeSDRInput = (LimeSDRInput*) m_deviceUISet->m_deviceAPI->getSampleSource();
 
     ui->setupUi(getContents());
+    ui->boardTemperatureText->hide(); // shown with the first reading: boards without the sensor keep the room
     sizeToContents();
     getContents()->setStyleSheet("#LimeSDRInputGUI { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/limesdrinput/readme.md";
@@ -201,10 +206,15 @@ bool LimeSDRInputGUI::handleMessage(const Message& message)
     {
         LimeSDRInput::MsgCalibrationResult& report = (LimeSDRInput::MsgCalibrationResult&) message;
 
-        if (report.getSuccess()) {
+        if (report.getSuccess())
+        {
             ui->calibrationLabel->setStyleSheet("QLabel { background:rgb(79,79,79); }");
-        } else {
+            ui->calibrationLabel->setToolTip(tr("Red if calibration failed (check log for error)"));
+        }
+        else
+        {
             ui->calibrationLabel->setStyleSheet("QLabel { background-color : red; }");
+            ui->calibrationLabel->setToolTip(DeviceLimeSDR::calibrationFailedToolTip(false, report.getError()));
         }
 
         return true;
@@ -255,7 +265,10 @@ bool LimeSDRInputGUI::handleMessage(const Message& message)
     else if (DeviceLimeSDRShared::MsgReportDeviceInfo::match(message))
     {
         DeviceLimeSDRShared::MsgReportDeviceInfo& report = (DeviceLimeSDRShared::MsgReportDeviceInfo&) message;
-        ui->temperatureText->setText(tr("%1C").arg(QString::number(report.getTemperature(), 'f', 0)));
+        float chipTemperature = report.getTemperature(m_limeSDRInput->getChannelIndex());
+        ui->temperatureText->setText(std::isnan(chipTemperature) ? QString() : tr("%1C").arg(QString::number(chipTemperature, 'f', 0)));
+        ui->boardTemperatureText->setText(std::isnan(report.getBoardTemperature()) ? QString() : tr("%1C").arg(QString::number(report.getBoardTemperature(), 'f', 0)));
+        ui->boardTemperatureText->setVisible(!std::isnan(report.getBoardTemperature()));
         ui->gpioText->setText(tr("%1").arg(report.getGPIOPins(), 2, 16, QChar('0')).toUpper());
         return true;
     }
@@ -338,6 +351,23 @@ void LimeSDRInputGUI::handleInputMessages()
             delete message;
         }
     }
+}
+
+void LimeSDRInputGUI::displayHardDecim()
+{
+    // A factor of 1 is offered only where the driver bypasses the filters for it at this rate, else it is
+    // used as automatic (row 1 hidden, the rows keep their index)
+    QListView *view = qobject_cast<QListView*>(ui->hwDecim->view());
+    bool oneAllowed = m_limeSDRInput->hardFactorOneAllowed(m_settings.m_devSampleRate);
+
+    if (view) {
+        view->setRowHidden(1, !oneAllowed);
+    }
+
+    ui->hwDecim->setCurrentIndex(m_settings.m_hardDecimAuto ? 0 : m_settings.m_log2HardDecim + 1);
+    ui->hwDecim->setToolTip(m_settings.m_hardDecimAuto ?
+        tr("TSP hardware decimation factor (A: chosen by the driver, now %1)").arg(1<<m_settings.m_log2HardDecim) :
+        tr("TSP hardware decimation factor (A: chosen by the driver)"));
 }
 
 void LimeSDRInputGUI::updateADCRate()
@@ -433,10 +463,9 @@ void LimeSDRInputGUI::displaySettings()
     displaySampleRate();
 
     ui->dcOffset->setChecked(m_settings.m_dcBlock);
-    ui->splitFreq->setChecked(m_settings.m_splitFreq);
     ui->iqImbalance->setChecked(m_settings.m_iqCorrection);
 
-    ui->hwDecim->setCurrentIndex(m_settings.m_log2HardDecim);
+    displayHardDecim();
     ui->swDecim->setCurrentIndex(m_settings.m_log2SoftDecim);
 
     updateADCRate();
@@ -641,13 +670,6 @@ void LimeSDRInputGUI::on_dcOffset_toggled(bool checked)
     sendSettings();
 }
 
-void LimeSDRInputGUI::on_splitFreq_toggled(bool checked)
-{
-    m_settings.m_splitFreq = checked;
-    m_settingsKeys.append("splitFreq");
-    sendSettings();
-}
-
 void LimeSDRInputGUI::on_iqImbalance_toggled(bool checked)
 {
     m_settings.m_iqCorrection = checked;
@@ -663,6 +685,7 @@ void LimeSDRInputGUI::on_sampleRate_changed(quint64 value)
         m_settings.m_devSampleRate = value * (1 << m_settings.m_log2SoftDecim);
     }
 
+    displayHardDecim(); // the factor 1 may come or go with the rate
     updateADCRate();
     setNCODisplay();
     m_settingsKeys.append("devSampleRate");
@@ -671,14 +694,27 @@ void LimeSDRInputGUI::on_sampleRate_changed(quint64 value)
 
 void LimeSDRInputGUI::on_hwDecim_currentIndexChanged(int index)
 {
-    if ((index <0) || (index > 5)) {
+    if ((index < 0) || (index > 6)) {
         return;
     }
 
-    m_settings.m_log2HardDecim = index;
+    // The combo set to what the settings already are (shown after a change from elsewhere): nothing to send,
+    // else the same settings were applied again (a second stream restart)
+    if ((index == 0) ? m_settings.m_hardDecimAuto : (!m_settings.m_hardDecimAuto && (m_settings.m_log2HardDecim == (uint32_t) (index - 1)))) {
+        return;
+    }
+
+    // index 0: automatic (the plugin reports the factor the driver chose), 1 to 6: factor 1 to 32
+    m_settings.m_hardDecimAuto = index == 0;
+
+    if (index > 0) {
+        m_settings.m_log2HardDecim = index - 1;
+    }
+
     updateADCRate();
     setNCODisplay();
     m_settingsKeys.append("log2HardDecim");
+    m_settingsKeys.append("hardDecimAuto");
     sendSettings();
 }
 
@@ -961,7 +997,6 @@ void LimeSDRInputGUI::makeUIConnections()
     QObject::connect(ui->ncoFrequency, &ValueDialZ::changed, this, &LimeSDRInputGUI::on_ncoFrequency_changed);
     QObject::connect(ui->ncoEnable, &ButtonSwitch::toggled, this, &LimeSDRInputGUI::on_ncoEnable_toggled);
     QObject::connect(ui->dcOffset, &ButtonSwitch::toggled, this, &LimeSDRInputGUI::on_dcOffset_toggled);
-    QObject::connect(ui->splitFreq, &ButtonSwitch::toggled, this, &LimeSDRInputGUI::on_splitFreq_toggled);
     QObject::connect(ui->iqImbalance, &ButtonSwitch::toggled, this, &LimeSDRInputGUI::on_iqImbalance_toggled);
     QObject::connect(ui->sampleRate, &ValueDial::changed, this, &LimeSDRInputGUI::on_sampleRate_changed);
     QObject::connect(ui->hwDecim, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LimeSDRInputGUI::on_hwDecim_currentIndexChanged);

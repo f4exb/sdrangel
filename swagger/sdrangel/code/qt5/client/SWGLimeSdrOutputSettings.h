@@ -54,6 +54,9 @@ public:
     qint32 getLog2HardInterp();
     void setLog2HardInterp(qint32 log2_hard_interp);
 
+    qint32 getHardInterpAuto();
+    void setHardInterpAuto(qint32 hard_interp_auto);
+
     qint32 getLog2SoftInterp();
     void setLog2SoftInterp(qint32 log2_soft_interp);
 
@@ -123,6 +126,9 @@ private:
 
     qint32 log2_hard_interp;
     bool m_log2_hard_interp_isSet;
+
+    qint32 hard_interp_auto;
+    bool m_hard_interp_auto_isSet;
 
     qint32 log2_soft_interp;
     bool m_log2_soft_interp_isSet;

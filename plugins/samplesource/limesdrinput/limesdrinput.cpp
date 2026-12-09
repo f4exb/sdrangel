@@ -18,6 +18,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <cstddef>
+#include <cmath>
 #include <string.h>
 
 #include <QMutexLocker>
@@ -427,6 +428,12 @@ bool LimeSDRInput::start()
         return false;
     }
 
+    // Rate, LO, gains, LPF and calibration before the stream starts: the calibration then needs no stream
+    // stop and restart, and no samples of the device being set up go to the FIFO
+    mutexLocker.unlock();
+    applySettings(m_settings, QList<QString>(), true);
+    mutexLocker.relock();
+
     // start / stop streaming is done in the thread.
 
     m_limeSDRInputThread = new LimeSDRInputThread(&m_streamId, &m_sampleFifo, &m_replayBuffer);
@@ -437,9 +444,6 @@ bool LimeSDRInput::start()
     m_limeSDRInputThread->startWork();
     m_deviceShared.m_thread = m_limeSDRInputThread;
     m_running = true;
-
-    mutexLocker.unlock();
-    applySettings(m_settings, QList<QString>(), true);
 
     return true;
 }
@@ -563,6 +567,12 @@ uint32_t LimeSDRInput::getHWLog2Decim() const
     return m_deviceShared.m_deviceParams->m_log2OvSRRx;
 }
 
+bool LimeSDRInput::hardFactorOneAllowed(int sampleRate) const
+{
+    return m_deviceShared.m_deviceParams
+        && DeviceLimeSDR::hardFactorOneAllowed(m_deviceShared.m_deviceParams->getDevice(), sampleRate);
+}
+
 DeviceLimeSDRParams::LimeType LimeSDRInput::getLimeType() const
 {
     if (m_deviceShared.m_deviceParams) {
@@ -593,7 +603,10 @@ bool LimeSDRInput::handleMessage(const Message& message)
         {
             m_settings.m_devSampleRate   = report.getDevSampleRate();
             m_settings.m_log2HardDecim   = report.getLog2HardDecimInterp();
-            m_settings.m_centerFrequency = report.getCenterFrequency();
+
+            if (report.sameChip(m_deviceShared.m_channel)) { // the Rx LO is the chip's
+                m_settings.m_centerFrequency = report.getCenterFrequency();
+            }
         }
         else if (m_running)
         {
@@ -645,7 +658,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
         if (getMessageQueueToGUI())
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *reportToGUI = DeviceLimeSDRShared::MsgReportBuddyChange::create(
-                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true);
+                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
             getMessageQueueToGUI()->push(reportToGUI);
         }
 
@@ -722,12 +735,13 @@ bool LimeSDRInput::handleMessage(const Message& message)
     }
     else if (MsgGetDeviceInfo::match(message))
     {
-        double temp = 0.0;
+        float chipTemperatures[2];
+        float boardTemperature;
         uint8_t gpioPins = 0;
+        // GUI thread: the driver calls one at a time with the settings applied at start (device engine thread)
+        QMutexLocker mutexLocker(&m_mutex);
 
-        if (m_deviceShared.m_deviceParams->getDevice() && (LMS_GetChipTemperature(m_deviceShared.m_deviceParams->getDevice(), 0, &temp) != 0)) {
-            qDebug("LimeSDRInput::handleMessage: MsgGetDeviceInfo: cannot get temperature");
-        }
+        DeviceLimeSDR::readTemperatures(m_deviceShared.m_deviceParams->getDevice(), chipTemperatures, boardTemperature);
 
         if ((m_deviceShared.m_deviceParams->m_type != DeviceLimeSDRParams::LimeMini)
             && (m_deviceShared.m_deviceParams->m_type != DeviceLimeSDRParams::LimeUndefined))
@@ -740,7 +754,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
         // send to oneself
         if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
         {
-            DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(temp, gpioPins);
+            DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
             m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
         }
 
@@ -752,7 +766,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
         {
             if ((*itSource)->getSamplingDeviceGUIMessageQueue())
             {
-                DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(temp, gpioPins);
+                DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
                 (*itSource)->getSamplingDeviceGUIMessageQueue()->push(report);
             }
         }
@@ -765,7 +779,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
         {
             if ((*itSink)->getSamplingDeviceGUIMessageQueue())
             {
-                DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(temp, gpioPins);
+                DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
                 (*itSink)->getSamplingDeviceGUIMessageQueue()->push(report);
             }
         }
@@ -807,8 +821,12 @@ bool LimeSDRInput::handleMessage(const Message& message)
     }
 }
 
-bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QList<QString>& settingsKeys, bool force, bool forceNCOFrequency)
+bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, const QList<QString>& requestedKeys, bool force, bool forceNCOFrequency)
 {
+    // The hardware decimation is the one the driver set (read back below), which may differ from the request
+    LimeSDRInputSettings settings = requestedSettings;
+    QList<QString> settingsKeys = requestedKeys;
+    bool hardDecimAdjusted = false;
     qDebug() << "LimeSDRInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
     bool forwardChangeOwnDSP = false;
     bool forwardChangeRxDSP  = false;
@@ -975,41 +993,97 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
     }
 
     if (settingsKeys.contains("devSampleRate")
-       || settingsKeys.contains("log2HardDecim") || force)
+       || settingsKeys.contains("log2HardDecim")
+       || settingsKeys.contains("hardDecimAuto") || force)
     {
-
-        if(!settings.m_splitFreq) {
-            forwardChangeAllDSP = true; //m_settings.m_devSampleRate != settings.m_devSampleRate;
-            qDebug() << "LimeSDRInput::applySettings: Split is false, val:" << settings.m_splitFreq;
-        }else{
-            forwardChangeRxDSP  = m_settings.m_log2HardDecim != settings.m_log2HardDecim;
-            forwardChangeAllDSP = m_settings.m_devSampleRate != settings.m_devSampleRate;
+        // A factor of 1 where it would run the ADC at the stream rate without anti-alias filtering: automatic
+        if (!settings.m_hardDecimAuto && (settings.m_log2HardDecim == 0)
+            && !DeviceLimeSDR::hardFactorOneAllowed(m_deviceShared.m_deviceParams->getDevice(), settings.m_devSampleRate))
+        {
+            qWarning("LimeSDRInput::applySettings: hardware decimation 1 not used at %d S/s: automatic", settings.m_devSampleRate);
+            settings.m_hardDecimAuto = true;
+            hardDecimAdjusted = true;
         }
+
         if (m_deviceShared.m_deviceParams->getDevice() && m_channelAcquired)
         {
-            if (LMS_SetSampleRateDir(m_deviceShared.m_deviceParams->getDevice(),
+            int oversampling = settings.m_hardDecimAuto ? 0 : 1<<settings.m_log2HardDecim;
+            // The driver does not support a rate change while streaming: stop the streams of the device
+            // (LimeSuite issue 251). The clocks are shared by Rx and Tx.
+            bool threadWasRunning = false;
+
+            if (m_limeSDRInputThread && m_limeSDRInputThread->isRunning())
+            {
+                m_limeSDRInputThread->stopWork();
+                threadWasRunning = true;
+            }
+
+            suspendRxBuddies();
+            suspendTxBuddies();
+
+            int rateStatus = LMS_SetSampleRateDir(m_deviceShared.m_deviceParams->getDevice(),
                     LMS_CH_RX,
                     settings.m_devSampleRate,
-                    1<<settings.m_log2HardDecim) < 0)
+                    oversampling);
+
+            resumeTxBuddies();
+            resumeRxBuddies();
+
+            if (threadWasRunning) {
+                m_limeSDRInputThread->startWork();
+            }
+
+            if (rateStatus < 0)
             {
-                qCritical("LimeSDRInput::applySettings: could not set sample rate to %d with oversampling of %d",
+                qCritical("LimeSDRInput::applySettings: could not set sample rate to %d with oversampling of %d: %s",
                         settings.m_devSampleRate,
-                        1<<settings.m_log2HardDecim);
+                        oversampling,
+                        LMS_GetLastErrorMessage());
             }
             else
             {
+                // The factor the driver set: its automatic choice, or 2 where it does not bypass for 1
+                double hostRate, rfRate;
+
+                if ((LMS_GetSampleRate(m_deviceShared.m_deviceParams->getDevice(), LMS_CH_RX, m_deviceShared.m_channel,
+                        &hostRate, &rfRate) == 0) && (hostRate > 0))
+                {
+                    int factor = (int) round(rfRate / hostRate);
+                    uint32_t log2Factor = factor > 1 ? (uint32_t) round(log2(factor)) : 0;
+
+                    if (log2Factor != settings.m_log2HardDecim)
+                    {
+                        settings.m_log2HardDecim = log2Factor;
+                        hardDecimAdjusted = true;
+                    }
+                }
+
                 m_deviceShared.m_deviceParams->m_log2OvSRRx = settings.m_log2HardDecim;
                 m_deviceShared.m_deviceParams->m_sampleRate = settings.m_devSampleRate;
                 //doCalibration = true;
                 forceNCOFrequency = true;
-                qDebug("LimeSDRInput::applySettings: set sample rate set to %d with oversampling of %d",
+                qDebug("LimeSDRInput::applySettings: set sample rate set to %d with oversampling of %d (%s)",
                         settings.m_devSampleRate,
-                        1<<settings.m_log2HardDecim);
+                        1<<settings.m_log2HardDecim,
+                        settings.m_hardDecimAuto ? "automatic" : "manual");
             }
             if (settings.m_devSampleRate != m_settings.m_devSampleRate) {
                 m_replayBuffer.clear();
             }
         }
+
+        if (hardDecimAdjusted)
+        {
+            for (const QString& key : {QString("log2HardDecim"), QString("hardDecimAuto")}) {
+                if (!settingsKeys.contains(key)) {
+                    settingsKeys.append(key);
+                }
+            }
+        }
+
+        // The rate is shared by Rx and Tx (one clock generator): all buddies follow it. The Tx frequency is
+        // independent of the Rx (own synthesizer): the Tx takes no frequency from Rx reports.
+        forwardChangeAllDSP = true;
     }
 
     if (settingsKeys.contains("lpfBW") || force)
@@ -1200,6 +1274,12 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
         m_settings.applySettings(settingsKeys, settings);
     }
 
+    if (hardDecimAdjusted && m_guiMessageQueue) // the GUI shows the factor the driver set
+    {
+        m_guiMessageQueue->push(MsgConfigureLimeSDR::create(m_settings,
+            QList<QString>{"log2HardDecim", "hardDecimAuto"}, false));
+    }
+
     if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force) {
         m_replayBuffer.setSize(m_settings.m_replayLength, m_settings.m_devSampleRate);
     }
@@ -1235,7 +1315,11 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
         suspendRxBuddies();
         suspendTxBuddies();
 
-        if (doCalibration)
+        // Without an input path the driver's calibration fails (MCU error 6, Invalid Rx path): not tried
+        if (doCalibration && (m_settings.m_antennaPath == LimeSDRInputSettings::PATH_RFE_NONE)) {
+            qWarning("LimeSDRInput::applySettings: no calibration without an Rx path");
+        }
+        else if (doCalibration)
         {
             double bw = std::max((double)m_settings.m_devSampleRate, 2500000.0); // Min supported calibration bandwidth is 2.5MHz
             bool calibrationOK = LMS_Calibrate(m_deviceShared.m_deviceParams->getDevice(),
@@ -1243,13 +1327,15 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
                     m_deviceShared.m_channel,
                     bw,
                     0) == 0;
+            QString calibrationError;
             if (!calibrationOK) {
-                qCritical("LimeSDRInput::applySettings: calibration failed on Rx channel %d", m_deviceShared.m_channel);
+                calibrationError = LMS_GetLastErrorMessage();
+                qCritical("LimeSDRInput::applySettings: calibration failed on Rx channel %d: %s", m_deviceShared.m_channel, qPrintable(calibrationError));
             } else {
                 qDebug("LimeSDRInput::applySettings: calibration successful on Rx channel %d", m_deviceShared.m_channel);
             }
             if (m_guiMessageQueue) {
-                m_guiMessageQueue->push(MsgCalibrationResult::create(calibrationOK));
+                m_guiMessageQueue->push(MsgCalibrationResult::create(calibrationOK, calibrationError));
             }
         }
 
@@ -1297,7 +1383,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
         for (; itSource != sourceBuddies.end(); ++itSource)
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
-                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true);
+                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
             (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
         }
 
@@ -1308,7 +1394,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
         for (; itSink != sinkBuddies.end(); ++itSink)
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
-                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true);
+                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
             (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
         }
     }
@@ -1330,7 +1416,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& settings, const QLi
         for (; itSource != sourceBuddies.end(); ++itSource)
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
-                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true);
+                    m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
             (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
         }
     }
@@ -1425,13 +1511,21 @@ int LimeSDRInput::webapiSettingsPutPatch(
     (void) errorMessage;
     LimeSDRInputSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    QStringList settingsKeys = deviceSettingsKeys;
 
-    MsgConfigureLimeSDR *msg = MsgConfigureLimeSDR::create(settings, deviceSettingsKeys, force);
+    // A hardware decimation factor given alone is a manual one (as before the automatic choice existed)
+    if (settingsKeys.contains("log2HardDecim") && !settingsKeys.contains("hardDecimAuto"))
+    {
+        settings.m_hardDecimAuto = false;
+        settingsKeys.append("hardDecimAuto");
+    }
+
+    MsgConfigureLimeSDR *msg = MsgConfigureLimeSDR::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureLimeSDR *msgToGUI = MsgConfigureLimeSDR::create(settings, deviceSettingsKeys, force);
+        MsgConfigureLimeSDR *msgToGUI = MsgConfigureLimeSDR::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -1456,9 +1550,6 @@ void LimeSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("dcBlock")) {
         settings.m_dcBlock = response.getLimeSdrInputSettings()->getDcBlock() != 0;
     }
-    if (deviceSettingsKeys.contains("splitFreq")) {
-        settings.m_splitFreq = response.getLimeSdrInputSettings()->getSplitFreq() != 0;
-    }
     if (deviceSettingsKeys.contains("devSampleRate")) {
         settings.m_devSampleRate = response.getLimeSdrInputSettings()->getDevSampleRate();
     }
@@ -1482,6 +1573,9 @@ void LimeSDRInput::webapiUpdateDeviceSettings(
     }
     if (deviceSettingsKeys.contains("log2HardDecim")) {
         settings.m_log2HardDecim = response.getLimeSdrInputSettings()->getLog2HardDecim();
+    }
+    if (deviceSettingsKeys.contains("hardDecimAuto")) {
+        settings.m_hardDecimAuto = response.getLimeSdrInputSettings()->getHardDecimAuto() != 0;
     }
     if (deviceSettingsKeys.contains("log2SoftDecim")) {
         settings.m_log2SoftDecim = response.getLimeSdrInputSettings()->getLog2SoftDecim();
@@ -1547,7 +1641,6 @@ void LimeSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& re
     response.getLimeSdrInputSettings()->setAntennaPath((int) settings.m_antennaPath);
     response.getLimeSdrInputSettings()->setCenterFrequency(settings.m_centerFrequency);
     response.getLimeSdrInputSettings()->setDcBlock(settings.m_dcBlock ? 1 : 0);
-    response.getLimeSdrInputSettings()->setSplitFreq(settings.m_splitFreq ? 1 : 0);
     response.getLimeSdrInputSettings()->setDevSampleRate(settings.m_devSampleRate);
     response.getLimeSdrInputSettings()->setExtClock(settings.m_extClock ? 1 : 0);
     response.getLimeSdrInputSettings()->setExtClockFreq(settings.m_extClockFreq);
@@ -1556,6 +1649,7 @@ void LimeSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& re
     response.getLimeSdrInputSettings()->setIqCorrection(settings.m_iqCorrection ? 1 : 0);
     response.getLimeSdrInputSettings()->setLnaGain(settings.m_lnaGain);
     response.getLimeSdrInputSettings()->setLog2HardDecim(settings.m_log2HardDecim);
+    response.getLimeSdrInputSettings()->setHardDecimAuto(settings.m_hardDecimAuto ? 1 : 0);
     response.getLimeSdrInputSettings()->setLog2SoftDecim(settings.m_log2SoftDecim);
     response.getLimeSdrInputSettings()->setIqOrder(settings.m_iqOrder ? 1 : 0);
     response.getLimeSdrInputSettings()->setLpfBw(settings.m_lpfBW);
@@ -1622,8 +1716,11 @@ int LimeSDRInput::webapiRun(
 
 void LimeSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response)
 {
+    // Web server thread: the driver calls one at a time with the settings
+    QMutexLocker mutexLocker(&m_mutex);
     bool success = false;
-    double temp = 0.0;
+    float chipTemperatures[2];
+    float boardTemperature;
     uint8_t gpioDir = 0;
     uint8_t gpioPins = 0;
     lms_stream_status_t status;
@@ -1648,14 +1745,21 @@ void LimeSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& respon
     response.getLimeSdrInputReport()->setLinkRate(status.linkRate);
     response.getLimeSdrInputReport()->setHwTimestamp(status.timestamp);
 
+    DeviceLimeSDR::readTemperatures(m_deviceShared.m_deviceParams->getDevice(), chipTemperatures, boardTemperature);
+
     if (m_deviceShared.m_deviceParams->getDevice())
     {
-        LMS_GetChipTemperature(m_deviceShared.m_deviceParams->getDevice(), 0, &temp);
         LMS_GPIODirRead(m_deviceShared.m_deviceParams->getDevice(), &gpioDir, 1);
         LMS_GPIORead(m_deviceShared.m_deviceParams->getDevice(), &gpioPins, 1);
     }
 
-    response.getLimeSdrInputReport()->setTemperature(temp);
+    float chipTemperature = chipTemperatures[(m_deviceShared.m_channel / 2) & 1];
+    response.getLimeSdrInputReport()->setTemperature(std::isnan(chipTemperature) ? 0.0f : chipTemperature);
+
+    if (!std::isnan(boardTemperature)) {
+        response.getLimeSdrInputReport()->setBoardTemperature(boardTemperature);
+    }
+
     response.getLimeSdrInputReport()->setGpioDir(gpioDir);
     response.getLimeSdrInputReport()->setGpioPins(gpioPins);
 }
@@ -1683,9 +1787,6 @@ void LimeSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSetting
     if (deviceSettingsKeys.contains("dcBlock") || force) {
         swgLimeSdrInputSettings->setDcBlock(settings.m_dcBlock ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("splitFreq") || force) {
-        swgLimeSdrInputSettings->setSplitFreq(settings.m_splitFreq ? 1 : 0);
-    }
     if (deviceSettingsKeys.contains("devSampleRate") || force) {
         swgLimeSdrInputSettings->setDevSampleRate(settings.m_devSampleRate);
     }
@@ -1709,6 +1810,9 @@ void LimeSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSetting
     }
     if (deviceSettingsKeys.contains("log2HardDecim") || force) {
         swgLimeSdrInputSettings->setLog2HardDecim(settings.m_log2HardDecim);
+    }
+    if (deviceSettingsKeys.contains("hardDecimAuto") || force) {
+        swgLimeSdrInputSettings->setHardDecimAuto(settings.m_hardDecimAuto ? 1 : 0);
     }
     if (deviceSettingsKeys.contains("log2SoftDecim") || force) {
         swgLimeSdrInputSettings->setLog2SoftDecim(settings.m_log2SoftDecim);

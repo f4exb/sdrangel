@@ -15,10 +15,17 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <limits>
 #include <regex>
+
+#include <QMap>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QPair>
 
 #include "devicelimesdrparam.h"
 #include "devicelimesdr.h"
@@ -35,9 +42,12 @@ void DeviceLimeSDR::enumOriginDevices(const QString& hardwareId, PluginInterface
         return; // do nothing
     }
 
-    deviceList = new lms_info_str_t[nbDevices];
+    // The driver scans again and writes every device it finds, without a size limit (lms7_api.cpp LMS_GetDeviceList):
+    // room for devices plugged in between the two calls
+    int listSize = nbDevices + 8;
+    deviceList = new lms_info_str_t[listSize];
 
-    if (LMS_GetDeviceList(deviceList) < 0)
+    if ((nbDevices = LMS_GetDeviceList(deviceList)) < 0)
     {
         qDebug("DeviceLimeSDR::enumOriginDevices: Could not obtain LimeSDR devices information");
         delete[] deviceList;
@@ -45,13 +55,29 @@ void DeviceLimeSDR::enumOriginDevices(const QString& hardwareId, PluginInterface
     }
     else
     {
+        nbDevices = std::min(nbDevices, listSize);
+
+        // Channel counts of each board from the last scan that could open it: a board in use by a device set cannot
+        // be opened again, it kept no channel and its other direction was no longer offered after a rescan
+        static QMap<QString, QPair<uint32_t, uint32_t>> channelCounts;
+        static QMutex channelCountsMutex;
+        QMutexLocker channelCountsLocker(&channelCountsMutex);
+
         for (int i = 0; i < nbDevices; i++)
         {
             std::string serial("N/D");
             findSerial((const char *) deviceList[i], serial);
+            QString serialKey(serial.c_str());
 
             DeviceLimeSDRParams limeSDRParams;
-            limeSDRParams.open(deviceList[i], false);
+
+            if (limeSDRParams.open(deviceList[i], false)) {
+                channelCounts[serialKey] = qMakePair(limeSDRParams.m_nbRxChannels, limeSDRParams.m_nbTxChannels);
+            } else if (channelCounts.contains(serialKey)) { // in use
+                limeSDRParams.m_nbRxChannels = channelCounts[serialKey].first;
+                limeSDRParams.m_nbTxChannels = channelCounts[serialKey].second;
+            }
+
             limeSDRParams.close();
 
             QString displayedName(QString("LimeSDR[%1:$1] %2").arg(i).arg(serial.c_str()));
@@ -426,20 +452,113 @@ bool DeviceLimeSDR::setClockSource(lms_device_t *device, bool extClock, uint32_t
     }
     else
     {
-        uint16_t vcoTrimValue;
-
-        if (LMS_VCTCXORead(device, &vcoTrimValue))
-        {
-            fprintf(stderr, "DeviceLimeSDR::setClockSource: cannot read VCTXO trim value\n");
-            return false;
+        // Back to the internal reference the driver's way: its VCTCXO DAC value is written to the DAC again
+        // (lms7_device.cpp SetClockFreq, LMS_CLOCK_EXTREF with 0), nothing is stored on the board. The VCTCXO
+        // write call would also store the value in the board's EEPROM or flash at every apply.
+        // On the Mini class the reference is switched in hardware only (LimeSDR_mini.cpp SetClockFreq).
+        if (isMiniClass(device)) {
+            return true;
         }
 
-        if (LMS_VCTCXOWrite(device, vcoTrimValue))
+        if (LMS_SetClockFreq(device, LMS_CLOCK_EXTREF, 0.0) < 0)
         {
-            fprintf(stderr, "DeviceLimeSDR::setClockSource: cannot write VCTXO trim value\n");
+            fprintf(stderr, "DeviceLimeSDR::setClockSource: cannot set to internal\n");
             return false;
         }
     }
 
     return true;
+}
+
+void DeviceLimeSDR::readTemperatures(lms_device_t *device, float chipTemperatures[2], float& boardTemperature)
+{
+    chipTemperatures[0] = std::numeric_limits<float>::quiet_NaN();
+    chipTemperatures[1] = std::numeric_limits<float>::quiet_NaN();
+    boardTemperature = std::numeric_limits<float>::quiet_NaN();
+    const lms_dev_info_t *info = device ? LMS_GetDeviceInfo(device) : nullptr;
+
+    if (!info) {
+        return;
+    }
+
+    // One LMS7002M per two channels: the driver indexes its chip list with at(), a chip it does not have throws
+    // (lms7_device.cpp GetChipTemperature). It gives 0 when the chip's internal ADC cannot be calibrated for the
+    // reading (LMS7002M.cpp GetTemperature): that is no reading.
+    int nbRxChannels = LMS_GetNumChannels(device, LMS_CH_RX);
+    unsigned int nbChips = nbRxChannels > 2 ? 2 : 1;
+
+    for (unsigned int chipIndex = 0; chipIndex < nbChips; chipIndex++)
+    {
+        float_type temperature;
+
+        if ((LMS_GetChipTemperature(device, chipIndex, &temperature) == 0) && (temperature != 0.0)) {
+            chipTemperatures[chipIndex] = temperature;
+        }
+    }
+
+    // Board sensor (custom board parameter 1) on the boards the driver lists it for, all but the Mini v1, which
+    // answers the read without a sensor (pnlBoardControls.cpp getBoardParams)
+    QString name(info->deviceName);
+    bool hasBoardSensor = (name == "LimeSDR-USB") || (name == "LimeSDR-USB SP") || (name == "LimeSDR-PCIe")
+        || (name == "LimeSDR-QPCIe") || (name == "LimeSDR-Mini_v2") || (name == "LimeSDR-Core")
+        || (name == "LimeNET-Micro") || (name == "LMS7002M Ultimate EVB");
+
+    if (hasBoardSensor)
+    {
+        float_type temperature;
+        lms_name_t units = "";
+
+        if ((LMS_ReadCustomBoardParam(device, 1, &temperature, units) == 0) && (std::strchr(units, 'C') != nullptr)) {
+            boardTemperature = temperature;
+        }
+    }
+}
+
+bool DeviceLimeSDR::isMiniClass(lms_device_t *device)
+{
+    // The boards the driver handles with its Mini class (lms7_device.cpp CreateDevice, LimeNET_micro.h)
+    const lms_dev_info_t *info = device ? LMS_GetDeviceInfo(device) : nullptr;
+
+    if (!info) {
+        return false;
+    }
+
+    QString name(info->deviceName);
+    return (name == "LimeSDR-Mini") || (name == "LimeSDR-Mini_v2") || (name == "LimeNET-Micro");
+}
+
+bool DeviceLimeSDR::hardFactorOneAllowed(lms_device_t *device, int sampleRate)
+{
+    // The per direction rate setting (LMS_SetSampleRateDir) bypasses the filters for a factor of 1 only on the
+    // boards of the driver's Mini class (LimeSDR_mini.cpp SetRate). On the others it gives a factor of 2
+    // (lms7_device.cpp SetRate). The Mini class's automatic choice bypasses them above 20 MS/s
+    // (oversampling cgenMax / (16 * rate) below 2).
+    return isMiniClass(device) && (sampleRate > 20000000);
+}
+
+QString DeviceLimeSDR::calibrationFailedToolTip(bool tx, const QString& error)
+{
+    QString toolTip = QString("Calibration failed: %1").arg(error);
+
+    // The calibrations use the chip's internal loopback only (not the antenna ports): with too little signal
+    // back the calibration firmware stops instead of computing an unreliable correction (MCU error 5)
+    if (error.contains("MCU error 5")) {
+        toolTip += QString("\nThe %1 still works, without DC offset and IQ imbalance correction"
+            "\n(%2 may be stronger)."
+            "\nThe internal loopback signal was too weak at this setting:"
+            "\nanother frequency or more gain may pass.")
+            .arg(tx ? "Tx" : "Rx")
+            .arg(tx ? "carrier leak and image" : "DC spike and image");
+    }
+    // On the LimeSDR-USB the Rx calibration fails with the Rx and Tx LO on the same frequency (measured with the
+    // driver alone: LMS_SetClockFreq or LMS_SetLOFrequency, then the Rx calibration; the Mini calibrates in the same case)
+    else if (!tx && error.contains("MCU error 3"))
+    {
+        toolTip += QString("\nThe Rx still works, without DC offset and IQ imbalance correction"
+            "\n(DC spike and image may be stronger)."
+            "\nThe calibration fails for example with the Rx and the Tx on the same"
+            "\nfrequency: another Tx frequency may pass.");
+    }
+
+    return toolTip;
 }

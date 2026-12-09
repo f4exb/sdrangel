@@ -74,6 +74,7 @@ private:
     void updateSampleRateAndFrequency();
     void checkLPF();
     void updateDACRate();
+    void displayHardInterp();
     void updateFrequencyLimits();
     void blockApplySettings(bool block);
     bool handleMessage(const Message& message);

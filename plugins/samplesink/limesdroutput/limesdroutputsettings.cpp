@@ -32,6 +32,7 @@ void LimeSDROutputSettings::resetToDefaults()
     m_centerFrequency = 435000*1000;
     m_devSampleRate = 5000000;
     m_log2HardInterp = 3;
+    m_hardInterpAuto = true;
     m_log2SoftInterp = 0;
     m_lpfBW = 5.5e6f;
     m_lpfFIREnable = false;
@@ -77,6 +78,7 @@ QByteArray LimeSDROutputSettings::serialize() const
     s.writeU32(22, m_reverseAPIPort);
     s.writeU32(23, m_reverseAPIDeviceIndex);
     s.writeString(24, m_title);
+    s.writeBool(25, m_hardInterpAuto);
 
     return s.final();
 }
@@ -128,6 +130,7 @@ bool LimeSDROutputSettings::deserialize(const QByteArray& data)
         d.readU32(23, &uintval, 0);
         m_reverseAPIDeviceIndex = uintval > 99 ? 99 : uintval;
         d.readString(24, &m_title, "LimeSDR");
+        d.readBool(25, &m_hardInterpAuto, false); // settings saved before keep their hardware interpolation
 
         return true;
     }
@@ -151,6 +154,9 @@ void LimeSDROutputSettings::applySettings(const QStringList& settingsKeys, const
     }
     if (settingsKeys.contains("log2HardInterp")) {
         m_log2HardInterp = settings.m_log2HardInterp;
+    }
+    if (settingsKeys.contains("hardInterpAuto")) {
+        m_hardInterpAuto = settings.m_hardInterpAuto;
     }
     if (settingsKeys.contains("log2SoftInterp")) {
         m_log2SoftInterp = settings.m_log2SoftInterp;
@@ -223,6 +229,9 @@ QString LimeSDROutputSettings::getDebugString(const QStringList& settingsKeys, b
     }
     if (settingsKeys.contains("log2HardInterp") || force) {
         ostr << " m_log2HardInterp: " << m_log2HardInterp;
+    }
+    if (settingsKeys.contains("hardInterpAuto") || force) {
+        ostr << " m_hardInterpAuto: " << m_hardInterpAuto;
     }
     if (settingsKeys.contains("log2SoftInterp") || force) {
         ostr << " m_log2SoftInterp: " << m_log2SoftInterp;

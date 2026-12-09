@@ -39,18 +39,24 @@ public:
         int      getLog2HardDecimInterp() const { return m_log2HardDecimInterp; }
         uint64_t getCenterFrequency() const { return m_centerFrequency; }
         bool getRxElseTx() const { return m_rxElseTx; }
+        int getChip() const { return m_chip; }
+        /** Whether the sender's LO is this channel's: one Rx and one Tx LO per LMS7002M chip (two chips on the
+         *  QPCIe, the driver tunes the chip of the channel: lms7_device.cpp SelectChannel) */
+        bool sameChip(std::size_t channel) const { return (m_chip < 0) || ((std::size_t) m_chip == channel / 2); }
 
         static MsgReportBuddyChange* create(
                 int devSampleRate,
                 int log2HardDecimInterp,
                 uint64_t centerFrequency,
-                bool rxElseTx)
+                bool rxElseTx,
+                int chip = -1)
         {
             return new MsgReportBuddyChange(
                     devSampleRate,
                     log2HardDecimInterp,
                     centerFrequency,
-                    rxElseTx);
+                    rxElseTx,
+                    chip);
         }
 
     private:
@@ -58,17 +64,20 @@ public:
         int      m_log2HardDecimInterp; //!< log2 of hardware decimation or interpolation
         uint64_t m_centerFrequency;     //!< Center frequency
         bool     m_rxElseTx;            //!< tells which side initiated the message
+        int      m_chip;                //!< LMS7002M chip of the sender (channel / 2), -1 unknown
 
         MsgReportBuddyChange(
                 int devSampleRate,
                 int log2HardDecimInterp,
                 uint64_t centerFrequency,
-                bool rxElseTx) :
+                bool rxElseTx,
+                int chip) :
             Message(),
             m_devSampleRate(devSampleRate),
             m_log2HardDecimInterp(log2HardDecimInterp),
             m_centerFrequency(centerFrequency),
-            m_rxElseTx(rxElseTx)
+            m_rxElseTx(rxElseTx),
+            m_chip(chip)
         { }
     };
 
@@ -105,21 +114,25 @@ public:
         MESSAGE_CLASS_DECLARATION
 
     public:
-        float getTemperature() const { return m_temperature; }
+        /** LMS7002M chip temperature of the chip with this channel (channel / 2), NaN without a reading */
+        float getTemperature(unsigned int channel) const { return m_chipTemperatures[(channel / 2) & 1]; }
+        float getBoardTemperature() const { return m_boardTemperature; } //!< board sensor, NaN without one
         uint8_t getGPIOPins() const { return m_gpioPins; }
 
-        static MsgReportDeviceInfo* create(float temperature, uint8_t gpioPins)
+        static MsgReportDeviceInfo* create(const float chipTemperatures[2], float boardTemperature, uint8_t gpioPins)
         {
-            return new MsgReportDeviceInfo(temperature, gpioPins);
+            return new MsgReportDeviceInfo(chipTemperatures, boardTemperature, gpioPins);
         }
 
     private:
-        float    m_temperature;
+        float    m_chipTemperatures[2];
+        float    m_boardTemperature;
         uint8_t  m_gpioPins;
 
-        MsgReportDeviceInfo(float temperature, uint8_t gpioPins) :
+        MsgReportDeviceInfo(const float chipTemperatures[2], float boardTemperature, uint8_t gpioPins) :
             Message(),
-            m_temperature(temperature),
+            m_chipTemperatures{chipTemperatures[0], chipTemperatures[1]},
+            m_boardTemperature(boardTemperature),
             m_gpioPins(gpioPins)
         { }
     };

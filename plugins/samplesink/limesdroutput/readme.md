@@ -46,7 +46,7 @@ Device start / stop button.
 
 <h3>2A: DAC sample rate</h3>
 
-This is the sample rate at which the DAC runs in kS/s (k) or MS/s (M) after hardware interpolation (8). Thus this is the host to device sample rate (10) multiplied by the hardware interpolation factor (8).
+This is the sample rate at which the DAC runs in kS/s (k) or MS/s (M) after hardware interpolation (8), as read back from the device once it has been started. Thus this is the host to device sample rate (10) multiplied by the hardware interpolation factor (8) that the driver actually set.
 
 &#9758; Note that changing the hardware interpolation factor (8) or the host to device sample rate (10) may change the ADC clock sample rate and therefore the Rx side hardware decimation factor and/or device to host sample rate. In fact ADC and DAC sample rates can be equal or related by a factor of 2.
 
@@ -146,6 +146,10 @@ The TSP block in the LMS7002M hardware has an interpolation chain that acts on b
 
 Thus the actual sample rate of the DAC is the stream sample rate (10) multiplied by this factor. In the screenshot example this yields a 40 MS/s rate at the DAC.
 
+The first entry "A" lets the driver choose the factor. This is the default for a new device. Settings saved before keep their factor. The factor the driver actually set is read back: with "A" the tooltip shows "A: chosen by the driver, now N" where N is this factor and the DAC sample rate (2A) shows the resulting rate.
+
+The factor 1 is offered only where the driver bypasses the interpolation filters for it and its own automatic choice would do the same: on the boards the driver handles as LimeSDR Mini class (LimeSDR Mini, LimeSDR Mini 2.0, LimeNET Micro) above 20 MS/s. Elsewhere the "1" entry is hidden and a request for 1 (for example from settings saved before) is changed to automatic. With the filters bypassed the DAC runs at the stream rate with only the analog low pass filter after it so its images outside the band are not filtered. On the other boards the driver sets a factor of 2 when 1 is requested.
+
 <h3>9: Software interpolation factor</h3>
 
 The I/Q stream from the baseband is upsampled by a power of two by software inside the plugin before being sent to the LimeSDR device. Possible values are increasing powers of two: 1 (no interpolation), 2, 4, 8, 16, 32.
@@ -202,7 +206,7 @@ This label turns green when status can be obtained from the current stream. Usua
   - **U**: turns red if stream experiences underruns
   - **O**: turns red if stream experiences overruns
   - **P**: turns red if stream experiences packet drop outs
-  - **C**: turns red if calibration fails
+  - **C**: turns red if calibration fails. Its tooltip then shows the driver's message. For MCU error 5 (internal loopback signal too weak at this setting) the tooltip explains that the transmitter still works without DC offset and IQ imbalance correction (the carrier leak and image may be stronger) and that another frequency or more gain may pass.
 
 <h3>18: Stream global (all Tx) throughput in MB/s</h3>
 
@@ -214,4 +218,6 @@ This is the fill percentage of the Tx FIFO in the LimeSuite interface. In normal
 
 <h3>20: Board temperature</h3>
 
-This is the board temperature in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+These are the temperatures in degrees Celsius updated every ~5s. Before the first probe the display marks "00C" this is normal.
+
+The first label is the temperature of the LMS7002M chip (on the LimeSDR QPCIe the chip of this channel). A second label shows the board temperature sensor, only on the boards that have one (all except the LimeSDR Mini v1).

@@ -90,17 +90,20 @@ public:
 
     public:
         bool getSuccess() const { return m_success; }
+        const QString& getError() const { return m_error; }
 
-        static MsgCalibrationResult* create(bool success) {
-            return new MsgCalibrationResult(success);
+        static MsgCalibrationResult* create(bool success, const QString& error) {
+            return new MsgCalibrationResult(success, error);
         }
 
     protected:
         bool m_success;
+        QString m_error;
 
-        MsgCalibrationResult(bool success) :
+        MsgCalibrationResult(bool success, const QString& error) :
             Message(),
-            m_success(success)
+            m_success(success),
+            m_error(error)
         { }
     };
 
@@ -267,6 +270,7 @@ public:
     void getLPRange(float& minF, float& maxF) const;
     uint32_t getHWLog2Interp() const;
     DeviceLimeSDRParams::LimeType getLimeType() const;
+    bool hardFactorOneAllowed(int sampleRate) const;
 
 private:
     DeviceAPI *m_deviceAPI;

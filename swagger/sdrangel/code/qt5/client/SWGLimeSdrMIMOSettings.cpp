@@ -52,6 +52,8 @@ SWGLimeSdrMIMOSettings::SWGLimeSdrMIMOSettings() {
     m_rx_center_frequency_isSet = false;
     log2_hard_decim = 0;
     m_log2_hard_decim_isSet = false;
+    hard_decim_auto = 0;
+    m_hard_decim_auto_isSet = false;
     log2_soft_decim = 0;
     m_log2_soft_decim_isSet = false;
     dc_block = 0;
@@ -108,6 +110,8 @@ SWGLimeSdrMIMOSettings::SWGLimeSdrMIMOSettings() {
     m_tx_center_frequency_isSet = false;
     log2_hard_interp = 0;
     m_log2_hard_interp_isSet = false;
+    hard_interp_auto = 0;
+    m_hard_interp_auto_isSet = false;
     log2_soft_interp = 0;
     m_log2_soft_interp_isSet = false;
     tx_transverter_mode = 0;
@@ -170,6 +174,8 @@ SWGLimeSdrMIMOSettings::init() {
     m_rx_center_frequency_isSet = false;
     log2_hard_decim = 0;
     m_log2_hard_decim_isSet = false;
+    hard_decim_auto = 0;
+    m_hard_decim_auto_isSet = false;
     log2_soft_decim = 0;
     m_log2_soft_decim_isSet = false;
     dc_block = 0;
@@ -226,6 +232,8 @@ SWGLimeSdrMIMOSettings::init() {
     m_tx_center_frequency_isSet = false;
     log2_hard_interp = 0;
     m_log2_hard_interp_isSet = false;
+    hard_interp_auto = 0;
+    m_hard_interp_auto_isSet = false;
     log2_soft_interp = 0;
     m_log2_soft_interp_isSet = false;
     tx_transverter_mode = 0;
@@ -319,6 +327,8 @@ SWGLimeSdrMIMOSettings::cleanup() {
 
 
 
+
+
 }
 
 SWGLimeSdrMIMOSettings*
@@ -355,6 +365,8 @@ SWGLimeSdrMIMOSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&rx_center_frequency, pJson["rxCenterFrequency"], "qint64", "");
     
     ::SWGSDRangel::setValue(&log2_hard_decim, pJson["log2HardDecim"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&hard_decim_auto, pJson["hardDecimAuto"], "qint32", "");
     
     ::SWGSDRangel::setValue(&log2_soft_decim, pJson["log2SoftDecim"], "qint32", "");
     
@@ -411,6 +423,8 @@ SWGLimeSdrMIMOSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&tx_center_frequency, pJson["txCenterFrequency"], "qint64", "");
     
     ::SWGSDRangel::setValue(&log2_hard_interp, pJson["log2HardInterp"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&hard_interp_auto, pJson["hardInterpAuto"], "qint32", "");
     
     ::SWGSDRangel::setValue(&log2_soft_interp, pJson["log2SoftInterp"], "qint32", "");
     
@@ -493,6 +507,9 @@ SWGLimeSdrMIMOSettings::asJsonObject() {
     }
     if(m_log2_hard_decim_isSet){
         obj->insert("log2HardDecim", QJsonValue(log2_hard_decim));
+    }
+    if(m_hard_decim_auto_isSet){
+        obj->insert("hardDecimAuto", QJsonValue(hard_decim_auto));
     }
     if(m_log2_soft_decim_isSet){
         obj->insert("log2SoftDecim", QJsonValue(log2_soft_decim));
@@ -577,6 +594,9 @@ SWGLimeSdrMIMOSettings::asJsonObject() {
     }
     if(m_log2_hard_interp_isSet){
         obj->insert("log2HardInterp", QJsonValue(log2_hard_interp));
+    }
+    if(m_hard_interp_auto_isSet){
+        obj->insert("hardInterpAuto", QJsonValue(hard_interp_auto));
     }
     if(m_log2_soft_interp_isSet){
         obj->insert("log2SoftInterp", QJsonValue(log2_soft_interp));
@@ -745,6 +765,16 @@ void
 SWGLimeSdrMIMOSettings::setLog2HardDecim(qint32 log2_hard_decim) {
     this->log2_hard_decim = log2_hard_decim;
     this->m_log2_hard_decim_isSet = true;
+}
+
+qint32
+SWGLimeSdrMIMOSettings::getHardDecimAuto() {
+    return hard_decim_auto;
+}
+void
+SWGLimeSdrMIMOSettings::setHardDecimAuto(qint32 hard_decim_auto) {
+    this->hard_decim_auto = hard_decim_auto;
+    this->m_hard_decim_auto_isSet = true;
 }
 
 qint32
@@ -1028,6 +1058,16 @@ SWGLimeSdrMIMOSettings::setLog2HardInterp(qint32 log2_hard_interp) {
 }
 
 qint32
+SWGLimeSdrMIMOSettings::getHardInterpAuto() {
+    return hard_interp_auto;
+}
+void
+SWGLimeSdrMIMOSettings::setHardInterpAuto(qint32 hard_interp_auto) {
+    this->hard_interp_auto = hard_interp_auto;
+    this->m_hard_interp_auto_isSet = true;
+}
+
+qint32
 SWGLimeSdrMIMOSettings::getLog2SoftInterp() {
     return log2_soft_interp;
 }
@@ -1218,6 +1258,9 @@ SWGLimeSdrMIMOSettings::isSet(){
         if(m_log2_hard_decim_isSet){
             isObjectUpdated = true; break;
         }
+        if(m_hard_decim_auto_isSet){
+            isObjectUpdated = true; break;
+        }
         if(m_log2_soft_decim_isSet){
             isObjectUpdated = true; break;
         }
@@ -1300,6 +1343,9 @@ SWGLimeSdrMIMOSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_log2_hard_interp_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_hard_interp_auto_isSet){
             isObjectUpdated = true; break;
         }
         if(m_log2_soft_interp_isSet){
