@@ -551,7 +551,11 @@ bool PlutoSDRInput::applySettings(const PlutoSDRInputSettings& settings, const Q
     if (settingsKeys.contains("dcBlock") ||
         settingsKeys.contains("iqCorrection") || force)
     {
-        m_deviceAPI->configureCorrections(settings.m_dcBlock, m_settings.m_iqCorrection);
+        // A message that does not carry iqCorrection was built from a snapshot: use the value
+        // already applied, not the copy of it, so a DC-only update cannot undo a newer IQ one.
+        bool iqCorrection = (settingsKeys.contains("iqCorrection") || force)
+            ? settings.m_iqCorrection : m_settings.m_iqCorrection;
+        m_deviceAPI->configureCorrections(settings.m_dcBlock, iqCorrection);
     }
 
     // Change affecting device sample rate chain and other buddies
