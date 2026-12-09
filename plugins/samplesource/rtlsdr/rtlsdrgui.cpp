@@ -503,7 +503,7 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
         ui->offsetTuning->setEnabled(true);
         m_settings.m_noModMode = false;
 	    updateFrequencyLimits();
-		ui->centerFrequency->setValue(434000);
+		ui->centerFrequency->setValue(435000);
 		ui->gain->setValue(0);
 		m_settings.m_centerFrequency = 435000 * 1000;
 	}
