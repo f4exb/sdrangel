@@ -342,8 +342,23 @@ void HackRFInput::setDeviceCenterFrequency(quint64 freq_hz, int loPpmTenths)
 	}
 }
 
-bool HackRFInput::applySettings(const HackRFInputSettings& settings, const QList<QString>& settingsKeys, bool force)
+bool HackRFInput::applySettings(const HackRFInputSettings& settingsIn, const QList<QString>& settingsKeys, bool force)
 {
+	HackRFInputSettings settings = settingsIn;
+
+	// The rate goes to the driver and to the DSP, and reaches this point from the Web API, a
+	// saved configuration and the GUI's preset blob. Correct it here, at the boundary all of
+	// them share, leaving valid rates untouched.
+	bool rateCorrected = false;
+
+	if ((settings.m_devSampleRate < 1000000) || (settings.m_devSampleRate > 20000000))
+	{
+		qWarning("HackRFInput::applySettings: sample rate %llu out of range, using 2400000",
+			(unsigned long long) settings.m_devSampleRate);
+		settings.m_devSampleRate = 2400000;
+		rateCorrected = true;
+	}
+
 	QMutexLocker mutexLocker(&m_mutex);
     qDebug() << "HackRFInput::applySettings: forcE: " << force << settings.getDebugString(settingsKeys, force);
 	bool forwardChange = false;
@@ -515,6 +530,15 @@ bool HackRFInput::applySettings(const HackRFInputSettings& settings, const QList
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+
+    // Hand the corrected rate back to the GUI: it keeps its own copy, and its dial would
+    // otherwise clamp the display of the unusable value and stay at the old reading.
+    if (rateCorrected && m_guiMessageQueue)
+    {
+        MsgConfigureHackRF *msgToGUI =
+            MsgConfigureHackRF::create(m_settings, QList<QString>{"devSampleRate"}, false);
+        m_guiMessageQueue->push(msgToGUI);
     }
 
     if (settingsKeys.contains("dcBlock") ||

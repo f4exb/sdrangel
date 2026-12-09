@@ -287,7 +287,11 @@ void HackRFInputGui::displaySettings()
 	ui->lna->setValue(m_settings.m_lnaGain);
 
     unsigned int bandwidthIndex = HackRFBandwidths::getBandwidthIndex(m_settings.m_bandwidth/1000);
-	ui->bbFilter->setCurrentIndex(bandwidthIndex);
+    // Show the filter without firing its handler: that handler switches autoBBF off, and the
+    // switch now sends its value, so displaying a preset would clear the preset's own setting.
+    ui->bbFilter->blockSignals(true);
+    ui->bbFilter->setCurrentIndex(bandwidthIndex);
+    ui->bbFilter->blockSignals(false);
 
 	ui->vgaText->setText(tr("%1dB").arg(m_settings.m_vgaGain));
 	ui->vga->setValue(m_settings.m_vgaGain);
@@ -349,6 +353,7 @@ void HackRFInputGui::on_iqImbalance_toggled(bool checked)
 void HackRFInputGui::on_autoBBF_toggled(bool checked)
 {
     m_settings.m_autoBBF = checked;
+    m_settingsKeys.append("autoBBF");
 
     if (checked)
     {
@@ -357,8 +362,12 @@ void HackRFInputGui::on_autoBBF_toggled(bool checked)
         displaySettings();
         ui->bbFilter->blockSignals(false);
         m_settingsKeys.append("bandwidth");
-        sendSettings();
     }
+
+    // Switching the automatic filter off has to be sent as well: without it the
+    // device keeps autoBBF true, so a preset saved afterwards records the wrong
+    // value and the switch comes back on when the preset is loaded.
+    sendSettings();
 }
 
 void HackRFInputGui::on_bbFilter_currentIndexChanged(int index)
