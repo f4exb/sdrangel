@@ -22,6 +22,7 @@
 #define _RTLSDR_RTLSDRSETTINGS_H_
 
 #include <QString>
+#include <QList>
 
 struct RTLSDRSettings {
 	typedef enum {
@@ -59,6 +60,10 @@ struct RTLSDRSettings {
 
 	RTLSDRSettings();
 	void resetToDefaults();
+
+	// Correct values the driver cannot use, and return the keys that were changed, so callers can
+	// pass on exactly what was corrected.
+	QList<QString> normalise();
 	QByteArray serialize() const;
 	bool deserialize(const QByteArray& data);
     void applySettings(const QStringList& settingsKeys, const RTLSDRSettings& settings);
