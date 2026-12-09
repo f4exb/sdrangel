@@ -20,6 +20,7 @@
 
 #include <string.h>
 #include <errno.h>
+#include <algorithm>
 
 #include <QDebug>
 #include <QNetworkReply>
@@ -303,7 +304,7 @@ bool FileInput::start()
 		}
 	#endif
 
-	if (!m_sampleFifo.setSize(m_settings.m_accelerationFactor * m_sampleRate * sizeof(Sample)))
+	if (!m_sampleFifo.setSize(std::max<quint32>(1, m_settings.m_accelerationFactor) * m_sampleRate * sizeof(Sample)))
     {
 		qCritical("Could not allocate SampleFifo");
 		return false;
@@ -315,7 +316,7 @@ bool FileInput::start()
 	m_fileInputWorker = new FileInputWorker(&m_ifstream, &m_sampleFifo, m_masterTimer, &m_inputMessageQueue);
 #endif
 	m_fileInputWorker->moveToThread(&m_fileInputWorkerThread);
-	m_fileInputWorker->setSampleRateAndSize(m_settings.m_accelerationFactor * m_sampleRate, m_sampleSize); // Fast Forward: 1 corresponds to live. 1/2 is half speed, 2 is double speed
+	m_fileInputWorker->setSampleRateAndSize(std::max<quint32>(1, m_settings.m_accelerationFactor) * m_sampleRate, m_sampleSize); // Fast Forward: 1 corresponds to live. 1/2 is half speed, 2 is double speed
 	startWorker();
 
 	m_deviceDescription = "FileInput";
@@ -546,12 +547,17 @@ bool FileInput::applySettings(const FileInputSettings& settings, const QList<QSt
     {
         if (m_fileInputWorker)
         {
+            // The factor scales the playback rate, and a zero one makes it zero: the worker then
+            // reports a negative sample rate and the device cannot start again. Keep it at 1 or
+            // above here as well as at the API, so a saved configuration cannot brick the device.
+            const quint32 acceleration = std::max<quint32>(1, settings.m_accelerationFactor);
+
             QMutexLocker mutexLocker(&m_mutex);
-            if (!m_sampleFifo.setSize(m_settings.m_accelerationFactor * m_sampleRate * sizeof(Sample))) {
+            if (!m_sampleFifo.setSize(acceleration * m_sampleRate * sizeof(Sample))) {
                 qCritical("FileInput::applySettings: could not reallocate sample FIFO size to %lu",
-                        m_settings.m_accelerationFactor * m_sampleRate * sizeof(Sample));
+                        acceleration * m_sampleRate * sizeof(Sample));
             }
-			m_fileInputWorker->setSampleRateAndSize(settings.m_accelerationFactor * m_sampleRate, m_sampleSize); // Fast Forward: 1 corresponds to live. 1/2 is half speed, 2 is double speed
+			m_fileInputWorker->setSampleRateAndSize(acceleration * m_sampleRate, m_sampleSize); // Fast Forward: 1 corresponds to live. 1/2 is half speed, 2 is double speed
         }
     }
 
@@ -595,7 +601,17 @@ int FileInput::webapiSettingsPutPatch(
                 SWGSDRangel::SWGDeviceSettings& response, // query + response
                 QString& errorMessage)
 {
-    (void) errorMessage;
+    // The acceleration factor scales the playback rate: 0 stops it and leaves the device
+    // reporting a negative sample rate, from which it never recovers. Refuse it here, where
+    // requests actually arrive, as well as clamping it when applied.
+    if (deviceSettingsKeys.contains("accelerationFactor")
+        && (response.getFileInputSettings()->getAccelerationFactor() < 1))
+    {
+        errorMessage = QString("accelerationFactor must be 1 or more (got %1)")
+            .arg(response.getFileInputSettings()->getAccelerationFactor());
+        return 400;
+    }
+
     FileInputSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
 
