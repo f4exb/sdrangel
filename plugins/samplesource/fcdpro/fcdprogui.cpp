@@ -490,12 +490,15 @@ void FCDProGui::on_fcPos_currentIndexChanged(int index)
 {
 	if (index == 0) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_INFRA;
+		m_settingsKeys.append("fcPos");
 		sendSettings();
 	} else if (index == 1) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_SUPRA;
+		m_settingsKeys.append("fcPos");
 		sendSettings();
 	} else if (index == 2) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_CENTER;
+		m_settingsKeys.append("fcPos");
 		sendSettings();
 	}
 }
