@@ -156,6 +156,10 @@ bool AirspyInput::openDevice()
     if (nbSampleRates == 0)
     {
         qCritical("AirspyInput::start: could not obtain Airspy sample rates");
+        delete[] sampleRates;
+        // Close the handle: nothing can be received without a rate, and leaving it open lets a
+        // later start() pass its null check and publish a placeholder rate to the DSP.
+        closeDevice();
         return false;
     }
     else
@@ -182,6 +186,7 @@ bool AirspyInput::openDevice()
     if (rc != AIRSPY_SUCCESS)
     {
         qCritical("AirspyInput::start: could not set sample type to INT16_IQ");
+        closeDevice();
         return false;
     }
 
@@ -214,7 +219,7 @@ bool AirspyInput::start()
     QObject::connect(m_airspyWorkerThread, &QThread::finished, m_airspyWorker, &QObject::deleteLater);
     QObject::connect(m_airspyWorkerThread, &QThread::finished, m_airspyWorkerThread, &QThread::deleteLater);
 
-	m_airspyWorker->setSamplerate(m_sampleRates[m_settings.m_devSampleRateIndex]);
+	m_airspyWorker->setSamplerate(sampleRateForIndex(m_settings.m_devSampleRateIndex));
 	m_airspyWorker->setLog2Decimation(m_settings.m_log2Decim);
     m_airspyWorker->setIQOrder(m_settings.m_iqOrder);
 	m_airspyWorker->setFcPos((int) m_settings.m_fcPos);
@@ -297,8 +302,24 @@ const QString& AirspyInput::getDeviceDescription() const
 
 int AirspyInput::getSampleRate() const
 {
-	int rate = m_sampleRates[m_settings.m_devSampleRateIndex];
+	int rate = sampleRateForIndex(m_settings.m_devSampleRateIndex);
 	return (rate / (1<<m_settings.m_log2Decim));
+}
+
+// The sample rate index comes from the Web API and from saved settings, while the
+// list is filled from the device. A stale or hand-edited index must not read past
+// the end of it: that returned a garbage rate, or crashed.
+int AirspyInput::sampleRateForIndex(quint32 index) const
+{
+    if (m_sampleRates.empty()) {
+        return 0;
+    }
+
+    if (index >= (quint32) m_sampleRates.size()) {
+        return m_sampleRates.back();
+    }
+
+    return m_sampleRates[index];
 }
 
 quint64 AirspyInput::getCenterFrequency() const
@@ -378,9 +399,21 @@ void AirspyInput::setDeviceCenterFrequency(quint64 freq_hz)
 	}
 }
 
-bool AirspyInput::applySettings(const AirspySettings& settings, const QList<QString>& settingsKeys, bool force)
+bool AirspyInput::applySettings(const AirspySettings& settingsIn, const QList<QString>& settingsKeys, bool force)
 {
 	QMutexLocker mutexLocker(&m_mutex);
+
+	AirspySettings settings = settingsIn;
+
+	// The index selects one of the rates the device reported, but arrives from the Web API or
+	// a saved preset unchecked. Correct the copy that programmes the device and is stored as
+	// m_settings below, so the hardware, the stored setting and the published rate agree.
+	if (!m_sampleRates.empty() && (settings.m_devSampleRateIndex >= (quint32) m_sampleRates.size()))
+	{
+		qWarning("AirspyInput::applySettings: sample rate index %u out of range, using %d",
+			settings.m_devSampleRateIndex, (int) m_sampleRates.size() - 1);
+		settings.m_devSampleRateIndex = m_sampleRates.size() - 1;
+	}
 
 	bool forwardChange = false;
 	airspy_error rc = AIRSPY_ERROR_OTHER;
@@ -405,12 +438,12 @@ bool AirspyInput::applySettings(const AirspySettings& settings, const QList<QStr
 
 			if (rc != AIRSPY_SUCCESS)
 			{
-				qCritical("AirspyInput::applySettings: could not set sample rate index %u (%d S/s): %s", settings.m_devSampleRateIndex, m_sampleRates[settings.m_devSampleRateIndex], airspy_error_name(rc));
+				qCritical("AirspyInput::applySettings: could not set sample rate index %u (%d S/s): %s", settings.m_devSampleRateIndex, sampleRateForIndex(settings.m_devSampleRateIndex), airspy_error_name(rc));
 			}
 			else if (m_airspyWorker)
 			{
-				qDebug("AirspyInput::applySettings: sample rate set to index: %u (%d S/s)", settings.m_devSampleRateIndex, m_sampleRates[settings.m_devSampleRateIndex]);
-				m_airspyWorker->setSamplerate(m_sampleRates[settings.m_devSampleRateIndex]);
+				qDebug("AirspyInput::applySettings: sample rate set to index: %u (%d S/s)", settings.m_devSampleRateIndex, sampleRateForIndex(settings.m_devSampleRateIndex));
+				m_airspyWorker->setSamplerate(sampleRateForIndex(settings.m_devSampleRateIndex));
 			}
 		}
 	}
@@ -445,7 +478,7 @@ bool AirspyInput::applySettings(const AirspySettings& settings, const QList<QStr
                 settings.m_transverterDeltaFrequency,
                 settings.m_log2Decim,
                 (DeviceSampleSource::fcPos_t) settings.m_fcPos,
-                m_sampleRates[settings.m_devSampleRateIndex],
+                sampleRateForIndex(settings.m_devSampleRateIndex),
                 DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
                 settings.m_transverterMode);
 
@@ -564,7 +597,7 @@ bool AirspyInput::applySettings(const AirspySettings& settings, const QList<QStr
 
 	if (forwardChange)
 	{
-		int sampleRate = m_sampleRates[m_settings.m_devSampleRateIndex]/(1<<m_settings.m_log2Decim);
+		int sampleRate = sampleRateForIndex(m_settings.m_devSampleRateIndex)/(1<<m_settings.m_log2Decim);
 		DSPSignalNotification *notif = new DSPSignalNotification(sampleRate, m_settings.m_centerFrequency);
         m_deviceAPI->getDeviceEngineInputMessageQueue()->push(notif);
 	}

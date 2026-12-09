@@ -148,6 +148,7 @@ private:
     QThread *m_airspyWorkerThread;
 	QString m_deviceDescription;
 	std::vector<uint32_t> m_sampleRates;
+	int sampleRateForIndex(quint32 index) const; //!< rate for a settings index, clamped to the list
 	bool m_running;
     QNetworkAccessManager *m_networkManager;
     QNetworkRequest m_networkRequest;
