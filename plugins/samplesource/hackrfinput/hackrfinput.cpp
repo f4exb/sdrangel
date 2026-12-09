@@ -619,7 +619,18 @@ void HackRFInput::webapiUpdateDeviceSettings(
         settings.m_fcPos = (HackRFInputSettings::fcPos_t) fcPos;
     }
     if (deviceSettingsKeys.contains("devSampleRate")) {
-        settings.m_devSampleRate = response.getHackRfInputSettings()->getDevSampleRate();
+        quint64 rate = response.getHackRfInputSettings()->getDevSampleRate();
+
+        // The value comes from the Web API or a saved preset and used to go to the driver and
+        // to the DSP unmodified: an unusable rate reached the DSP as a negative sample rate.
+        // Clamp it the way the GUI limits the field.
+        if ((rate < 1000000) || (rate > 20000000)) {
+            qWarning("HackRFInput::webapiUpdateDeviceSettings: sample rate %llu out of range, using 2400000",
+                (unsigned long long) rate);
+            rate = 2400000;
+        }
+
+        settings.m_devSampleRate = rate;
     }
     if (deviceSettingsKeys.contains("biasT")) {
         settings.m_biasT = response.getHackRfInputSettings()->getBiasT() != 0;
