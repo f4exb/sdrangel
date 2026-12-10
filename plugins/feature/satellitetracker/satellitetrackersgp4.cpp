@@ -74,8 +74,8 @@ void getGroundTrack(QDateTime dateTime,
 {
     // The count comes from the settings: zero or less would invert the step and the
     // ground-track loop would never reach its end time.
-    if (steps < 1) {
-        steps = 1;
+    if (steps < 10) {
+        steps = 10;
     }
 
     Tle tle = Tle(tle0.toStdString(), tle1.toStdString(), tle2.toStdString());

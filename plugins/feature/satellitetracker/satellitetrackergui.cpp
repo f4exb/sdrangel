@@ -1155,6 +1155,13 @@ void SatelliteTrackerGUI::plotAzElChart()
     }
 
     const SatellitePass &pass = m_targetSatState->m_passes[m_plotPass];
+    
+    if (!pass.m_aos.isValid() || !pass.m_los.isValid())
+    {
+        // Open-ended pass: no interval between two valid endpoints to plot.
+        ui->passChart->setChart(&m_emptyChart);
+        return;
+    }
     // Always create a new chart, otherwise sometimes they aren't drawn properly
     m_lineChart = new QChart();
     m_lineChart->setTheme(m_settings.m_chartsDarkTheme ? QChart::ChartThemeDark : QChart::ChartThemeLight);
