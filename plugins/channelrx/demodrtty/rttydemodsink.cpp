@@ -600,8 +600,11 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
     // baudRate comes from the API and the config blob; correct it once, so the receive
     // filters and the bit timing are built from the same value. The comparison also
     // rejects a NaN.
-    const Real baudRate = (!(settings.m_baudRate >= 10.0f) || (settings.m_baudRate > 1000.0f))
-        ? 45.45f : settings.m_baudRate;
+    // Only when this update carries it: a snapshot built for another key can hold an older
+    // baud, and using it would configure the filters and the timing from a stale value.
+    const Real baudRate = (force || settingsKeys.contains("baudRate"))
+        ? ((!(settings.m_baudRate >= 10.0f) || (settings.m_baudRate > 1000.0f)) ? 45.45f : settings.m_baudRate)
+        : m_settings.m_baudRate;
 
     if ((settingsKeys.contains("baudRate") && (baudRate != m_settings.m_baudRate)) ||
         (settingsKeys.contains("filter") && (settings.m_filter != m_settings.m_filter)) || force)
