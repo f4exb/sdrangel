@@ -424,11 +424,26 @@ int AMBE::webapiActionsPost(
             unknownAction = false;
             bool updated = false;
             SWGSDRangel::SWGAMBEDevices *swgAMBEDevices = swgAMBEActions->getUpdateDevices();
+
+            // Both pointers are optional in the request; a delete-by-omission body used
+            // to dereference them as they arrived.
+            if ((swgAMBEDevices == nullptr) || (swgAMBEDevices->getAmbeDevices() == nullptr))
+            {
+                errorMessage = "updateDevices needs an ambeDevices list";
+                return 400;
+            }
+
             QList<SWGSDRangel::SWGAMBEDevice *> *ambeList = swgAMBEDevices->getAmbeDevices();
 
             for (QList<SWGSDRangel::SWGAMBEDevice *>::const_iterator it = ambeList->begin(); it != ambeList->end(); ++it)
             {
                 updated = true;
+
+                if ((*it)->getDeviceRef() == nullptr)
+                {
+                    qWarning("AMBE::webapiActionsPost: device entry without a deviceRef, ignored");
+                    continue;
+                }
 
                 if ((*it)->getDelete() != 0) {
                     getAMBEEngine()->releaseController((*it)->getDeviceRef()->toStdString());
