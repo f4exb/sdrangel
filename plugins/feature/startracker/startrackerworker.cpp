@@ -1143,7 +1143,8 @@ void StarTrackerWorker::calculateJupiterParameters(const QDateTime& dateTime)
         dt = dateTime;
         dt.setTime(QTime(dateTime.time().hour(), 0));
         done = false;
-        while (!done)
+        int guard = 0;  // bounded: without SPICE kernels the search never succeeds
+        while (!done && (guard++ < 24 * 31))
         {
             if (dateTimeToET(dt, et))
             {
@@ -1173,7 +1174,8 @@ void StarTrackerWorker::calculateJupiterParameters(const QDateTime& dateTime)
         dt = dateTime;
         dt.setTime(QTime(dateTime.time().hour(), 0));
         done = false;
-        while (!done)
+        guard = 0;
+        while (!done && (guard++ < 24 * 31))
         {
             dt = dt.addSecs(60*60);
             if (dateTimeToET(dt, et))
@@ -1205,7 +1207,8 @@ void StarTrackerWorker::calculateJupiterParameters(const QDateTime& dateTime)
         dt = dateTime;
         dt.setTime(QTime(dateTime.time().hour(), 0));
         done = false;
-        while (!done)
+        int guard = 0;  // bounded: without SPICE kernels the search never succeeds
+        while (!done && (guard++ < 24 * 31))
         {
             dt = dt.addSecs(60*60);
             if (dateTimeToET(dt, et))
@@ -1221,7 +1224,8 @@ void StarTrackerWorker::calculateJupiterParameters(const QDateTime& dateTime)
 
         // Continue stepping forward until no longer visible
         done = false;
-        while (!done)
+        guard = 0;
+        while (!done && (guard++ < 24 * 31))
         {
             if (dateTimeToET(dt, et))
             {
