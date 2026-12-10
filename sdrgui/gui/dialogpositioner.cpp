@@ -65,11 +65,12 @@ void DialogPositioner::centerDialog(QWidget *dialog)
     DialogPositioner::sizeToDesktop(dialog);
 
     // Position in center of screen
-    QRect desktop = dialog->screen()->availableGeometry();
-    QSize size = dialog->size();
-    QPoint pos;
-    pos.setX((desktop.width() - size.width()) / 2);
-    pos.setY((desktop.height() - size.height()) / 2);
+    const QRect desktop = dialog->screen()->availableGeometry();
+    const QSize size = dialog->size();
+    // availableGeometry() is in the global desktop; a window position is too, so the
+    // screen's origin has to be included or the dialog lands on the primary screen.
+    const QPoint pos(desktop.x() + (desktop.width() - size.width()) / 2,
+                     desktop.y() + (desktop.height() - size.height()) / 2);
     dialog->move(pos);
 }
 
@@ -79,19 +80,31 @@ void DialogPositioner::positionDialog(QWidget *dialog)
     DialogPositioner::sizeToDesktop(dialog);
 
     // Position so fully on screen
-    QRect desktop = dialog->screen()->availableGeometry();
-    QRect geometry = dialog->frameGeometry();
+    const QRect desktop = dialog->screen()->availableGeometry();
+    const QRect geometry = dialog->frameGeometry();
     QPoint pos = dialog->pos();
 
+    // Compare against the screen's global edges, not its size: on a secondary screen
+    // the origin is not (0, 0) and the old test always fired.
     bool move = false;
-    if (pos.x() + geometry.width() > desktop.width())
+    if (pos.x() + geometry.width() > desktop.x() + desktop.width())
     {
-        pos.setX(desktop.width() - geometry.width());
+        pos.setX(desktop.x() + desktop.width() - geometry.width());
         move = true;
     }
-    if (pos.y() + geometry.height() > desktop.height())
+    if (pos.x() < desktop.x())
     {
-        pos.setY(desktop.height() - geometry.height());
+        pos.setX(desktop.x());
+        move = true;
+    }
+    if (pos.y() + geometry.height() > desktop.y() + desktop.height())
+    {
+        pos.setY(desktop.y() + desktop.height() - geometry.height());
+        move = true;
+    }
+    if (pos.y() < desktop.y())
+    {
+        pos.setY(desktop.y());
         move = true;
     }
     if (move) {

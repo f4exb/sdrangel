@@ -195,6 +195,12 @@ void DeviceUISet::deleteChannel(int channelIndex)
     }
 
     m_deviceSet->removeChannelInstanceAt(channelIndex);
+
+    // The device set renumbers its channels; the surviving GUIs must follow, or a
+    // later lookup by index finds a different channel or nothing at all.
+    for (int i = 0; i < m_channelInstanceRegistrations.count(); i++) {
+        m_channelInstanceRegistrations.at(i).m_gui->setIndex(i);
+    }
 }
 
 ChannelAPI *DeviceUISet::getChannelAt(int channelIndex)

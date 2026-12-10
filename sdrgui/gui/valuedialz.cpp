@@ -160,9 +160,11 @@ void ValueDialZ::setValueRange(bool positiveOnly, uint numDigits, qint64 min, qi
     {
 		setValue(m_valueMax);
 	}
-    else if ((m_value == 0) && (m_valueNew == 0))
+    else
     {
-	    m_text = formatText(0);
+        // The value did not change, but the digit count may have: reformat so the
+        // text matches the range that is now displayed.
+	    m_text = formatText(m_valueNew);
 	    m_textNew = m_text;
 	    update();
     }
