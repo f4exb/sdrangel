@@ -834,6 +834,13 @@ void WebAPIRequestMapper::instancePresetsService(qtwebapp::HttpRequest& request,
             response.write(errorResponse.asJson().toUtf8());
         }
     }
+    else
+    {
+        // An unsupported method used to fall out of this function with no status set, which the
+        // server answered as 200 with an empty body: a caller could not tell "done" from "ignored".
+        response.setHeader("Allow", "GET, OPTIONS");
+        response.setStatus(405,"Invalid HTTP method");
+    }
 }
 
 void WebAPIRequestMapper::instancePresetService(qtwebapp::HttpRequest& request, qtwebapp::HttpResponse& response)
@@ -1202,6 +1209,12 @@ void WebAPIRequestMapper::instanceConfigurationsService(qtwebapp::HttpRequest& r
             response.write(errorResponse.asJson().toUtf8());
         }
     }
+    else
+    {
+        // A 405 must say what the resource does support (RFC 9110).
+        response.setHeader("Allow", "GET, OPTIONS");
+        response.setStatus(405,"Invalid HTTP method");
+    }
 }
 
 void WebAPIRequestMapper::instanceConfigurationService(qtwebapp::HttpRequest& request, qtwebapp::HttpResponse& response)
@@ -1566,6 +1579,12 @@ void WebAPIRequestMapper::instanceFeaturePresetsService(qtwebapp::HttpRequest& r
         } else {
             response.write(errorResponse.asJson().toUtf8());
         }
+    }
+    else
+    {
+        // A 405 must say what the resource does support (RFC 9110).
+        response.setHeader("Allow", "GET, OPTIONS");
+        response.setStatus(405,"Invalid HTTP method");
     }
 }
 
@@ -2322,6 +2341,12 @@ void WebAPIRequestMapper::devicesetSpectrumWorkspaceService(const std::string& i
                 response.write(errorResponse.asJson().toUtf8());
             }
         }
+        else
+        {
+            // A 405 must say what the resource does support (RFC 9110).
+            response.setHeader("Allow", "GET, PUT, OPTIONS");
+            response.setStatus(405,"Invalid HTTP method");
+        }
     }
     catch (const boost::bad_lexical_cast &e)
     {
@@ -2718,6 +2743,12 @@ void WebAPIRequestMapper::devicesetDeviceWorkspaceService(const std::string& ind
                 *errorResponse.getMessage() = "Invalid JSON format";
                 response.write(errorResponse.asJson().toUtf8());
             }
+        }
+        else
+        {
+            // A 405 must say what the resource does support (RFC 9110).
+            response.setHeader("Allow", "GET, PUT, OPTIONS");
+            response.setStatus(405,"Invalid HTTP method");
         }
     }
     catch(const boost::bad_lexical_cast &e)
