@@ -597,17 +597,23 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         m_interpolatorDistanceRemain = m_interpolatorDistance;
     }
 
-    if ((settingsKeys.contains("baudRate") && (settings.m_baudRate != m_settings.m_baudRate)) ||
+    // baudRate comes from the API and the config blob; correct it once, so the receive
+    // filters and the bit timing are built from the same value. The comparison also
+    // rejects a NaN.
+    const Real baudRate = (!(settings.m_baudRate >= 10.0f) || (settings.m_baudRate > 1000.0f))
+        ? 45.45f : settings.m_baudRate;
+
+    if ((settingsKeys.contains("baudRate") && (baudRate != m_settings.m_baudRate)) ||
         (settingsKeys.contains("filter") && (settings.m_filter != m_settings.m_filter)) || force)
     {
         m_envelope1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, 2);
         m_envelope2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, 2);
-        m_lowpass1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
-        m_lowpass2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
+        m_lowpass1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, baudRate * 1.1);
+        m_lowpass2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, baudRate * 1.1);
         //m_lowpass1.printTaps("lpf");
 
-        m_lowpassComplex1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
-        m_lowpassComplex2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
+        m_lowpassComplex1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, baudRate * 1.1);
+        m_lowpassComplex2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, baudRate * 1.1);
         //m_lowpass1.printTaps("lpfc");
 
         // http://w7ay.net/site/Technical/Extended%20Nyquist%20Filters/index.html
@@ -623,8 +629,8 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         } else if (settings.m_filter == RttyDemodSettings::COSINE_B_1_BW_1_25) {
             bw = 1.25f;
         }
-        m_raisedCosine1.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(m_settings.m_baudRate/bw), false);
-        m_raisedCosine2.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(m_settings.m_baudRate/bw), false);
+        m_raisedCosine1.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(baudRate/bw), false);
+        m_raisedCosine2.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(baudRate/bw), false);
         //m_raisedCosine1.printTaps("rcos");
     }
 
@@ -635,18 +641,9 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         m_rttyDecoder.setUnshiftOnSpace(settings.m_unshiftOnSpace);
     }
 
-    if ((settingsKeys.contains("baudRate") && (settings.m_baudRate != m_settings.m_baudRate)) ||
+    if ((settingsKeys.contains("baudRate") && (baudRate != m_settings.m_baudRate)) ||
         (settingsKeys.contains("frequencyShift") && (settings.m_frequencyShift != m_settings.m_frequencyShift)) || force)
     {
-        // baudRate comes from the API and the config blob; it divides and sizes buffers.
-        // The comparison also rejects a NaN.
-        Real baudRate = settings.m_baudRate;
-
-        if (!(baudRate >= 10.0f) || (baudRate > 1000.0f)) {
-            qWarning("RttyDemodSink::applySettings: baud rate %f is not usable, using 45.45", baudRate);
-            baudRate = 45.45f;
-        }
-
         delete[] m_exp;
         delete[] m_prods1;
         delete[] m_prods2;
@@ -681,7 +678,5 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    if (!(m_settings.m_baudRate >= 10.0f) || (m_settings.m_baudRate > 1000.0f)) {
-        m_settings.m_baudRate = 45.45f;
-    }
+    m_settings.m_baudRate = baudRate;
 }
