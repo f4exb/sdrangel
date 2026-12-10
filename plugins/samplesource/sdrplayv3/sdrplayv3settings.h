@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include <QByteArray>
+#include <QList>
 #include <QString>
 #include <QDebug>
 
@@ -65,6 +66,10 @@ struct SDRPlayV3Settings {
 
     SDRPlayV3Settings();
     void resetToDefaults();
+
+    // Correct values the device cannot use, and return the keys that were changed, so callers
+    // can pass on exactly what was corrected.
+    QList<QString> normalise();
     QByteArray serialize() const;
     bool deserialize(const QByteArray& data);
     void applySettings(const QStringList& settingsKeys, const SDRPlayV3Settings& settings);

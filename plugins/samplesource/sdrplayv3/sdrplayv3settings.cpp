@@ -26,6 +26,22 @@ SDRPlayV3Settings::SDRPlayV3Settings()
     resetToDefaults();
 }
 
+// The rate sizes the sample FIFO and reaches the device. It arrives from the Web API, a saved
+// preset and the GUI's own preset blob, so the correction lives here and every path shares it.
+QList<QString> SDRPlayV3Settings::normalise()
+{
+    QList<QString> changed;
+
+    if ((m_devSampleRate < 2000000) || (m_devSampleRate > 10660000))
+    {
+        qWarning("SDRPlayV3Settings: sample rate %u out of range, using 2000000", m_devSampleRate);
+        m_devSampleRate = 2000000;
+        changed.append("devSampleRate");
+    }
+
+    return changed;
+}
+
 void SDRPlayV3Settings::resetToDefaults()
 {
     m_title = "SDRplayV3";
@@ -153,6 +169,9 @@ bool SDRPlayV3Settings::deserialize(const QByteArray& data)
         d.readFloat(31, &m_replayStep, 5.0f);
         d.readBool(32, &m_replayLoop, false);
         d.readString(33, &m_title, "SDRplayV3");
+
+        // A restored preset can carry a rate the device cannot use.
+        normalise();
 
         return true;
     }

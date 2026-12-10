@@ -425,18 +425,9 @@ bool SDRPlayV3Input::applySettings(const SDRPlayV3Settings& settingsIn, const QL
 {
     SDRPlayV3Settings settings = settingsIn;
 
-    // The rate sizes the sample FIFO and reaches the device. It arrives from the Web API, a
-    // saved configuration and the GUI's own preset blob, so correct it here: this is the one
-    // point every path passes through. Valid rates are left alone.
-    bool rateCorrected = false;
-
-    if ((settings.m_devSampleRate < 2000000) || (settings.m_devSampleRate > 10660000))
-    {
-        qWarning("SDRPlayV3Input::applySettings: sample rate %u out of range, using 2000000",
-            settings.m_devSampleRate);
-        settings.m_devSampleRate = 2000000;
-        rateCorrected = true;
-    }
+    // Corrections live in the settings class, so the Web API, a saved preset and the GUI's
+    // preset blob all get the same treatment. Valid values are left alone.
+    const QList<QString> normalisedKeys = settings.normalise();
 
     qDebug() << "SDRPlayV3Input::applySettings: forwardChange: " << forwardChange << " force: " << force << settings.getDebugString(settingsKeys, force);
     QMutexLocker mutexLocker(&m_mutex);
@@ -826,12 +817,11 @@ bool SDRPlayV3Input::applySettings(const SDRPlayV3Settings& settingsIn, const QL
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    // Hand the corrected rate back to the GUI: it keeps its own copy, and its dial would
-    // otherwise clamp the display of the unusable value and stay at the old reading.
-    if (rateCorrected && m_guiMessageQueue)
+    // Hand the corrected fields back to the GUI, which keeps its own copy. Only the fields
+    // that changed: a forced copy of everything would overwrite an edit made meanwhile.
+    if (!normalisedKeys.isEmpty() && m_guiMessageQueue)
     {
-        MsgConfigureSDRPlayV3 *msgToGUI =
-            MsgConfigureSDRPlayV3::create(m_settings, QList<QString>{"devSampleRate"}, false);
+        MsgConfigureSDRPlayV3 *msgToGUI = MsgConfigureSDRPlayV3::create(settings, normalisedKeys, false);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -936,6 +926,9 @@ int SDRPlayV3Input::webapiSettingsPutPatch(
 
     webapiUpdateDeviceSettings(settings, deviceSettingsKeysModifiable, response);
 
+    // The response, the GUI message and the backend must agree on the values in use.
+    settings.normalise();
+
     // Convert lnaGain to lnaIndex
     if (deviceSettingsKeysModifiable.contains("lnaGain"))
     {
@@ -978,17 +971,7 @@ void SDRPlayV3Input::webapiUpdateDeviceSettings(
         settings.m_bandwidthIndex = response.getSdrPlayV3Settings()->getBandwidthIndex();
     }
     if (deviceSettingsKeys.contains("devSampleRate")) {
-        uint32_t rate = response.getSdrPlayV3Settings()->getDevSampleRate();
-
-        // The rate sizes the sample FIFO, and the settings are taken from the Web API or a
-        // saved preset without a range check: an unusable value produced a multi-gigabyte
-        // (or negative, and therefore huge) allocation in applySettings.
-        if ((rate < 2000000) || (rate > 10660000)) {
-            qWarning("SDRPlayV3Input::webapiUpdateDeviceSettings: sample rate %u out of range, using 2000000", rate);
-            rate = 2000000;
-        }
-
-        settings.m_devSampleRate = rate;
+        settings.m_devSampleRate = response.getSdrPlayV3Settings()->getDevSampleRate();
     }
     if (deviceSettingsKeys.contains("log2Decim")) {
         settings.m_log2Decim = response.getSdrPlayV3Settings()->getLog2Decim();
