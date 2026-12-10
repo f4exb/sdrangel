@@ -349,6 +349,10 @@ void AFCWorker::processChannelSettings(
 
 bool AFCWorker::updateChannelOffset(ChannelAPI *channelAPI, int direction, int offset)
 {
+    if (m_trackedDeviceSet == nullptr) {
+        return false; // selection was dropped: nothing to correct
+    }
+
     SWGSDRangel::SWGChannelSettings swgChannelSettings;
     SWGSDRangel::SWGErrorResponse errorResponse;
     QString channelId;
