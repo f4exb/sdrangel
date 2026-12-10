@@ -97,6 +97,7 @@ bool Configuration::deserialize(const QByteArray& data)
 
         int nitems;
         d.readS32(100, &nitems, 0);
+        nitems = nitems < 0 ? 0 : nitems > 99 ? 99 : nitems; // serialize() caps at 99
 
         for(int i = 0; i < nitems; i++)
         {
@@ -105,6 +106,7 @@ bool Configuration::deserialize(const QByteArray& data)
         }
 
         d.readS32(200, &nitems, 0);
+        nitems = nitems < 0 ? 0 : nitems > 99 ? 99 : nitems; // serialize() caps at 99
 
         for (int i = 0; i < nitems; i++)
         {
@@ -114,6 +116,7 @@ bool Configuration::deserialize(const QByteArray& data)
         }
 
         d.readS32(300, &nitems, 0);
+        nitems = nitems < 0 ? 0 : nitems > 99 ? 99 : nitems; // serialize() caps at 99
 
         for (int i = 0; i < nitems; i++)
         {
@@ -122,6 +125,7 @@ bool Configuration::deserialize(const QByteArray& data)
         }
 
         d.readS32(400, &nitems, 0);
+        nitems = nitems < 0 ? 0 : nitems > 99 ? 99 : nitems; // serialize() caps at 99
 
         for (int i = 0; i < nitems; i++)
         {

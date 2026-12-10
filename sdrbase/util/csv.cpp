@@ -52,6 +52,11 @@ QHash<QString, QString> *CSV::hash(const QString& filename, int reserve)
                 {
                     row = file.readLine().trimmed();
                     QList<QByteArray> cols = row.split(',');
+
+                    if (cols.size() < 2) {
+                        continue; // blank or truncated line
+                    }
+
                     map->insert(QString(cols[0]), QString(cols[1]));
                     cnt++;
                 }

@@ -210,6 +210,9 @@ bool Preset::deserialize(const QByteArray& data)
 
         qint32 channelCount;
         d.readS32(200, &channelCount, 0);
+        // serialize() writes at most 99; a blob from the API or the settings file
+        // can claim any number, and each iteration appends a channel configuration.
+        channelCount = channelCount < 0 ? 0 : channelCount > 99 ? 99 : channelCount;
 
 		m_channelConfigs.clear();
 

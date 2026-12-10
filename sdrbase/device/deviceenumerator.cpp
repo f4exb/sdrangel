@@ -563,8 +563,8 @@ int DeviceEnumerator::getBestSamplingDeviceIndex(
     {
 		if ((it->m_samplingDevice.id == deviceId) &&
             (
-                ((deviceItemIndex < 0) || (deviceItemIndex > it->m_samplingDevice.deviceNbItems)) || // take first if item index is negative or out of range
-                ((deviceItemIndex <= it->m_samplingDevice.deviceNbItems) && (deviceItemIndex == it->m_samplingDevice.deviceItemIndex)) // take exact item index if in range
+                ((deviceItemIndex < 0) || (deviceItemIndex >= it->m_samplingDevice.deviceNbItems)) || // take first if item index is negative or out of range
+                ((deviceItemIndex < it->m_samplingDevice.deviceNbItems) && (deviceItemIndex == it->m_samplingDevice.deviceItemIndex)) // take exact item index if in range
             )
         )
 		{

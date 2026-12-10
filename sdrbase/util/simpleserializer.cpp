@@ -737,8 +737,9 @@ bool SimpleDeserializer::readTag(uint* readOfs, uint readEnd, Type* type, quint3
 		tmp = (tmp << 8) | readByte(readOfs);
 	*length = tmp;
 
-	// check if payload fits the buffer
-	if(((*readOfs) + (*length)) > readEnd)
+	// check if payload fits the buffer, in 64 bits: the sum of two 32-bit values
+	// can wrap and pass the test with a length far past the end of the data.
+	if(((quint64) *readOfs + (quint64) *length) > (quint64) readEnd)
 		return false;
 	else return true;
 }
