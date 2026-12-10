@@ -168,6 +168,14 @@ void ValueDialZ::setValueRange(bool positiveOnly, uint numDigits, qint64 min, qi
 	    m_textNew = m_text;
 	    update();
     }
+
+    // A highlight left over from a longer representation would point past the text.
+    if ((m_hightlightedDigit >= 0) && (m_hightlightedDigit >= m_text.length())) {
+        m_hightlightedDigit = m_text.length() - 1;
+    }
+    if ((m_cursor >= 0) && (m_cursor >= m_text.length())) {
+        m_cursor = m_text.length() - 1;
+    }
 }
 
 quint64 ValueDialZ::findExponent(int digit)
