@@ -443,7 +443,7 @@ void WDSPRxSink::applySettings(const QStringList& settingsKeys, const WDSPRxSett
         m_interpolatorDistance = (Real) m_channelSampleRate / (Real) m_wdspSampleRate; // WDSP input is at its own rate
 
         m_rxa->setPassband(fLow, fHigh);
-        m_rxa->nbpSetWindow(m_settings.m_profiles[m_settings.m_profileIndex].m_fftWindow);
+        m_rxa->nbpSetWindow(settings.m_profiles[settings.m_profileIndex].m_fftWindow);
 
         if (settings.m_demod == WDSPRxProfile::DemodSSB)
         {
