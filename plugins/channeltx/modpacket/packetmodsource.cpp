@@ -59,7 +59,6 @@ PacketModSource::PacketModSource() :
  {
     m_lowpass.create(301, m_channelSampleRate, 22000.0 / 2.0);
     qDebug() << "PacketModSource::PacketModSource creating BPF : " << m_channelSampleRate;
-    m_nextSamplesPerSymbol = 0;
     m_bandpass.create(301, m_channelSampleRate, 800.0, 2600.0);
     m_pulseShape.create(0.5, 6, m_channelSampleRate/9600);
 
@@ -366,11 +365,8 @@ void PacketModSource::applySettings(const QStringList& settingsKeys, const Packe
         // A repeat starts with initTX(), which uses this length: without it the next
         // transmission keeps the timing of the old baud.
         if (settings.m_baud != 0) {
-            // Applied when the next packet starts, so a transmission already in
-        // progress keeps a single symbol length.
-        if (settings.m_baud != 0) {
-            m_nextSamplesPerSymbol = m_channelSampleRate / settings.m_baud;
-        }
+            // The symbol length is recomputed at the next packet start, from the rate and
+        // baud in force then, so a transmission in progress keeps one timing.
         }
     }
     if ((settingsKeys.contains("polynomial") && (settings.m_polynomial != m_settings.m_polynomial)) || force)
@@ -572,10 +568,10 @@ void PacketModSource::addBit(int bit)
 
 void PacketModSource::initTX()
 {
-    if (m_nextSamplesPerSymbol > 0)
-    {
-        m_samplesPerSymbol = m_nextSamplesPerSymbol;
-        m_nextSamplesPerSymbol = 0;
+    // From the rate and baud in force now, not from anything computed when the
+    // settings arrived: the channel rate can have changed since.
+    if (m_settings.m_baud != 0) {
+        m_samplesPerSymbol = m_channelSampleRate / m_settings.m_baud;
     }
 
     m_byteIdx = 0;
