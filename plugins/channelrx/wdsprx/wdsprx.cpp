@@ -1054,7 +1054,7 @@ void WDSPRx::webapiFormatChannelSettings(
         swgWDSPRxSettings->setRit(settings.m_rit ? 1 : 0);
     }
     if (channelSettingsKeys.contains("ritFrequency")) {
-        swgWDSPRxSettings->setRitFrequency((qint32) settings.m_ritFrequency);
+        swgWDSPRxSettings->setRitFrequency((float) settings.m_ritFrequency);
     }
     if (channelSettingsKeys.contains("spanLog2") || force) {
         swgWDSPRxSettings->setSpanLog2(settings.m_profiles[settings.m_profileIndex].m_spanLog2);

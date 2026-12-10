@@ -724,7 +724,7 @@ void FT8Demod::webapiFormatChannelSettings(
     if (channelSettingsKeys.contains("inputFrequencyOffset") || force) {
         swgFT8DemodSettings->setInputFrequencyOffset(settings.m_inputFrequencyOffset);
     }
-    if (channelSettingsKeys.contains("filteIndex") || force) {
+    if (channelSettingsKeys.contains("filterIndex") || force) {
         swgFT8DemodSettings->setFilterIndex(settings.m_filterIndex);
     }
     if (channelSettingsKeys.contains("spanLog2") || force) {
