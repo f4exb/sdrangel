@@ -1055,6 +1055,10 @@ bool MeshcoreDemod::deserialize(const QByteArray& data)
 
 void MeshcoreDemod::applySettings(MeshcoreDemodSettings settings, bool force)
 {
+    // The USER preset and a PATCH can carry anything; correct it before the pipeline
+    // is configured from it.
+    settings.validate();
+
     qDebug() << "MeshcoreDemod::applySettings:"
             << " m_inputFrequencyOffset: " << settings.m_inputFrequencyOffset
             << " m_bandwidthIndex: " << settings.m_bandwidthIndex
@@ -1220,8 +1224,6 @@ void MeshcoreDemod::applySettings(MeshcoreDemodSettings settings, bool force)
     }
 
     m_settings = settings;
-    m_settings.validate(); // a preset or PATCH may be out of range
-
     // Forward preset-derived settings back to GUI so controls (e.g. BW slider) reflect
     // the values actually applied. Skip for USER preset: no parameters were derived, so
     // there is nothing to sync back — and echoing would trigger an infinite apply loop

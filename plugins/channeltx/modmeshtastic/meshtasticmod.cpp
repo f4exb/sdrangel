@@ -209,6 +209,9 @@ void MeshtasticMod::setCenterFrequency(qint64 frequency)
 void MeshtasticMod::applySettings(const MeshtasticModSettings& incomingSettings, bool force)
 {
     MeshtasticModSettings settings(incomingSettings);
+    // Before the encoder or the dispatcher sees them: an out-of-range value that is
+    // only corrected when stored would be configured first and then look unchanged.
+    settings.validate();
 
     qDebug() << "MeshtasticMod::applySettings:"
             << " m_inputFrequencyOffset: " << settings.m_inputFrequencyOffset
@@ -379,9 +382,7 @@ void MeshtasticMod::applySettings(const MeshtasticModSettings& incomingSettings,
         sendChannelSettings(pipes, reverseAPIKeys, settings, force);
     }
 
-    m_settings = settings;
-    m_settings.validate(); // a preset or PATCH may be out of range
-}
+    m_settings = settings;}
 
 QByteArray MeshtasticMod::serialize() const
 {

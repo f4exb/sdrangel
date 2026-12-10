@@ -211,6 +211,9 @@ void MeshcoreMod::setCenterFrequency(qint64 frequency)
 void MeshcoreMod::applySettings(const MeshcoreModSettings& incomingSettings, bool force)
 {
     MeshcoreModSettings settings(incomingSettings);
+    // Before the encoder or the dispatcher sees them: an out-of-range value that is
+    // only corrected when stored would be configured first and then look unchanged.
+    settings.validate();
 
     qDebug() << "MeshcoreMod::applySettings:"
             << " m_inputFrequencyOffset: " << settings.m_inputFrequencyOffset
@@ -394,9 +397,7 @@ void MeshcoreMod::applySettings(const MeshcoreModSettings& incomingSettings, boo
         sendChannelSettings(pipes, reverseAPIKeys, settings, force);
     }
 
-    m_settings = settings;
-    m_settings.validate(); // a preset or PATCH may be out of range
-}
+    m_settings = settings;}
 
 QByteArray MeshcoreMod::serialize() const
 {
