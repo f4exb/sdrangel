@@ -326,7 +326,10 @@ void WFMModSource::applyAudioSampleRate(int sampleRate)
     m_interpolatorDistanceRemain = 0;
     m_interpolatorConsumed = false;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
-    m_interpolator.create(48, sampleRate, m_settings.m_afBandwidth / 2.2, 3.0);
+    // The AF bandwidth arrives from the API and presets; a zero cutoff makes every tap NaN.
+    const float afBandwidth = (std::isfinite(m_settings.m_afBandwidth) && (m_settings.m_afBandwidth > 0.0f))
+        ? m_settings.m_afBandwidth : 15000.0f;
+    m_interpolator.create(48, sampleRate, afBandwidth / 2.2, 3.0);
     m_cwToneNco.setFreq(m_settings.m_toneFrequency, sampleRate);
     m_cwKeyer.setSampleRate(sampleRate);
     m_cwKeyer.reset();
@@ -376,7 +379,14 @@ void WFMModSource::applySettings(const QStringList& settingsKeys, const WFMModSe
         m_interpolatorDistanceRemain = 0;
         m_interpolatorConsumed = false;
         m_interpolatorDistance = (Real) m_audioSampleRate / (Real) m_channelSampleRate;
-        m_interpolator.create(48, m_audioSampleRate, settings.m_afBandwidth / 2.2, 3.0);
+        const float afBandwidth = (std::isfinite(settings.m_afBandwidth) && (settings.m_afBandwidth > 0.0f))
+            ? settings.m_afBandwidth : 15000.0f;
+
+        if (afBandwidth != settings.m_afBandwidth) {
+            qWarning("WFMModSource::applySettings: AF bandwidth %f is not usable, using 15000", settings.m_afBandwidth);
+        }
+
+        m_interpolator.create(48, m_audioSampleRate, afBandwidth / 2.2, 3.0);
     }
 
     if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth)) || force)
