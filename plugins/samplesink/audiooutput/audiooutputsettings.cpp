@@ -100,6 +100,9 @@ bool AudioOutputSettings::deserialize(const QByteArray& data)
 
 void AudioOutputSettings::applySettings(const QStringList& settingsKeys, const AudioOutputSettings& settings)
 {
+    if (settingsKeys.contains("title")) {
+        m_title = settings.m_title;
+    }
     if (settingsKeys.contains("deviceName")) {
         m_deviceName = settings.m_deviceName;
     }

@@ -260,7 +260,7 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
         new DialogPositioner(&dialog, false);
         dialog.exec();
 
-        if (dialog.result() == QDialog::Rejected)
+        if (dialog.result() == QDialog::Accepted)
         {
             m_settings.m_title = dialog.getTitle();
             setTitle(m_settings.m_title);
