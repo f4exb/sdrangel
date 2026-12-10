@@ -103,7 +103,7 @@ uint8_t *M17ModAX25::ax25_address(uint8_t *p, QString address, uint8_t crrl)
         }
     }
 
-    if (b[i] == '-') {
+    if ((i < b.size()) && (b[i] == '-')) {
         ax25_ssid(b, i, len, ssid);
     }
 

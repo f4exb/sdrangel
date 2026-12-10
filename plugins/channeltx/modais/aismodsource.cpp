@@ -330,7 +330,7 @@ void AISModSource::applySettings(const QStringList& settingsKeys, const AISModSe
                 << " symbolSpan: " << settings.m_symbolSpan
                 << " baud:" << settings.m_baud
                 << " data:" << settings.m_data;
-        m_pulseShape.create(settings.m_bt, settings.m_symbolSpan, AISModSettings::AISMOD_SAMPLE_RATE/settings.m_baud);
+        m_pulseShape.create(settings.m_bt, settings.m_symbolSpan, AISModSettings::AISMOD_SAMPLE_RATE/(settings.m_baud > 0 ? settings.m_baud : 9600));
     }
 
     if ((settingsKeys.contains("data") && (settings.m_data != m_settings.m_data)) || force)
@@ -343,6 +343,13 @@ void AISModSource::applySettings(const QStringList& settingsKeys, const AISModSe
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+
+    // A baud of zero arrives from the Web API and from presets; it is a divisor.
+    if (m_settings.m_baud <= 0)
+    {
+        qWarning("AISModSource::applySettings: baud %d is not usable, using 9600", m_settings.m_baud);
+        m_settings.m_baud = 9600;
     }
 
     // Precalculate FM sensensity and linear gain to save doing it in the loop
@@ -479,7 +486,16 @@ void AISModSource::addTXPacket(QByteArray data)
     *p++ = AIS_FLAG;
     crc_start = p;
 
-    // Copy packet payload
+    // Copy packet payload, bounded by what the buffer leaves: training (3), flag (1),
+    // CRC (2), closing flag (1) and the trailing byte are already accounted for.
+    const int maxPayload = AIS_MAX_BYTES - (3 + 1 + 2 + 1 + 1);
+
+    if (data.size() > maxPayload)
+    {
+        qWarning("AISModSource::addTXPacket: payload is %d bytes, truncating to %d", data.size(), maxPayload);
+        data.truncate(maxPayload);
+    }
+
     for (int i = 0; i < data.size(); i++) {
         *p++ = data[i];
     }

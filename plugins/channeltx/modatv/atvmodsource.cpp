@@ -437,7 +437,8 @@ void ATVModSource::pullVideo(Real& sample)
                     m_videoFPSCount = m_videoFPSq;
                 }
             }
-            else if ((m_settings.m_atvModInput == ATVModSettings::ATVModInputCamera) && (m_settings.m_cameraPlay))
+            else if ((m_settings.m_atvModInput == ATVModSettings::ATVModInputCamera) && (m_settings.m_cameraPlay)
+                && (m_cameraIndex >= 0) && (m_cameraIndex < (int) m_cameras.size()))
             {
                 ATVCamera& camera = m_cameras[m_cameraIndex];
 

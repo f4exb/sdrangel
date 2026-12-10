@@ -340,7 +340,7 @@ int NFMModSettings::getNbCTCSSFreq()
 
 float NFMModSettings::getCTCSSFreq(int index)
 {
-    if (index < CTCSSFrequencies::m_nbFreqs) {
+    if ((index >= 0) && (index < CTCSSFrequencies::m_nbFreqs)) {
         return CTCSSFrequencies::m_Freqs[index];
     } else {
         return CTCSSFrequencies::m_Freqs[0];

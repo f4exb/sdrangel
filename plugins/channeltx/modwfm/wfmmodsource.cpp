@@ -326,7 +326,7 @@ void WFMModSource::applyAudioSampleRate(int sampleRate)
     m_interpolatorDistanceRemain = 0;
     m_interpolatorConsumed = false;
     m_interpolatorDistance = (Real) sampleRate / (Real) m_channelSampleRate;
-    m_interpolator.create(48, sampleRate, m_settings.m_rfBandwidth / 2.2, 3.0);
+    m_interpolator.create(48, sampleRate, m_settings.m_afBandwidth / 2.2, 3.0);
     m_cwToneNco.setFreq(m_settings.m_toneFrequency, sampleRate);
     m_cwKeyer.setSampleRate(sampleRate);
     m_cwKeyer.reset();
