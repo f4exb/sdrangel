@@ -177,6 +177,14 @@ void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
     }
 
     MainCore *mainCore = MainCore::instance();
+
+    // The index comes from the settings, which the Web API and saved presets fill in.
+    if (deviceSetIndex >= (int) mainCore->getDeviceSets().size())
+    {
+        qWarning("AFCWorker::initTrackerDeviceSet: device set index %d out of range", deviceSetIndex);
+        return;
+    }
+
     m_trackerDeviceSet = mainCore->getDeviceSets()[deviceSetIndex];
 
     for (int i = 0; i < m_trackerDeviceSet->getNumberOfChannels(); i++)
@@ -233,6 +241,14 @@ void AFCWorker::initTrackedDeviceSet(int deviceSetIndex)
     }
 
     MainCore *mainCore = MainCore::instance();
+
+    // The index comes from the settings, which the Web API and saved presets fill in.
+    if (deviceSetIndex >= (int) mainCore->getDeviceSets().size())
+    {
+        qWarning("AFCWorker::initTrackedDeviceSet: device set index %d out of range", deviceSetIndex);
+        return;
+    }
+
     m_trackedDeviceSet = mainCore->getDeviceSets()[deviceSetIndex];
     m_channelsMap.clear();
 
