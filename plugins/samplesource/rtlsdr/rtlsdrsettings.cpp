@@ -42,6 +42,14 @@ QList<QString> RTLSDRSettings::normalise()
 		qWarning("RTLSDRSettings: sample rate %d not usable by the driver, using 2400000", m_devSampleRate);
 		m_devSampleRate = 2400000;
 		changed.append("devSampleRate");
+
+		// 2400000 is a high-range rate. Leaving the GUI in low-range mode would make its
+		// dial clamp the display to 300000, and the next edit there would send that.
+		if (m_lowSampleRate)
+		{
+			m_lowSampleRate = false;
+			changed.append("lowSampleRate");
+		}
 	}
 
 	if (m_log2Decim > 6)
