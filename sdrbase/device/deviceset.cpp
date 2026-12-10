@@ -88,9 +88,9 @@ void DeviceSet::deleteChannel(int channelIndex)
 {
     if (channelIndex < m_channelInstanceRegistrations.count())
     {
+        MainCore::instance()->removeChannelInstanceAt(this, channelIndex);
         delete m_channelInstanceRegistrations[channelIndex];
         m_channelInstanceRegistrations.removeAt(channelIndex);
-        MainCore::instance()->removeChannelInstanceAt(this, channelIndex);
         renameChannelInstances();
     }
 }
@@ -525,8 +525,10 @@ void DeviceSet::removeChannelInstanceAt(int index)
     if (index < m_channelInstanceRegistrations.size())
     {
         MainCore *mainCore = MainCore::instance();
-        m_channelInstanceRegistrations.removeAt(index);
+        // Notify while the channel is still in the list: MainCore looks it up by
+        // index, so after removeAt() this would name the following channel.
         mainCore->removeChannelInstanceAt(this, index);
+        m_channelInstanceRegistrations.removeAt(index);
         renameChannelInstances();
     }
 }
