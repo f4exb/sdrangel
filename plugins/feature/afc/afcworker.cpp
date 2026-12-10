@@ -182,6 +182,8 @@ void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
     if (deviceSetIndex >= (int) mainCore->getDeviceSets().size())
     {
         qWarning("AFCWorker::initTrackerDeviceSet: device set index %d out of range", deviceSetIndex);
+        m_trackerDeviceSet = nullptr;
+        m_freqTracker = nullptr;
         return;
     }
 
@@ -246,6 +248,10 @@ void AFCWorker::initTrackedDeviceSet(int deviceSetIndex)
     if (deviceSetIndex >= (int) mainCore->getDeviceSets().size())
     {
         qWarning("AFCWorker::initTrackedDeviceSet: device set index %d out of range", deviceSetIndex);
+        // Drop the previous selection: the requested set is gone, and a later offset
+        // update must not patch channels in whatever was selected before.
+        m_trackedDeviceSet = nullptr;
+        m_channelsMap.clear();
         return;
     }
 
