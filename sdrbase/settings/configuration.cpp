@@ -112,7 +112,12 @@ bool Configuration::deserialize(const QByteArray& data)
         {
             d.readBlob(201 + i, &b);
             m_deviceSetPresets.push_back(Preset());
-            m_deviceSetPresets.back().deserialize(b);
+
+            if (!m_deviceSetPresets.back().deserialize(b))
+            {
+                qWarning("Configuration::deserialize: damaged device set preset skipped");
+                m_deviceSetPresets.pop_back();
+            }
         }
 
         d.readS32(300, &nitems, 0);
