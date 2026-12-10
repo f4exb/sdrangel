@@ -311,6 +311,12 @@ int FreeDVDemod::webapiSettingsPutPatch(
     FreeDVDemodSettings settings = m_settings;
     webapiUpdateChannelSettings(settings, channelSettingsKeys, response);
 
+    // The response, the GUI message and the pipeline all come from this copy.
+    if ((settings.m_spanLog2 < 1) || (settings.m_spanLog2 > 5))
+    {
+        settings.m_spanLog2 = 3;
+    }
+
     MsgConfigureFreeDVDemod *msg = MsgConfigureFreeDVDemod::create(channelSettingsKeys, settings, force);
     m_inputMessageQueue.push(msg);
 
