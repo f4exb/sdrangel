@@ -113,6 +113,7 @@ private:
 
     int m_sampleIdx;                    // Sample index in to symbol
     int m_samplesPerSymbol;             // Number of samples per symbol
+    int m_nextSamplesPerSymbol;         // applied when the next packet starts
     Real m_pow;                         // In dB
     Real m_powRamp;                     // In dB
     enum PacketModState {
