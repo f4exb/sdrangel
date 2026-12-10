@@ -715,7 +715,7 @@ void SSBDemod::webapiFormatChannelSettings(
     if (channelSettingsKeys.contains("inputFrequencyOffset") || force) {
         swgSSBDemodSettings->setInputFrequencyOffset(settings.m_inputFrequencyOffset);
     }
-    if (channelSettingsKeys.contains("filteIndex") || force) {
+    if (channelSettingsKeys.contains("filterIndex") || force) {
         swgSSBDemodSettings->setFilterIndex(settings.m_filterIndex);
     }
     if (channelSettingsKeys.contains("spanLog2") || force) {
@@ -728,7 +728,7 @@ void SSBDemod::webapiFormatChannelSettings(
         swgSSBDemodSettings->setLowCutoff(settings.m_filterBank[settings.m_filterIndex].m_lowCutoff);
     }
     if (channelSettingsKeys.contains("fftWindow") || force) {
-        swgSSBDemodSettings->setLowCutoff(settings.m_filterBank[settings.m_filterIndex].m_fftWindow);
+        swgSSBDemodSettings->setFftWindow((int) settings.m_filterBank[settings.m_filterIndex].m_fftWindow);
     }
     if (channelSettingsKeys.contains("volume") || force) {
         swgSSBDemodSettings->setVolume(settings.m_volume);

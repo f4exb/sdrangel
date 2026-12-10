@@ -624,7 +624,7 @@ void NFMDemod::webapiFormatChannelSettings(
         swgNFMDemodSettings->setAudioMute(settings.m_audioMute ? 1 : 0);
     }
     if (channelSettingsKeys.contains("highPass") || force) {
-        swgNFMDemodSettings->setAudioMute(settings.m_highPass ? 1 : 0);
+        swgNFMDemodSettings->setHighPass(settings.m_highPass ? 1 : 0);
     }
     if (channelSettingsKeys.contains("ctcssIndex") || force) {
         swgNFMDemodSettings->setCtcssIndex(settings.m_ctcssIndex);

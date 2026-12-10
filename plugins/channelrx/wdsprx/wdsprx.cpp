@@ -1066,7 +1066,7 @@ void WDSPRx::webapiFormatChannelSettings(
         swgWDSPRxSettings->setLowCutoff(settings.m_profiles[settings.m_profileIndex].m_lowCutoff);
     }
     if (channelSettingsKeys.contains("fftWindow") || force) {
-        swgWDSPRxSettings->setLowCutoff((float) settings.m_profiles[settings.m_profileIndex].m_fftWindow);
+        swgWDSPRxSettings->setFftWindow((int) settings.m_profiles[settings.m_profileIndex].m_fftWindow);
     }
     if (channelSettingsKeys.contains("rgbColor") || force) {
         swgWDSPRxSettings->setRgbColor(settings.m_rgbColor);
