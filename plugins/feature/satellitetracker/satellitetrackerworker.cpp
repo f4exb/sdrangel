@@ -589,7 +589,8 @@ void SatelliteTrackerWorker::aos(SatWorkerState *satWorkerState)
         SatWorkerState *targetSatWorkerState = m_workerState.value(m_settings.m_target);
         int currentTargetIdx = m_settings.m_satellites.indexOf(m_settings.m_target);
         int newTargetIdx = m_settings.m_satellites.indexOf(satWorkerState->m_name);
-        if ((newTargetIdx < currentTargetIdx) || !targetSatWorkerState->hasAOS(m_satelliteTracker->currentDateTimeUtc()))
+        if (!targetSatWorkerState || (newTargetIdx < currentTargetIdx)
+            || !targetSatWorkerState->hasAOS(m_satelliteTracker->currentDateTimeUtc()))
         {
             // Stop doppler correction for current target
             if (m_workerState.contains(m_settings.m_target))

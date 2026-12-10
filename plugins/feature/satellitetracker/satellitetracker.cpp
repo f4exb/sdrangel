@@ -731,7 +731,7 @@ void SatelliteTracker::webapiReverseSendSettings(const QList<QString>& featureSe
         swgSatelliteTrackerSettings->setSatellites(convertStringListToPtrs(settings.m_satellites));
     }
     if (featureSettingsKeys.contains("tles") || force) {
-        swgSatelliteTrackerSettings->setTles(convertStringListToPtrs(settings.m_satellites));
+        swgSatelliteTrackerSettings->setTles(convertStringListToPtrs(settings.m_tles));
     }
     if (featureSettingsKeys.contains("dateTime") || force) {
         swgSatelliteTrackerSettings->setDateTime(new QString(settings.m_dateTime));

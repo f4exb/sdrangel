@@ -72,6 +72,12 @@ void getGroundTrack(QDateTime dateTime,
                         QList<QGeoCoordinate *>& coordinates,
                         QList<QDateTime *>& coordinateDateTimes)
 {
+    // The count comes from the settings: zero or less would invert the step and the
+    // ground-track loop would never reach its end time.
+    if (steps < 1) {
+        steps = 1;
+    }
+
     Tle tle = Tle(tle0.toStdString(), tle1.toStdString(), tle2.toStdString());
     SGP4 sgp4(tle);
     OrbitalElements ele(tle);
@@ -466,6 +472,9 @@ static QList<SatellitePass> createPassList(Observer& obs, SGP4& sgp4, DateTime& 
         Eci eci = sgp4.FindPosition(currentTime);
         CoordTopocentric topo = obs.GetLookAngle(eci);
         losAz = Units::radiansToDegrees(topo.azimuth);
+        // Still up at the end of the window: no LOS crossing exists yet, so search up
+        // to the end time rather than from a default-constructed DateTime.
+        losTime = endTime;
         double maxElevationDeg = findMaxElevation(obs, sgp4, aosTime, losTime);
         if ((maxElevationDeg >= minPassElevationDeg)
             && inPassWindow(aosTime, passStartTime, passEndTime, utc)
