@@ -568,21 +568,21 @@ int DeviceEnumerator::getBestSamplingDeviceIndex(
             )
         )
 		{
-			if (itFirstOfKind == devicesEnumeration.end()) {
+			if ((itFirstOfKind == devicesEnumeration.end()) && (!it->m_samplingDevice.removed)) {
 				itFirstOfKind = it;
 			}
 
 			if (deviceSerial.isNull() || deviceSerial.isEmpty())
 			{
-				if (it->m_samplingDevice.sequence == deviceSequence) {
+				if ((!it->m_samplingDevice.removed) && (it->m_samplingDevice.sequence == deviceSequence)) {
 					break;
 				}
 			}
 			else
 			{
-				if (it->m_samplingDevice.serial == deviceSerial) {
+				if ((!it->m_samplingDevice.removed) && (it->m_samplingDevice.serial == deviceSerial)) {
 					break;
-				} else if ((itMatchSequence == devicesEnumeration.end())
+				} else if ((!it->m_samplingDevice.removed) && (itMatchSequence == devicesEnumeration.end())
 					&& (it->m_samplingDevice.sequence == deviceSequence)) {
 					// Keep the first sequence match: later items would otherwise replace the
 					// first stream with the second for an out-of-range item index.
