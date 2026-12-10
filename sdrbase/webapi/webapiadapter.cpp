@@ -1087,6 +1087,8 @@ int WebAPIAdapter::instancePresetFilePut(
             }
             else
             {
+                // The preset was registered above; do not leave a reset one behind.
+                m_mainCore->m_settings.deletePreset(newPreset);
                 error.init();
                 *error.getMessage() = QString("Cannot deserialize preset from file %1").arg(filePath);
                 return 400;
