@@ -451,6 +451,10 @@ int MeshcoreMod::webapiSettingsPutPatch(
     MeshcoreModSettings settings = m_settings;
     webapiUpdateChannelSettings(settings, channelSettingsKeys, response);
 
+    // The response, the GUI message and the pipeline all come from this copy, so it is
+    // corrected once, here, rather than in the channel after they have been built.
+    settings.validate();
+
     MsgConfigureMeshcoreMod *msg = MsgConfigureMeshcoreMod::create(settings, force);
     m_inputMessageQueue.push(msg);
 
