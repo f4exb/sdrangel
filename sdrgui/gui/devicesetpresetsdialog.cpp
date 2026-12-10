@@ -367,7 +367,16 @@ void DeviceSetPresetsDialog::on_presetImport_clicked()
 				exportFile.close();
 
 				Preset* preset = MainCore::instance()->m_settings.newPreset("", "");
-				preset->deserialize(QByteArray::fromBase64(base64Str));
+
+				if (!preset->deserialize(QByteArray::fromBase64(base64Str)))
+				{
+					qWarning("DeviceSetPresetsDialog: preset could not be read");
+					MainCore::instance()->m_settings.deletePreset(preset);
+					QMessageBox::information(this, tr("Message"),
+						tr("The preset file could not be read. It may be damaged or not a preset."));
+					return;
+				}
+
 				preset->setGroup(group); // override with current group
 
 				ui->presetTree->setCurrentItem(addPresetToTree(preset));
