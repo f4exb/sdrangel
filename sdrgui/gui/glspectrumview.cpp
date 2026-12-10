@@ -2661,13 +2661,13 @@ void GLSpectrumView::drawSpectrumMarkers()
                 textColor.setAlpha(192);
                 float power0, poweri;
 
-                const int bin0 = m_fftMin + m_histogramMarkers.at(0).m_fftBin;
-
-                if ((bin0 < 0) || (bin0 >= m_fftSize)) {
-                    continue; // no usable reference for a delta reading
-                }
-
                 if (m_histogramMarkers.at(0).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePower) {
+                    const int bin0 = m_fftMin + m_histogramMarkers.at(0).m_fftBin;
+
+                    if ((bin0 < 0) || (bin0 >= m_fftSize)) {
+                        continue; // the reference is outside the displayed window
+                    }
+
                     power0 = m_currentSpectrum[bin0];
                 } else if (m_histogramMarkers.at(0).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePowerMax) {
                     power0 = m_histogramMarkers.at(0).m_powerMax;
@@ -2676,7 +2676,13 @@ void GLSpectrumView::drawSpectrumMarkers()
                 }
 
                 if (m_histogramMarkers.at(i).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePower) {
-                    poweri = m_currentSpectrum[m_fftMin + m_histogramMarkers.at(i).m_fftBin];
+                    const int bini = m_fftMin + m_histogramMarkers.at(i).m_fftBin;
+
+                    if ((bini < 0) || (bini >= m_fftSize)) {
+                        continue;
+                    }
+
+                    poweri = m_currentSpectrum[bini];
                 } else if (m_histogramMarkers.at(i).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePowerMax) {
                     poweri = m_histogramMarkers.at(i).m_powerMax;
                 } else {
