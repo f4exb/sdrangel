@@ -464,7 +464,7 @@ bool Bladerf1Output::applySettings(const BladeRF1OutputSettings& settings, const
         }
 	}
 
-	if (settingsKeys.contains("centerFrequency"))
+	if (settingsKeys.contains("centerFrequency") || force)
     {
 		forwardChange = true;
 

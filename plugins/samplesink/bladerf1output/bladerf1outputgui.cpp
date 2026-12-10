@@ -333,7 +333,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_AUTO_1DB;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else if (index == 3) // Auto 3dB
 	{
@@ -341,7 +341,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_AUTO_3DB;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else if (index == 4) // Custom
 	{
@@ -349,7 +349,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_CUSTOM;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else if (index == 5) // 50 MHz
 	{
@@ -357,7 +357,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_50M;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else if (index == 6) // 144 MHz
 	{
@@ -365,7 +365,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_144M;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else if (index == 7) // 222 MHz
 	{
@@ -373,7 +373,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200Path = BLADERF_XB200_MIX;
 		m_settings.m_xb200Filter = BLADERF_XB200_222M;
         m_settingsKeys.append("xb200Path");
-        m_settingsKeys.append("m_xb200Filter");
+        m_settingsKeys.append("xb200Filter");
 	}
 	else // no xb200
 	{

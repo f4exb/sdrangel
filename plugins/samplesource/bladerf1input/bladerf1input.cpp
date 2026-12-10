@@ -730,7 +730,7 @@ void Bladerf1Input::webapiReverseSendSettings(const QList<QString>& deviceSettin
         swgBladeRF1Settings->setVga1(settings.m_vga1);
     }
     if (deviceSettingsKeys.contains("vga2") || force) {
-        swgBladeRF1Settings->setVga1(settings.m_vga2);
+        swgBladeRF1Settings->setVga2(settings.m_vga2);
     }
     if (deviceSettingsKeys.contains("bandwidth") || force) {
         swgBladeRF1Settings->setBandwidth(settings.m_bandwidth);
