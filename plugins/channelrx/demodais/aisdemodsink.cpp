@@ -679,4 +679,10 @@ void AISDemodSink::applySettings(const AISDemodSettings& settings, const QString
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
+
+    // Keep the stored value usable: applyChannelSettings() divides by it on every
+    // retune, with no clamp of its own.
+    if ((m_settings.m_baud < 1) || (m_settings.m_baud > AISDemodSettings::AISDEMOD_CHANNEL_SAMPLE_RATE)) {
+        m_settings.m_baud = 9600;
+    }
 }

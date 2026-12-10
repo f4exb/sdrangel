@@ -508,7 +508,8 @@ void FreeDVDemodSink::applySettings(const QStringList& settingsKeys, const FreeD
         m_volume /= 4.0; // for 3276.8
     }
 
-    m_spanLog2 = settings.m_spanLog2;
+    // spanLog2 comes from the API and the config blob; it is a shift and a divisor.
+    m_spanLog2 = ((settings.m_spanLog2 < 1) || (settings.m_spanLog2 > 5)) ? 3 : settings.m_spanLog2;
     m_audioMute = settings.m_audioMute;
     m_agcActive = settings.m_agc;
 
@@ -517,6 +518,8 @@ void FreeDVDemodSink::applySettings(const QStringList& settingsKeys, const FreeD
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
+
+    m_settings.m_spanLog2 = m_spanLog2;
 }
 
 void FreeDVDemodSink::getSNRLevels(double& avg, double& peak, int& nbSamples)

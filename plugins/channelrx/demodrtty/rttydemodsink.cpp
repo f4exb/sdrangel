@@ -638,10 +638,19 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
     if ((settingsKeys.contains("baudRate") && (settings.m_baudRate != m_settings.m_baudRate)) ||
         (settingsKeys.contains("frequencyShift") && (settings.m_frequencyShift != m_settings.m_frequencyShift)) || force)
     {
+        // baudRate comes from the API and the config blob; it divides and sizes buffers.
+        // The comparison also rejects a NaN.
+        Real baudRate = settings.m_baudRate;
+
+        if (!(baudRate >= 10.0f) || (baudRate > 1000.0f)) {
+            qWarning("RttyDemodSink::applySettings: baud rate %f is not usable, using 45.45", baudRate);
+            baudRate = 45.45f;
+        }
+
         delete[] m_exp;
         delete[] m_prods1;
         delete[] m_prods2;
-        m_samplesPerBit = RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE / settings.m_baudRate;
+        m_samplesPerBit = RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE / baudRate;
         m_exp = new Complex[m_expLength];
         m_prods1 = new Complex[m_samplesPerBit];
         m_prods2 = new Complex[m_samplesPerBit];
@@ -670,5 +679,9 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+
+    if (!(m_settings.m_baudRate >= 10.0f) || (m_settings.m_baudRate > 1000.0f)) {
+        m_settings.m_baudRate = 45.45f;
     }
 }

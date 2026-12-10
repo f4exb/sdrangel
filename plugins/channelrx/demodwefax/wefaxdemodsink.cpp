@@ -136,10 +136,13 @@ void WefaxDemodSink::applySettings(
 
     if (force) {
         m_settings = settings;
-        m_settings.validate();
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
+
+    // The same limits on every path: the API may set a deviation of zero, and the
+    // video scale is its reciprocal.
+    m_settings.validate();
 
     if (captureReset && (m_decoder.state() != WefaxDecoder::State::Idle)) {
         m_completionReason = CompletionReason::ModeChanged;

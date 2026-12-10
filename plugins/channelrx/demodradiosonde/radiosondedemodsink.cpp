@@ -545,7 +545,17 @@ void RadiosondeDemodSink::applySettings(const QStringList& settingsKeys, const R
 
     if ((settingsKeys.contains("baud") && (settings.m_baud != m_settings.m_baud)) || force)
     {
-        m_samplesPerSymbol = RadiosondeDemodSettings::RADIOSONDEDEMOD_CHANNEL_SAMPLE_RATE / settings.m_baud;
+        // baud is written by the API and the config blob without validation: it divides,
+        // and a small value makes the receive buffer enormous.
+        const int baud = ((settings.m_baud < 1000)
+            || (settings.m_baud > RadiosondeDemodSettings::RADIOSONDEDEMOD_CHANNEL_SAMPLE_RATE))
+            ? 9600 : settings.m_baud;
+
+        if (baud != settings.m_baud) {
+            qWarning("RadiosondeDemodSink::applySettings: baud %d is not usable, using %d", settings.m_baud, baud);
+        }
+
+        m_samplesPerSymbol = RadiosondeDemodSettings::RADIOSONDEDEMOD_CHANNEL_SAMPLE_RATE / baud;
         qDebug() << "RadiosondeDemodSink::applySettings: m_samplesPerSymbol: " << m_samplesPerSymbol << " baud " << settings.m_baud;
 
         // What value to use for BT? RFIC is Si4032 - its datasheet only appears to support 0.5
@@ -584,5 +594,10 @@ void RadiosondeDemodSink::applySettings(const QStringList& settingsKeys, const R
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+
+    if ((m_settings.m_baud < 1000)
+        || (m_settings.m_baud > RadiosondeDemodSettings::RADIOSONDEDEMOD_CHANNEL_SAMPLE_RATE)) {
+        m_settings.m_baud = 9600;
     }
 }
