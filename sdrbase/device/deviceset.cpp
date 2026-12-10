@@ -86,7 +86,7 @@ ChannelAPI *DeviceSet::getChannelAt(int channelIndex)
 
 void DeviceSet::deleteChannel(int channelIndex)
 {
-    if (channelIndex < m_channelInstanceRegistrations.count())
+    if ((channelIndex >= 0) && (channelIndex < m_channelInstanceRegistrations.count()))
     {
         ChannelAPI *channelAPI = m_channelInstanceRegistrations[channelIndex];
         m_channelInstanceRegistrations.removeAt(channelIndex);
@@ -523,7 +523,7 @@ void DeviceSet::addChannelInstance(ChannelAPI *channelAPI)
 
 void DeviceSet::removeChannelInstanceAt(int index)
 {
-    if (index < m_channelInstanceRegistrations.size())
+    if ((index >= 0) && (index < m_channelInstanceRegistrations.size()))
     {
         MainCore *mainCore = MainCore::instance();
         // Take the channel out of the list first, so a listener that rescans sees the
