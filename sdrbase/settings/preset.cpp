@@ -119,17 +119,9 @@ QByteArray Preset::serialize() const
 		}
 	}
 
-	// Keep the writer and the reader on the same limit, so a preset cannot be saved
-	// with more channels than it can be read back.
-	const int channelCount = m_channelConfigs.size() > 99 ? 99 : (int) m_channelConfigs.size();
+	s.writeS32(200, m_channelConfigs.size());
 
-	if (channelCount < m_channelConfigs.size()) {
-		qWarning("Preset::serialize: too many channels");
-	}
-
-	s.writeS32(200, channelCount);
-
-	for(int i = 0; i < channelCount; i++)
+	for(int i = 0; i < m_channelConfigs.size(); i++)
 	{
 //		qDebug("Preset::serialize:  channel: id: %s", qPrintable(m_channelConfigs[i].m_channel));
 
@@ -218,9 +210,14 @@ bool Preset::deserialize(const QByteArray& data)
 
         qint32 channelCount;
         d.readS32(200, &channelCount, 0);
-        // serialize() writes at most 99; a blob from the API or the settings file
-        // can claim any number, and each iteration appends a channel configuration.
-        channelCount = channelCount < 0 ? 0 : channelCount > 99 ? 99 : channelCount;
+        // Every channel the writer saved must load, so no silent truncation here; a
+        // count no real preset could hold means the blob is damaged and is rejected.
+        if ((channelCount < 0) || (channelCount > 4096))
+        {
+            qWarning("Preset::deserialize: implausible channel count %d", channelCount);
+            resetToDefaults();
+            return false;
+        }
 
 		m_channelConfigs.clear();
 
