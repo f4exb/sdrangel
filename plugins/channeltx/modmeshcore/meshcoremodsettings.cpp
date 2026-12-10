@@ -216,6 +216,14 @@ void MeshcoreModSettings::validate()
         qWarning("MeshcoreModSettings::validate: spread factor %d out of range", m_spreadFactor);
         m_spreadFactor = 7;
     }
+
+    // The encoder produces payload symbols only while at least five bits remain per
+    // symbol; a clamped spread factor can otherwise leave deBits too large.
+    if ((m_spreadFactor - m_deBits) < 5)
+    {
+        qWarning("MeshcoreModSettings::validate: spread factor %d with %d DE bits leaves too few payload bits", m_spreadFactor, m_deBits);
+        m_deBits = m_spreadFactor - 5;
+    }
 }
 
 bool MeshcoreModSettings::deserialize(const QByteArray& data)
