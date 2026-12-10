@@ -346,18 +346,9 @@ bool HackRFInput::applySettings(const HackRFInputSettings& settingsIn, const QLi
 {
 	HackRFInputSettings settings = settingsIn;
 
-	// The rate goes to the driver and to the DSP, and reaches this point from the Web API, a
-	// saved configuration and the GUI's preset blob. Correct it here, at the boundary all of
-	// them share, leaving valid rates untouched.
-	bool rateCorrected = false;
-
-	if ((settings.m_devSampleRate < 1000000) || (settings.m_devSampleRate > 20000000))
-	{
-		qWarning("HackRFInput::applySettings: sample rate %llu out of range, using 2400000",
-			(unsigned long long) settings.m_devSampleRate);
-		settings.m_devSampleRate = 2400000;
-		rateCorrected = true;
-	}
+	// Corrections live in the settings class, so the Web API, a saved preset and the GUI's
+	// preset blob all get the same treatment. Valid values are left alone.
+	const QList<QString> normalisedKeys = settings.normalise();
 
 	QMutexLocker mutexLocker(&m_mutex);
     qDebug() << "HackRFInput::applySettings: forcE: " << force << settings.getDebugString(settingsKeys, force);
@@ -532,12 +523,11 @@ bool HackRFInput::applySettings(const HackRFInputSettings& settingsIn, const QLi
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    // Hand the corrected rate back to the GUI: it keeps its own copy, and its dial would
-    // otherwise clamp the display of the unusable value and stay at the old reading.
-    if (rateCorrected && m_guiMessageQueue)
+    // Hand the corrected fields back to the GUI, which keeps its own copy. Only the fields
+    // that changed: a forced copy of everything would overwrite an edit made meanwhile.
+    if (!normalisedKeys.isEmpty() && m_guiMessageQueue)
     {
-        MsgConfigureHackRF *msgToGUI =
-            MsgConfigureHackRF::create(m_settings, QList<QString>{"devSampleRate"}, false);
+        MsgConfigureHackRF *msgToGUI = MsgConfigureHackRF::create(settings, normalisedKeys, false);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -594,6 +584,9 @@ int HackRFInput::webapiSettingsPutPatch(
     HackRFInputSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
 
+    // The response, the GUI message and the backend must agree on the values in use.
+    settings.normalise();
+
     MsgConfigureHackRF *msg = MsgConfigureHackRF::create(settings, deviceSettingsKeys, force);
     m_inputMessageQueue.push(msg);
 
@@ -643,18 +636,7 @@ void HackRFInput::webapiUpdateDeviceSettings(
         settings.m_fcPos = (HackRFInputSettings::fcPos_t) fcPos;
     }
     if (deviceSettingsKeys.contains("devSampleRate")) {
-        quint64 rate = response.getHackRfInputSettings()->getDevSampleRate();
-
-        // The value comes from the Web API or a saved preset and used to go to the driver and
-        // to the DSP unmodified: an unusable rate reached the DSP as a negative sample rate.
-        // Clamp it the way the GUI limits the field.
-        if ((rate < 1000000) || (rate > 20000000)) {
-            qWarning("HackRFInput::webapiUpdateDeviceSettings: sample rate %llu out of range, using 2400000",
-                (unsigned long long) rate);
-            rate = 2400000;
-        }
-
-        settings.m_devSampleRate = rate;
+        settings.m_devSampleRate = response.getHackRfInputSettings()->getDevSampleRate();
     }
     if (deviceSettingsKeys.contains("biasT")) {
         settings.m_biasT = response.getHackRfInputSettings()->getBiasT() != 0;

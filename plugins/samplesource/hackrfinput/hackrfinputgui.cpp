@@ -286,11 +286,27 @@ void HackRFInputGui::displaySettings()
 	ui->lnaGainText->setText(tr("%1dB").arg(m_settings.m_lnaGain));
 	ui->lna->setValue(m_settings.m_lnaGain);
 
-    unsigned int bandwidthIndex = HackRFBandwidths::getBandwidthIndex(m_settings.m_bandwidth/1000);
+    // A bandwidth set through the API need not be one of the table values. Showing the first
+    // entry for it would misreport what the device is running, so add a read-only entry with
+    // the value in use and drop it again when a table value is displayed.
+    while (ui->bbFilter->count() > (int) HackRFBandwidths::m_nb_bw) {
+        ui->bbFilter->removeItem((int) HackRFBandwidths::m_nb_bw);
+    }
+
+    const unsigned int bandwidthK = m_settings.m_bandwidth / 1000;
+    unsigned int bandwidthIndex = HackRFBandwidths::getBandwidthIndex(bandwidthK);
     // Show the filter without firing its handler: that handler switches autoBBF off, and the
     // switch now sends its value, so displaying a preset would clear the preset's own setting.
     ui->bbFilter->blockSignals(true);
-    ui->bbFilter->setCurrentIndex(bandwidthIndex);
+    if (HackRFBandwidths::getBandwidth(bandwidthIndex) != bandwidthK)
+    {
+        ui->bbFilter->addItem(QString("%1M").arg(QString::number(m_settings.m_bandwidth / 1e6, 'f', 2)));
+        ui->bbFilter->setCurrentIndex(ui->bbFilter->count() - 1);
+    }
+    else
+    {
+        ui->bbFilter->setCurrentIndex(bandwidthIndex);
+    }
     ui->bbFilter->blockSignals(false);
 
 	ui->vgaText->setText(tr("%1dB").arg(m_settings.m_vgaGain));
@@ -372,6 +388,10 @@ void HackRFInputGui::on_autoBBF_toggled(bool checked)
 
 void HackRFInputGui::on_bbFilter_currentIndexChanged(int index)
 {
+    if (index >= (int) HackRFBandwidths::m_nb_bw) {
+        return; // the read-only entry that shows a bandwidth outside the table
+    }
+
     int newBandwidth = HackRFBandwidths::getBandwidth(index);
 	m_settings.m_bandwidth = newBandwidth * 1000;
     ui->autoBBF->setChecked(false);

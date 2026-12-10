@@ -24,6 +24,7 @@
 
 #include <QtGlobal>
 #include <QString>
+#include <QList>
 
 struct HackRFInputSettings {
 	typedef enum {
@@ -56,6 +57,10 @@ struct HackRFInputSettings {
 
 	HackRFInputSettings();
 	void resetToDefaults();
+
+	// Correct values the device cannot use, and return the keys that were changed, so callers
+	// can pass on exactly what was corrected.
+	QList<QString> normalise();
 	QByteArray serialize() const;
 	bool deserialize(const QByteArray& data);
     void applySettings(const QStringList& settingsKeys, const HackRFInputSettings& settings);

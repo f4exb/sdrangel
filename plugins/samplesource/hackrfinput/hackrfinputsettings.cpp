@@ -27,6 +27,23 @@ HackRFInputSettings::HackRFInputSettings()
 	resetToDefaults();
 }
 
+// The rate reaches the driver and the DSP, and arrives from the Web API, a saved preset and
+// the GUI's preset blob, so the correction lives here and every path shares it.
+QList<QString> HackRFInputSettings::normalise()
+{
+	QList<QString> changed;
+
+	if ((m_devSampleRate < 1000000) || (m_devSampleRate > 20000000))
+	{
+		qWarning("HackRFInputSettings: sample rate %llu out of range, using 2400000",
+			(unsigned long long) m_devSampleRate);
+		m_devSampleRate = 2400000;
+		changed.append("devSampleRate");
+	}
+
+	return changed;
+}
+
 void HackRFInputSettings::resetToDefaults()
 {
     m_title = "HackRF";
@@ -124,6 +141,9 @@ bool HackRFInputSettings::deserialize(const QByteArray& data)
         d.readBool(20, &m_iqOrder, true);
         d.readBool(21, &m_autoBBF, true);
         d.readString(22, &m_title, "HackRF");
+
+		// A restored preset can carry a rate the device cannot use.
+		normalise();
 
 		return true;
 	}
