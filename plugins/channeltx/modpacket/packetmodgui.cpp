@@ -155,7 +155,8 @@ void PacketModGUI::on_mode_currentIndexChanged(int value)
     ui->fmDev->setValue(m_settings.m_fmDeviation / 100.0);
     ui->glSpectrum->setCenterFrequency(m_settings.m_spectrumRate/4);
     ui->glSpectrum->setSampleRate(m_settings.m_spectrumRate/2);
-    applySettings(QStringList("baud"), true); // mode rewrites many settings; there is no "mode" key`n    displaySettings();
+    applySettings(QStringList("baud"), true); // mode rewrites many settings; there is no "mode" key
+    displaySettings();
 
     // Remove custom mode when deselected, as we no longer know how to set it
     if (value < 2)

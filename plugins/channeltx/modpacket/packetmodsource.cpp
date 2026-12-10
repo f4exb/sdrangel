@@ -361,6 +361,12 @@ void PacketModSource::applySettings(const QStringList& settingsKeys, const Packe
                 << " channelSampleRate:" << m_channelSampleRate
                 << " baud:" << settings.m_baud;
         m_pulseShape.create(settings.m_beta, settings.m_symbolSpan, m_channelSampleRate/settings.m_baud);
+
+        // A repeat starts with initTX(), which uses this length: without it the next
+        // transmission keeps the timing of the old baud.
+        if (settings.m_baud != 0) {
+            m_samplesPerSymbol = m_channelSampleRate / settings.m_baud;
+        }
     }
     if ((settingsKeys.contains("polynomial") && (settings.m_polynomial != m_settings.m_polynomial)) || force)
         m_scrambler.setPolynomial(settings.m_polynomial);
