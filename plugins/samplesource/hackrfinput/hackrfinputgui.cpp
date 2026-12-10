@@ -389,7 +389,18 @@ void HackRFInputGui::on_autoBBF_toggled(bool checked)
 void HackRFInputGui::on_bbFilter_currentIndexChanged(int index)
 {
     if (index >= (int) HackRFBandwidths::m_nb_bw) {
-        return; // the read-only entry that shows a bandwidth outside the table
+        return; // the entry that shows a bandwidth outside the table
+    }
+
+    // A table value has been chosen: drop the entry that showed a bandwidth outside the
+    // table, so it cannot be picked again and misreport a value that is no longer set.
+    if (ui->bbFilter->count() > (int) HackRFBandwidths::m_nb_bw)
+    {
+        ui->bbFilter->blockSignals(true);
+        while (ui->bbFilter->count() > (int) HackRFBandwidths::m_nb_bw) {
+            ui->bbFilter->removeItem((int) HackRFBandwidths::m_nb_bw);
+        }
+        ui->bbFilter->blockSignals(false);
     }
 
     int newBandwidth = HackRFBandwidths::getBandwidth(index);
