@@ -84,6 +84,8 @@ struct MeshtasticModSettings
 
     MeshtasticModSettings();
     void resetToDefaults();
+    //! Clamp values the Web API and saved presets may set out of range
+    void validate();
     unsigned int getNbSFDFourths() const; //!< Get the number of SFD period fourths (depends on coding scheme)
     bool hasSyncWord() const;             //!< Only LoRa has a syncword (for the moment)
     void setChannelMarker(Serializable *channelMarker) { m_channelMarker = channelMarker; }

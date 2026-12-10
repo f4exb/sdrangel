@@ -92,6 +92,8 @@ struct MeshcoreDemodSettings
 
     MeshcoreDemodSettings();
     void resetToDefaults();
+    //! Clamp values the Web API and saved presets may set out of range
+    void validate();
     void setChannelMarker(Serializable *channelMarker) { m_channelMarker = channelMarker; }
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
     void setSpectrumGUI(Serializable *spectrumGUI) { m_spectrumGUI = spectrumGUI; }

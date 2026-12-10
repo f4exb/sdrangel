@@ -395,6 +395,7 @@ void MeshcoreMod::applySettings(const MeshcoreModSettings& incomingSettings, boo
     }
 
     m_settings = settings;
+    m_settings.validate(); // a preset or PATCH may be out of range
 }
 
 QByteArray MeshcoreMod::serialize() const

@@ -19,6 +19,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QColor>
+#include <QDebug>
 
 #include "util/simpleserializer.h"
 #include "settings/serializable.h"
@@ -200,6 +201,21 @@ QByteArray MeshcoreModSettings::serialize() const
     s.writeString(89, m_meshAckMsgHashHex);
 
     return s.final();
+}
+
+void MeshcoreModSettings::validate()
+{
+    if ((m_bandwidthIndex < 0) || (m_bandwidthIndex >= nbBandwidths))
+    {
+        qWarning("MeshcoreModSettings::validate: bandwidth index %d out of range", m_bandwidthIndex);
+        m_bandwidthIndex = 0;
+    }
+
+    if ((m_spreadFactor < 5) || (m_spreadFactor > 12))
+    {
+        qWarning("MeshcoreModSettings::validate: spread factor %d out of range", m_spreadFactor);
+        m_spreadFactor = 7;
+    }
 }
 
 bool MeshcoreModSettings::deserialize(const QByteArray& data)

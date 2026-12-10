@@ -380,6 +380,7 @@ void MeshtasticMod::applySettings(const MeshtasticModSettings& incomingSettings,
     }
 
     m_settings = settings;
+    m_settings.validate(); // a preset or PATCH may be out of range
 }
 
 QByteArray MeshtasticMod::serialize() const

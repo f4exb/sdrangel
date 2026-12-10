@@ -1220,6 +1220,7 @@ void MeshcoreDemod::applySettings(MeshcoreDemodSettings settings, bool force)
     }
 
     m_settings = settings;
+    m_settings.validate(); // a preset or PATCH may be out of range
 
     // Forward preset-derived settings back to GUI so controls (e.g. BW slider) reflect
     // the values actually applied. Skip for USER preset: no parameters were derived, so

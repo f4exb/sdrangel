@@ -19,6 +19,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QColor>
+#include <QDebug>
 
 #include "util/simpleserializer.h"
 #include "settings/serializable.h"
@@ -166,6 +167,21 @@ QByteArray MeshtasticModSettings::serialize() const
     s.writeS32(65, m_meshtasticChannelIndex);
 
     return s.final();
+}
+
+void MeshtasticModSettings::validate()
+{
+    if ((m_bandwidthIndex < 0) || (m_bandwidthIndex >= nbBandwidths))
+    {
+        qWarning("MeshtasticModSettings::validate: bandwidth index %d out of range", m_bandwidthIndex);
+        m_bandwidthIndex = 0;
+    }
+
+    if ((m_spreadFactor < 5) || (m_spreadFactor > 12))
+    {
+        qWarning("MeshtasticModSettings::validate: spread factor %d out of range", m_spreadFactor);
+        m_spreadFactor = 7;
+    }
 }
 
 bool MeshtasticModSettings::deserialize(const QByteArray& data)
