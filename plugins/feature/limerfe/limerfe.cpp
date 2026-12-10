@@ -55,7 +55,10 @@ const std::map<int, std::string> LimeRFE::m_errorCodesMap = {
 LimeRFE::LimeRFE(WebAPIAdapterInterface *webAPIAdapterInterface) :
     Feature(m_featureIdURI, webAPIAdapterInterface),
     m_webAPIAdapterInterface(webAPIAdapterInterface),
-    m_rfeDevice(nullptr)
+    m_rfeDevice(nullptr),
+    m_rxOn(false),
+    m_txOn(false),
+    m_rfeBoardState{}
 {
     setObjectName(m_featureId);
     setState(StIdle);
