@@ -420,8 +420,25 @@ bool ChirpChatDemod::deserialize(const QByteArray& data)
     }
 }
 
-void ChirpChatDemod::applySettings(const ChirpChatDemodSettings& settings, bool force)
+void ChirpChatDemod::applySettings(const ChirpChatDemodSettings& settingsIn, bool force)
 {
+    ChirpChatDemodSettings settings = settingsIn;
+
+    // The index selects an entry in the fixed bandwidth table. The GUI clamps it, but the Web
+    // API and saved settings carry whatever they were given, and the table read is not bounds
+    // checked. Correct the copy: the baseband message and the stored settings are taken from
+    // it, so they must already hold the checked value.
+    const int bandwidthIndex =
+        ((settings.m_bandwidthIndex < 0) || (settings.m_bandwidthIndex >= ChirpChatDemodSettings::nbBandwidths))
+        ? 0 : settings.m_bandwidthIndex;
+
+    if (settings.m_bandwidthIndex != bandwidthIndex)
+    {
+        qWarning("ChirpChatDemod::applySettings: bandwidth index %d out of range, using %d",
+            settings.m_bandwidthIndex, bandwidthIndex);
+        settings.m_bandwidthIndex = bandwidthIndex;
+    }
+
     qDebug() << "ChirpChatDemod::applySettings:"
             << " m_inputFrequencyOffset: " << settings.m_inputFrequencyOffset
             << " m_bandwidthIndex: " << settings.m_bandwidthIndex
@@ -454,11 +471,11 @@ void ChirpChatDemod::applySettings(const ChirpChatDemodSettings& settings, bool 
         reverseAPIKeys.append("inputFrequencyOffset");
     }
 
-    if ((settings.m_bandwidthIndex != m_settings.m_bandwidthIndex) || force)
+    if ((bandwidthIndex != m_settings.m_bandwidthIndex) || force)
     {
         reverseAPIKeys.append("bandwidthIndex");
         DSPSignalNotification *msg = new DSPSignalNotification(
-            ChirpChatDemodSettings::bandwidths[settings.m_bandwidthIndex],
+            ChirpChatDemodSettings::bandwidths[bandwidthIndex],
             0);
         m_spectrumVis.getInputMessageQueue()->push(msg);
     }
