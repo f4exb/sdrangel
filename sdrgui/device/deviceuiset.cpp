@@ -196,6 +196,10 @@ void DeviceUISet::deleteChannel(int channelIndex)
         delete m_channelInstanceRegistrations[channelIndex].m_gui;
         m_channelInstanceRegistrations.removeAt(channelIndex);
         delete channelAPI;
+
+        // The destructor removes its sink API and renumbers the channels in its own order;
+        // restore registration order once it has finished.
+        m_deviceSet->renumerateChannels();
     }
 
     // The device set renumbers its channels; the surviving GUIs must follow, or a

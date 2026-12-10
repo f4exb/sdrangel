@@ -79,6 +79,8 @@ public:
     void addChannelInstance(ChannelAPI *channelAPI);
     void removeChannelInstanceAt(int index);
     void removeChannelInstance(ChannelAPI *channelAPI);
+    //! Renumber the channel APIs in registration order
+    void renumerateChannels() { renameChannelInstances(); }
     void clearChannels();
 
     // REST API
