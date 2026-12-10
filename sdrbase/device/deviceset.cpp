@@ -90,8 +90,11 @@ void DeviceSet::deleteChannel(int channelIndex)
     {
         ChannelAPI *channelAPI = m_channelInstanceRegistrations[channelIndex];
         m_channelInstanceRegistrations.removeAt(channelIndex);
+        renameChannelInstances();
         MainCore::instance()->removeChannelInstance(channelAPI);
         delete channelAPI;
+        // The destructor removes its sink API and renumbers in its own order (Tx before
+        // Rx), so restore registration order again afterwards.
         renameChannelInstances();
     }
 }
@@ -531,8 +534,10 @@ void DeviceSet::removeChannelInstanceAt(int index)
         // would name the following channel.
         ChannelAPI *channelAPI = m_channelInstanceRegistrations.at(index);
         m_channelInstanceRegistrations.removeAt(index);
-        mainCore->removeChannelInstance(channelAPI);
+        // Renumber before the signal, so a subscriber that rescans sees the survivors
+        // with the indices they will keep.
         renameChannelInstances();
+        mainCore->removeChannelInstance(channelAPI);
     }
 }
 
