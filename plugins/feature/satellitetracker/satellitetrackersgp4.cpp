@@ -472,13 +472,12 @@ static QList<SatellitePass> createPassList(Observer& obs, SGP4& sgp4, DateTime& 
         Eci eci = sgp4.FindPosition(currentTime);
         CoordTopocentric topo = obs.GetLookAngle(eci);
         losAz = Units::radiansToDegrees(topo.azimuth);
-        // Still up at the end of the window: no LOS crossing exists yet, so search up
-        // to the end time rather than from a default-constructed DateTime.
-        losTime = endTime;
-        double maxElevationDeg = findMaxElevation(obs, sgp4, aosTime, losTime);
+        // Still up at the end of the window: the LOS is unknown, so bound the elevation
+        // search by the prediction end and do not apply a LOS window filter to a time
+        // that is not an actual crossing.
+        double maxElevationDeg = findMaxElevation(obs, sgp4, aosTime, endTime);
         if ((maxElevationDeg >= minPassElevationDeg)
-            && inPassWindow(aosTime, passStartTime, passEndTime, utc)
-            && inPassWindow(losTime, passStartTime, passEndTime, utc))
+            && inPassWindow(aosTime, passStartTime, passEndTime, utc))
         {
             SatellitePass pass;
             pass.m_aos = aosUnknown ? QDateTime() : dateTimeToQDateTime(aosTime);
