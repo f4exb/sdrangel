@@ -268,6 +268,11 @@ bool FreeDVDemod::deserialize(const QByteArray& data)
 {
     if (m_settings.deserialize(data))
     {
+        // A preset can carry any span; correct it before the message is built from it.
+        if ((m_settings.m_spanLog2 < 1) || (m_settings.m_spanLog2 > 5)) {
+            m_settings.m_spanLog2 = 3;
+        }
+
         MsgConfigureFreeDVDemod *msg = MsgConfigureFreeDVDemod::create(QStringList(), m_settings, true);
         m_inputMessageQueue.push(msg);
         return true;
