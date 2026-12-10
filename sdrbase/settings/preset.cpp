@@ -119,9 +119,17 @@ QByteArray Preset::serialize() const
 		}
 	}
 
-	s.writeS32(200, m_channelConfigs.size());
+	// Keep the writer and the reader on the same limit, so a preset cannot be saved
+	// with more channels than it can be read back.
+	const int channelCount = m_channelConfigs.size() > 99 ? 99 : (int) m_channelConfigs.size();
 
-	for(int i = 0; i < m_channelConfigs.size(); i++)
+	if (channelCount < m_channelConfigs.size()) {
+		qWarning("Preset::serialize: too many channels");
+	}
+
+	s.writeS32(200, channelCount);
+
+	for(int i = 0; i < channelCount; i++)
 	{
 //		qDebug("Preset::serialize:  channel: id: %s", qPrintable(m_channelConfigs[i].m_channel));
 

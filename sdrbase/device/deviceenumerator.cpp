@@ -582,7 +582,10 @@ int DeviceEnumerator::getBestSamplingDeviceIndex(
 			{
 				if (it->m_samplingDevice.serial == deviceSerial) {
 					break;
-				} else if(it->m_samplingDevice.sequence == deviceSequence) {
+				} else if ((itMatchSequence == devicesEnumeration.end())
+					&& (it->m_samplingDevice.sequence == deviceSequence)) {
+					// Keep the first sequence match: later items would otherwise replace the
+					// first stream with the second for an out-of-range item index.
 					itMatchSequence = it;
 				}
 			}
