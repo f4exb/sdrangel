@@ -720,6 +720,14 @@ void ValueDialZ::animate()
 		m_animationTimer.stop();
 		m_value = m_valueNew;
 		m_text = m_textNew;
+
+		// The animated text can be shorter than the one the cursor was placed in.
+		if ((m_hightlightedDigit >= 0) && (m_hightlightedDigit >= m_text.length())) {
+		    m_hightlightedDigit = m_text.length() - 1;
+		}
+		if ((m_cursor >= 0) && (m_cursor >= m_text.length())) {
+		    m_cursor = m_text.length() - 1;
+		}
 	}
 }
 
