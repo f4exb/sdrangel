@@ -934,7 +934,7 @@ void WDSPRx::webapiFormatChannelSettings(
         swgWDSPRxSettings->setNbSlewTime((float) settings.m_nbSlewTime);
     }
     if (channelSettingsKeys.contains("nbLeadTime")) {
-        swgWDSPRxSettings->setNbLeadTime((float) settings.m_nbSlewTime);
+        swgWDSPRxSettings->setNbLeadTime((float) settings.m_nbLeadTime);
     }
     if (channelSettingsKeys.contains("nbLagTime")) {
         swgWDSPRxSettings->setNbLagTime((float) settings.m_nbLagTime);
@@ -1054,12 +1054,12 @@ void WDSPRx::webapiFormatChannelSettings(
         swgWDSPRxSettings->setRit(settings.m_rit ? 1 : 0);
     }
     if (channelSettingsKeys.contains("ritFrequency")) {
-        swgWDSPRxSettings->setRit((qint32) settings.m_ritFrequency);
+        swgWDSPRxSettings->setRitFrequency((qint32) settings.m_ritFrequency);
     }
     if (channelSettingsKeys.contains("spanLog2") || force) {
         swgWDSPRxSettings->setSpanLog2(settings.m_profiles[settings.m_profileIndex].m_spanLog2);
     }
-    if (channelSettingsKeys.contains("rfBandwidth") || force) {
+    if (channelSettingsKeys.contains("rfBandwidth") || channelSettingsKeys.contains("highCutoff") || force) {
         swgWDSPRxSettings->setRfBandwidth(settings.m_profiles[settings.m_profileIndex].m_highCutoff);
     }
     if (channelSettingsKeys.contains("lowCutoff") || force) {
