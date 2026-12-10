@@ -354,7 +354,12 @@ void SatelliteTrackerWorker::update()
             {
                 // Calculate position, AOS/LOS and other details for satellite
                 int noOfPasses;
-                bool recalcAsPastLOS = (satWorkerState->m_satState.m_passes.size() > 0) && (satWorkerState->m_satState.m_passes[0].m_los < qdt);
+                // An invalid LOS means the pass is still open at the end of the prediction window.
+        // It is not a pass that has finished, and comparing an invalid QDateTime makes it
+        // look past, which recalculated on every update.
+        bool recalcAsPastLOS = (satWorkerState->m_satState.m_passes.size() > 0)
+            && satWorkerState->m_satState.m_passes[0].m_los.isValid()
+            && (satWorkerState->m_satState.m_passes[0].m_los < qdt);
                 if (m_recalculatePasses || recalcAsPastLOS || timeReversed)
                     noOfPasses = (name == m_settings.m_target) ? 99 : 1;
                 else
