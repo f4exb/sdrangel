@@ -155,7 +155,7 @@ void PacketModGUI::on_mode_currentIndexChanged(int value)
     ui->fmDev->setValue(m_settings.m_fmDeviation / 100.0);
     ui->glSpectrum->setCenterFrequency(m_settings.m_spectrumRate/4);
     ui->glSpectrum->setSampleRate(m_settings.m_spectrumRate/2);
-    applySettings(QStringList("mode"));
+    applySettings(QStringList("baud"), true); // mode rewrites many settings; there is no "mode" key
 
     // Remove custom mode when deselected, as we no longer know how to set it
     if (value < 2)
@@ -604,6 +604,8 @@ void PacketModGUI::displaySettings()
     ui->udpPort->setText(QString::number(m_settings.m_udpPort));
 
     ui->channelMute->setChecked(m_settings.m_channelMute);
+    ui->bpf->setChecked(m_settings.m_bpf);
+    ui->preEmphasis->setChecked(m_settings.m_preEmphasis);
     ui->repeat->setChecked(m_settings.m_repeat);
 
     ui->callsign->setText(m_settings.m_callsign);

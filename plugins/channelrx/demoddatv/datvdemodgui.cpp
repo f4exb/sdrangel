@@ -210,7 +210,7 @@ void DATVDemodGUI::onMenuDialogCalled(const QPoint &p)
             updateIndexLabel();
         }
 
-        applySettings(QStringList({"title", "color",
+        applySettings(QStringList({"title", "rgbColor",
             "useReverseAPI", "reverseAPIAddress", "reverseAPIPort",
             "reverseAPIDeviceIndex", "reverseAPIChannelIndex",
             "streamIndex"}));

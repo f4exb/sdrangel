@@ -709,7 +709,9 @@ void SSBModGUI::displaySettings()
 
     ui->agc->setChecked(m_settings.m_agc);
     ui->cmpPreGainText->setText(QString("%1").arg(m_settings.m_cmpPreGainDB));
+    ui->cmpPreGain->setValue(m_settings.m_cmpPreGainDB);
     ui->cmpThresholdText->setText(QString("%1").arg(m_settings.m_cmpThresholdDB));
+    ui->cmpThreshold->setValue(m_settings.m_cmpThresholdDB);
     ui->audioBinaural->setChecked(m_settings.m_audioBinaural);
     ui->audioFlipChannels->setChecked(m_settings.m_audioFlipChannels);
     ui->audioMute->setChecked(m_settings.m_audioMute);

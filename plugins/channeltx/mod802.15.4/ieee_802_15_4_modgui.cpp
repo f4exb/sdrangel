@@ -262,7 +262,7 @@ void IEEE_802_15_4_ModGUI::repeatSelect(const QPoint& p)
     {
         m_settings.m_repeatDelay = dialog.m_repeatDelay;
         m_settings.m_repeatCount = dialog.m_repeatCount;
-        applySettings(QStringList({"repeatDDelay", "repeatCount"}));
+        applySettings(QStringList({"repeatDelay", "repeatCount"}));
     }
 }
 

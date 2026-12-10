@@ -1224,6 +1224,7 @@ void ILSDemodGUI::displaySettings()
 
     m_disableDrawILS = true;
     ui->mode->setCurrentIndex((int) m_settings.m_mode);
+    ui->ddmUnits->setCurrentIndex((int) m_settings.m_ddmUnits);
     ui->frequency->setCurrentIndex(m_settings.m_frequencyIndex);
     ui->ident->setCurrentText(m_settings.m_ident);
     ui->runway->setText(m_settings.m_runway);

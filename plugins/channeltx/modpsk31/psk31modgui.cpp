@@ -250,7 +250,7 @@ void PSK31GUI::txSettingsSelect(const QPoint& p)
     if (dialog.exec() == QDialog::Accepted)
     {
         displaySettings();
-        applySettings(QStringList({"modulationType", "filterAlpha", "filterBeta", "preemphasis", "udpEnabled", "udpAddress", "udpPort"}));
+        applySettings(QStringList({"pulseShaping", "beta", "symbolSpan", "lpfTaps", "rfNoise", "predefinedTexts", "udpEnabled", "udpAddress", "udpPort"}));
     }
 }
 
