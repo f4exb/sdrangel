@@ -62,6 +62,18 @@ extern "C"
 #define CUDA_VERSION 11000
 typedef struct CUctx_st *CUcontext;
 typedef struct CUstream_st *CUstream;
+// Newer FFmpeg also has CUDA arrays in its frames context
+typedef struct CUarray_st *CUarray;
+typedef enum CUarray_format_enum { CU_AD_FORMAT_UNSIGNED_INT8 = 0x01 } CUarray_format;
+typedef struct CUDA_ARRAY3D_DESCRIPTOR_st
+{
+    size_t Width;
+    size_t Height;
+    size_t Depth;
+    CUarray_format Format;
+    unsigned int NumChannels;
+    unsigned int Flags;
+} CUDA_ARRAY3D_DESCRIPTOR;
 #endif
 #include <libavutil/hwcontext_cuda.h>
 #endif
