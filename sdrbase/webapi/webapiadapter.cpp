@@ -1074,25 +1074,27 @@ int WebAPIAdapter::instancePresetFilePut(
             QTextStream instream(&file);
             instream >> base64Str;
             file.close();
-            Preset *newPreset = m_mainCore->m_settings.newPreset("TBD", "TBD");
+            QByteArray blob = QByteArray::fromBase64(base64Str);
+            Preset probe;
 
-            if (newPreset->deserialize(QByteArray::fromBase64(base64Str)))
+            // Validate before registering: newPreset() publishes the pointer, and the GUI
+            // may already be holding it.
+            if (!probe.deserialize(blob))
             {
-                response.init();
-                *response.getGroupName() = newPreset->getGroup();
-                response.setCenterFrequency(newPreset->getCenterFrequency());
-                *response.getName() = newPreset->getDescription();
-                *response.getType() = Preset::getPresetTypeChar(newPreset->getPresetType());
-                return 202;
-            }
-            else
-            {
-                // The preset was registered above; do not leave a reset one behind.
-                m_mainCore->m_settings.deletePreset(newPreset);
                 error.init();
                 *error.getMessage() = QString("Cannot deserialize preset from file %1").arg(filePath);
                 return 400;
             }
+
+            Preset *newPreset = m_mainCore->m_settings.newPreset("TBD", "TBD");
+            newPreset->deserialize(blob);
+
+            response.init();
+            *response.getGroupName() = newPreset->getGroup();
+            response.setCenterFrequency(newPreset->getCenterFrequency());
+            *response.getName() = newPreset->getDescription();
+            *response.getType() = Preset::getPresetTypeChar(newPreset->getPresetType());
+            return 202;
         }
         else
         {
@@ -1183,28 +1185,28 @@ int WebAPIAdapter::instancePresetBlobPut(
 
     if (base64Str)
     {
+        QByteArray blob = QByteArray::fromBase64(base64Str->toUtf8());
+        Preset probe;
+
+        // Validate before registering; see the file import above.
+        if (!probe.deserialize(blob))
+        {
+            error.init();
+            *error.getMessage() = QString("Could not deserialize blob to preset");
+            return 400;
+        }
+
         Preset *newPreset = m_mainCore->m_settings.newPreset("TBD", "TBD");
 
         if (newPreset)
         {
-            QByteArray blob = QByteArray::fromBase64(base64Str->toUtf8());
-
-            if (newPreset->deserialize(blob))
-            {
-                response.init();
-                *response.getGroupName() = newPreset->getGroup();
-                response.setCenterFrequency(newPreset->getCenterFrequency());
-                *response.getName() = newPreset->getDescription();
-                *response.getType() = Preset::getPresetTypeChar(newPreset->getPresetType());
-                return 202;
-            }
-            else
-            {
-                m_mainCore->m_settings.deletePreset(newPreset);
-                error.init();
-                *error.getMessage() = QString("Could not deserialize blob to preset");
-                return 400;
-            }
+            newPreset->deserialize(blob);
+            response.init();
+            *response.getGroupName() = newPreset->getGroup();
+            response.setCenterFrequency(newPreset->getCenterFrequency());
+            *response.getName() = newPreset->getDescription();
+            *response.getType() = Preset::getPresetTypeChar(newPreset->getPresetType());
+            return 202;
         }
         else
         {
