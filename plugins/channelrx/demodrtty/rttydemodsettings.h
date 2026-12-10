@@ -80,6 +80,9 @@ struct RttyDemodSettings
 
     RttyDemodSettings();
     void resetToDefaults();
+    // Corrects values that arrive from the API, a preset or a restore, so every
+    // consumer sees the value that is actually used.
+    void validate();
     void setChannelMarker(Serializable *channelMarker) { m_channelMarker = channelMarker; }
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
     void setScopeGUI(Serializable *scopeGUI) { m_scopeGUI = scopeGUI; }

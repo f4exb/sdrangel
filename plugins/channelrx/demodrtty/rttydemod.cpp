@@ -377,6 +377,9 @@ bool RttyDemod::deserialize(const QByteArray& data)
 {
     if (m_settings.deserialize(data))
     {
+        // A preset can carry any baud; correct it before the message is built from it.
+        m_settings.validate();
+
         MsgConfigureRttyDemod *msg = MsgConfigureRttyDemod::create(QStringList(), m_settings, true);
         m_inputMessageQueue.push(msg);
         return true;
@@ -419,6 +422,10 @@ int RttyDemod::webapiSettingsPutPatch(
     (void) errorMessage;
     RttyDemodSettings settings = m_settings;
     webapiUpdateChannelSettings(settings, channelSettingsKeys, response);
+
+    // The response, the GUI message and the pipeline all come from this copy, so it is
+    // corrected once, here, rather than after they have been built.
+    settings.validate();
 
     MsgConfigureRttyDemod *msg = MsgConfigureRttyDemod::create(channelSettingsKeys, settings, force);
     m_inputMessageQueue.push(msg);

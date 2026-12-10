@@ -32,6 +32,16 @@ RttyDemodSettings::RttyDemodSettings() :
     resetToDefaults();
 }
 
+void RttyDemodSettings::validate()
+{
+    // The baud rate sizes filters and divides the sample rate. Written so that a NaN
+    // also takes the fallback.
+    if (!(m_baudRate >= 10.0f) || (m_baudRate > 1000.0f))
+    {
+        m_baudRate = 45.45f;
+    }
+}
+
 void RttyDemodSettings::resetToDefaults()
 {
     m_inputFrequencyOffset = 0;
