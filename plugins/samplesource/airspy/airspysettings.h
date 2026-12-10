@@ -22,6 +22,7 @@
 #define _AIRSPY_AIRSPYSETTINGS_H_
 
 #include <QString>
+#include <QList>
 
 struct AirspySettings {
 	typedef enum {
@@ -54,6 +55,11 @@ struct AirspySettings {
 
 	AirspySettings();
 	void resetToDefaults();
+
+	// Correct values the device cannot use, and return the keys that were changed, so callers
+	// can pass on exactly what was corrected. The rate index is only meaningful against the
+	// list the device reported, so its size is given by the caller; zero means unknown.
+	QList<QString> normalise(unsigned int nbSampleRates);
 	QByteArray serialize() const;
 	bool deserialize(const QByteArray& data);
     void applySettings(const QStringList& settingsKeys, const AirspySettings& settings);

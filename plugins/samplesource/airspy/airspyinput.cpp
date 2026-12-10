@@ -405,15 +405,10 @@ bool AirspyInput::applySettings(const AirspySettings& settingsIn, const QList<QS
 
 	AirspySettings settings = settingsIn;
 
-	// The index selects one of the rates the device reported, but arrives from the Web API or
-	// a saved preset unchecked. Correct the copy that programmes the device and is stored as
-	// m_settings below, so the hardware, the stored setting and the published rate agree.
-	if (!m_sampleRates.empty() && (settings.m_devSampleRateIndex >= (quint32) m_sampleRates.size()))
-	{
-		qWarning("AirspyInput::applySettings: sample rate index %u out of range, using %d",
-			settings.m_devSampleRateIndex, (int) m_sampleRates.size() - 1);
-		settings.m_devSampleRateIndex = m_sampleRates.size() - 1;
-	}
+	// Corrections live in the settings class, so the Web API, a saved preset and the GUI's
+	// preset blob all get the same treatment. The index is only meaningful against the list
+	// the device reported, so its size is passed in.
+	const QList<QString> normalisedKeys = settings.normalise((unsigned int) m_sampleRates.size());
 
 	bool forwardChange = false;
 	airspy_error rc = AIRSPY_ERROR_OTHER;
@@ -595,6 +590,14 @@ bool AirspyInput::applySettings(const AirspySettings& settingsIn, const QList<QS
         m_settings.applySettings(settingsKeys, settings);
     }
 
+    // Hand the corrected field back to the GUI, which keeps its own copy. Only the field that
+    // changed: a forced copy of everything would overwrite an edit made meanwhile.
+    if (!normalisedKeys.isEmpty() && m_guiMessageQueue)
+    {
+        MsgConfigureAirspy *msgToGUI = MsgConfigureAirspy::create(settings, normalisedKeys, false);
+        m_guiMessageQueue->push(msgToGUI);
+    }
+
 	if (forwardChange)
 	{
 		int sampleRate = sampleRateForIndex(m_settings.m_devSampleRateIndex)/(1<<m_settings.m_log2Decim);
@@ -679,6 +682,9 @@ int AirspyInput::webapiSettingsPutPatch(
     (void) errorMessage;
     AirspySettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+
+    // The response, the GUI message and the backend must agree on the values in use.
+    settings.normalise((unsigned int) m_sampleRates.size());
 
     MsgConfigureAirspy *msg = MsgConfigureAirspy::create(settings, deviceSettingsKeys, force);
     m_inputMessageQueue.push(msg);

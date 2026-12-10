@@ -24,6 +24,25 @@ AirspySettings::AirspySettings()
 	resetToDefaults();
 }
 
+QList<QString> AirspySettings::normalise(unsigned int nbSampleRates)
+{
+	QList<QString> changed;
+
+	if (nbSampleRates == 0) {
+		return changed; // device not open: the list is not known yet
+	}
+
+	if (m_devSampleRateIndex >= nbSampleRates)
+	{
+		qWarning("AirspySettings: sample rate index %u out of range, using %u",
+			m_devSampleRateIndex, nbSampleRates - 1);
+		m_devSampleRateIndex = nbSampleRates - 1;
+		changed.append("devSampleRateIndex");
+	}
+
+	return changed;
+}
+
 void AirspySettings::resetToDefaults()
 {
     m_title = "Airspy";
