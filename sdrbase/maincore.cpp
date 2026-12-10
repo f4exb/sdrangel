@@ -281,7 +281,7 @@ void MainCore::removeChannelInstanceAt(DeviceSet *deviceSet, int channelIndex)
 
 void MainCore::removeChannelInstance(ChannelAPI *channelAPI)
 {
-    if (channelAPI)
+    if (channelAPI && m_channelsMap.contains(channelAPI))
     {
         int deviceSetIndex = m_deviceSetsMap[m_channelsMap[channelAPI]];
         m_channelsMap.remove(channelAPI);

@@ -88,9 +88,10 @@ void DeviceSet::deleteChannel(int channelIndex)
 {
     if (channelIndex < m_channelInstanceRegistrations.count())
     {
-        MainCore::instance()->removeChannelInstanceAt(this, channelIndex);
-        delete m_channelInstanceRegistrations[channelIndex];
+        ChannelAPI *channelAPI = m_channelInstanceRegistrations[channelIndex];
         m_channelInstanceRegistrations.removeAt(channelIndex);
+        MainCore::instance()->removeChannelInstance(channelAPI);
+        delete channelAPI;
         renameChannelInstances();
     }
 }
@@ -525,10 +526,12 @@ void DeviceSet::removeChannelInstanceAt(int index)
     if (index < m_channelInstanceRegistrations.size())
     {
         MainCore *mainCore = MainCore::instance();
-        // Notify while the channel is still in the list: MainCore looks it up by
-        // index, so after removeAt() this would name the following channel.
-        mainCore->removeChannelInstanceAt(this, index);
+        // Take the channel out of the list first, so a listener that rescans sees the
+        // new list, and announce it by pointer: looking it up by index afterwards
+        // would name the following channel.
+        ChannelAPI *channelAPI = m_channelInstanceRegistrations.at(index);
         m_channelInstanceRegistrations.removeAt(index);
+        mainCore->removeChannelInstance(channelAPI);
         renameChannelInstances();
     }
 }
