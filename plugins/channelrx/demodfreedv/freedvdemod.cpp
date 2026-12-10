@@ -196,8 +196,18 @@ void FreeDVDemod::setCenterFrequency(qint64 frequency)
     }
 }
 
-void FreeDVDemod::applySettings(const QStringList& settingsKeys, const FreeDVDemodSettings& settings, bool force)
+void FreeDVDemod::applySettings(const QStringList& settingsKeys, const FreeDVDemodSettings& settingsIn, bool force)
 {
+    FreeDVDemodSettings settings = settingsIn;
+
+    // spanLog2 is a shift and a divisor for the notified rate, so it is clamped before
+    // anything downstream uses it or reports it.
+    if ((settings.m_spanLog2 < 1) || (settings.m_spanLog2 > 5))
+    {
+        qWarning("FreeDVDemod::applySettings: spanLog2 %d out of range, using 3", settings.m_spanLog2);
+        settings.m_spanLog2 = 3;
+    }
+
     qDebug() << "FreeDVDemod::applySettings:" << settings.getDebugString(settingsKeys, force);
 
     if (settingsKeys.contains("streamIndex") && (m_settings.m_streamIndex != settings.m_streamIndex))
