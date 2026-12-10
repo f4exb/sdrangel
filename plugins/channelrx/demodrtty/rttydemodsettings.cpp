@@ -216,6 +216,10 @@ bool RttyDemodSettings::deserialize(const QByteArray& data)
         d.readBlob(29, &m_geometryBytes);
         d.readBool(30, &m_hidden, false);
 
+        // Covers every entry point that reads stored settings, the GUI preset included, so the
+        // stored value and the value the sink uses cannot disagree.
+        validate();
+
         return true;
     }
     else
