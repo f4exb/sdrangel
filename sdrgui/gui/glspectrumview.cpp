@@ -1711,8 +1711,11 @@ void GLSpectrumView::paintGL()
         }
     }
 
-    // When zoomed, use the next sample off screen. When not, replicate the Nyquist bin
+    // When zoomed, use the next sample off screen. When not, replicate the Nyquist bin.
+    // The max-hold array holds one entry per visible bin, so it is indexed from the end
+    // of the window, not by that absolute bin number.
     const int lastSampleIdx = (m_fftMin + m_nbBins) % m_fftSize;
+    const int lastHoldIdx = qMin(m_nbBins, (int) m_maxHold.size()) - 1;
 
     // paint histogram
     if (m_displayHistogram || m_displayMaxHold || m_displayCurrent)
@@ -1981,7 +1984,9 @@ void GLSpectrumView::paintGL()
             q3[4*m_nbBins] = (GLfloat) m_nbBins;
             q3[4*m_nbBins+1] = -m_powerRange;
             q3[4*m_nbBins+2] = (GLfloat) m_nbBins;
-            q3[4*m_nbBins+3] = clampPower(m_maxHold[lastSampleIdx] - m_referenceLevel);
+            if (!m_maxHold.empty()) {
+                q3[4*m_nbBins+3] = clampPower(m_maxHold[lastHoldIdx] - m_referenceLevel);
+            }
 
             QVector4D color(0.5f, 0.0f, 0.0f, (float) m_displayTraceIntensity / 100.0f);
             m_glShaderSimple.drawSurfaceStrip(m_glHistogramSpectrumMatrix, color, q3, 2*(m_nbBins+1));
@@ -1998,7 +2003,9 @@ void GLSpectrumView::paintGL()
                 q3[2*i+1] = v;
             }
             q3[2*m_nbBins] = (GLfloat) m_nbBins;
-            q3[2*m_nbBins+1] = clampPower(m_maxHold[lastSampleIdx] - m_referenceLevel);
+            if (!m_maxHold.empty()) {
+                q3[2*m_nbBins+1] = clampPower(m_maxHold[lastHoldIdx] - m_referenceLevel);
+            }
 
             QVector4D color(1.0f, 0.0f, 0.0f, (float) m_displayTraceIntensity / 100.0f);
             m_glShaderSimple.drawPolyline(m_glHistogramSpectrumMatrix, color, q3, m_nbBins+1);
@@ -2547,7 +2554,7 @@ void GLSpectrumView::drawSpectrumMarkers()
     QVector4D lineColor(1.0f, 1.0f, 1.0f, 0.3f);
 
     // paint histogram markers
-    if (m_histogramMarkers.size() > 0)
+    if ((m_histogramMarkers.size() > 0) && (m_currentSpectrum != nullptr))
     {
         for (int i = 0; i < m_histogramMarkers.size(); i++)
         {
@@ -2560,9 +2567,15 @@ void GLSpectrumView::drawSpectrumMarkers()
 
             if (m_histogramMarkers.at(i).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePower)
             {
+                const int bin = m_fftMin + m_histogramMarkers.at(i).m_fftBin;
+
+                if ((bin < 0) || (bin >= m_fftSize)) {
+                    continue; // marker is outside the displayed window
+                }
+
                 float power = m_linear ?
-                    m_currentSpectrum[m_fftMin + m_histogramMarkers.at(i).m_fftBin] * (m_useCalibration ? m_calibrationGain : 1.0f):
-                    m_currentSpectrum[m_fftMin + m_histogramMarkers.at(i).m_fftBin] + (m_useCalibration ? m_calibrationShiftdB : 0.0f);
+                    m_currentSpectrum[bin] * (m_useCalibration ? m_calibrationGain : 1.0f):
+                    m_currentSpectrum[bin] + (m_useCalibration ? m_calibrationShiftdB : 0.0f);
                 ypoint.ry() =
                     (m_powerScale.getRangeMax() - power) / m_powerScale.getRange();
                 ypoint.ry() = ypoint.ry() < 0 ?
@@ -2576,7 +2589,13 @@ void GLSpectrumView::drawSpectrumMarkers()
             }
             else if (m_histogramMarkers.at(i).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePowerMax)
             {
-                float power = m_currentSpectrum[m_fftMin + m_histogramMarkers.at(i).m_fftBin];
+                const int bin = m_fftMin + m_histogramMarkers.at(i).m_fftBin;
+
+                if ((bin < 0) || (bin >= m_fftSize)) {
+                    continue; // marker is outside the displayed window
+                }
+
+                float power = m_currentSpectrum[bin];
 
                 if ((m_histogramMarkers.at(i).m_holdReset) || (power > m_histogramMarkers[i].m_powerMax))
                 {
