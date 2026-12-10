@@ -225,6 +225,9 @@ void PSK31Settings::applySettings(const QStringList& settingsKeys, const PSK31Se
     }
     if (settingsKeys.contains("lpfTaps")) {
         m_lpfTaps = settings.m_lpfTaps;
+        if ((m_lpfTaps > 1) && ((m_lpfTaps % 2) == 0)) {
+            ++m_lpfTaps; // the coefficient generator designs an odd count
+        }
     }
     if (settingsKeys.contains("rfNoise")) {
         m_rfNoise = settings.m_rfNoise;
