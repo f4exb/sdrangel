@@ -393,7 +393,9 @@ void SatelliteTrackerWorker::update()
                                     satWorkerState->m_aosTimer.setSingleShot(true);
                                     satWorkerState->m_aosTimer.start();
                                 }
-                                else if (qdt < satWorkerState->m_los)
+                                else if ((!satWorkerState->m_los.isValid()) || (qdt < satWorkerState->m_los))
+                                    // An open-ended pass has no LOS yet: it is still up, so
+                                    // signal AOS rather than waiting for a time that is not known.
                                     aos(satWorkerState);
 
                                 if (satWorkerState->m_los.isValid() && (m_settings.m_target == satWorkerState->m_name))
