@@ -189,12 +189,14 @@ void DeviceUISet::deleteChannel(int channelIndex)
         qDebug("DeviceUISet::deleteChannel: delete channel [%s] at %d",
                 qPrintable(m_channelInstanceRegistrations[channelIndex].m_channelAPI->getURI()),
                 channelIndex);
+        ChannelAPI *channelAPI = m_channelInstanceRegistrations[channelIndex].m_channelAPI;
+        // Let the device set remove and announce it first: it emits while the channel
+        // is still a valid object.
+        m_deviceSet->removeChannelInstanceAt(channelIndex);
         delete m_channelInstanceRegistrations[channelIndex].m_gui;
-        delete m_channelInstanceRegistrations[channelIndex].m_channelAPI;
         m_channelInstanceRegistrations.removeAt(channelIndex);
+        delete channelAPI;
     }
-
-    m_deviceSet->removeChannelInstanceAt(channelIndex);
 
     // The device set renumbers its channels; the surviving GUIs must follow, or a
     // later lookup by index finds a different channel or nothing at all.
