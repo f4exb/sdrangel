@@ -196,7 +196,7 @@ void SSBDemodBaseband::applySettings(const QStringList& settingsKeys, const SSBD
         }
     }
 
-    if ((settings.m_filterBank[settings.m_filterIndex].m_spanLog2 != m_settings.m_filterBank[settings.m_filterIndex].m_spanLog2) || force)
+    if ((settings.m_filterBank[settings.m_filterIndex].m_spanLog2 != m_settings.m_filterBank[m_settings.m_filterIndex].m_spanLog2) || force)
     {
         if (m_spectrumVis)
         {
