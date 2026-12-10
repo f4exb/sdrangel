@@ -443,7 +443,11 @@ void WDSPRxSink::applySettings(const QStringList& settingsKeys, const WDSPRxSett
         m_interpolatorDistance = (Real) m_channelSampleRate / (Real) m_wdspSampleRate; // WDSP input is at its own rate
 
         m_rxa->setPassband(fLow, fHigh);
+        // Only when this update carries a window: a snapshot built before a queued
+    // window change would otherwise put the old one back.
+    if (settingsKeys.contains("fftWindow") || force) {
         m_rxa->nbpSetWindow(settings.m_profiles[settings.m_profileIndex].m_fftWindow);
+    }
 
         if (settings.m_demod == WDSPRxProfile::DemodSSB)
         {
