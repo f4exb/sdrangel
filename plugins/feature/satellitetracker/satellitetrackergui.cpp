@@ -1155,7 +1155,7 @@ void SatelliteTrackerGUI::plotAzElChart()
     }
 
     const SatellitePass &pass = m_targetSatState->m_passes[m_plotPass];
-    
+
     if (!pass.m_aos.isValid() || !pass.m_los.isValid())
     {
         // Open-ended pass: no interval between two valid endpoints to plot.
