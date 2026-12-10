@@ -561,6 +561,12 @@ int DeviceEnumerator::getBestSamplingDeviceIndex(
 
     for (; it != devicesEnumeration.end(); ++it)
     {
+        // Same eligibility as the device list: a claimed entry, and a built-in one such as
+        // a manually configured device, stays selectable even while it is marked removed.
+        const bool eligible = (!it->m_samplingDevice.removed)
+            || (it->m_samplingDevice.claimed >= 0)
+            || (it->m_samplingDevice.type == PluginInterface::SamplingDevice::BuiltInDevice);
+
 		if ((it->m_samplingDevice.id == deviceId) &&
             (
                 ((deviceItemIndex < 0) || (deviceItemIndex >= it->m_samplingDevice.deviceNbItems)) || // take first if item index is negative or out of range
@@ -568,21 +574,21 @@ int DeviceEnumerator::getBestSamplingDeviceIndex(
             )
         )
 		{
-			if ((itFirstOfKind == devicesEnumeration.end()) && (!it->m_samplingDevice.removed)) {
+			if ((itFirstOfKind == devicesEnumeration.end()) && eligible) {
 				itFirstOfKind = it;
 			}
 
 			if (deviceSerial.isNull() || deviceSerial.isEmpty())
 			{
-				if ((!it->m_samplingDevice.removed) && (it->m_samplingDevice.sequence == deviceSequence)) {
+				if (eligible && (it->m_samplingDevice.sequence == deviceSequence)) {
 					break;
 				}
 			}
 			else
 			{
-				if ((!it->m_samplingDevice.removed) && (it->m_samplingDevice.serial == deviceSerial)) {
+				if (eligible && (it->m_samplingDevice.serial == deviceSerial)) {
 					break;
-				} else if ((!it->m_samplingDevice.removed) && (itMatchSequence == devicesEnumeration.end())
+				} else if (eligible && (itMatchSequence == devicesEnumeration.end())
 					&& (it->m_samplingDevice.sequence == deviceSequence)) {
 					// Keep the first sequence match: later items would otherwise replace the
 					// first stream with the second for an out-of-range item index.
