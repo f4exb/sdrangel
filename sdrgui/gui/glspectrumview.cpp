@@ -1715,7 +1715,6 @@ void GLSpectrumView::paintGL()
     // The max-hold array holds one entry per visible bin, so it is indexed from the end
     // of the window, not by that absolute bin number.
     const int lastSampleIdx = (m_fftMin + m_nbBins) % m_fftSize;
-    const int lastHoldIdx = qMin(m_nbBins, (int) m_maxHold.size()) - 1;
 
     // paint histogram
     if (m_displayHistogram || m_displayMaxHold || m_displayCurrent)
@@ -1951,6 +1950,10 @@ void GLSpectrumView::paintGL()
         if (m_maxHold.size() < (uint) m_nbBins) {
             m_maxHold.resize(m_nbBins);
         }
+
+        // The last entry of the visible window, valid because the array was just sized
+        // to at least m_nbBins.
+        const int lastHoldIdx = m_nbBins - 1;
 
         for (int i = 0; i < m_nbBins; i++)
         {
@@ -2658,8 +2661,14 @@ void GLSpectrumView::drawSpectrumMarkers()
                 textColor.setAlpha(192);
                 float power0, poweri;
 
+                const int bin0 = m_fftMin + m_histogramMarkers.at(0).m_fftBin;
+
+                if ((bin0 < 0) || (bin0 >= m_fftSize)) {
+                    continue; // no usable reference for a delta reading
+                }
+
                 if (m_histogramMarkers.at(0).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePower) {
-                    power0 = m_currentSpectrum[m_fftMin + m_histogramMarkers.at(0).m_fftBin];
+                    power0 = m_currentSpectrum[bin0];
                 } else if (m_histogramMarkers.at(0).m_markerType == SpectrumHistogramMarker::SpectrumMarkerTypePowerMax) {
                     power0 = m_histogramMarkers.at(0).m_powerMax;
                 } else {
