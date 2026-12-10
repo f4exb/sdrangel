@@ -202,7 +202,7 @@ private:
 	void scheduleRestart();
 	void restartAfterError();
     void checkDeviceResponsive();
-	bool applySettings(const RTLSDRSettings& settings, const QList<QString>& settingsKeys, bool force);
+	bool applySettings(const RTLSDRSettings& settingsIn, const QList<QString>& settingsKeys, bool force);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response) const;
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RTLSDRSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);

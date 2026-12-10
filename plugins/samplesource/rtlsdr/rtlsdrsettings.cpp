@@ -24,6 +24,51 @@ RTLSDRSettings::RTLSDRSettings()
 	resetToDefaults();
 }
 
+// Correct values the driver cannot use. Returned keys are the ones that changed, so a caller can
+// pass on exactly those and leave everything else - including edits made in the meantime - alone.
+//
+// Gain is deliberately not touched: some tuners (FC0013) report their attenuation settings as
+// negative gain values, and clamping those to zero would remove settings the hardware supports.
+QList<QString> RTLSDRSettings::normalise()
+{
+	QList<QString> changed;
+
+	// librtlsdr rejects the whole interval (300000 ... 900000], so a rate inside it would be
+	// stored and used for the DSP rate while the device kept whatever it was already set to.
+	const bool inGap = (m_devSampleRate > 300000) && (m_devSampleRate <= 900000);
+
+	if ((m_devSampleRate < 225001) || (m_devSampleRate > 3200000) || inGap)
+	{
+		qWarning("RTLSDRSettings: sample rate %d not usable by the driver, using 2400000", m_devSampleRate);
+		m_devSampleRate = 2400000;
+		changed.append("devSampleRate");
+
+		// 2400000 is a high-range rate. Leaving the GUI in low-range mode would make its
+		// dial clamp the display to 300000, and the next edit there would send that.
+		if (m_lowSampleRate)
+		{
+			m_lowSampleRate = false;
+			changed.append("lowSampleRate");
+		}
+	}
+
+	if (m_log2Decim > 6)
+	{
+		qWarning("RTLSDRSettings: decimation %u out of range, using 6", m_log2Decim);
+		m_log2Decim = 6;
+		changed.append("log2Decim");
+	}
+
+	if ((int) m_fcPos > (int) FC_POS_CENTER)
+	{
+		qWarning("RTLSDRSettings: frequency position %d out of range, using centre", (int) m_fcPos);
+		m_fcPos = FC_POS_CENTER;
+		changed.append("fcPos");
+	}
+
+	return changed;
+}
+
 void RTLSDRSettings::resetToDefaults()
 {
 	m_devSampleRate = 1024*1000;

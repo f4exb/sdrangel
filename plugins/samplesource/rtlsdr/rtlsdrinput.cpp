@@ -651,8 +651,25 @@ bool RTLSDRInput::handleMessage(const Message& message)
     }
 }
 
-bool RTLSDRInput::applySettings(const RTLSDRSettings& settings, const QList<QString>& settingsKeys, bool force)
+bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QString>& settingsKeys, bool force)
 {
+    RTLSDRSettings settings = settingsIn;
+
+    // Keep values the device cannot use out of the pipeline, and out of the GUI and the API
+    // response. The Web API accepts whatever JSON it is given, and an out of range sample rate
+    // used to travel all the way through: the driver refused it, the DSP was told rate=-1, the
+    // spectrum was built with a negative span, and the channel stayed unusable afterwards.
+    const QList<QString> normalisedKeys = settings.normalise();
+
+    // The GUI keeps its own copy of the settings. If a restored configuration carried a value the
+    // device cannot use, hand it the corrected fields only: a forced copy of everything would also
+    // overwrite an edit - a frequency change, say - made while this reply was in flight.
+    if (!normalisedKeys.isEmpty() && m_guiMessageQueue)
+    {
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, normalisedKeys, false);
+        m_guiMessageQueue->push(msgToGUI);
+    }
+
     qDebug() << "RTLSDRInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
     bool forwardChange = false;
 
@@ -763,6 +780,9 @@ int RTLSDRInput::webapiSettingsPutPatch(
     (void) errorMessage;
     RTLSDRSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    // The GUI message and the API response must carry the same values the backend will use, or
+    // the displayed sample rate disagrees with the one actually in effect.
+    settings.normalise();
 
     MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
     m_inputMessageQueue.push(msg);
