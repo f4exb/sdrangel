@@ -91,7 +91,6 @@ bool AudioOutput::start()
 
     QObject::connect(m_workerThread, &QThread::started, m_worker, &AudioOutputWorker::startWork);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
 
     m_worker->setSamplerate(m_sampleRate);
     m_worker->setIQMapping(m_settings.m_iqMapping);
@@ -118,6 +117,11 @@ void AudioOutput::stop()
         m_worker->stopWork();
         m_workerThread->quit();
         m_workerThread->wait();
+        if (m_workerThread->thread() == QThread::currentThread()) {
+            delete m_workerThread;
+        } else {
+            m_workerThread->deleteLater();
+        }
         m_worker = nullptr;
         m_workerThread = nullptr;
     }

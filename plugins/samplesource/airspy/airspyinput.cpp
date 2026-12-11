@@ -212,7 +212,6 @@ bool AirspyInput::start()
 
     QObject::connect(m_airspyWorkerThread, &QThread::started, m_airspyWorker, &AirspyWorker::startWork);
     QObject::connect(m_airspyWorkerThread, &QThread::finished, m_airspyWorker, &QObject::deleteLater);
-    QObject::connect(m_airspyWorkerThread, &QThread::finished, m_airspyWorkerThread, &QThread::deleteLater);
 
 	m_airspyWorker->setSamplerate(m_sampleRates[m_settings.m_devSampleRateIndex]);
 	m_airspyWorker->setLog2Decimation(m_settings.m_log2Decim);
@@ -256,6 +255,11 @@ void AirspyInput::stop()
 	{
         m_airspyWorkerThread->quit();
         m_airspyWorkerThread->wait();
+        if (m_airspyWorkerThread->thread() == QThread::currentThread()) {
+            delete m_airspyWorkerThread;
+        } else {
+            m_airspyWorkerThread->deleteLater();
+        }
         m_airspyWorkerThread = nullptr;
         m_airspyWorker = nullptr;
 	}

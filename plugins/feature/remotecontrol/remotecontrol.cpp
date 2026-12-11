@@ -59,7 +59,6 @@ void RemoteControl::start()
     m_worker->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QObject::deleteLater);
 
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
     setState(StRunning);
@@ -70,8 +69,17 @@ void RemoteControl::stop()
 {
     qDebug() << "RemoteControl::stop";
     setState(StIdle);
-    m_thread->quit();
-    m_thread->wait();
+    if (m_thread)
+    {
+        m_thread->quit();
+        m_thread->wait();
+        if (m_thread->thread() == QThread::currentThread()) {
+            delete m_thread;
+        } else {
+            m_thread->deleteLater();
+        }
+        m_thread = nullptr;
+    }
 }
 
 bool RemoteControl::handleMessage(const Message& cmd)

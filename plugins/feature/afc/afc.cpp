@@ -111,12 +111,6 @@ void AFC::start()
         m_worker,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_worker->setMessageQueueToGUI(getMessageQueueToGUI());
     m_thread->start();
@@ -141,6 +135,12 @@ void AFC::stop()
     setState(StIdle);
     m_thread->quit();
     m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
+    m_thread = nullptr;
 }
 
 bool AFC::handleMessage(const Message& cmd)

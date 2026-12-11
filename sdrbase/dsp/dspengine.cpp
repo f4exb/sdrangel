@@ -70,14 +70,6 @@ DSPDeviceSourceEngine *DSPEngine::addDeviceSourceEngine()
     m_deviceSourceEngines.push_back(deviceSourceEngine);
     m_deviceEngineReferences.push_back(DeviceEngineReference{0, m_deviceSourceEngines.back(), nullptr, nullptr, deviceThread});
     deviceSourceEngine->moveToThread(deviceThread);
-
-    QObject::connect(
-        deviceThread,
-        &QThread::finished,
-        deviceThread,
-        &QThread::deleteLater
-    );
-
     deviceThread->start();
 
     return deviceSourceEngine;
@@ -97,6 +89,11 @@ void DSPEngine::removeLastDeviceSourceEngine()
                 QThread* deviceThread = m_deviceEngineReferences[i].m_thread;
                 deviceThread->exit();
                 deviceThread->wait();
+                if (deviceThread->thread() == QThread::currentThread()) {
+                    delete deviceThread;
+                } else {
+                    deviceThread->deleteLater();
+                }
                 m_deviceEngineReferences.removeAt(i);
                 break;
             }
@@ -113,14 +110,6 @@ DSPDeviceSinkEngine *DSPEngine::addDeviceSinkEngine()
     m_deviceSinkEngines.push_back(deviceSinkEngine);
     m_deviceEngineReferences.push_back(DeviceEngineReference{1, nullptr, m_deviceSinkEngines.back(), nullptr, deviceThread});
     deviceSinkEngine->moveToThread(deviceThread);
-
-    QObject::connect(
-        deviceThread,
-        &QThread::finished,
-        deviceThread,
-        &QThread::deleteLater
-    );
-
     deviceThread->start();
 
     return deviceSinkEngine;
@@ -140,6 +129,11 @@ void DSPEngine::removeLastDeviceSinkEngine()
                 QThread* deviceThread = m_deviceEngineReferences[i].m_thread;
                 deviceThread->exit();
                 deviceThread->wait();
+                if (deviceThread->thread() == QThread::currentThread()) {
+                    delete deviceThread;
+                } else {
+                    deviceThread->deleteLater();
+                }
                 m_deviceEngineReferences.removeAt(i);
                 break;
             }
@@ -156,14 +150,6 @@ DSPDeviceMIMOEngine *DSPEngine::addDeviceMIMOEngine()
     m_deviceMIMOEngines.push_back(deviceMIMOEngine);
     m_deviceEngineReferences.push_back(DeviceEngineReference{2, nullptr, nullptr, m_deviceMIMOEngines.back(), deviceThread});
     deviceMIMOEngine->moveToThread(deviceThread);
-
-    QObject::connect(
-        deviceThread,
-        &QThread::finished,
-        deviceThread,
-        &QThread::deleteLater
-    );
-
     deviceThread->start();
 
     return deviceMIMOEngine;
@@ -183,6 +169,11 @@ void DSPEngine::removeLastDeviceMIMOEngine()
                 QThread* deviceThread = m_deviceEngineReferences[i].m_thread;
                 deviceThread->exit();
                 deviceThread->wait();
+                if (deviceThread->thread() == QThread::currentThread()) {
+                    delete deviceThread;
+                } else {
+                    deviceThread->deleteLater();
+                }
                 m_deviceEngineReferences.removeAt(i);
                 break;
             }
@@ -205,26 +196,42 @@ void DSPEngine::removeDeviceEngineAt(int deviceIndex)
         return;
     }
 
+    QThread *deviceThread = m_deviceEngineReferences[deviceIndex].m_thread;
+
     if (m_deviceEngineReferences[deviceIndex].m_deviceEngineType == 0) // source
     {
         DSPDeviceSourceEngine *deviceEngine = m_deviceEngineReferences[deviceIndex].m_deviceSourceEngine;
-        m_deviceEngineReferences[deviceIndex].m_thread->exit();
         m_deviceSourceEngines.removeAll(deviceEngine);
     }
     else if (m_deviceEngineReferences[deviceIndex].m_deviceEngineType == 1) // sink
     {
         DSPDeviceSinkEngine *deviceEngine = m_deviceEngineReferences[deviceIndex].m_deviceSinkEngine;
-        m_deviceEngineReferences[deviceIndex].m_thread->exit();
         m_deviceSinkEngines.removeAll(deviceEngine);
     }
     else if (m_deviceEngineReferences[deviceIndex].m_deviceEngineType == 2) // MIMO
     {
         DSPDeviceMIMOEngine *deviceEngine = m_deviceEngineReferences[deviceIndex].m_deviceMIMOEngine;
-        m_deviceEngineReferences[deviceIndex].m_thread->exit();
         m_deviceMIMOEngines.removeAll(deviceEngine);
     }
 
     m_deviceEngineReferences.removeAt(deviceIndex);
+
+    if (deviceThread)
+    {
+        if (deviceThread->isFinished())
+        {
+            if (deviceThread->thread() == QThread::currentThread()) {
+                delete deviceThread;
+            } else {
+                deviceThread->deleteLater();
+            }
+        }
+        else
+        {
+            QObject::connect(deviceThread, &QThread::finished, deviceThread, &QThread::deleteLater);
+            deviceThread->exit();
+        }
+    }
 }
 
 void DSPEngine::createFFTFactory(const QString& fftWisdomFileName)

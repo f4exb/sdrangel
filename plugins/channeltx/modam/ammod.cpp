@@ -130,12 +130,6 @@ void AMMod::start()
         m_basebandSource,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_thread->start();
 
@@ -162,7 +156,13 @@ void AMMod::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSource = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
 }
 
 void AMMod::pull(SampleVector::iterator& begin, unsigned int nbSamples)

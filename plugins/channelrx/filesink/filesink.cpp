@@ -169,12 +169,6 @@ void FileSink::start()
         m_basebandSink,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_basebandSink->setMessageQueueToGUI(getMessageQueueToGUI());
     m_basebandSink->setDeviceHwId(m_deviceAPI->getHardwareId());
@@ -217,7 +211,13 @@ void FileSink::stop()
 
 	m_thread->quit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
 
     if (getMessageQueueToGUI())
     {

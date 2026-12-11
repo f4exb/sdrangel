@@ -137,7 +137,6 @@ bool AudioCATSISO::startRx()
 
     QObject::connect(m_inputWorkerThread, &QThread::started, m_inputWorker, &AudioCATInputWorker::startWork);
     QObject::connect(m_inputWorkerThread, &QThread::finished, m_inputWorker, &QObject::deleteLater);
-    QObject::connect(m_inputWorkerThread, &QThread::finished, m_inputWorkerThread, &QThread::deleteLater);
 
     m_inputWorker->setLog2Decimation(m_settings.m_log2Decim);
     m_inputWorker->setFcPos(m_settings.m_fcPosRx);
@@ -154,7 +153,6 @@ bool AudioCATSISO::startRx()
 
     QObject::connect(m_catWorkerThread, &QThread::started, m_catWorker, &AudioCATSISOCATWorker::startWork);
     QObject::connect(m_catWorkerThread, &QThread::finished, m_catWorker, &QObject::deleteLater);
-    QObject::connect(m_catWorkerThread, &QThread::finished, m_catWorkerThread, &QThread::deleteLater);
 
     m_catWorker->setMessageQueueToGUI(getMessageQueueToGUI());
     m_catWorker->setMessageQueueToSISO(getInputMessageQueue());
@@ -201,7 +199,6 @@ bool AudioCATSISO::startTx()
 
     QObject::connect(m_outputWorkerThread, &QThread::started, m_outputWorker, &AudioCATOutputWorker::startWork);
     QObject::connect(m_outputWorkerThread, &QThread::finished, m_outputWorker, &QObject::deleteLater);
-    QObject::connect(m_outputWorkerThread, &QThread::finished, m_outputWorkerThread, &QThread::deleteLater);
 
     m_outputWorker->setSamplerate(m_txSampleRate);
     m_outputWorker->setVolume(m_settings.m_txVolume);
@@ -230,6 +227,11 @@ void AudioCATSISO::stopRx()
     {
         m_inputWorkerThread->quit();
         m_inputWorkerThread->wait();
+        if (m_inputWorkerThread->thread() == QThread::currentThread()) {
+            delete m_inputWorkerThread;
+        } else {
+            m_inputWorkerThread->deleteLater();
+        }
         m_inputWorkerThread = nullptr;
         m_inputWorker = nullptr;
     }
@@ -245,6 +247,11 @@ void AudioCATSISO::stopRx()
     {
         m_catWorkerThread->quit();
         m_catWorkerThread->wait();
+        if (m_catWorkerThread->thread() == QThread::currentThread()) {
+            delete m_catWorkerThread;
+        } else {
+            m_catWorkerThread->deleteLater();
+        }
         m_catWorkerThread = nullptr;
         m_catWorker = nullptr;
     }
@@ -266,6 +273,11 @@ void AudioCATSISO::stopTx()
         m_outputWorker->stopWork();
         m_outputWorkerThread->quit();
         m_outputWorkerThread->wait();
+        if (m_outputWorkerThread->thread() == QThread::currentThread()) {
+            delete m_outputWorkerThread;
+        } else {
+            m_outputWorkerThread->deleteLater();
+        }
         m_outputWorker = nullptr;
         m_outputWorkerThread = nullptr;
     }

@@ -78,7 +78,6 @@ bool TestSinkOutput::start()
 
     QObject::connect(m_testSinkWorkerThread, &QThread::started, m_testSinkWorker, &TestSinkWorker::startWork);
     QObject::connect(m_testSinkWorkerThread, &QThread::finished, m_testSinkWorker, &QObject::deleteLater);
-    QObject::connect(m_testSinkWorkerThread, &QThread::finished, m_testSinkWorkerThread, &QThread::deleteLater);
 
     m_testSinkWorker->setSpectrumSink(&m_spectrumVis);
 	m_testSinkWorker->setSamplerate(m_settings.m_sampleRate);
@@ -105,6 +104,11 @@ void TestSinkOutput::stop()
         m_testSinkWorker->stopWork();
         m_testSinkWorkerThread->quit();
         m_testSinkWorkerThread->wait();
+        if (m_testSinkWorkerThread->thread() == QThread::currentThread()) {
+            delete m_testSinkWorkerThread;
+        } else {
+            m_testSinkWorkerThread->deleteLater();
+        }
 		m_testSinkWorker = nullptr;
         m_testSinkWorkerThread = nullptr;
 	}

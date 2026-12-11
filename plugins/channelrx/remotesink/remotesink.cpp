@@ -135,7 +135,6 @@ void RemoteSink::start()
     m_basebandSink->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSink, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
 
     m_basebandSink->reset();
     m_basebandSink->setDeviceIndex(m_deviceAPI->getDeviceSetIndex());
@@ -163,7 +162,13 @@ void RemoteSink::stop()
     m_basebandSink->stopWork();
     m_thread->quit();
     m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
 }
 
 bool RemoteSink::handleMessage(const Message& cmd)

@@ -259,7 +259,6 @@ bool AMBEEngine::registerController(const std::string& deviceRef)
         m_controllers.back().worker->moveToThread(m_controllers.back().thread);
         connect(m_controllers.back().worker, SIGNAL(finished()), m_controllers.back().thread, SLOT(quit()));
         connect(m_controllers.back().worker, SIGNAL(finished()), m_controllers.back().worker, SLOT(deleteLater()));
-        connect(m_controllers.back().thread, SIGNAL(finished()), m_controllers.back().thread, SLOT(deleteLater()));
         connect(&m_controllers.back().worker->m_inputMessageQueue, SIGNAL(messageEnqueued()), m_controllers.back().worker, SLOT(handleInputMessages()));
         std::this_thread::sleep_for(std::chrono::seconds(1));
         m_controllers.back().thread->start();
@@ -287,7 +286,11 @@ void AMBEEngine::releaseController(const std::string& deviceRef)
             it->worker->close();
             qDebug() << "AMBEEngine::releaseController: closed device at: " << it->device.c_str();
             delete it->worker;
-            delete it->thread;
+            if (it->thread->thread() == QThread::currentThread()) {
+                delete it->thread;
+            } else {
+                it->thread->deleteLater();
+            }
             m_controllers.erase(it);
             break;
         }
@@ -310,7 +313,11 @@ void AMBEEngine::releaseAll()
         it->worker->close();
         qDebug() << "AMBEEngine::release: closed device at: " << it->device.c_str();
         delete it->worker;
-        delete it->thread;
+        if (it->thread->thread() == QThread::currentThread()) {
+            delete it->thread;
+        } else {
+            it->thread->deleteLater();
+        }
         ++it;
     }
 

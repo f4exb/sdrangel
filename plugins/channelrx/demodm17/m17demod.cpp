@@ -140,7 +140,6 @@ void M17Demod::start()
     m_basebandSink->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSink, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
 
     m_basebandSink->setScopeXYSink(m_scopeXYSink);
 
@@ -166,7 +165,13 @@ void M17Demod::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
 }
 
 bool M17Demod::handleMessage(const Message& cmd)

@@ -95,7 +95,6 @@ bool PerseusInput::start()
 
     QObject::connect(m_perseusWorkerThread, &QThread::started, m_perseusWorker, &PerseusWorker::startWork);
     QObject::connect(m_perseusWorkerThread, &QThread::finished, m_perseusWorker, &QObject::deleteLater);
-    QObject::connect(m_perseusWorkerThread, &QThread::finished, m_perseusWorkerThread, &QThread::deleteLater);
 
     m_perseusWorker->setIQOrder(m_settings.m_iqOrder);
     m_perseusWorker->setLog2Decimation(m_settings.m_log2Decim);
@@ -121,6 +120,11 @@ void PerseusInput::stop()
     {
         m_perseusWorkerThread->quit();
         m_perseusWorkerThread->wait();
+        if (m_perseusWorkerThread->thread() == QThread::currentThread()) {
+            delete m_perseusWorkerThread;
+        } else {
+            m_perseusWorkerThread->deleteLater();
+        }
         m_perseusWorker = nullptr;
         m_perseusWorkerThread = nullptr;
     }

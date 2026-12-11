@@ -104,7 +104,9 @@ bool TestSourceInput::start()
 
     QObject::connect(m_testSourceWorkerThread, &QThread::started, m_testSourceWorker, &TestSourceWorker::startWork);
     QObject::connect(m_testSourceWorkerThread, &QThread::finished, m_testSourceWorker, &QObject::deleteLater);
+#ifdef __EMSCRIPTEN__
     QObject::connect(m_testSourceWorkerThread, &QThread::finished, m_testSourceWorkerThread, &QThread::deleteLater);
+#endif
 
 	m_testSourceWorker->setSamplerate(m_settings.m_sampleRate);
     m_testSourceWorkerThread->start();
@@ -140,6 +142,11 @@ void TestSourceInput::stop()
         m_testSourceWorkerThread->quit();
 #ifndef __EMSCRIPTEN__
         m_testSourceWorkerThread->wait();
+        if (m_testSourceWorkerThread->thread() == QThread::currentThread()) {
+            delete m_testSourceWorkerThread;
+        } else {
+            m_testSourceWorkerThread->deleteLater();
+        }
 #endif
         m_testSourceWorker = nullptr;
         m_testSourceWorkerThread = nullptr;

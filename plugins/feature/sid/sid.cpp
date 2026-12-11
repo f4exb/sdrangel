@@ -80,7 +80,6 @@ void SIDMain::start()
     m_worker->moveToThread(m_thread);
     QObject::connect(m_thread, &QThread::started, m_worker, &SIDWorker::startWork);
     QObject::connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
     m_worker->setMessageQueueToGUI(getMessageQueueToGUI());
     m_thread->start();
@@ -97,6 +96,11 @@ void SIDMain::stop()
     {
         m_thread->quit();
         m_thread->wait();
+        if (m_thread->thread() == QThread::currentThread()) {
+            delete m_thread;
+        } else {
+            m_thread->deleteLater();
+        }
         m_thread = nullptr;
         m_worker = nullptr;
     }

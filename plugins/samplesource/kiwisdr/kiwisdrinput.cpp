@@ -109,7 +109,6 @@ bool KiwiSDRInput::start()
 	m_kiwiSDRWorker->moveToThread(m_kiwiSDRWorkerThread);
 
     QObject::connect(m_kiwiSDRWorkerThread, &QThread::finished, m_kiwiSDRWorker, &QObject::deleteLater);
-    QObject::connect(m_kiwiSDRWorkerThread, &QThread::finished, m_kiwiSDRWorkerThread, &QThread::deleteLater);
 
 	connect(this, &KiwiSDRInput::setWorkerCenterFrequency, m_kiwiSDRWorker, &KiwiSDRWorker::onCenterFrequencyChanged);
 	connect(this, &KiwiSDRInput::setWorkerServerAddress, m_kiwiSDRWorker, &KiwiSDRWorker::onServerAddressChanged);
@@ -140,6 +139,11 @@ void KiwiSDRInput::stop()
 	{
         m_kiwiSDRWorkerThread->quit();
         m_kiwiSDRWorkerThread->wait();
+        if (m_kiwiSDRWorkerThread->thread() == QThread::currentThread()) {
+            delete m_kiwiSDRWorkerThread;
+        } else {
+            m_kiwiSDRWorkerThread->deleteLater();
+        }
 		m_kiwiSDRWorker = nullptr;
         m_kiwiSDRWorkerThread = nullptr;
 	}

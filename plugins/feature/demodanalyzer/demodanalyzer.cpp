@@ -117,12 +117,6 @@ void DemodAnalyzer::start()
         m_worker,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_worker->setScopeVis(&m_scopeVis);
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
@@ -175,6 +169,12 @@ void DemodAnalyzer::stop()
     setState(StIdle);
 	m_thread->quit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
+    m_thread = nullptr;
 }
 
 double DemodAnalyzer::getMagSqAvg() const

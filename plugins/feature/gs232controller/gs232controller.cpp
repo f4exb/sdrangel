@@ -125,7 +125,6 @@ void GS232Controller::start()
     m_worker->moveToThread(m_thread);
     QObject::connect(m_thread, &QThread::started, m_worker, &GS232ControllerWorker::startWork);
     QObject::connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
     m_thread->start();
     setState(StRunning);
@@ -143,6 +142,11 @@ void GS232Controller::stop()
     {
         m_thread->quit();
         m_thread->wait();
+        if (m_thread->thread() == QThread::currentThread()) {
+            delete m_thread;
+        } else {
+            m_thread->deleteLater();
+        }
         m_thread = nullptr;
         m_worker = nullptr;
     }

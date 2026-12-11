@@ -107,7 +107,6 @@ void BeamSteeringCWMod::startSources()
     m_basebandSource->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSource, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
 
     m_basebandSource->reset();
     m_thread->start();
@@ -135,6 +134,11 @@ void BeamSteeringCWMod::stopSources()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSource = nullptr;
     m_thread = nullptr;
 }
