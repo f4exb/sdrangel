@@ -174,7 +174,7 @@ private:
     void closeDevice();
     bool openFCDAudio(const char *filename);
     void closeFCDAudio();
-	void applySettings(const FCDProSettings& settings, const QList<QString>& settingsKeys, bool force);
+	void applySettings(const FCDProSettings& settingsIn, const QList<QString>& settingsKeys, bool force);
 
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const FCDProSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);

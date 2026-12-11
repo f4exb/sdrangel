@@ -325,8 +325,52 @@ bool FCDProInput::handleMessage(const Message& message)
 	}
 }
 
-void FCDProInput::applySettings(const FCDProSettings& settings, const QList<QString>& settingsKeys, bool force)
+// The front end position moves the tuner's LO away from the requested centre by a fraction of
+// the device sample rate, so a centre at the edge of the tuner's range can ask for a frequency
+// it cannot tune: SUPRA at the low limit, INFRA at the high limit. Move the centre to the
+// nearest one the tuner can reach, so the settings, the DSP notification and the Web API report
+// the frequency actually in use.
+static bool correctDeviceCenterFrequency(FCDProSettings& settings)
 {
+    const qint64 deviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
+            settings.m_centerFrequency,
+            settings.m_transverterDeltaFrequency,
+            settings.m_log2Decim,
+            (DeviceSampleSource::fcPos_t) settings.m_fcPos,
+            fcd_traits<Pro>::sampleRate,
+            DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+            settings.m_transverterMode);
+
+    qint64 limitedFrequency = deviceCenterFrequency;
+
+    if (deviceCenterFrequency < fcd_traits<Pro>::loLowLimitFreq) {
+        limitedFrequency = fcd_traits<Pro>::loLowLimitFreq;
+    } else if (deviceCenterFrequency > fcd_traits<Pro>::loHighLimitFreq) {
+        limitedFrequency = fcd_traits<Pro>::loHighLimitFreq;
+    } else {
+        return false;
+    }
+
+    const qint64 correctedFrequency = qint64(settings.m_centerFrequency)
+        + (limitedFrequency - deviceCenterFrequency);
+
+    qWarning("FCDProInput: centre frequency %lld Hz reaches tuner frequency %lld Hz, outside its range, using %lld Hz",
+        (long long) settings.m_centerFrequency,
+        (long long) deviceCenterFrequency,
+        (long long) correctedFrequency);
+
+    settings.m_centerFrequency = correctedFrequency < 0 ? 0 : quint64(correctedFrequency);
+    return true;
+}
+
+void FCDProInput::applySettings(const FCDProSettings& settingsIn, const QList<QString>& settingsKeys, bool force)
+{
+    FCDProSettings settings = settingsIn;
+
+    // Correct before anything reads it, so the tuner, m_settings, the DSP notification and the
+    // Web API all use the same frequency.
+    correctDeviceCenterFrequency(settings);
+
     qDebug() << "FCDProInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
 	bool forwardChange = false;
 
@@ -348,18 +392,8 @@ void FCDProInput::applySettings(const FCDProSettings& settings, const QList<QStr
 
         // The front end position can take the LO outside the range the tuner covers even when
         // the centre frequency is inside it: a SUPRA position at the low limit, an INFRA one at
-        // the high limit. The Web API and saved presets reach here without the GUI's limits.
-        if ((deviceCenterFrequency < fcd_traits<Pro>::loLowLimitFreq)
-            || (deviceCenterFrequency > fcd_traits<Pro>::loHighLimitFreq))
-        {
-            const qint64 limitedFrequency = deviceCenterFrequency < fcd_traits<Pro>::loLowLimitFreq
-                ? fcd_traits<Pro>::loLowLimitFreq : fcd_traits<Pro>::loHighLimitFreq;
-
-            qWarning("FCDProInput::applySettings: device centre frequency %lld Hz is outside the tuner range, using %lld Hz",
-                (long long) deviceCenterFrequency, (long long) limitedFrequency);
-            deviceCenterFrequency = limitedFrequency;
-        }
-
+        // the high limit. correctDeviceCenterFrequency() has already moved the centre to one
+        // the tuner can reach.
         if (m_dev != 0) {
             set_center_freq((double) deviceCenterFrequency);
         }
@@ -855,12 +889,19 @@ int FCDProInput::webapiSettingsPutPatch(
     FCDProSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
 
-    MsgConfigureFCDPro *msg = MsgConfigureFCDPro::create(settings, deviceSettingsKeys, force);
+    // The reply, the GUI message and the backend have to agree on the frequency in use.
+    QStringList settingsKeys = deviceSettingsKeys;
+
+    if (correctDeviceCenterFrequency(settings)) {
+        settingsKeys.append("centerFrequency");
+    }
+
+    MsgConfigureFCDPro *msg = MsgConfigureFCDPro::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureFCDPro *msgToGUI = MsgConfigureFCDPro::create(settings, deviceSettingsKeys, force);
+        MsgConfigureFCDPro *msgToGUI = MsgConfigureFCDPro::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
