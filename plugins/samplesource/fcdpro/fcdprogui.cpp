@@ -32,6 +32,7 @@
 
 #include "device/deviceapi.h"
 #include "device/deviceuiset.h"
+#include "dsp/devicesamplesource.h"
 #include "fcdproconst.h"
 #include "fcdtraits.h"
 
@@ -276,8 +277,29 @@ void FCDProGui::updateFrequencyLimits()
 {
     // values in kHz
     qint64 deltaFrequency = m_settings.m_transverterMode ? m_settings.m_transverterDeltaFrequency/1000 : 0;
-    qint64 minLimit = fcd_traits<Pro>::loLowLimitFreq/1000 + deltaFrequency;
-    qint64 maxLimit = fcd_traits<Pro>::loHighLimitFreq/1000 + deltaFrequency;
+
+    // The front end position moves the tuner's LO away from the centre by a fraction of the
+    // device sample rate, so the limits have to move with it: at the lowest centre frequency a
+    // SUPRA position puts the LO below loLowLimitFreq, and at the highest an INFRA one puts it
+    // above loHighLimitFreq. The shift does not depend on the frequency, so one corner is enough.
+    qint64 loShift = 0;
+
+    if (m_settings.m_log2Decim != 0)
+    {
+        const qint64 loLowLimit = fcd_traits<Pro>::loLowLimitFreq;
+        const qint64 deviceFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
+            loLowLimit,
+            0,
+            m_settings.m_log2Decim,
+            (DeviceSampleSource::fcPos_t) m_settings.m_fcPos,
+            fcd_traits<Pro>::sampleRate,
+            DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+            false);
+        loShift = (loLowLimit - deviceFrequency) / 1000;
+    }
+
+    qint64 minLimit = fcd_traits<Pro>::loLowLimitFreq/1000 + deltaFrequency + loShift;
+    qint64 maxLimit = fcd_traits<Pro>::loHighLimitFreq/1000 + deltaFrequency + loShift;
 
     if (m_settings.m_transverterMode)
     {
@@ -483,6 +505,8 @@ void FCDProGui::on_decim_currentIndexChanged(int index)
 
 	m_settings.m_log2Decim = index;
     m_settingsKeys.append("log2Decim");
+    // The shift the front end position causes depends on the decimation.
+    updateFrequencyLimits();
 	sendSettings();
 }
 
@@ -491,14 +515,17 @@ void FCDProGui::on_fcPos_currentIndexChanged(int index)
 	if (index == 0) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_INFRA;
 		m_settingsKeys.append("fcPos");
+		updateFrequencyLimits();
 		sendSettings();
 	} else if (index == 1) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_SUPRA;
 		m_settingsKeys.append("fcPos");
+		updateFrequencyLimits();
 		sendSettings();
 	} else if (index == 2) {
 		m_settings.m_fcPos = FCDProSettings::FC_POS_CENTER;
 		m_settingsKeys.append("fcPos");
+		updateFrequencyLimits();
 		sendSettings();
 	}
 }

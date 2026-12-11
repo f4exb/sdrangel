@@ -346,6 +346,20 @@ void FCDProInput::applySettings(const FCDProSettings& settings, const QList<QStr
                 DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
                 settings.m_transverterMode);
 
+        // The front end position can take the LO outside the range the tuner covers even when
+        // the centre frequency is inside it: a SUPRA position at the low limit, an INFRA one at
+        // the high limit. The Web API and saved presets reach here without the GUI's limits.
+        if ((deviceCenterFrequency < fcd_traits<Pro>::loLowLimitFreq)
+            || (deviceCenterFrequency > fcd_traits<Pro>::loHighLimitFreq))
+        {
+            const qint64 limitedFrequency = deviceCenterFrequency < fcd_traits<Pro>::loLowLimitFreq
+                ? fcd_traits<Pro>::loLowLimitFreq : fcd_traits<Pro>::loHighLimitFreq;
+
+            qWarning("FCDProInput::applySettings: device centre frequency %lld Hz is outside the tuner range, using %lld Hz",
+                (long long) deviceCenterFrequency, (long long) limitedFrequency);
+            deviceCenterFrequency = limitedFrequency;
+        }
+
         if (m_dev != 0) {
             set_center_freq((double) deviceCenterFrequency);
         }
