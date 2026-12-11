@@ -214,7 +214,18 @@ bool FCDProGui::handleMessage(const Message& message)
         if (cfg.getForce()) {
             m_settings = cfg.getSettings();
         } else {
-            m_settings.applySettings(cfg.getSettingsKeys(), cfg.getSettings());
+            // A correction describes the value the backend received, which may already be
+            // superseded by an edit the user has made and not yet sent. Leave those fields
+            // alone; the pending update will carry them.
+            QList<QString> keys;
+            for (const QString& key : cfg.getSettingsKeys()) {
+                if (!m_settingsKeys.contains(key)) {
+                    keys.append(key);
+                }
+            }
+            if (!keys.isEmpty()) {
+                m_settings.applySettings(keys, cfg.getSettings());
+            }
         }
 
         blockApplySettings(true);
