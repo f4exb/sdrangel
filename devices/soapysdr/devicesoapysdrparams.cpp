@@ -34,7 +34,7 @@ DeviceSoapySDRParams::~DeviceSoapySDRParams()
 
 std::string DeviceSoapySDRParams::getRxChannelMainTunableElementName(uint32_t index)
 {
-    if (index < m_nbRx)
+    if (index >= m_nbRx)
     {
         return std::string("RF");
     }
@@ -52,13 +52,13 @@ std::string DeviceSoapySDRParams::getRxChannelMainTunableElementName(uint32_t in
 
 std::string DeviceSoapySDRParams::getTxChannelMainTunableElementName(uint32_t index)
 {
-    if (index < m_nbRx)
+    if (index >= m_nbTx)
     {
         return std::string("RF");
     }
     else
     {
-        const ChannelSettings& channelSettings = m_RxChannelsSettings[index];
+        const ChannelSettings& channelSettings = m_TxChannelsSettings[index];
 
         if (channelSettings.m_frequencySettings.size() > 0) {
             return channelSettings.m_frequencySettings.front().m_name;
