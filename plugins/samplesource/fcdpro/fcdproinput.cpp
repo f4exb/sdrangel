@@ -369,7 +369,7 @@ void FCDProInput::applySettings(const FCDProSettings& settingsIn, const QList<QS
 
     // Correct before anything reads it, so the tuner, m_settings, the DSP notification and the
     // Web API all use the same frequency.
-    correctDeviceCenterFrequency(settings);
+    const bool centreCorrected = correctDeviceCenterFrequency(settings);
 
     qDebug() << "FCDProInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
 	bool forwardChange = false;
@@ -576,6 +576,17 @@ void FCDProInput::applySettings(const FCDProSettings& settingsIn, const QList<QS
     {
 		DSPSignalNotification *notif = new DSPSignalNotification(fcd_traits<Pro>::sampleRate/(1<<m_settings.m_log2Decim), m_settings.m_centerFrequency);
         m_deviceAPI->getDeviceEngineInputMessageQueue()->push(notif);
+    }
+
+    // Hand the corrected centre frequency back to the GUI: it keeps its own copy of the
+    // settings, and it would otherwise show the frequency that was asked for rather than the
+    // one in use. Only that key: a forced copy of everything would overwrite an edit made
+    // meanwhile.
+    if (centreCorrected && m_guiMessageQueue)
+    {
+        MsgConfigureFCDPro *msgToGUI =
+            MsgConfigureFCDPro::create(m_settings, QList<QString>{"centerFrequency"}, false);
+        m_guiMessageQueue->push(msgToGUI);
     }
 }
 
