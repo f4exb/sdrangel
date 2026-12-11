@@ -248,10 +248,6 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
 {
     if (m_contextMenuType == ContextMenuDeviceSettings)
     {
-        // Keep what the dialog was opened with. An update that arrives while it is open is
-        // applied to m_settings, and writing the dialog's older value back would undo it.
-        const AudioOutputSettings settingsAtOpen = m_settings;
-
         BasicDeviceSettingsDialog dialog(this);
         dialog.setUseReverseAPI(m_settings.m_useReverseAPI);
         dialog.setReverseAPIAddress(m_settings.m_reverseAPIAddress);
@@ -259,6 +255,18 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
         dialog.setReverseAPIDeviceIndex(m_settings.m_reverseAPIDeviceIndex);
         dialog.setTitle(m_settings.m_title);
         dialog.setDefaultTitle(getDefaultTitle());
+
+        // The values the dialog's own fields hold once they are set. A port below 1024 is left
+        // at the dialog's default and the device index is limited to 99, so a field can differ
+        // from the setting that was stored through the API. Comparing the accepted values with
+        // these keeps a field the user did not touch out of the update, and an update that
+        // arrives while the dialog is open is not overwritten by the older value it was opened
+        // with.
+        const bool openingUseReverseAPI = dialog.useReverseAPI();
+        const QString openingReverseAPIAddress = dialog.getReverseAPIAddress();
+        const uint16_t openingReverseAPIPort = dialog.getReverseAPIPort();
+        const uint16_t openingReverseAPIDeviceIndex = dialog.getReverseAPIDeviceIndex();
+        const QString openingTitle = dialog.getTitle();
 
         dialog.move(p);
         new DialogPositioner(&dialog, false);
@@ -269,7 +277,7 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
             // Only the keys whose value the user changed are sent: the reverse API keys make
             // the sink send its whole settings to the target, which a title-only edit must
             // not do.
-            if (dialog.getTitle() != settingsAtOpen.m_title)
+            if (dialog.getTitle() != openingTitle)
             {
                 m_settings.m_title = dialog.getTitle();
                 setTitle(m_settings.m_title);
@@ -277,25 +285,25 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
                 m_settingsKeys.append("title");
             }
 
-            if (dialog.useReverseAPI() != settingsAtOpen.m_useReverseAPI)
+            if (dialog.useReverseAPI() != openingUseReverseAPI)
             {
                 m_settings.m_useReverseAPI = dialog.useReverseAPI();
                 m_settingsKeys.append("useReverseAPI");
             }
 
-            if (dialog.getReverseAPIAddress() != settingsAtOpen.m_reverseAPIAddress)
+            if (dialog.getReverseAPIAddress() != openingReverseAPIAddress)
             {
                 m_settings.m_reverseAPIAddress = dialog.getReverseAPIAddress();
                 m_settingsKeys.append("reverseAPIAddress");
             }
 
-            if (dialog.getReverseAPIPort() != settingsAtOpen.m_reverseAPIPort)
+            if (dialog.getReverseAPIPort() != openingReverseAPIPort)
             {
                 m_settings.m_reverseAPIPort = dialog.getReverseAPIPort();
                 m_settingsKeys.append("reverseAPIPort");
             }
 
-            if (dialog.getReverseAPIDeviceIndex() != settingsAtOpen.m_reverseAPIDeviceIndex)
+            if (dialog.getReverseAPIDeviceIndex() != openingReverseAPIDeviceIndex)
             {
                 m_settings.m_reverseAPIDeviceIndex = dialog.getReverseAPIDeviceIndex();
                 m_settingsKeys.append("reverseAPIDeviceIndex");
