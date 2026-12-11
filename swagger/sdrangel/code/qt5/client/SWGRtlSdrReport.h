@@ -50,6 +50,9 @@ public:
     QString* getTunerType();
     void setTunerType(QString* tuner_type);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
@@ -59,6 +62,9 @@ private:
 
     QString* tuner_type;
     bool m_tuner_type_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

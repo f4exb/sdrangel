@@ -23,10 +23,15 @@
 
 #include <QString>
 
+#include <cstdint>
+#include <numeric>
+
 #include <uhd/usrp/multi_usrp.hpp>
 
 #include "plugin/plugininterface.h"
 #include "export.h"
+
+struct DeviceUSRPParams;
 
 class DEVICES_API DeviceUSRP
 {
@@ -57,17 +62,116 @@ public:
      */
     static bool setMasterClockRateForSampleRate(uhd::usrp::multi_usrp::sptr usrp, double sampleRate, size_t nbChannels);
     static void enableAutoMasterClockRate(const uhd::usrp::multi_usrp::sptr& usrp);
+    /** Record a stream error: no more polling, and when the error says the device is gone, no more device calls */
+    static void streamFailed(DeviceUSRPParams *params, const char *error);
+
+    /**
+     * Call after disabling AGC on an Rx channel. On AD936x devices (B2xx, E3xx), UHD reloads the manual gain
+     * configuration when the last channel leaves AGC, which sets the gain of every channel to the same value,
+     * while it keeps reporting the gains set before. This sets the reported gain again on every channel not in AGC.
+     */
+    static void restoreManualRxGains(uhd::usrp::multi_usrp::sptr usrp);
+
+    /**
+     * Highest sample rate when both Rx or both Tx chains of an AD936x device (B2xx) are in use: half the highest
+     * master clock rate (See prepareStream). 0 for devices where UHD doesn't choose the master clock rate automatically.
+     */
+    static double twoChainRateLimit(uhd::usrp::multi_usrp::sptr usrp);
+
+    /**
+     * Call before creating the stream of a single channel, with the device mutex held. When the stream will put both
+     * Rx or both Tx chains in use, checks that this and the other streams' sample rates are within the two chain limit
+     * and holds a master clock rate within it. Both Tx streams need the same sample rate (See txRatesConflict).
+     * Returns false with the reason in error when the stream can't be created.
+     */
+    static bool prepareStream(DeviceUSRPParams *params, bool rx, int channel, double sampleRate, QString& error);
+
+    /**
+     * Create an Rx stream, with the analog filters of the Tx streams in use set wide while it is created, then restored.
+     * On AD936x devices (B2xx), creating a stream re-runs the Tx LO leakage calibration, which done with a narrow Tx
+     * filter leaves a strong LO leak (see USRPOutput::acquireChannel). Call with the device mutex held.
+     */
+    static uhd::rx_streamer::sptr getRxStreamWithWideTxFilter(DeviceUSRPParams *params, const uhd::stream_args_t& args);
+
+    /**
+     * Set the Tx frequency of a channel. On AD936x devices (B2xx), UHD re-runs the Tx LO leakage calibration when the
+     * LO moves more than 100 MHz from where it last ran: then the Tx filter is opened while tuning and set back.
+     * rfFrequency is the LO frequency the request gives. Call with the device mutex held.
+     */
+    static void setTxFrequency(DeviceUSRPParams *params, int channel, const uhd::tune_request_t& request, double rfFrequency);
+
+    /** Call after the Tx LO leakage calibration ran with the Tx filter open (a stream was created), with the device mutex held */
+    static void txCalibrated(DeviceUSRPParams *params, int channel);
+
+    /** Call when the stream of a single channel has been created or destroyed, with the device mutex held */
+    static void streamCreated(DeviceUSRPParams *params, bool rx, int channel);
+    static void streamDestroyed(DeviceUSRPParams *params, bool rx, int channel);
+    /** Call when a stream couldn't be created after prepareStream() succeeded, with the device mutex held */
+    static void streamNotCreated(DeviceUSRPParams *params);
+
+    /**
+     * Set the analog filter bandwidth of a single channel. On AD936x devices (B2xx), one filter serves both chains: with
+     * a stream of the other channel in use, the filter is set to the wider of the two requests. Call with the device mutex held.
+     */
+    static void setBandwidth(DeviceUSRPParams *params, bool rx, int channel, double bandwidth);
+
+    /** Whether a Tx channel's sample rate can't change, as the Tx streams of both channels run (See txRatesConflict) */
+    static bool txRateFixed(DeviceUSRPParams *params, int channel);
+
+    /** Whether a stream of another channel or direction than the given one exists. Call with the device mutex held */
+    static bool otherStreamInUse(const DeviceUSRPParams *params, bool rx, int channel);
+
+    /**
+     * Read the pending async messages of a Tx stream (without waiting), adding the underflows and dropped packets of
+     * the given channel to underflows and droppedPackets. On B2xx the messages of all Tx streams are in one queue:
+     * those for other channels are kept for their streams.
+     */
+    static void readTxAsyncMessages(DeviceUSRPParams *params, uhd::tx_streamer::sptr stream, int channel,
+        quint32& underflows, quint32& droppedPackets);
 
     /**
      * Set sample rate of a single channel. If it can't be achieved with a master clock rate UHD chooses automatically
      * to also suit other channels' rates (E.g. a buddy's), the master clock rate is set for the requested rate,
-     * and other channels' rates are coerced, so need to be read back.
+     * and other channels' rates are coerced, so need to be read back. With both chains in use, the master clock rate
+     * is kept within the two chain limit, and a rate above it throws, leaving the rate unchanged. So does a Tx rate other
+     * than that of the other Tx channel's stream in use.
      */
-    static void setSampleRate(uhd::usrp::multi_usrp::sptr usrp, bool rx, int channel, double sampleRate);
+    static void setSampleRate(DeviceUSRPParams *params, bool rx, int channel, double sampleRate);
 
     /** Get actual sample rate of a channel, which may have been changed by the master clock rate being changed for another channel */
     static double getSampleRate(uhd::usrp::multi_usrp::sptr usrp, bool rx, int channel);
 
+    /**
+     * lcm = LCM of a and b (both at least 1) if it is at most limit, without overflowing 64 bits: a / gcd(a, b)
+     * is compared with limit / b before multiplying. Returns false, leaving lcm unchanged, if it is above limit.
+     */
+    static bool lcmWithin(std::uint64_t a, std::uint64_t b, std::uint64_t limit, std::uint64_t& lcm)
+    {
+        if ((a == 0) || (b == 0)) {
+            return false;
+        }
+
+        const std::uint64_t aOverGcd = a / std::gcd(a, b);
+
+        if (aOverGcd > limit / b) {
+            return false;
+        }
+
+        lcm = aOverGcd * b;
+        return true;
+    }
+
+private:
+    static bool bothChainsInUse(const DeviceUSRPParams *params, bool rx, int channel);
+    static bool holdTwoChainClock(DeviceUSRPParams *params, bool rx, int channel, double sampleRate, QString& error);
+    static double clockRateFor(double sampleRate, double minClockRate, double maxClockRate);
+    static void restoreTxBandwidth(DeviceUSRPParams *params, int channel, double previous);
+    static void releaseTwoChainClock(DeviceUSRPParams *params);
+    static void copyTxCalToSharedLO(DeviceUSRPParams *params, int channel);
+    static bool txRatesConflict(DeviceUSRPParams *params, bool rx, int channel, double sampleRate, QString& error);
+    static bool manualClockConflict(DeviceUSRPParams *params, bool rx, int channel, double sampleRate, QString& error);
+
+public:
     /** Timeout for recv() and send(), in seconds */
     static constexpr double m_streamTimeout = 0.5;
 };

@@ -55,7 +55,9 @@ USRPOutput::USRPOutput(DeviceAPI *deviceAPI) :
     m_deviceDescription("USRPOutput"),
     m_running(false),
     m_channelAcquired(false),
-    m_bufSamples(0)
+    m_bufSamples(0),
+    m_startGeneration(0),
+    m_appliedClockRate(0)
 {
     m_deviceAPI->setNbSinkStreams(1);
     m_sampleSourceFifo.resize(SampleSourceFifo::getSizePolicy(m_settings.m_devSampleRate));
@@ -437,6 +439,16 @@ bool USRPOutput::acquireChannel(const USRPOutputSettings& settings)
         {
             uhd::usrp::multi_usrp::sptr usrp = m_deviceShared.m_deviceParams->getDevice();
 
+            // If a buddy uses the other channel, both chains will be in use, which limits the sample rates
+            // (See DeviceUSRP::twoChainRateLimit). Refuse to start, with the reason shown, rather than corrupt samples
+            QString error;
+
+            if (!DeviceUSRP::prepareStream(m_deviceShared.m_deviceParams, false, m_deviceShared.m_channel, settings.m_devSampleRate, error))
+            {
+                m_deviceAPI->getDeviceEngineInputMessageQueue()->push(new DSPGenerationError(error));
+                throw std::runtime_error(error.toStdString());
+            }
+
             // Apply settings before creating stream
             // However, don't set LPF to <10MHz at this stage, otherwise there is massive TX LO leakage
             // Actual settings are reported back to handleMessage, which forwards them to buddies and GUI
@@ -458,6 +470,8 @@ bool USRPOutput::acquireChannel(const USRPOutputSettings& settings)
             stream_args.channels = channel_nums;
 
             m_streamId = usrp->get_tx_stream(stream_args);
+            DeviceUSRP::streamCreated(m_deviceShared.m_deviceParams, false, m_deviceShared.m_channel);
+            DeviceUSRP::txCalibrated(m_deviceShared.m_deviceParams, m_deviceShared.m_channel); // with the filter opened above
 
             // Match our transmit buffer size to what UHD uses
             m_bufSamples = m_streamId->get_max_num_samps();
@@ -466,7 +480,7 @@ bool USRPOutput::acquireChannel(const USRPOutputSettings& settings)
             DeviceUSRP::waitForLock(usrp, QString::fromStdString(usrp->get_clock_source(0)), m_deviceShared.m_channel, false);
 
             // Now we can set desired bandwidth
-            usrp->set_tx_bandwidth(settings.m_lpfBW, m_deviceShared.m_channel);
+            DeviceUSRP::setBandwidth(m_deviceShared.m_deviceParams, false, m_deviceShared.m_channel, settings.m_lpfBW);
         }
         catch (std::exception& e)
         {
@@ -475,6 +489,10 @@ bool USRPOutput::acquireChannel(const USRPOutputSettings& settings)
 
         // Can't run without a stream
         success = m_streamId != nullptr;
+
+        if (!success) {
+            DeviceUSRP::streamNotCreated(m_deviceShared.m_deviceParams);
+        }
     }
 
     resumeTxBuddies();
@@ -497,7 +515,12 @@ void USRPOutput::releaseChannel()
     suspendTxBuddies();
 
     // destroy the stream
+    const bool hadStream = m_streamId != nullptr;
     m_streamId = nullptr;
+
+    if (hadStream) {
+        DeviceUSRP::streamDestroyed(m_deviceShared.m_deviceParams, false, m_deviceShared.m_channel);
+    }
 
     resumeTxBuddies();
     resumeRxBuddies();
@@ -535,6 +558,7 @@ bool USRPOutput::start()
     // being acquired are queued to it, to be applied once start() has returned.
     USRPOutputThread *thread = new USRPOutputThread(m_deviceShared.m_deviceParams, m_deviceShared.m_channel,
         &m_sampleSourceFifo, getInputMessageQueue());
+    thread->setGeneration(++m_startGeneration);
     // Publish the thread and take a copy of the settings atomically with respect to applySettings, so
     // settings changed in the GUI thread while the channel is being acquired are either in the copy or
     // queued to the thread, to be applied once start() has returned
@@ -562,6 +586,8 @@ bool USRPOutput::start()
         thread->setStream(m_streamId, m_bufSamples);
     }
     thread->setLog2Interpolation(settings.m_log2SoftInterp);
+    m_deviceShared.m_deviceParams->m_streamFailed = false; // A stream works again
+    m_deviceShared.m_deviceParams->m_deviceGone = false;
 
     // Size FIFO for the sample rate, in case a resize was lost when stopping.
     // This is safe here, as we are in the device engine thread (the FIFO writer) and streaming (the reader) hasn't started.
@@ -591,7 +617,30 @@ bool USRPOutput::start()
 void USRPOutput::stop()
 {
     QMutexLocker mutexLocker(&m_mutex);
+    stopLocked();
+}
 
+// Stop only if the running thread is the one of this start (generation): checked under m_mutex, so that a stop and
+// a new start can't come in between. Returns whether it stopped
+bool USRPOutput::stopIfGeneration(quint64 generation)
+{
+    QMutexLocker mutexLocker(&m_mutex);
+
+    {
+        QMutexLocker threadLocker(&m_threadMutex);
+
+        if (!m_usrpOutputThread || (m_usrpOutputThread->getGeneration() != generation)) {
+            return false;
+        }
+    }
+
+    stopLocked();
+    return true;
+}
+
+// m_mutex must be held
+void USRPOutput::stopLocked()
+{
     if (!m_running) {
         return;
     }
@@ -673,7 +722,8 @@ void USRPOutput::reapplyLostGPIO(USRPOutputThread *thread)
         delete message;
     }
 
-    if (gpioLost)
+    // Not when the device is gone (unplugged): any call to the device may abort the process in UHD then
+    if (gpioLost && !m_deviceShared.m_deviceParams->m_deviceGone)
     {
         // Read the settings when this is handled in the GUI thread, rather than now, so settings changes queued
         // to the GUI thread before this (E.g. from the web API) aren't overwritten with older values
@@ -920,9 +970,22 @@ bool USRPOutput::handleMessage(const Message& message)
             }
 
             // Result of our own settings change, so the device has changed and buddies need to be informed,
-            // even if the rate is as we requested, as buddies won't have been informed when we weren't running
-            if (report.getForwardToBuddies()) {
+            // even if the rate is as we requested, as buddies won't have been informed when we weren't running.
+            // Our thread re-applied the bandwidth after it. A read-back after a buddy's change may be the
+            // first to show a new master clock rate: then re-apply it, whichever report shows it first
+            if (report.getForwardToBuddies())
+            {
+                m_appliedClockRate = masterClockRate;
                 forwardChangeAllDSP();
+
+                // Why our rate change was refused (the rate shown goes back to the one the device has), or clear it
+                if (getMessageQueueToGUI()) {
+                    getMessageQueueToGUI()->push(DeviceUSRPShared::MsgReportSampleRateError::create(report.getSampleRateError()));
+                }
+            }
+            else
+            {
+                reapplyAfterClockChange(masterClockRate);
             }
         }
 
@@ -935,13 +998,12 @@ bool USRPOutput::handleMessage(const Message& message)
         uhd::usrp::multi_usrp::sptr device = m_deviceShared.m_deviceParams ? m_deviceShared.m_deviceParams->getDevice() : nullptr;
         int devSampleRate = m_settings.m_devSampleRate;
 
-        // Tx buddy changed settings. Only copy them if the buddy's channel shares our LO (E.g. B210),
-        // not if it has an independent front-end (E.g. X310 with two daughterboards)
-        if (!report.getRxElseTx() && DeviceUSRP::channelsShareLO(device, false, report.getChannel(), m_deviceShared.m_channel))
-        {
-            m_settings.m_devSampleRate   = report.getDevSampleRate();
-            m_settings.m_centerFrequency = report.getCenterFrequency();
-            m_settings.m_loOffset        = report.getLOOffset();
+        // Tx buddy changed settings. If the buddy's channel shares our LO (E.g. B210), not if it has an independent
+        // front-end (E.g. X310 with two daughterboards), the LO moved: our centre frequency is the new LO frequency
+        // less our own LO offset. The sample rate and LO offset are our own: each channel has its own DUC,
+        // which sets them (a master clock rate change that coerces our rate is read back below)
+        if (!report.getRxElseTx() && DeviceUSRP::channelsShareLO(device, false, report.getChannel(), m_deviceShared.m_channel)) {
+            m_settings.m_centerFrequency = (qint64) report.getCenterFrequency() + report.getLOOffset() - m_settings.m_loOffset;
         }
         // Master clock rate is common between all buddies
         int masterClockRate = report.getMasterClockRate();
@@ -953,6 +1015,8 @@ bool USRPOutput::handleMessage(const Message& message)
         if (m_settings.m_devSampleRate != devSampleRate) {
             resizeSampleSourceFifo(m_settings.m_devSampleRate, m_settings.m_log2SoftInterp);
         }
+
+        reapplyAfterClockChange(masterClockRate);
 
         // A buddy changing the master clock rate may have changed our sample rate, so have the device
         // engine thread read back the actual rate, which will be reported via MsgReportDeviceSettings
@@ -984,13 +1048,28 @@ bool USRPOutput::handleMessage(const Message& message)
 
         return true;
     }
+    else if (DeviceUSRPShared::MsgStreamFailed::match(message))
+    {
+        // From our thread, whose stream stopped on an error: release the stream and its channel first, as from the
+        // error state the engine doesn't call stop() (Stop goes straight to idle and Start would find us still
+        // running, without a stream), then put the device in error, showing why.
+        // Only for the thread of the current start: an error queued by a thread replaced since is stale
+        const auto& failure = static_cast<const DeviceUSRPShared::MsgStreamFailed&>(message);
+
+        if (stopIfGeneration(failure.getGeneration()))
+        {
+            m_deviceAPI->getDeviceEngineInputMessageQueue()->push(new DSPGenerationError(failure.getErrorMessage()));
+        }
+
+        return true;
+    }
     else if (MsgGetDeviceInfo::match(message))
     {
         // Reading a sensor is quick, so do it here, but don't block the GUI thread
         // if the device is being configured in a device engine thread
         DeviceUSRPParams *deviceParams = m_deviceShared.m_deviceParams;
 
-        if (deviceParams && deviceParams->getDevice() && deviceParams->m_mutex.tryLock())
+        if (deviceParams && deviceParams->getDevice() && !deviceParams->m_streamFailed && deviceParams->m_mutex.tryLock())
         {
             double temperature = 0.0;
             bool temperatureValid = DeviceUSRP::getTemperature(deviceParams->getDevice(), false, m_deviceShared.m_channel, temperature);
@@ -1017,7 +1096,8 @@ bool USRPOutput::handleMessage(const Message& message)
                         true, // success
                         active,
                         underflows,
-                        droppedPackets
+                        droppedPackets,
+                        DeviceUSRP::txRateFixed(m_deviceShared.m_deviceParams, m_deviceShared.m_channel)
                         );
                 m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
             }
@@ -1126,19 +1206,31 @@ bool USRPOutput::applySettings(const USRPOutputSettings& settings, const QList<Q
         }
         else
         {
-            QTimer::singleShot(100, this, [this]() {
-                m_inputMessageQueue.push(MsgConfigureUSRP::create(m_settings, QList<QString>{"gpioDir", "gpioPins"}, false));
-            });
+            retryGPIO(settingsKeys, force);
         }
     }
 
-    if (settingsKeys.contains("useReverseAPI"))
+    if (settings.m_useReverseAPI)
     {
         bool fullUpdate = (settingsKeys.contains("useReverseAPI") && settings.m_useReverseAPI) ||
             settingsKeys.contains("reverseAPIAddress") ||
             settingsKeys.contains("reverseAPIPort") ||
             settingsKeys.contains("reverseAPIDeviceIndex");
-        webapiReverseSendSettings(settingsKeys, settings, fullUpdate || force);
+
+        if (fullUpdate || force)
+        {
+            webapiReverseSendSettings(settingsKeys, settings, true);
+        }
+        else
+        {
+            // Only values that change: two instances that send to each other then stop after one exchange,
+            // as the update coming back changes nothing
+            const QList<QString> changedKeys = changedSettingsKeys(settingsKeys, settings);
+
+            if (!changedKeys.isEmpty()) {
+                webapiReverseSendSettings(changedKeys, settings, false);
+            }
+        }
     }
 
     if (force) {
@@ -1501,6 +1593,109 @@ void USRPOutput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response
     response.getUsrpOutputReport()->setStreamActive(active ? 1 : 0);
     response.getUsrpOutputReport()->setUnderrunCount(underflows);
     response.getUsrpOutputReport()->setDroppedPacketsCount(droppedPackets);
+}
+
+// GPIO settings couldn't be applied while stopped, as a buddy was configuring the device: try again later, as they
+// were requested. A forced update (all settings) still leaves the GPIO alone while a buddy has a stream, explicitly
+// changed GPIO settings are applied (See applyDeviceSettings). Not needed once started: the thread applies them
+void USRPOutput::retryGPIO(const QList<QString>& settingsKeys, bool force)
+{
+    QList<QString> gpioKeys;
+
+    for (const QString& key : {QString("gpioDir"), QString("gpioPins")})
+    {
+        if (settingsKeys.contains(key)) {
+            gpioKeys.append(key);
+        }
+    }
+
+    QTimer::singleShot(100, this, [this, gpioKeys, force]() {
+        USRPOutputSettings settings;
+        {
+            QMutexLocker settingsLocker(&m_settingsMutex);
+            settings = m_settings;
+        }
+
+        {
+            QMutexLocker threadLocker(&m_threadMutex);
+
+            // Started meanwhile: its forced apply leaves the GPIO alone while a buddy has a stream, so the thread
+            // applies explicitly changed ones (a forced update alone is what the start did already)
+            if (m_usrpOutputThread)
+            {
+                if (!gpioKeys.isEmpty()) {
+                    m_usrpOutputThread->getInputMessageQueue()->push(MsgConfigureUSRP::create(settings, gpioKeys, false));
+                }
+
+                return;
+            }
+        }
+
+        DeviceUSRPParams *deviceParams = m_deviceShared.m_deviceParams;
+
+        if (!deviceParams) {
+            return;
+        }
+
+        if (deviceParams->m_mutex.tryLock())
+        {
+            USRPOutputThread::applyDeviceSettings(deviceParams, m_deviceShared.m_channel, settings, gpioKeys, force, false, false, nullptr);
+            deviceParams->m_mutex.unlock();
+        }
+        else
+        {
+            retryGPIO(gpioKeys, force);
+        }
+    });
+}
+
+// On AD936x devices (B2xx), a master clock rate change reconfigures the chip: UHD resets the analog bandwidth
+// (it restores the Tx gain), as after our own rate change, where the thread re-applies it. Do the same when a buddy
+// changed it: once per clock rate the device settings weren't applied for, whichever report shows it.
+// m_settingsMutex must be held
+void USRPOutput::reapplyAfterClockChange(int masterClockRate)
+{
+    if ((masterClockRate <= 0) || (masterClockRate == m_appliedClockRate)) {
+        return;
+    }
+
+    QMutexLocker threadLocker(&m_threadMutex);
+
+    if (m_usrpOutputThread)
+    {
+        QList<QString> keys = {"lpfBW"};
+        m_usrpOutputThread->getInputMessageQueue()->push(MsgConfigureUSRP::create(m_settings, keys, false));
+        m_appliedClockRate = masterClockRate;
+    }
+}
+
+// Keys whose value in settings differs from the current settings, compared in their web API form. A key that has
+// no web API form counts as changed
+QList<QString> USRPOutput::changedSettingsKeys(const QList<QString>& settingsKeys, const USRPOutputSettings& settings) const
+{
+    SWGSDRangel::SWGDeviceSettings current;
+    SWGSDRangel::SWGDeviceSettings updated;
+    current.setUsrpOutputSettings(new SWGSDRangel::SWGUSRPOutputSettings());
+    updated.setUsrpOutputSettings(new SWGSDRangel::SWGUSRPOutputSettings());
+    {
+        QMutexLocker settingsLocker(&m_settingsMutex);
+        webapiFormatDeviceSettings(current, m_settings);
+    }
+    webapiFormatDeviceSettings(updated, settings);
+    QJsonObject *currentJson = current.getUsrpOutputSettings()->asJsonObject();
+    QJsonObject *updatedJson = updated.getUsrpOutputSettings()->asJsonObject();
+    QList<QString> changedKeys;
+
+    for (const QString& key : settingsKeys)
+    {
+        if (!currentJson->contains(key) || !updatedJson->contains(key) || (currentJson->value(key) != updatedJson->value(key))) {
+            changedKeys.append(key);
+        }
+    }
+
+    delete currentJson;
+    delete updatedJson;
+    return changedKeys;
 }
 
 void USRPOutput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const USRPOutputSettings& settings, bool force)

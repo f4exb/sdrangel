@@ -36,6 +36,8 @@ SWGRemoteTCPInputReport::SWGRemoteTCPInputReport() {
     m_longitude_isSet = false;
     altitude = 0.0f;
     m_altitude_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 SWGRemoteTCPInputReport::~SWGRemoteTCPInputReport() {
@@ -52,10 +54,13 @@ SWGRemoteTCPInputReport::init() {
     m_longitude_isSet = false;
     altitude = 0.0f;
     m_altitude_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 void
 SWGRemoteTCPInputReport::cleanup() {
+
 
 
 
@@ -80,6 +85,8 @@ SWGRemoteTCPInputReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&longitude, pJson["longitude"], "float", "");
     
     ::SWGSDRangel::setValue(&altitude, pJson["altitude"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
     
 }
 
@@ -108,6 +115,9 @@ SWGRemoteTCPInputReport::asJsonObject() {
     }
     if(m_altitude_isSet){
         obj->insert("altitude", QJsonValue(altitude));
+    }
+    if(m_replay_buffer_bytes_isSet){
+        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
     }
 
     return obj;
@@ -153,6 +163,16 @@ SWGRemoteTCPInputReport::setAltitude(float altitude) {
     this->m_altitude_isSet = true;
 }
 
+qint64
+SWGRemoteTCPInputReport::getReplayBufferBytes() {
+    return replay_buffer_bytes;
+}
+void
+SWGRemoteTCPInputReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
+    this->replay_buffer_bytes = replay_buffer_bytes;
+    this->m_replay_buffer_bytes_isSet = true;
+}
+
 
 bool
 SWGRemoteTCPInputReport::isSet(){
@@ -168,6 +188,9 @@ SWGRemoteTCPInputReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_altitude_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_buffer_bytes_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

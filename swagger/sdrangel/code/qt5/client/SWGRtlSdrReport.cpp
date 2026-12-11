@@ -32,6 +32,8 @@ SWGRtlSdrReport::SWGRtlSdrReport() {
     m_gains_isSet = false;
     tuner_type = nullptr;
     m_tuner_type_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 SWGRtlSdrReport::~SWGRtlSdrReport() {
@@ -44,6 +46,8 @@ SWGRtlSdrReport::init() {
     m_gains_isSet = false;
     tuner_type = new QString("");
     m_tuner_type_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 void
@@ -58,6 +62,7 @@ SWGRtlSdrReport::cleanup() {
     if(tuner_type != nullptr) { 
         delete tuner_type;
     }
+
 }
 
 SWGRtlSdrReport*
@@ -74,6 +79,8 @@ SWGRtlSdrReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&gains, pJson["gains"], "QList", "SWGGain");
     ::SWGSDRangel::setValue(&tuner_type, pJson["tunerType"], "QString", "QString");
+    
+    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
     
 }
 
@@ -96,6 +103,9 @@ SWGRtlSdrReport::asJsonObject() {
     }
     if(tuner_type != nullptr && *tuner_type != QString("")){
         toJsonValue(QString("tunerType"), tuner_type, obj, QString("QString"));
+    }
+    if(m_replay_buffer_bytes_isSet){
+        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
     }
 
     return obj;
@@ -121,6 +131,16 @@ SWGRtlSdrReport::setTunerType(QString* tuner_type) {
     this->m_tuner_type_isSet = true;
 }
 
+qint64
+SWGRtlSdrReport::getReplayBufferBytes() {
+    return replay_buffer_bytes;
+}
+void
+SWGRtlSdrReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
+    this->replay_buffer_bytes = replay_buffer_bytes;
+    this->m_replay_buffer_bytes_isSet = true;
+}
+
 
 bool
 SWGRtlSdrReport::isSet(){
@@ -130,6 +150,9 @@ SWGRtlSdrReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(tuner_type && *tuner_type != QString("")){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_buffer_bytes_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

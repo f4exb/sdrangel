@@ -121,6 +121,7 @@ public:
         bool getClockSourceValid() const { return m_clockSourceValid; }
         const QString& getClockSource() const { return m_clockSource; }
         bool getForwardToBuddies() const { return m_forwardToBuddies; }
+        const QString& getSampleRateError() const { return m_sampleRateError; }
 
         static MsgReportDeviceSettings* create(
                 bool sampleRateValid,
@@ -128,7 +129,8 @@ public:
                 double masterClockRate,
                 bool clockSourceValid,
                 const QString& clockSource,
-                bool forwardToBuddies)
+                bool forwardToBuddies,
+                const QString& sampleRateError = QString())
         {
             return new MsgReportDeviceSettings(
                     sampleRateValid,
@@ -136,7 +138,8 @@ public:
                     masterClockRate,
                     clockSourceValid,
                     clockSource,
-                    forwardToBuddies);
+                    forwardToBuddies,
+                    sampleRateError);
         }
 
     private:
@@ -146,6 +149,7 @@ public:
         bool    m_clockSourceValid;     //!< m_clockSource is valid
         QString m_clockSource;          //!< Actual clock source
         bool    m_forwardToBuddies;     //!< Result of our own settings change, so buddies need to be informed
+        QString m_sampleRateError;      //!< Why the requested sample rate wasn't set (empty if it was, or wasn't changed)
 
         MsgReportDeviceSettings(
                 bool sampleRateValid,
@@ -153,14 +157,39 @@ public:
                 double masterClockRate,
                 bool clockSourceValid,
                 const QString& clockSource,
-                bool forwardToBuddies) :
+                bool forwardToBuddies,
+                const QString& sampleRateError) :
             Message(),
             m_sampleRateValid(sampleRateValid),
             m_sampleRate(sampleRate),
             m_masterClockRate(masterClockRate),
             m_clockSourceValid(clockSourceValid),
             m_clockSource(clockSource),
-            m_forwardToBuddies(forwardToBuddies)
+            m_forwardToBuddies(forwardToBuddies),
+            m_sampleRateError(sampleRateError)
+        { }
+    };
+
+    /**
+     * To the GUI: why the last sample rate change was refused (E.g. refused while both chains run), shown in the
+     * device's status line. Empty when a rate was set: clears it
+     */
+    class DEVICES_API MsgReportSampleRateError : public Message {
+        MESSAGE_CLASS_DECLARATION
+
+    public:
+        const QString& getError() const { return m_error; }
+
+        static MsgReportSampleRateError* create(const QString& error) {
+            return new MsgReportSampleRateError(error);
+        }
+
+    private:
+        QString m_error;
+
+        explicit MsgReportSampleRateError(const QString& error) :
+            Message(),
+            m_error(error)
         { }
     };
 
@@ -223,6 +252,33 @@ public:
             Message(),
             m_temperatureValid(temperatureValid),
             m_temperature(temperature)
+        { }
+    };
+
+    /**
+     * From a streaming thread to its input or output: the stream stopped on an error (E.g. the device was unplugged).
+     * generation identifies the start the thread was created for, so an error queued by a thread that has since
+     * been replaced is ignored, whatever buddies did in between.
+     */
+    class DEVICES_API MsgStreamFailed : public Message {
+        MESSAGE_CLASS_DECLARATION
+
+    public:
+        quint64 getGeneration() const { return m_generation; }
+        const QString& getErrorMessage() const { return m_errorMessage; }
+
+        static MsgStreamFailed* create(quint64 generation, const QString& errorMessage) {
+            return new MsgStreamFailed(generation, errorMessage);
+        }
+
+    private:
+        quint64 m_generation;
+        QString m_errorMessage;
+
+        MsgStreamFailed(quint64 generation, const QString& errorMessage) :
+            Message(),
+            m_generation(generation),
+            m_errorMessage(errorMessage)
         { }
     };
 

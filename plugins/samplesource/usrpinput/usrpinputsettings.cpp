@@ -45,7 +45,7 @@ void USRPInputSettings::resetToDefaults()
     m_transverterMode = false;
     m_transverterDeltaFrequency = 0;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
     m_gpioDir = 0;
@@ -130,7 +130,7 @@ bool USRPInputSettings::deserialize(const QByteArray& data)
         m_reverseAPIDeviceIndex = uintval > 99 ? 99 : uintval;
         d.readS32(16, &m_loOffset, 0);
         d.readFloat(17, &m_replayOffset, 0.0f);
-        d.readFloat(18, &m_replayLength, 20.0f);
+        d.readFloat(18, &m_replayLength, 0.0f);
         d.readFloat(19, &m_replayStep, 5.0f);
         d.readBool(20, &m_replayLoop, false);
         d.readU32(21, &uintval, 0);

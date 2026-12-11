@@ -725,7 +725,7 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * (float) m_settings.m_devSampleRate)) * 2);
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -783,13 +783,22 @@ int RTLSDRInput::webapiSettingsPutPatch(
     // The GUI message and the API response must carry the same values the backend will use, or
     // the displayed sample rate disagrees with the one actually in effect.
     settings.normalise();
+    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
+    QStringList settingsKeys = deviceSettingsKeys;
 
-    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
+    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    {
+        if (!settingsKeys.contains(key)) {
+            settingsKeys.append(key);
+        }
+    }
+
+    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -856,6 +865,18 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("biasTee")) {
         settings.m_biasTee = response.getRtlSdrSettings()->getBiasTee() != 0;
     }
+    if (deviceSettingsKeys.contains("replayOffset")) {
+        settings.m_replayOffset = std::max(0.0f, response.getRtlSdrSettings()->getReplayOffset());
+    }
+    if (deviceSettingsKeys.contains("replayLength")) {
+        settings.m_replayLength = response.getRtlSdrSettings()->getReplayLength();
+    }
+    if (deviceSettingsKeys.contains("replayStep")) {
+        settings.m_replayStep = response.getRtlSdrSettings()->getReplayStep();
+    }
+    if (deviceSettingsKeys.contains("replayLoop")) {
+        settings.m_replayLoop = response.getRtlSdrSettings()->getReplayLoop() != 0;
+    }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getRtlSdrSettings()->getUseReverseApi() != 0;
     }
@@ -895,6 +916,10 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getRtlSdrSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getRtlSdrSettings()->setRfBandwidth(settings.m_rfBandwidth);
+    response.getRtlSdrSettings()->setReplayOffset(settings.m_replayOffset);
+    response.getRtlSdrSettings()->setReplayLength(settings.m_replayLength);
+    response.getRtlSdrSettings()->setReplayStep(settings.m_replayStep);
+    response.getRtlSdrSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
 
     response.getRtlSdrSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
@@ -949,6 +974,7 @@ int RTLSDRInput::webapiReportGet(
 
 void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response) const
 {
+    response.getRtlSdrReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
     response.getRtlSdrReport()->setGains(new QList<SWGSDRangel::SWGGain*>);
 
     for (auto it = getGains().begin(); it != getGains().end(); ++it)
@@ -1028,6 +1054,18 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     }
     if (deviceSettingsKeys.contains("biasTee") || force) {
         swgRtlSdrSettings->setBiasTee(settings.m_biasTee ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("replayOffset") || force) {
+        swgRtlSdrSettings->setReplayOffset(settings.m_replayOffset);
+    }
+    if (deviceSettingsKeys.contains("replayLength") || force) {
+        swgRtlSdrSettings->setReplayLength(settings.m_replayLength);
+    }
+    if (deviceSettingsKeys.contains("replayStep") || force) {
+        swgRtlSdrSettings->setReplayStep(settings.m_replayStep);
+    }
+    if (deviceSettingsKeys.contains("replayLoop") || force) {
+        swgRtlSdrSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     }
 
     QString channelSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")

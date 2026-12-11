@@ -48,7 +48,7 @@ void AirspyHFSettings::resetToDefaults()
 	m_dcBlock = false;
 	m_iqCorrection = false;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
 }
@@ -128,7 +128,7 @@ bool AirspyHFSettings::deserialize(const QByteArray& data)
 		d.readBool(20, &m_iqCorrection, false);
         d.readBool(21, &m_iqOrder, true);
         d.readFloat(22, &m_replayOffset, 0.0f);
-        d.readFloat(23, &m_replayLength, 20.0f);
+        d.readFloat(23, &m_replayLength, 0.0f);
         d.readFloat(24, &m_replayStep, 5.0f);
         d.readBool(25, &m_replayLoop, false);
         d.readString(26, &m_title, "AirspyHF");

@@ -80,6 +80,9 @@ public:
     qint32 getGpioPins();
     void setGpioPins(qint32 gpio_pins);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
@@ -122,6 +125,9 @@ private:
 
     qint32 gpio_pins;
     bool m_gpio_pins_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

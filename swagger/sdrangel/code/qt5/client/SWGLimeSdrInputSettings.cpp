@@ -80,6 +80,14 @@ SWGLimeSdrInputSettings::SWGLimeSdrInputSettings() {
     m_gpio_dir_isSet = false;
     gpio_pins = 0;
     m_gpio_pins_isSet = false;
+    replay_offset = 0.0f;
+    m_replay_offset_isSet = false;
+    replay_length = 0.0f;
+    m_replay_length_isSet = false;
+    replay_step = 0.0f;
+    m_replay_step_isSet = false;
+    replay_loop = 0;
+    m_replay_loop_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = nullptr;
@@ -148,6 +156,14 @@ SWGLimeSdrInputSettings::init() {
     m_gpio_dir_isSet = false;
     gpio_pins = 0;
     m_gpio_pins_isSet = false;
+    replay_offset = 0.0f;
+    m_replay_offset_isSet = false;
+    replay_length = 0.0f;
+    m_replay_length_isSet = false;
+    replay_step = 0.0f;
+    m_replay_step_isSet = false;
+    replay_loop = 0;
+    m_replay_loop_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = new QString("");
@@ -163,6 +179,10 @@ SWGLimeSdrInputSettings::cleanup() {
     if(title != nullptr) { 
         delete title;
     }
+
+
+
+
 
 
 
@@ -258,6 +278,14 @@ SWGLimeSdrInputSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&gpio_dir, pJson["gpioDir"], "qint32", "");
     
     ::SWGSDRangel::setValue(&gpio_pins, pJson["gpioPins"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&replay_offset, pJson["replayOffset"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_length, pJson["replayLength"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_step, pJson["replayStep"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_loop, pJson["replayLoop"], "qint32", "");
     
     ::SWGSDRangel::setValue(&use_reverse_api, pJson["useReverseAPI"], "qint32", "");
     
@@ -360,6 +388,18 @@ SWGLimeSdrInputSettings::asJsonObject() {
     }
     if(m_gpio_pins_isSet){
         obj->insert("gpioPins", QJsonValue(gpio_pins));
+    }
+    if(m_replay_offset_isSet){
+        obj->insert("replayOffset", QJsonValue(replay_offset));
+    }
+    if(m_replay_length_isSet){
+        obj->insert("replayLength", QJsonValue(replay_length));
+    }
+    if(m_replay_step_isSet){
+        obj->insert("replayStep", QJsonValue(replay_step));
+    }
+    if(m_replay_loop_isSet){
+        obj->insert("replayLoop", QJsonValue(replay_loop));
     }
     if(m_use_reverse_api_isSet){
         obj->insert("useReverseAPI", QJsonValue(use_reverse_api));
@@ -637,6 +677,46 @@ SWGLimeSdrInputSettings::setGpioPins(qint32 gpio_pins) {
     this->m_gpio_pins_isSet = true;
 }
 
+float
+SWGLimeSdrInputSettings::getReplayOffset() {
+    return replay_offset;
+}
+void
+SWGLimeSdrInputSettings::setReplayOffset(float replay_offset) {
+    this->replay_offset = replay_offset;
+    this->m_replay_offset_isSet = true;
+}
+
+float
+SWGLimeSdrInputSettings::getReplayLength() {
+    return replay_length;
+}
+void
+SWGLimeSdrInputSettings::setReplayLength(float replay_length) {
+    this->replay_length = replay_length;
+    this->m_replay_length_isSet = true;
+}
+
+float
+SWGLimeSdrInputSettings::getReplayStep() {
+    return replay_step;
+}
+void
+SWGLimeSdrInputSettings::setReplayStep(float replay_step) {
+    this->replay_step = replay_step;
+    this->m_replay_step_isSet = true;
+}
+
+qint32
+SWGLimeSdrInputSettings::getReplayLoop() {
+    return replay_loop;
+}
+void
+SWGLimeSdrInputSettings::setReplayLoop(qint32 replay_loop) {
+    this->replay_loop = replay_loop;
+    this->m_replay_loop_isSet = true;
+}
+
 qint32
 SWGLimeSdrInputSettings::getUseReverseApi() {
     return use_reverse_api;
@@ -758,6 +838,18 @@ SWGLimeSdrInputSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_gpio_pins_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_offset_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_length_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_step_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_loop_isSet){
             isObjectUpdated = true; break;
         }
         if(m_use_reverse_api_isSet){

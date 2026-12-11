@@ -96,6 +96,18 @@ public:
     qint32 getBiasTee();
     void setBiasTee(qint32 bias_tee);
 
+    float getReplayOffset();
+    void setReplayOffset(float replay_offset);
+
+    float getReplayLength();
+    void setReplayLength(float replay_length);
+
+    float getReplayStep();
+    void setReplayStep(float replay_step);
+
+    qint32 getReplayLoop();
+    void setReplayLoop(qint32 replay_loop);
+
     qint32 getUseReverseApi();
     void setUseReverseApi(qint32 use_reverse_api);
 
@@ -165,6 +177,18 @@ private:
 
     qint32 bias_tee;
     bool m_bias_tee_isSet;
+
+    float replay_offset;
+    bool m_replay_offset_isSet;
+
+    float replay_length;
+    bool m_replay_length_isSet;
+
+    float replay_step;
+    bool m_replay_step_isSet;
+
+    qint32 replay_loop;
+    bool m_replay_loop_isSet;
 
     qint32 use_reverse_api;
     bool m_use_reverse_api_isSet;

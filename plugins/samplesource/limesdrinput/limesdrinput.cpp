@@ -1285,7 +1285,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * m_settings.m_devSampleRate)) * 2);
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -1520,6 +1520,14 @@ int LimeSDRInput::webapiSettingsPutPatch(
         settingsKeys.append("hardDecimAuto");
     }
 
+    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
+    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    {
+        if (!settingsKeys.contains(key)) {
+            settingsKeys.append(key);
+        }
+    }
+
     MsgConfigureLimeSDR *msg = MsgConfigureLimeSDR::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
@@ -1616,6 +1624,18 @@ void LimeSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("gpioPins")) {
         settings.m_gpioPins = response.getLimeSdrInputSettings()->getGpioPins() & 0xFF;
     }
+    if (deviceSettingsKeys.contains("replayOffset")) {
+        settings.m_replayOffset = std::max(0.0f, response.getLimeSdrInputSettings()->getReplayOffset());
+    }
+    if (deviceSettingsKeys.contains("replayLength")) {
+        settings.m_replayLength = response.getLimeSdrInputSettings()->getReplayLength();
+    }
+    if (deviceSettingsKeys.contains("replayStep")) {
+        settings.m_replayStep = response.getLimeSdrInputSettings()->getReplayStep();
+    }
+    if (deviceSettingsKeys.contains("replayLoop")) {
+        settings.m_replayLoop = response.getLimeSdrInputSettings()->getReplayLoop() != 0;
+    }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getLimeSdrInputSettings()->getUseReverseApi() != 0;
     }
@@ -1663,6 +1683,10 @@ void LimeSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& re
     response.getLimeSdrInputSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getLimeSdrInputSettings()->setGpioDir(settings.m_gpioDir);
     response.getLimeSdrInputSettings()->setGpioPins(settings.m_gpioPins);
+    response.getLimeSdrInputSettings()->setReplayOffset(settings.m_replayOffset);
+    response.getLimeSdrInputSettings()->setReplayLength(settings.m_replayLength);
+    response.getLimeSdrInputSettings()->setReplayStep(settings.m_replayStep);
+    response.getLimeSdrInputSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     response.getLimeSdrInputSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
     if (response.getLimeSdrInputSettings()->getReverseApiAddress()) {
@@ -1762,6 +1786,7 @@ void LimeSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& respon
 
     response.getLimeSdrInputReport()->setGpioDir(gpioDir);
     response.getLimeSdrInputReport()->setGpioPins(gpioPins);
+    response.getLimeSdrInputReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
 }
 
 void LimeSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const LimeSDRInputSettings& settings, bool force)
@@ -1852,6 +1877,18 @@ void LimeSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSetting
     }
     if (deviceSettingsKeys.contains("gpioPins") || force) {
         swgLimeSdrInputSettings->setGpioPins(settings.m_gpioPins & 0xFF);
+    }
+    if (deviceSettingsKeys.contains("replayOffset") || force) {
+        swgLimeSdrInputSettings->setReplayOffset(settings.m_replayOffset);
+    }
+    if (deviceSettingsKeys.contains("replayLength") || force) {
+        swgLimeSdrInputSettings->setReplayLength(settings.m_replayLength);
+    }
+    if (deviceSettingsKeys.contains("replayStep") || force) {
+        swgLimeSdrInputSettings->setReplayStep(settings.m_replayStep);
+    }
+    if (deviceSettingsKeys.contains("replayLoop") || force) {
+        swgLimeSdrInputSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     }
 
     QString deviceSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")

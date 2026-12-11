@@ -89,7 +89,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_offsetTuning = false;
     m_biasTee = false;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
     m_useReverseAPI = false;
@@ -177,7 +177,7 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readBool(20, &m_iqOrder, true);
         d.readBool(21, &m_biasTee, false);
         d.readFloat(22, &m_replayOffset, 0.0f);
-        d.readFloat(23, &m_replayLength, 20.0f);
+        d.readFloat(23, &m_replayLength, 0.0f);
         d.readFloat(24, &m_replayStep, 5.0f);
         d.readBool(25, &m_replayLoop, false);
         d.readString(26, &m_title, "RTL-SDR");

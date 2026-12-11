@@ -56,7 +56,7 @@ void RemoteTCPInputSettings::resetToDefaults()
     m_reverseAPIPort = 8888;
     m_reverseAPIDeviceIndex = 0;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
     m_squelchEnabled = false;
@@ -159,7 +159,7 @@ bool RemoteTCPInputSettings::deserialize(const QByteArray& data)
         d.readString(25, &m_protocol, "SDRangel");
 
         d.readFloat(26, &m_replayOffset, 0.0f);
-        d.readFloat(27, &m_replayLength, 20.0f);
+        d.readFloat(27, &m_replayLength, 0.0f);
         d.readFloat(28, &m_replayStep, 5.0f);
         d.readBool(29, &m_replayLoop, false);
 

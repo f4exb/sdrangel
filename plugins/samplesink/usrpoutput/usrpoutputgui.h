@@ -61,12 +61,15 @@ private:
     USRPOutputSettings m_settings;
     QList<QString> m_settingsKeys;
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
+    bool m_rateFixed; //!< The sample rate can't change while the other Tx channel runs
     QTimer m_updateTimer;
     QTimer m_statusTimer;
     int m_sampleRate;
     quint64 m_deviceCenterFrequency; //!< Center frequency in device
     int m_lastEngineState;
     bool m_doApplySettings;
+    QList<QString> m_keysBeforeBlock;   //!< Keys to send when blockApplySettings(true) was called
+    bool m_timerActiveBeforeBlock;      //!< Whether a send was pending then
     bool m_forceSettings;
     int m_statusCounter;
     int m_deviceStatusCounter;

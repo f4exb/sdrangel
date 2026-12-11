@@ -34,6 +34,8 @@ SWGSDRPlayV3Report::SWGSDRPlayV3Report() {
     m_bandwidths_isSet = false;
     intermediate_frequencies = nullptr;
     m_intermediate_frequencies_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 SWGSDRPlayV3Report::~SWGSDRPlayV3Report() {
@@ -48,6 +50,8 @@ SWGSDRPlayV3Report::init() {
     m_bandwidths_isSet = false;
     intermediate_frequencies = new QList<SWGFrequency*>();
     m_intermediate_frequencies_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 void
@@ -69,6 +73,7 @@ SWGSDRPlayV3Report::cleanup() {
         }
         delete intermediate_frequencies;
     }
+
 }
 
 SWGSDRPlayV3Report*
@@ -88,6 +93,8 @@ SWGSDRPlayV3Report::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&bandwidths, pJson["bandwidths"], "QList", "SWGBandwidth");
     
     ::SWGSDRangel::setValue(&intermediate_frequencies, pJson["intermediateFrequencies"], "QList", "SWGFrequency");
+    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
+    
 }
 
 QString
@@ -112,6 +119,9 @@ SWGSDRPlayV3Report::asJsonObject() {
     }
     if(intermediate_frequencies && intermediate_frequencies->size() > 0){
         toJsonArray((QList<void*>*)intermediate_frequencies, obj, "intermediateFrequencies", "SWGFrequency");
+    }
+    if(m_replay_buffer_bytes_isSet){
+        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
     }
 
     return obj;
@@ -147,6 +157,16 @@ SWGSDRPlayV3Report::setIntermediateFrequencies(QList<SWGFrequency*>* intermediat
     this->m_intermediate_frequencies_isSet = true;
 }
 
+qint64
+SWGSDRPlayV3Report::getReplayBufferBytes() {
+    return replay_buffer_bytes;
+}
+void
+SWGSDRPlayV3Report::setReplayBufferBytes(qint64 replay_buffer_bytes) {
+    this->replay_buffer_bytes = replay_buffer_bytes;
+    this->m_replay_buffer_bytes_isSet = true;
+}
+
 
 bool
 SWGSDRPlayV3Report::isSet(){
@@ -159,6 +179,9 @@ SWGSDRPlayV3Report::isSet(){
             isObjectUpdated = true; break;
         }
         if(intermediate_frequencies && (intermediate_frequencies->size() > 0)){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_buffer_bytes_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

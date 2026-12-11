@@ -68,6 +68,9 @@ public:
     void getStreamStatus(bool& active, quint32& underflows, quint32& droppedPackets);
     MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
     void detach();
+    /** The start this thread was created for, sent with a stream error (DeviceUSRPShared::MsgStreamFailed) */
+    void setGeneration(quint64 generation) { m_generation = generation; }
+    quint64 getGeneration() const { return m_generation; }
 
     static void applyDeviceSettings(
         DeviceUSRPParams *deviceParams,
@@ -83,12 +86,17 @@ private:
     QMutex m_startWaitMutex;
     QWaitCondition m_startWaiter;
     std::atomic<bool> m_running;
+    std::atomic<bool> m_runStarted;     //!< Set when run() has started: m_running can already be false again if send() failed at once
 
     // Counters are reset in startWork (device engine threads) and read in getStreamStatus (GUI / web API threads)
     std::atomic<quint64> m_packets;
     std::atomic<quint32> m_underflows;
     std::atomic<quint32> m_droppedPackets;
-    QMutex m_asyncMsgMutex;             //!< Serialises recv_async_msg, which is called from different threads
+    std::atomic<bool> m_sending;        //!< Last send() sent samples, and run() still runs: the stream is active
+    std::atomic<bool> m_failed;         //!< This thread's stream stopped on an error
+    quint64 m_generation;
+    quint32 m_shortSends;               //!< send() calls that timed out before sending all samples (run() only)
+    QMutex m_asyncMsgMutex;            //!< Serialises recv_async_msg, which is called from different threads
 
     uhd::tx_streamer::sptr m_stream;
     qint16 *m_buf;
@@ -104,9 +112,12 @@ private:
     MessageQueue *m_reportQueue;        //!< Where to send MsgReportDeviceSettings (USRPOutput's input queue)
     MessageQueue m_inputMessageQueue;   //!< Settings to apply to the device
     QMutex m_configMutex;               //!< Held while applying settings, so detach() can wait for it to complete
+    QMutex m_reportMutex;               //!< Held by run() to report a stream error, and by detach() to set m_detached; never held while waiting
     bool m_detached;                    //!< When set, no longer access device or report queue
 
     void run();
+    void reportFailure(const QString& reason);
+    bool deviceGone() const;
     qint32 callback(qint16* buf, qint32 len);
     void callbackPart(qint16* buf, SampleVector& data, unsigned int iBegin, unsigned int iEnd, unsigned int log2Interp);
     void readBackSampleRate();

@@ -50,6 +50,10 @@ public:
     void setReplayStep(float replayStep);
     float getReplayStep() const { return m_replayStep; }
     QString getTitle() const;
+    // Memory of a replay buffer, e.g. "4916MB"
+    static QString replaySizeText(float replayLength, qint64 bytesPerSecond);
+    // Tooltip of a device panel's replay controls: their use and the buffer length and memory at the current rate
+    static QString replayToolTip(const QString& use, float replayLength, qint64 bytesPerSecond);
 
 private slots:
     void on_titleReset_clicked();

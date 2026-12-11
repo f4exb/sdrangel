@@ -32,15 +32,18 @@ bool DeviceUSRPParams::open(const QString &deviceStr, bool channelNumOnly)
 
         // UHD's default receive buffering for USB devices (B2xx) is only a few ms at high sample rates,
         // which isn't enough to absorb OS scheduling latency (particularly on Windows), resulting in overflows.
-        // So increase it (to ~2MB), unless specified by the user.
+        // So increase it (to ~4MB), unless specified by the user.
         if (deviceStr.contains("type=b200") && !deviceStr.contains("num_recv_frames")) {
             device_args += ",num_recv_frames=256";
         }
 
-        // For USB
-        // The recv_frame_size must be a multiple of 8 bytes and not a multiple of 1024 bytes.
-        // recv_frame_size max is 16360.
-        //m_dev = uhd::usrp::multi_usrp::make(device_args + ",recv_frame_size=16392");
+        // Use UHD's largest USB receive frame (default 8176 bytes): half the USB transfers per second.
+        // With the default, 30 MS/s 16-bit overflows on Windows. Must be a multiple of 8 bytes,
+        // not a multiple of 1024 bytes, and at most 16360, unless specified by the user.
+        if (deviceStr.contains("type=b200") && !deviceStr.contains("recv_frame_size")) {
+            device_args += ",recv_frame_size=16360";
+        }
+
         m_dev = uhd::usrp::multi_usrp::make(device_args);
 
         // Save information about what the radio supports
@@ -53,6 +56,8 @@ bool DeviceUSRPParams::open(const QString &deviceStr, bool channelNumOnly)
         // (See DeviceUSRPRecvLock). Other devices have a transport per stream, so don't need this.
         QString mboardName = QString::fromStdString(m_dev->get_mboard_name());
         m_recvLock.setEnabled(mboardName.startsWith("B2"));
+        // On B2xx, the async messages of all Tx streams are put in one queue (b200_impl::handle_async_task)
+        m_txAsyncShared = mboardName.startsWith("B2");
         qDebug() << "DeviceUSRPParams::open: mboard: " << mboardName;
     }
     catch (const std::exception& e)

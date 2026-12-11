@@ -54,7 +54,7 @@ void LimeSDRInputSettings::resetToDefaults()
     m_gpioDir = 0;
     m_gpioPins = 0;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
     m_useReverseAPI = false;
@@ -159,7 +159,7 @@ bool LimeSDRInputSettings::deserialize(const QByteArray& data)
         m_reverseAPIDeviceIndex = uintval > 99 ? 99 : uintval;
         d.readBool(28, &m_iqOrder, true);
         d.readFloat(29, &m_replayOffset, 0.0f);
-        d.readFloat(30, &m_replayLength, 20.0f);
+        d.readFloat(30, &m_replayLength, 0.0f);
         d.readFloat(31, &m_replayStep, 5.0f);
         d.readBool(32, &m_replayLoop, false);
         d.readString(34, &m_title, "LimeSDR");

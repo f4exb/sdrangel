@@ -53,6 +53,9 @@ public:
     float getAltitude();
     void setAltitude(float altitude);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
@@ -68,6 +71,9 @@ private:
 
     float altitude;
     bool m_altitude_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

@@ -320,6 +320,7 @@ void AirspyHFGui::on_sampleRate_currentIndexChanged(int index)
 {
     m_settingsKeys.append("devSampleRateIndex");
 	m_settings.m_devSampleRateIndex = index;
+    displayReplayLength(); // The memory in the tooltip depends on the rate
 	sendSettings();
 }
 
@@ -563,6 +564,12 @@ void AirspyHFGui::displayReplayLength()
     ui->replayOffset->setEnabled(replayEnabled);
     ui->replayOffsetText->setEnabled(replayEnabled);
     ui->replaySave->setEnabled(replayEnabled);
+    // The rates are not known yet when the settings are first displayed in the constructor
+    const qint64 sampleRate = m_rates.empty() ? 0 : getDevSampleRate(m_settings.m_devSampleRateIndex);
+    const QString toolTip = BasicDeviceSettingsDialog::replayToolTip("Replay time delay in seconds",
+        m_settings.m_replayLength, sampleRate * 2 * sizeof(float));
+    ui->replayLabel->setToolTip(toolTip);
+    ui->replayOffset->setToolTip(toolTip);
 }
 
 void AirspyHFGui::displayReplayOffset()

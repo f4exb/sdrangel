@@ -239,7 +239,8 @@ bool USRPMIMO::startRx()
                 streamArgs.channels.push_back(channel);
             }
 
-            m_rxStream = device->get_rx_stream(streamArgs);
+            // Creating the stream re-runs the Tx LO leakage calibration: keep the Tx filter open if Tx runs
+            m_rxStream = DeviceUSRP::getRxStreamWithWideTxFilter(m_deviceParams, streamArgs);
 
             // Read multiple packets per recv() call at high sample rates, to reduce overhead
             bufSamples = DeviceUSRP::getRecvBufferSamples(m_rxStream->get_max_num_samps(), settings.m_devSampleRate);
@@ -355,6 +356,12 @@ bool USRPMIMO::startTx()
             }
 
             m_txStream = device->get_tx_stream(streamArgs);
+
+            for (int channel = 0; channel < m_nbTx; channel++)
+            {
+                DeviceUSRP::streamCreated(m_deviceParams, false, channel);
+                DeviceUSRP::txCalibrated(m_deviceParams, channel); // with the filter opened above
+            }
 
             // Match our transmit buffer size to what UHD uses
             bufSamples = m_txStream->get_max_num_samps();
@@ -506,7 +513,12 @@ void USRPMIMO::stopTx()
     {
         // Destroying the stream reconfigures the device, so prevent the worker applying settings at the same time
         QMutexLocker deviceLocker(&m_deviceParams->m_mutex);
+        const bool hadStream = m_txStream != nullptr;
         m_txStream = nullptr;
+
+        for (int channel = 0; hadStream && (channel < m_nbTx); channel++) {
+            DeviceUSRP::streamDestroyed(m_deviceParams, false, channel);
+        }
     }
 
     if (rxWasRunning) {
@@ -667,6 +679,16 @@ void USRPMIMO::getSRRange(float& minF, float& maxF) const
     {
         minF = txMin;
         maxF = txMax;
+    }
+
+    // Both chains in use: the rates UHD reports are for one channel (See DeviceUSRP::twoChainRateLimit)
+    if ((std::max(m_nbRx, m_nbTx) > 1) && m_deviceParams->getDevice())
+    {
+        const double limit = DeviceUSRP::twoChainRateLimit(m_deviceParams->getDevice());
+
+        if (limit > 0.0) {
+            maxF = std::min(maxF, (float) limit);
+        }
     }
 }
 
