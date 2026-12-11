@@ -2492,8 +2492,24 @@ void MCPTools::registerDeviceSetTools()
                     SWGSDRangel::SWGErrorResponse removeError;
                     removeError.init();
 
-                    if (m_adapter->instanceDeviceSetDelete(removeResponse, removeError) < 300) {
-                        waitFor([&]() { return m_events.m_deviceSetRemoved.loadAcquire() > removedBefore; });
+                    // Both steps decide whether the rollback happened: the request can be
+                    // refused, and an accepted request can still time out. Reporting success
+                    // either way would tell the caller nothing was left behind when the
+                    // device set is still there.
+                    const bool removalAccepted = m_adapter->instanceDeviceSetDelete(removeResponse, removeError) < 300;
+                    const bool removed = removalAccepted
+                        && waitFor([&]() { return m_events.m_deviceSetRemoved.loadAcquire() > removedBefore; });
+
+                    if (!removed) {
+                        const QString failure = removalAccepted
+                            ? QString("the removal timed out")
+                            : QString("the removal request was refused: %1")
+                                .arg(removeError.getMessage() ? *removeError.getMessage() : QString());
+
+                        throw MCPToolError(QString("The requested device could not be selected: %1. "
+                            "The device set created for it could not be removed (%2), so it may still be "
+                            "there; get_instance_summary shows whether it is.")
+                            .arg(reason).arg(failure));
                     }
 
                     throw MCPToolError(QString("The requested device could not be selected: %1. "
