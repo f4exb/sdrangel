@@ -7,6 +7,11 @@
 # other viable solution is to use execute_process() during config
 # but make the configuration dirty
 
+option(EXTERNAL_UPDATE "Fetch upstream changes for external projects everytime" OFF)
+if (NOT EXTERNAL_UPDATE)
+    set_property(DIRECTORY PROPERTY EP_UPDATE_DISCONNECTED TRUE)
+endif()
+
 # which version/tag/checkout to use
 set(CODEC2_TAG "v1.1.1")
 set(CM256CC_TAG "v1.1.2")
