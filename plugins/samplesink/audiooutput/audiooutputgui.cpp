@@ -248,6 +248,10 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
 {
     if (m_contextMenuType == ContextMenuDeviceSettings)
     {
+        // Keep what the dialog was opened with. An update that arrives while it is open is
+        // applied to m_settings, and writing the dialog's older value back would undo it.
+        const AudioOutputSettings settingsAtOpen = m_settings;
+
         BasicDeviceSettingsDialog dialog(this);
         dialog.setUseReverseAPI(m_settings.m_useReverseAPI);
         dialog.setReverseAPIAddress(m_settings.m_reverseAPIAddress);
@@ -262,20 +266,44 @@ void AudioOutputGui::openDeviceSettingsDialog(const QPoint& p)
 
         if (dialog.result() == QDialog::Accepted)
         {
-            m_settings.m_title = dialog.getTitle();
-            setTitle(m_settings.m_title);
-            getDeviceUISet()->m_mainSpectrumGUI->setTitle(m_settings.m_title);
-            m_settings.m_useReverseAPI = dialog.useReverseAPI();
-            m_settings.m_reverseAPIAddress = dialog.getReverseAPIAddress();
-            m_settings.m_reverseAPIPort = dialog.getReverseAPIPort();
-            m_settings.m_reverseAPIDeviceIndex = dialog.getReverseAPIDeviceIndex();
-            m_settingsKeys.append("title");
-            m_settingsKeys.append("useReverseAPI");
-            m_settingsKeys.append("reverseAPIAddress");
-            m_settingsKeys.append("reverseAPIPort");
-            m_settingsKeys.append("reverseAPIDeviceIndex");
+            // Only the keys whose value the user changed are sent: the reverse API keys make
+            // the sink send its whole settings to the target, which a title-only edit must
+            // not do.
+            if (dialog.getTitle() != settingsAtOpen.m_title)
+            {
+                m_settings.m_title = dialog.getTitle();
+                setTitle(m_settings.m_title);
+                getDeviceUISet()->m_mainSpectrumGUI->setTitle(m_settings.m_title);
+                m_settingsKeys.append("title");
+            }
 
-            sendSettings();
+            if (dialog.useReverseAPI() != settingsAtOpen.m_useReverseAPI)
+            {
+                m_settings.m_useReverseAPI = dialog.useReverseAPI();
+                m_settingsKeys.append("useReverseAPI");
+            }
+
+            if (dialog.getReverseAPIAddress() != settingsAtOpen.m_reverseAPIAddress)
+            {
+                m_settings.m_reverseAPIAddress = dialog.getReverseAPIAddress();
+                m_settingsKeys.append("reverseAPIAddress");
+            }
+
+            if (dialog.getReverseAPIPort() != settingsAtOpen.m_reverseAPIPort)
+            {
+                m_settings.m_reverseAPIPort = dialog.getReverseAPIPort();
+                m_settingsKeys.append("reverseAPIPort");
+            }
+
+            if (dialog.getReverseAPIDeviceIndex() != settingsAtOpen.m_reverseAPIDeviceIndex)
+            {
+                m_settings.m_reverseAPIDeviceIndex = dialog.getReverseAPIDeviceIndex();
+                m_settingsKeys.append("reverseAPIDeviceIndex");
+            }
+
+            if (!m_settingsKeys.isEmpty()) {
+                sendSettings();
+            }
         }
     }
 
