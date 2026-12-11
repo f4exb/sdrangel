@@ -1354,7 +1354,8 @@ if (LINUX)
                 GIT_REPOSITORY https://github.com/f4exb/libperseus-sdr.git
                 GIT_TAG ${PERSEUS_TAG}
                 PREFIX "${EXTERNAL_BUILD_LIBRARIES}/perseus"
-                CMAKE_ARGS ${COMMON_CMAKE_ARGS}
+                CMAKE_ARGS ${COMMON_CMAKE_ARGS} -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                PATCH_COMMAND sed -i "/cmake_policy(SET CMP0043 OLD)/d" <SOURCE_DIR>/CMakeLists.txt
                 BUILD_BYPRODUCTS "${LIBPERSEUS_LIBRARIES}"
                 INSTALL_COMMAND ""
                 TEST_COMMAND ""
