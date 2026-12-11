@@ -173,6 +173,9 @@ void AFCWorker::applySettings(const AFCSettings& settings, const QList<QString>&
 void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
 {
     if (deviceSetIndex < 0) {
+        // No tracker selected: drop the previous one rather than keep patching its device.
+        m_trackerDeviceSet = nullptr;
+        m_freqTracker = nullptr;
         return;
     }
 
@@ -239,6 +242,9 @@ void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
 void AFCWorker::initTrackedDeviceSet(int deviceSetIndex)
 {
     if (deviceSetIndex < 0) {
+        // No tracked set selected: drop the previous one and its channels.
+        m_trackedDeviceSet = nullptr;
+        m_channelsMap.clear();
         return;
     }
 
@@ -391,6 +397,16 @@ bool AFCWorker::updateChannelOffset(ChannelAPI *channelAPI, int direction, int o
 
 void AFCWorker::updateTarget()
 {
+    // The tracker's device set can be closed or replaced while the correction timer runs:
+    // the index in the settings would then resolve to another set, or to nothing at all.
+    // Correcting through a pointer that is no longer the tracker's would tune the wrong
+    // device, or dereference a cleared one.
+    if ((m_trackerDeviceSet == nullptr) || (m_freqTracker == nullptr))
+    {
+        qDebug() << "AFCWorker::updateTarget: no tracker selected";
+        return;
+    }
+
     SWGSDRangel::SWGDeviceSettings resDevice;
     SWGSDRangel::SWGChannelSettings resChannel;
     SWGSDRangel::SWGErrorResponse error;
