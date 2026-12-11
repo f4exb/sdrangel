@@ -344,7 +344,7 @@ void RemoteTCPInput::applySettings(const RemoteTCPInputSettings& settings, const
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("channelSampleRate")  || force) {
-        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * m_settings.m_channelSampleRate)) * 2);
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_channelSampleRate);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -402,13 +402,22 @@ int RemoteTCPInput::webapiSettingsPutPatch(
     (void) errorMessage;
     RemoteTCPInputSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
+    QStringList settingsKeys = deviceSettingsKeys;
 
-    MsgConfigureRemoteTCPInput *msg = MsgConfigureRemoteTCPInput::create(settings, deviceSettingsKeys, force);
+    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    {
+        if (!settingsKeys.contains(key)) {
+            settingsKeys.append(key);
+        }
+    }
+
+    MsgConfigureRemoteTCPInput *msg = MsgConfigureRemoteTCPInput::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureRemoteTCPInput *msgToGUI = MsgConfigureRemoteTCPInput::create(settings, deviceSettingsKeys, force);
+        MsgConfigureRemoteTCPInput *msgToGUI = MsgConfigureRemoteTCPInput::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -487,6 +496,18 @@ void RemoteTCPInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("protocol")) {
         settings.m_protocol = *response.getRemoteTcpInputSettings()->getProtocol();
     }
+    if (deviceSettingsKeys.contains("replayOffset")) {
+        settings.m_replayOffset = std::max(0.0f, response.getRemoteTcpInputSettings()->getReplayOffset());
+    }
+    if (deviceSettingsKeys.contains("replayLength")) {
+        settings.m_replayLength = response.getRemoteTcpInputSettings()->getReplayLength();
+    }
+    if (deviceSettingsKeys.contains("replayStep")) {
+        settings.m_replayStep = response.getRemoteTcpInputSettings()->getReplayStep();
+    }
+    if (deviceSettingsKeys.contains("replayLoop")) {
+        settings.m_replayLoop = response.getRemoteTcpInputSettings()->getReplayLoop() != 0;
+    }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getRemoteTcpInputSettings()->getUseReverseApi() != 0;
     }
@@ -538,6 +559,10 @@ void RemoteTCPInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& 
     } else {
         response.getRemoteTcpInputSettings()->setProtocol(new QString(settings.m_protocol));
     }
+    response.getRemoteTcpInputSettings()->setReplayOffset(settings.m_replayOffset);
+    response.getRemoteTcpInputSettings()->setReplayLength(settings.m_replayLength);
+    response.getRemoteTcpInputSettings()->setReplayStep(settings.m_replayStep);
+    response.getRemoteTcpInputSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
 
     response.getRemoteTcpInputSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
@@ -568,6 +593,7 @@ void RemoteTCPInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& resp
     response.getRemoteTcpInputReport()->setLatitude(m_latitude);
     response.getRemoteTcpInputReport()->setLongitude(m_longitude);
     response.getRemoteTcpInputReport()->setAltitude(m_altitude);
+    response.getRemoteTcpInputReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
 }
 
 void RemoteTCPInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RemoteTCPInputSettings& settings, bool force)
@@ -595,6 +621,18 @@ void RemoteTCPInput::webapiReverseSendSettings(const QList<QString>& deviceSetti
     }
     if (deviceSettingsKeys.contains("dataPort") || force) {
         swgRemoteTCPInputSettings->setDataPort(settings.m_dataPort);
+    }
+    if (deviceSettingsKeys.contains("replayOffset") || force) {
+        swgRemoteTCPInputSettings->setReplayOffset(settings.m_replayOffset);
+    }
+    if (deviceSettingsKeys.contains("replayLength") || force) {
+        swgRemoteTCPInputSettings->setReplayLength(settings.m_replayLength);
+    }
+    if (deviceSettingsKeys.contains("replayStep") || force) {
+        swgRemoteTCPInputSettings->setReplayStep(settings.m_replayStep);
+    }
+    if (deviceSettingsKeys.contains("replayLoop") || force) {
+        swgRemoteTCPInputSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     }
 
     QString deviceSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")

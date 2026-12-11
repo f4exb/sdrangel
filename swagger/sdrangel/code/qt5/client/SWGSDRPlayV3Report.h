@@ -54,6 +54,9 @@ public:
     QList<SWGFrequency*>* getIntermediateFrequencies();
     void setIntermediateFrequencies(QList<SWGFrequency*>* intermediate_frequencies);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
@@ -66,6 +69,9 @@ private:
 
     QList<SWGFrequency*>* intermediate_frequencies;
     bool m_intermediate_frequencies_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

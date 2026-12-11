@@ -46,12 +46,18 @@ public:
     QList<SWGSampleRate*>* getSampleRates();
     void setSampleRates(QList<SWGSampleRate*>* sample_rates);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
 private:
     QList<SWGSampleRate*>* sample_rates;
     bool m_sample_rates_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

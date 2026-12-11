@@ -57,7 +57,9 @@ USRPInput::USRPInput(DeviceAPI *deviceAPI) :
     m_deviceDescription("USRPInput"),
     m_running(false),
     m_channelAcquired(false),
-    m_bufSamples(0)
+    m_bufSamples(0),
+    m_startGeneration(0),
+    m_appliedClockRate(0)
 {
     m_sampleFifo.setLabel(m_deviceDescription);
     m_streamId = nullptr;
@@ -453,6 +455,16 @@ bool USRPInput::acquireChannel(const USRPInputSettings& settings)
         {
             uhd::usrp::multi_usrp::sptr usrp = m_deviceShared.m_deviceParams->getDevice();
 
+            // If a buddy uses the other channel, both chains will be in use, which limits the sample rates
+            // (See DeviceUSRP::twoChainRateLimit). Refuse to start, with the reason shown, rather than corrupt samples
+            QString error;
+
+            if (!DeviceUSRP::prepareStream(m_deviceShared.m_deviceParams, true, m_deviceShared.m_channel, settings.m_devSampleRate, error))
+            {
+                m_deviceAPI->getDeviceEngineInputMessageQueue()->push(new DSPAcquisitionError(error));
+                throw std::runtime_error(error.toStdString());
+            }
+
             // Apply settings before creating stream
             // However, don't set LPF to <10MHz at this stage, otherwise there is massive TX LO leakage
             // Actual settings are reported back to handleMessage, which forwards them to buddies and GUI
@@ -474,7 +486,8 @@ bool USRPInput::acquireChannel(const USRPInputSettings& settings)
             uhd::stream_args_t stream_args(cpu_format, wire_format);
             stream_args.channels = channel_nums;
 
-            m_streamId = usrp->get_rx_stream(stream_args);
+            m_streamId = DeviceUSRP::getRxStreamWithWideTxFilter(m_deviceShared.m_deviceParams, stream_args);
+            DeviceUSRP::streamCreated(m_deviceShared.m_deviceParams, true, m_deviceShared.m_channel);
 
             // Read multiple packets per recv() call at high sample rates, to reduce overhead
             m_bufSamples = DeviceUSRP::getRecvBufferSamples(m_streamId->get_max_num_samps(), settings.m_devSampleRate);
@@ -483,7 +496,7 @@ bool USRPInput::acquireChannel(const USRPInputSettings& settings)
             DeviceUSRP::waitForLock(usrp, QString::fromStdString(usrp->get_clock_source(0)), m_deviceShared.m_channel, true);
 
             // Now we can set desired bandwidth
-            usrp->set_rx_bandwidth(settings.m_lpfBW, m_deviceShared.m_channel);
+            DeviceUSRP::setBandwidth(m_deviceShared.m_deviceParams, true, m_deviceShared.m_channel, settings.m_lpfBW);
         }
         catch (std::exception& e)
         {
@@ -492,6 +505,10 @@ bool USRPInput::acquireChannel(const USRPInputSettings& settings)
 
         // Can't run without a stream
         success = m_streamId != nullptr;
+
+        if (!success) {
+            DeviceUSRP::streamNotCreated(m_deviceShared.m_deviceParams);
+        }
     }
 
     resumeTxBuddies();
@@ -514,7 +531,12 @@ void USRPInput::releaseChannel()
     suspendTxBuddies();
 
     // destroy the stream
+    const bool hadStream = m_streamId != nullptr;
     m_streamId = nullptr;
+
+    if (hadStream) {
+        DeviceUSRP::streamDestroyed(m_deviceShared.m_deviceParams, true, m_deviceShared.m_channel);
+    }
 
     resumeTxBuddies();
     resumeRxBuddies();
@@ -555,6 +577,7 @@ bool USRPInput::start()
     // start / stop streaming is done in the thread.
     USRPInputThread *thread = new USRPInputThread(m_deviceShared.m_deviceParams, m_deviceShared.m_channel,
         &m_sampleFifo, &m_replayBuffer, getInputMessageQueue());
+    thread->setGeneration(++m_startGeneration);
     // Publish the thread and take a copy of the settings atomically with respect to applySettings, so
     // settings changed in the GUI thread while the channel is being acquired are either in the copy or
     // queued to the thread, to be applied once start() has returned
@@ -582,6 +605,8 @@ bool USRPInput::start()
         thread->setStream(m_streamId, m_bufSamples, settings.m_wireFormat == 1);
     }
     thread->setLog2Decimation(settings.m_log2SoftDecim);
+    m_deviceShared.m_deviceParams->m_streamFailed = false; // A stream works again
+    m_deviceShared.m_deviceParams->m_deviceGone = false;
 
     {
         // Start streaming and make the thread visible to buddies atomically, so a buddy that is acquiring
@@ -602,7 +627,30 @@ bool USRPInput::start()
 void USRPInput::stop()
 {
     QMutexLocker mutexLocker(&m_mutex);
+    stopLocked();
+}
 
+// Stop only if the running thread is the one of this start (generation): checked under m_mutex, so that a stop and
+// a new start can't come in between. Returns whether it stopped
+bool USRPInput::stopIfGeneration(quint64 generation)
+{
+    QMutexLocker mutexLocker(&m_mutex);
+
+    {
+        QMutexLocker threadLocker(&m_threadMutex);
+
+        if (!m_usrpInputThread || (m_usrpInputThread->getGeneration() != generation)) {
+            return false;
+        }
+    }
+
+    stopLocked();
+    return true;
+}
+
+// m_mutex must be held
+void USRPInput::stopLocked()
+{
     if (!m_running) {
         return;
     }
@@ -677,7 +725,8 @@ void USRPInput::reapplyLostGPIO(USRPInputThread *thread)
         delete message;
     }
 
-    if (gpioLost)
+    // Not when the device is gone (unplugged): any call to the device may abort the process in UHD then
+    if (gpioLost && !m_deviceShared.m_deviceParams->m_deviceGone)
     {
         // Read the settings when this is handled in the GUI thread, rather than now, so settings changes queued
         // to the GUI thread before this (E.g. from the web API) aren't overwritten with older values
@@ -899,7 +948,7 @@ bool USRPInput::handleMessage(const Message& message)
                 {
                     m_replayBuffer.clear();
                     m_replayBuffer.setSize(m_settings.m_replayLength, devSampleRate);
-                    m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * devSampleRate)) * 2);
+                    m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, devSampleRate);
                 }
 
                 m_settings.m_devSampleRate = devSampleRate;
@@ -911,9 +960,22 @@ bool USRPInput::handleMessage(const Message& message)
             }
 
             // Result of our own settings change, so the device has changed and buddies need to be informed,
-            // even if the rate is as we requested, as buddies won't have been informed when we weren't running
-            if (report.getForwardToBuddies()) {
+            // even if the rate is as we requested, as buddies won't have been informed when we weren't running.
+            // Our thread re-applied bandwidth and gain after it. A read-back after a buddy's change may be the
+            // first to show a new master clock rate: then re-apply them, whichever report shows it first
+            if (report.getForwardToBuddies())
+            {
+                m_appliedClockRate = masterClockRate;
                 forwardChangeAllDSP();
+
+                // Why our rate change was refused (the rate shown goes back to the one the device has), or clear it
+                if (getMessageQueueToGUI()) {
+                    getMessageQueueToGUI()->push(DeviceUSRPShared::MsgReportSampleRateError::create(report.getSampleRateError()));
+                }
+            }
+            else
+            {
+                reapplyAfterClockChange(masterClockRate);
             }
         }
 
@@ -925,13 +987,12 @@ bool USRPInput::handleMessage(const Message& message)
         QMutexLocker settingsLocker(&m_settingsMutex);
         uhd::usrp::multi_usrp::sptr device = m_deviceShared.m_deviceParams ? m_deviceShared.m_deviceParams->getDevice() : nullptr;
 
-        // Rx buddy changed settings. Only copy them if the buddy's channel shares our LO (E.g. B210),
-        // not if it has an independent front-end (E.g. X310 with two daughterboards)
-        if (report.getRxElseTx() && DeviceUSRP::channelsShareLO(device, true, report.getChannel(), m_deviceShared.m_channel))
-        {
-            m_settings.m_devSampleRate   = report.getDevSampleRate();
-            m_settings.m_centerFrequency = report.getCenterFrequency();
-            m_settings.m_loOffset        = report.getLOOffset();
+        // Rx buddy changed settings. If the buddy's channel shares our LO (E.g. B210), not if it has an independent
+        // front-end (E.g. X310 with two daughterboards), the LO moved: our centre frequency is the new LO frequency
+        // less our own LO offset. The sample rate and LO offset are our own: each channel has its own DDC,
+        // which sets them (a master clock rate change that coerces our rate is read back below)
+        if (report.getRxElseTx() && DeviceUSRP::channelsShareLO(device, true, report.getChannel(), m_deviceShared.m_channel)) {
+            m_settings.m_centerFrequency = (qint64) report.getCenterFrequency() + report.getLOOffset() - m_settings.m_loOffset;
         }
         // Master clock rate is common between all buddies
         int masterClockRate = report.getMasterClockRate();
@@ -939,6 +1000,8 @@ bool USRPInput::handleMessage(const Message& message)
             m_settings.m_masterClockRate = masterClockRate;
         qDebug() << "USRPInput::handleMessage MsgReportBuddyChange";
         qDebug() << "m_masterClockRate " << m_settings.m_masterClockRate;
+
+        reapplyAfterClockChange(masterClockRate);
 
         // A buddy changing the master clock rate may have changed our sample rate, so have the device
         // engine thread read back the actual rate, which will be reported via MsgReportDeviceSettings
@@ -970,13 +1033,28 @@ bool USRPInput::handleMessage(const Message& message)
 
         return true;
     }
+    else if (DeviceUSRPShared::MsgStreamFailed::match(message))
+    {
+        // From our thread, whose stream stopped on an error: release the stream and its channel first, as from the
+        // error state the engine doesn't call stop() (Stop goes straight to idle and Start would find us still
+        // running, without a stream), then put the device in error, showing why.
+        // Only for the thread of the current start: an error queued by a thread replaced since is stale
+        const auto& failure = static_cast<const DeviceUSRPShared::MsgStreamFailed&>(message);
+
+        if (stopIfGeneration(failure.getGeneration()))
+        {
+            m_deviceAPI->getDeviceEngineInputMessageQueue()->push(new DSPAcquisitionError(failure.getErrorMessage()));
+        }
+
+        return true;
+    }
     else if (MsgGetDeviceInfo::match(message))
     {
         // Reading a sensor is quick, so do it here, but don't block the GUI thread
         // if the device is being configured in a device engine thread
         DeviceUSRPParams *deviceParams = m_deviceShared.m_deviceParams;
 
-        if (deviceParams && deviceParams->getDevice() && deviceParams->m_mutex.tryLock())
+        if (deviceParams && deviceParams->getDevice() && !deviceParams->m_streamFailed && deviceParams->m_mutex.tryLock())
         {
             double temperature = 0.0;
             bool temperatureValid = DeviceUSRP::getTemperature(deviceParams->getDevice(), true, m_deviceShared.m_channel, temperature);
@@ -1122,19 +1200,31 @@ bool USRPInput::applySettings(const USRPInputSettings& settings, const QList<QSt
         }
         else
         {
-            QTimer::singleShot(100, this, [this]() {
-                m_inputMessageQueue.push(MsgConfigureUSRP::create(m_settings, QList<QString>{"gpioDir", "gpioPins"}, false));
-            });
+            retryGPIO(settingsKeys, force);
         }
     }
 
-    if (settingsKeys.contains("useReverseAPI"))
+    if (settings.m_useReverseAPI)
     {
         bool fullUpdate = (settingsKeys.contains("useReverseAPI") && settings.m_useReverseAPI) ||
             settingsKeys.contains("reverseAPIAddress") ||
             settingsKeys.contains("reverseAPIPort") ||
             settingsKeys.contains("reverseAPIDeviceIndex");
-        webapiReverseSendSettings(settingsKeys, settings, fullUpdate || force);
+
+        if (fullUpdate || force)
+        {
+            webapiReverseSendSettings(settingsKeys, settings, true);
+        }
+        else
+        {
+            // Only values that change: two instances that send to each other then stop after one exchange,
+            // as the update coming back changes nothing
+            const QList<QString> changedKeys = changedSettingsKeys(settingsKeys, settings);
+
+            if (!changedKeys.isEmpty()) {
+                webapiReverseSendSettings(changedKeys, settings, false);
+            }
+        }
     }
 
     if (force) {
@@ -1147,8 +1237,27 @@ bool USRPInput::applySettings(const USRPInputSettings& settings, const QList<QSt
         m_replayBuffer.setSize(m_settings.m_replayLength, m_settings.m_devSampleRate);
     }
 
-    if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * m_settings.m_devSampleRate)) * 2);
+    // The offset within the length (0 when replay is off), or a later longer length would replay with the old offset
+    // while the GUI shows the clamped one (the GUI's own clamp is not sent back, as settings it displays are not sent).
+    // Values from the web API are already normalized; this covers the GUI's length changes
+    bool offsetReset = false;
+
+    if ((settingsKeys.contains("replayLength") || force) && (m_settings.m_replayOffset > replayMaxOffset(m_settings.m_replayLength)))
+    {
+        m_settings.m_replayOffset = replayMaxOffset(m_settings.m_replayLength);
+        offsetReset = true;
+
+        if (getMessageQueueToGUI()) {
+            getMessageQueueToGUI()->push(MsgConfigureUSRP::create(m_settings, QList<QString>{"replayOffset"}, false));
+        }
+
+        if (m_settings.m_useReverseAPI) {
+            webapiReverseSendSettings(QList<QString>{"replayOffset"}, m_settings, false);
+        }
+    }
+
+    if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate") || offsetReset || force) {
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -1346,13 +1455,22 @@ int USRPInput::webapiSettingsPutPatch(
     (void) errorMessage;
     USRPInputSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
+    QStringList settingsKeys = deviceSettingsKeys;
 
-    MsgConfigureUSRP *msg = MsgConfigureUSRP::create(settings, deviceSettingsKeys, force);
+    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    {
+        if (!settingsKeys.contains(key)) {
+            settingsKeys.append(key);
+        }
+    }
+
+    MsgConfigureUSRP *msg = MsgConfigureUSRP::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureUSRP *msgToGUI = MsgConfigureUSRP::create(settings, deviceSettingsKeys, force);
+        MsgConfigureUSRP *msgToGUI = MsgConfigureUSRP::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -1416,6 +1534,18 @@ void USRPInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("gpioPins")) {
         settings.m_gpioPins = response.getUsrpInputSettings()->getGpioPins();
     }
+    if (deviceSettingsKeys.contains("replayOffset")) {
+        settings.m_replayOffset = std::max(0.0f, response.getUsrpInputSettings()->getReplayOffset());
+    }
+    if (deviceSettingsKeys.contains("replayLength")) {
+        settings.m_replayLength = response.getUsrpInputSettings()->getReplayLength();
+    }
+    if (deviceSettingsKeys.contains("replayStep")) {
+        settings.m_replayStep = response.getUsrpInputSettings()->getReplayStep();
+    }
+    if (deviceSettingsKeys.contains("replayLoop")) {
+        settings.m_replayLoop = response.getUsrpInputSettings()->getReplayLoop() != 0;
+    }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getUsrpInputSettings()->getUseReverseApi() != 0;
     }
@@ -1462,6 +1592,10 @@ void USRPInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& respo
     response.getUsrpInputSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getUsrpInputSettings()->setGpioDir(settings.m_gpioDir);
     response.getUsrpInputSettings()->setGpioPins(settings.m_gpioPins);
+    response.getUsrpInputSettings()->setReplayOffset(settings.m_replayOffset);
+    response.getUsrpInputSettings()->setReplayLength(settings.m_replayLength);
+    response.getUsrpInputSettings()->setReplayStep(settings.m_replayStep);
+    response.getUsrpInputSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     response.getUsrpInputSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
     if (response.getUsrpInputSettings()->getReverseApiAddress()) {
@@ -1532,6 +1666,110 @@ void USRPInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response)
     response.getUsrpInputReport()->setStreamActive(active ? 1 : 0);
     response.getUsrpInputReport()->setOverrunCount(overflows);
     response.getUsrpInputReport()->setTimeoutCount(timeouts);
+    response.getUsrpInputReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
+}
+
+// GPIO settings couldn't be applied while stopped, as a buddy was configuring the device: try again later, as they
+// were requested. A forced update (all settings) still leaves the GPIO alone while a buddy has a stream, explicitly
+// changed GPIO settings are applied (See applyDeviceSettings). Not needed once started: the thread applies them
+void USRPInput::retryGPIO(const QList<QString>& settingsKeys, bool force)
+{
+    QList<QString> gpioKeys;
+
+    for (const QString& key : {QString("gpioDir"), QString("gpioPins")})
+    {
+        if (settingsKeys.contains(key)) {
+            gpioKeys.append(key);
+        }
+    }
+
+    QTimer::singleShot(100, this, [this, gpioKeys, force]() {
+        USRPInputSettings settings;
+        {
+            QMutexLocker settingsLocker(&m_settingsMutex);
+            settings = m_settings;
+        }
+
+        {
+            QMutexLocker threadLocker(&m_threadMutex);
+
+            // Started meanwhile: its forced apply leaves the GPIO alone while a buddy has a stream, so the thread
+            // applies explicitly changed ones (a forced update alone is what the start did already)
+            if (m_usrpInputThread)
+            {
+                if (!gpioKeys.isEmpty()) {
+                    m_usrpInputThread->getInputMessageQueue()->push(MsgConfigureUSRP::create(settings, gpioKeys, false));
+                }
+
+                return;
+            }
+        }
+
+        DeviceUSRPParams *deviceParams = m_deviceShared.m_deviceParams;
+
+        if (!deviceParams) {
+            return;
+        }
+
+        if (deviceParams->m_mutex.tryLock())
+        {
+            USRPInputThread::applyDeviceSettings(deviceParams, m_deviceShared.m_channel, settings, gpioKeys, force, false, false, nullptr);
+            deviceParams->m_mutex.unlock();
+        }
+        else
+        {
+            retryGPIO(gpioKeys, force);
+        }
+    });
+}
+
+// On AD936x devices (B2xx), a master clock rate change reconfigures the chip: UHD turns AGC off, sets the last manual
+// gain and resets the analog bandwidth, as after our own rate change, where the thread re-applies them. Do the same
+// when a buddy changed it: once per clock rate the device settings weren't applied for, whichever report shows it.
+// m_settingsMutex must be held
+void USRPInput::reapplyAfterClockChange(int masterClockRate)
+{
+    if ((masterClockRate <= 0) || (masterClockRate == m_appliedClockRate)) {
+        return;
+    }
+
+    QMutexLocker threadLocker(&m_threadMutex);
+
+    if (m_usrpInputThread)
+    {
+        QList<QString> keys = {"lpfBW", "gainMode", "gain"};
+        m_usrpInputThread->getInputMessageQueue()->push(MsgConfigureUSRP::create(m_settings, keys, false));
+        m_appliedClockRate = masterClockRate;
+    }
+}
+
+// Keys whose value in settings differs from the current settings, compared in their web API form. A key that has
+// no web API form counts as changed
+QList<QString> USRPInput::changedSettingsKeys(const QList<QString>& settingsKeys, const USRPInputSettings& settings) const
+{
+    SWGSDRangel::SWGDeviceSettings current;
+    SWGSDRangel::SWGDeviceSettings updated;
+    current.setUsrpInputSettings(new SWGSDRangel::SWGUSRPInputSettings());
+    updated.setUsrpInputSettings(new SWGSDRangel::SWGUSRPInputSettings());
+    {
+        QMutexLocker settingsLocker(&m_settingsMutex);
+        webapiFormatDeviceSettings(current, m_settings);
+    }
+    webapiFormatDeviceSettings(updated, settings);
+    QJsonObject *currentJson = current.getUsrpInputSettings()->asJsonObject();
+    QJsonObject *updatedJson = updated.getUsrpInputSettings()->asJsonObject();
+    QList<QString> changedKeys;
+
+    for (const QString& key : settingsKeys)
+    {
+        if (!currentJson->contains(key) || !updatedJson->contains(key) || (currentJson->value(key) != updatedJson->value(key))) {
+            changedKeys.append(key);
+        }
+    }
+
+    delete currentJson;
+    delete updatedJson;
+    return changedKeys;
 }
 
 void USRPInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const USRPInputSettings& settings, bool force)
@@ -1595,6 +1833,18 @@ void USRPInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKe
     }
     if (deviceSettingsKeys.contains("gpioPins") || force) {
         swgUsrpInputSettings->setGpioPins(settings.m_gpioPins);
+    }
+    if (deviceSettingsKeys.contains("replayOffset") || force) {
+        swgUsrpInputSettings->setReplayOffset(settings.m_replayOffset);
+    }
+    if (deviceSettingsKeys.contains("replayLength") || force) {
+        swgUsrpInputSettings->setReplayLength(settings.m_replayLength);
+    }
+    if (deviceSettingsKeys.contains("replayStep") || force) {
+        swgUsrpInputSettings->setReplayStep(settings.m_replayStep);
+    }
+    if (deviceSettingsKeys.contains("replayLoop") || force) {
+        swgUsrpInputSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     }
 
     QString deviceSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")

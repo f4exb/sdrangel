@@ -102,6 +102,23 @@ LimeSdrInputSettings:
       type: integer
       format: int8
       description: "GPIO pin-state bit mask, with one bit per pin."
+    replayOffset:
+      type: number
+      format: float
+      description: "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    replayLength:
+      type: number
+      format: float
+      description: "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    replayStep:
+      type: number
+      format: float
+      description: "Replay forward/back step in seconds."
+    replayLoop:
+      type: integer
+      description: "Replay the buffer repeatedly without recording new data (1 loop, 0 normal)."
+      minimum: 0
+      maximum: 1
     useReverseAPI:
       description: Synchronize with reverse API (1 for yes, 0 for no)
       type: integer
@@ -532,6 +549,10 @@ LimeSdrInputReport:
       type: integer
       format: int8
       description: "GPIO pin-state bit mask, with one bit per pin."
+    replayBufferBytes:
+      type: integer
+      format: int64
+      description: "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
 
 LimeSdrOutputReport:
   description: LimeSDR

@@ -43,6 +43,7 @@ USRPInputGUI::USRPInputGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     m_sampleRate(0),
     m_lastEngineState(DeviceAPI::StNotStarted),
     m_doApplySettings(true),
+    m_timerActiveBeforeBlock(false),
     m_forceSettings(true),
     m_statusCounter(0),
     m_deviceStatusCounter(10) // Get device info on first status update
@@ -226,6 +227,15 @@ bool USRPInputGUI::handleMessage(const Message& message)
 
         return true;
     }
+    else if (DeviceUSRPShared::MsgReportSampleRateError::match(message))
+    {
+        // A rate refused while running (E.g. above the limit with both chains in use): the rate shown went back to
+        // the device's, the status line says why, until a rate is set
+        const auto& report = (const DeviceUSRPShared::MsgReportSampleRateError&) message;
+        setStatus(report.getError().isEmpty() ? QString() : QString("Sample rate not changed: %1").arg(report.getError()));
+
+        return true;
+    }
     else if (USRPInput::MsgReportStreamInfo::match(message))
     {
         USRPInput::MsgReportStreamInfo& report = (USRPInput::MsgReportStreamInfo&) message;
@@ -332,7 +342,9 @@ void USRPInputGUI::handleInputMessages()
                 m_settings.applySettings(m_settingsKeys, pending);
             }
 
+            blockApplySettings(true);
             displaySettings();
+            blockApplySettings(false);
 
             delete message;
         }
@@ -543,8 +555,25 @@ void USRPInputGUI::updateStatus()
     }
 }
 
+// Widgets set to display settings (E.g. from REST or the device) call their change handlers, which add keys and start
+// the update timer. Undo that when unblocking, so displayed settings aren't sent back: they would be applied twice,
+// and the copy sent later would overwrite a newer change. Edits not yet sent are kept
 void USRPInputGUI::blockApplySettings(bool block)
 {
+    if (block && m_doApplySettings)
+    {
+        m_keysBeforeBlock = m_settingsKeys;
+        m_timerActiveBeforeBlock = m_updateTimer.isActive();
+    }
+    else if (!block && !m_doApplySettings)
+    {
+        m_settingsKeys = m_keysBeforeBlock;
+
+        if (!m_timerActiveBeforeBlock) {
+            m_updateTimer.stop();
+        }
+    }
+
     m_doApplySettings = !block;
 }
 
@@ -587,6 +616,7 @@ void USRPInputGUI::on_sampleRate_changed(quint64 value)
     }
 
     updateSampleRate();
+    displayReplayLength(); // The memory in the tooltip depends on the rate
     m_settingsKeys.append("devSampleRate");
     sendSettings();
 }
@@ -749,6 +779,10 @@ void USRPInputGUI::displayReplayLength()
     ui->replayOffset->setEnabled(replayEnabled);
     ui->replayOffsetText->setEnabled(replayEnabled);
     ui->replaySave->setEnabled(replayEnabled);
+    const QString toolTip = BasicDeviceSettingsDialog::replayToolTip("Replay time delay in seconds",
+        m_settings.m_replayLength, (qint64) m_settings.m_devSampleRate * 2 * sizeof(qint16));
+    ui->replayLabel->setToolTip(toolTip);
+    ui->replayOffset->setToolTip(toolTip);
 }
 
 void USRPInputGUI::displayReplayOffset()

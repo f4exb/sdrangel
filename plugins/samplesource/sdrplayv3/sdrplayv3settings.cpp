@@ -52,7 +52,7 @@ void SDRPlayV3Settings::resetToDefaults()
     m_iqOrder = true;
 	m_transverterDeltaFrequency = 0;
     m_replayOffset = 0.0f;
-    m_replayLength = 20.0f;
+    m_replayLength = 0.0f;
     m_replayStep = 5.0f;
     m_replayLoop = false;
     m_useReverseAPI = false;
@@ -149,7 +149,7 @@ bool SDRPlayV3Settings::deserialize(const QByteArray& data)
         d.readS64(27, &m_transverterDeltaFrequency, 0);
         d.readBool(28, &m_iqOrder, true);
         d.readFloat(29, &m_replayOffset, 0.0f);
-        d.readFloat(30, &m_replayLength, 20.0f);
+        d.readFloat(30, &m_replayLength, 0.0f);
         d.readFloat(31, &m_replayStep, 5.0f);
         d.readBool(32, &m_replayLoop, false);
         d.readString(33, &m_title, "SDRplayV3");

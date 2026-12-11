@@ -30,6 +30,8 @@ SWGAirspyHFReport::SWGAirspyHFReport(QString* json) {
 SWGAirspyHFReport::SWGAirspyHFReport() {
     sample_rates = nullptr;
     m_sample_rates_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 SWGAirspyHFReport::~SWGAirspyHFReport() {
@@ -40,6 +42,8 @@ void
 SWGAirspyHFReport::init() {
     sample_rates = new QList<SWGSampleRate*>();
     m_sample_rates_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 void
@@ -51,6 +55,7 @@ SWGAirspyHFReport::cleanup() {
         }
         delete sample_rates;
     }
+
 }
 
 SWGAirspyHFReport*
@@ -66,6 +71,8 @@ void
 SWGAirspyHFReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&sample_rates, pJson["sampleRates"], "QList", "SWGSampleRate");
+    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
+    
 }
 
 QString
@@ -85,6 +92,9 @@ SWGAirspyHFReport::asJsonObject() {
     if(sample_rates && sample_rates->size() > 0){
         toJsonArray((QList<void*>*)sample_rates, obj, "sampleRates", "SWGSampleRate");
     }
+    if(m_replay_buffer_bytes_isSet){
+        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
+    }
 
     return obj;
 }
@@ -99,12 +109,25 @@ SWGAirspyHFReport::setSampleRates(QList<SWGSampleRate*>* sample_rates) {
     this->m_sample_rates_isSet = true;
 }
 
+qint64
+SWGAirspyHFReport::getReplayBufferBytes() {
+    return replay_buffer_bytes;
+}
+void
+SWGAirspyHFReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
+    this->replay_buffer_bytes = replay_buffer_bytes;
+    this->m_replay_buffer_bytes_isSet = true;
+}
+
 
 bool
 SWGAirspyHFReport::isSet(){
     bool isObjectUpdated = false;
     do{
         if(sample_rates && (sample_rates->size() > 0)){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_buffer_bytes_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

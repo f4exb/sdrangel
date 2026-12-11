@@ -179,6 +179,7 @@ set(sdrbase_SOURCES
     dsp/basebandsamplesink.cpp
     dsp/basebandsamplesource.cpp
     dsp/recursivefilters.cpp
+    dsp/replaybuffer.cpp
     dsp/wfir.cpp
     dsp/devicesamplesource.cpp
     dsp/devicesamplesink.cpp

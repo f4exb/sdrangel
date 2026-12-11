@@ -3318,6 +3318,11 @@ margin-bottom: 20px;
       "items" : {
         "$ref" : "#/definitions/SampleRate"
       }
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "AirspyHF"
@@ -3367,6 +3372,27 @@ margin-bottom: 20px;
     "bandIndex" : {
       "type" : "integer",
       "description" : "Selected band index."
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "useReverseAPI" : {
       "type" : "integer",
@@ -16008,6 +16034,11 @@ margin-bottom: 20px;
       "type" : "integer",
       "format" : "int8",
       "description" : "GPIO pin-state bit mask, with one bit per pin."
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "LimeSDR"
@@ -16137,6 +16168,27 @@ margin-bottom: 20px;
       "type" : "integer",
       "format" : "int8",
       "description" : "GPIO pin-state bit mask, with one bit per pin."
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "useReverseAPI" : {
       "type" : "integer",
@@ -24437,6 +24489,11 @@ margin-bottom: 20px;
       "type" : "number",
       "format" : "float",
       "description" : "Altitude above mean sea level."
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "RemoteTCPInput"
@@ -24544,6 +24601,27 @@ margin-bottom: 20px;
     "protocol" : {
       "type" : "string",
       "description" : "(SDRangel or Spy Server)"
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "useReverseAPI" : {
       "type" : "integer",
@@ -24776,6 +24854,11 @@ margin-bottom: 20px;
     "tunerType" : {
       "type" : "string",
       "description" : "Reported tuner type."
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "RTLSDR"
@@ -24871,6 +24954,27 @@ margin-bottom: 20px;
     "biasTee" : {
       "type" : "integer",
       "description" : "Bias tee\n  * 0 - inactive\n  * 1 - active\n",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
       "minimum" : 0,
       "maximum" : 1
     },
@@ -25091,6 +25195,11 @@ margin-bottom: 20px;
       "items" : {
         "$ref" : "#/definitions/Frequency"
       }
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "SDRplayV3"
@@ -25204,6 +25313,27 @@ margin-bottom: 20px;
     "biasTee" : {
       "type" : "integer",
       "description" : "Bias tee\n  * 0 - inactive\n  * 1 - active\n",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
       "minimum" : 0,
       "maximum" : 1
     },
@@ -28870,6 +29000,11 @@ margin-bottom: 20px;
     "timeoutCount" : {
       "type" : "integer",
       "description" : "Number of timeout events or items."
+    },
+    "replayBufferBytes" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
     }
   },
   "description" : "USRP"
@@ -28955,6 +29090,27 @@ margin-bottom: 20px;
     "wireFormat" : {
       "type" : "integer",
       "description" : "Samples over USB or Ethernet: 0 16 bit (sc16), 1 8 bit (sc8: half the traffic, for high sample rates)."
+    },
+    "replayOffset" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    },
+    "replayLength" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    },
+    "replayStep" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Replay forward/back step in seconds."
+    },
+    "replayLoop" : {
+      "type" : "integer",
+      "description" : "Replay the buffer repeatedly without recording new data (1 loop, 0 normal).",
+      "minimum" : 0,
+      "maximum" : 1
     },
     "useReverseAPI" : {
       "type" : "integer",
@@ -75912,7 +76068,7 @@ $(document).ready(function() {
           </div>
           <div id="generator">
             <div class="content">
-              Generated 2026-11-20T12:27:40.375Z
+              Generated 2026-12-10T09:45:17.845Z
             </div>
           </div>
       </div>

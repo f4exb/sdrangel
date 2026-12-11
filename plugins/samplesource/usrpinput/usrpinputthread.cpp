@@ -18,13 +18,16 @@
 
 #include <errno.h>
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <mutex>
+#include <thread>
 
 #include <QDebug>
 
 #include <uhd/types/stream_cmd.hpp>
 
+#include "dsp/dspcommands.h"
 #include "usrp/deviceusrpparam.h"
 #include "usrpinputthread.h"
 #include "usrpinput.h"
@@ -38,6 +41,9 @@ USRPInputThread::USRPInputThread(DeviceUSRPParams *deviceParams, int channel, Sa
     m_packets(0),
     m_overflows(0),
     m_timeouts(0),
+    m_receiving(false),
+    m_failed(false),
+    m_generation(0),
     m_buf(nullptr),
     m_buf8(nullptr),
     m_bufSamples(0),
@@ -102,6 +108,16 @@ void USRPInputThread::releaseStream()
 void USRPInputThread::startWork()
 {
     if (m_started) return; // return if running already
+    if (m_failed) return; // E.g. resumed by a buddy before our stop: the device may be gone
+
+    // A buddy's stream found the device gone (unplugged) while we were suspended: don't call the device,
+    // UHD can abort the process then. Stop as if our own stream had failed
+    if (deviceGone())
+    {
+        m_failed = true;
+        reportFailure("Receive stopped: the device is gone");
+        return;
+    }
 
     if (!m_stream)
     {
@@ -114,10 +130,9 @@ void USRPInputThread::startWork()
         // Start streaming
         issueStreamCmd(true);
 
-        // Reset stats
-        m_packets = 0;
-        m_overflows = 0;
-        m_timeouts = 0;
+        // Counts aren't reset here: a thread is created for each start, and buddies stop and start it again while
+        // setting up their streams, which reset them
+        m_receiving = false;
 
         qDebug("USRPInputThread::startWork: stream started");
     }
@@ -144,6 +159,14 @@ void USRPInputThread::stopWork()
     m_started = false;
     m_running = false;
     wait();
+
+    // After the stream failed (E.g. the device was unplugged), don't call the device, which may be gone:
+    // UHD can abort the process then. Also when a buddy's stream found the device gone (suspended by its stop)
+    if (m_failed || deviceGone())
+    {
+        qDebug("USRPInputThread::stopWork: stream failed: not stopped on the device");
+        return;
+    }
 
     try
     {
@@ -184,41 +207,77 @@ void USRPInputThread::stopWork()
 // may need to be serialised (See DeviceUSRPRecvLock)
 size_t USRPInputThread::recv(uhd::rx_metadata_t& md, double timeout)
 {
-    if (!m_deviceParams) {
-        return m_stream->recv(m_buf8 ? (void *) m_buf8 : (void *) m_buf, m_bufSamples, md, timeout);
+    char *buf = m_buf8 ? reinterpret_cast<char *>(m_buf8) : reinterpret_cast<char *>(m_buf);
+
+    if (!m_deviceParams || !m_deviceParams->m_recvLock.isEnabled()) {
+        return m_stream->recv(buf, m_bufSamples, md, timeout);
     }
 
-    // Only wait for a short time while holding the lock, so if our stream isn't receiving data
-    // (E.g. it's being restarted after a timeout), streams of buddies aren't blocked for long, which would cause them to overflow.
-    // The buffer is at most a few packets, so should be filled well within this time, at the sample rates where locking is used
-    const double maxLockedTimeout = 0.05;
-    double remaining = timeout;
+    // Without a buddy's stream, wait in recv() (no pause, whose length depends on the OS timer resolution). Under the
+    // lock all the same, in case a buddy's stream starts meanwhile
+    const bool otherInUse = (m_channel >= 0) && (m_channel < 2) && m_deviceParams->m_rxStreamInUse[1 - m_channel];
+
+    if (!otherInUse)
+    {
+        std::lock_guard<DeviceUSRPRecvLock> recvLock(m_deviceParams->m_recvLock);
+        return m_stream->recv(buf, m_bufSamples, md, timeout);
+    }
+
+    // Streams of buddies share one transport, so recv() calls are serialised. Holding the lock while waiting for our
+    // samples kept a buddy's samples, which may already be there, from being read: with a slower buddy, whose buffer
+    // takes longer to fill, our stream overflowed (measured on a B210: 30.72 MS/s with a 0.96 MS/s buddy overflowed
+    // about 3 times a second, with a 30.72 MS/s buddy not). So only take what has arrived while holding the lock,
+    // and wait without it, until the buffer is full: decimators need whole buffers
+    const size_t bytesPerSample = m_buf8 ? 2 * sizeof(qint8) : 2 * sizeof(qint16);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout);
+    size_t received = 0;
+    uhd::rx_metadata_t packetMd;
 
     while (true)
     {
-        const double lockedTimeout = std::min(remaining, maxLockedTimeout);
-        size_t samplesReceived;
+        size_t samples;
 
         {
             std::lock_guard<DeviceUSRPRecvLock> recvLock(m_deviceParams->m_recvLock);
-            samplesReceived = m_stream->recv(m_buf8 ? (void *) m_buf8 : (void *) m_buf, m_bufSamples, md, lockedTimeout);
+            samples = m_stream->recv(buf + received * bytesPerSample, m_bufSamples - received, packetMd, 0.0);
         }
 
-        if (md.error_code != uhd::rx_metadata_t::ERROR_CODE_TIMEOUT) {
-            return samplesReceived;
+        if ((received == 0) && (samples > 0)) {
+            md = packetMd; // Metadata (time) of the first samples
         }
 
-        if (samplesReceived > 0)
+        received += samples;
+
+        if ((packetMd.error_code != uhd::rx_metadata_t::ERROR_CODE_NONE) && (packetMd.error_code != uhd::rx_metadata_t::ERROR_CODE_TIMEOUT))
+        {
+            // Overflow or other error: return what we have with it
+            const uhd::time_spec_t timeSpec = md.time_spec;
+            md = packetMd;
+            if (received > samples) {
+                md.time_spec = timeSpec;
+            }
+            return received;
+        }
+
+        if ((received >= m_bufSamples) || packetMd.end_of_burst)
+        {
+            md.error_code = uhd::rx_metadata_t::ERROR_CODE_NONE;
+            md.end_of_burst = packetMd.end_of_burst; // Stream stopped (See stopWork)
+            return received;
+        }
+
+        if (std::chrono::steady_clock::now() >= deadline)
         {
             // Partially filled buffer: return what we have, rather than reporting a timeout, which would restart the stream
-            md.error_code = uhd::rx_metadata_t::ERROR_CODE_NONE;
-            return samplesReceived;
+            md.error_code = received > 0 ? uhd::rx_metadata_t::ERROR_CODE_NONE : uhd::rx_metadata_t::ERROR_CODE_TIMEOUT;
+            return received;
         }
 
-        remaining -= lockedTimeout;
-
-        if (remaining <= 0.0) {
-            return samplesReceived; // Timed out
+        // Nothing more there yet. UHD queues 256 packets (about 17 ms at 61.44 MS/s in 16 bits, more at the lower
+        // rates of two Rx streams), so a pause well below a packet's duration at low rates (about 4 ms at 1 MS/s)
+        // costs no samples and little CPU
+        if (samples == 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
         }
     }
 }
@@ -258,6 +317,7 @@ void USRPInputThread::run()
             {
                 qDebug("USRPInputThread::run - timeout - ending thread");
                 m_timeouts++;
+                m_receiving = false;
                 // Restart streaming
                 issueStreamCmd(false);
                 issueStreamCmd(true);
@@ -279,6 +339,8 @@ void USRPInputThread::run()
 
             if (samples_received > 0)
             {
+                m_receiving = true;
+
                 // 8 bit samples widened to 16, full scale as 16 bit samples' (outside the device's receive lock)
                 if (m_buf8)
                 {
@@ -293,10 +355,34 @@ void USRPInputThread::run()
     }
     catch (std::exception& e)
     {
-        qDebug() << "USRPInputThread::run: exception: " << e.what();
+        // The stream can't continue (E.g. the device was unplugged). Show it: without this the device
+        // stayed "running" and its stream "active", while no samples came any more
+        qWarning() << "USRPInputThread::run: receive stopped:" << e.what();
+        m_failed = true;
+
+        // No more sensor polls, until a stream starts again, and if the device is gone no more device calls at all
+        DeviceUSRP::streamFailed(m_deviceParams, e.what());
+        reportFailure(QString("Receive stopped: %1").arg(e.what()));
     }
 
+    m_receiving = false;
     m_running = false;
+}
+
+void USRPInputThread::reportFailure(const QString& reason)
+{
+    // Not m_configMutex: it can be held by handleInputMessages while a buddy that holds the device mutex
+    // waits in stopWork() for this thread to end, and handleInputMessages may wait for the device mutex
+    QMutexLocker reportLocker(&m_reportMutex);
+
+    if (!m_detached && m_reportQueue) {
+        m_reportQueue->push(DeviceUSRPShared::MsgStreamFailed::create(m_generation, reason));
+    }
+}
+
+bool USRPInputThread::deviceGone() const
+{
+    return m_deviceParams && m_deviceParams->m_deviceGone;
 }
 
 //  Decimate according to specified log2 (ex: log2=4 => decim=16)
@@ -360,7 +446,7 @@ void USRPInputThread::callbackIQ(const qint16* inBuf, qint32 len)
 void USRPInputThread::getStreamStatus(bool& active, quint32& overflows, quint32& timeouts)
 {
     //qDebug() << "USRPInputThread::getStreamStatus " << m_packets << " " << m_overflows << " " << m_timeouts;
-    active = m_packets > 0;
+    active = m_running && m_receiving;
     overflows = m_overflows;
     timeouts = m_timeouts;
 }
@@ -370,7 +456,8 @@ void USRPInputThread::getStreamStatus(bool& active, quint32& overflows, quint32&
 // Used when stopping from a thread other than the device engine thread (E.g. when USRPInput is being destroyed)
 void USRPInputThread::detach()
 {
-    QMutexLocker mutexLocker(&m_configMutex);
+    QMutexLocker mutexLocker(&m_configMutex); // Wait for settings being applied
+    QMutexLocker reportLocker(&m_reportMutex);
     m_detached = true;
 }
 
@@ -497,6 +584,7 @@ void USRPInputThread::applyDeviceSettings(
     bool reapplySomeSettings = false;
     bool checkRates          = false;
     bool checkClockSource    = false;
+    QString sampleRateError; // Shown in the GUI: E.g. a rate refused while both chains run
 
     // Apply each setting separately, so a failure (E.g. an antenna name not supported by the
     // daughterboard) doesn't prevent other settings from being applied
@@ -522,6 +610,7 @@ void USRPInputThread::applyDeviceSettings(
         {
             try {
                 device->set_rx_agc(false, channel);
+                DeviceUSRP::restoreManualRxGains(device);
             } catch (uhd::not_implemented_error &e) {
                 // Ignore
             }
@@ -554,10 +643,16 @@ void USRPInputThread::applyDeviceSettings(
 
         if (settingsKeys.contains("devSampleRate") || force)
         {
-            apply("sample rate", [&]() {
-                DeviceUSRP::setSampleRate(device, true, channel, settings.m_devSampleRate);
+            try
+            {
+                DeviceUSRP::setSampleRate(deviceParams, true, channel, settings.m_devSampleRate);
                 qDebug("USRPInputThread::applyDeviceSettings: sample rate set to %d", settings.m_devSampleRate);
-            });
+            }
+            catch (std::exception &e)
+            {
+                qWarning() << "USRPInputThread::applyDeviceSettings: failed to set sample rate:" << e.what();
+                sampleRateError = QString::fromStdString(e.what());
+            }
             checkRates = true;
             reapplySomeSettings = true;
         }
@@ -595,7 +690,7 @@ void USRPInputThread::applyDeviceSettings(
         if (applyBandwidth && (settingsKeys.contains("lpfBW") || force))
         {
             apply("LPF bandwidth", [&]() {
-                device->set_rx_bandwidth(settings.m_lpfBW, channel);
+                DeviceUSRP::setBandwidth(deviceParams, true, channel, settings.m_lpfBW);
                 qDebug("USRPInputThread::applyDeviceSettings: LPF BW: %f for channel %d", settings.m_lpfBW, channel);
             });
         }
@@ -610,8 +705,11 @@ void USRPInputThread::applyDeviceSettings(
     }
 
     const std::string gpioBank = "FP0"; // Front Panel GPIO
+    // The GPIO is the device's, not the channel's: when all settings are applied (E.g. on start), don't overwrite
+    // what a buddy with a stream set (measured on a B210: a starting buddy set direction and pins to 0). Changes always apply
+    const bool forceGPIO = force && !DeviceUSRP::otherStreamInUse(deviceParams, true, channel);
 
-    if (settingsKeys.contains("gpioDir") || force)
+    if (settingsKeys.contains("gpioDir") || forceGPIO)
     {
         apply("GPIO direction", [&]() {
             std::vector<std::string> banks = device->get_gpio_banks(0);
@@ -625,7 +723,7 @@ void USRPInputThread::applyDeviceSettings(
         });
     }
 
-    if (settingsKeys.contains("gpioPins") || force)
+    if (settingsKeys.contains("gpioPins") || forceGPIO)
     {
         apply("GPIO pins", [&]() {
             std::vector<std::string> banks = device->get_gpio_banks(0);
@@ -641,7 +739,7 @@ void USRPInputThread::applyDeviceSettings(
     if (reapplySomeSettings && applyBandwidth)
     {
         // Need to re-set bandwidth (and AGC / gain for Rx) after changing sample rate or clock source
-        apply("LPF bandwidth", [&]() { device->set_rx_bandwidth(settings.m_lpfBW, channel); });
+        apply("LPF bandwidth", [&]() { DeviceUSRP::setBandwidth(deviceParams, true, channel, settings.m_lpfBW); });
         apply("gain", setGain);
     }
 
@@ -681,6 +779,6 @@ void USRPInputThread::applyDeviceSettings(
     }
 
     if ((checkRates || checkClockSource) && reportQueue) {
-        reportQueue->push(DeviceUSRPShared::MsgReportDeviceSettings::create(checkRates, sampleRate, masterClockRate, checkClockSource, clockSource, true));
+        reportQueue->push(DeviceUSRPShared::MsgReportDeviceSettings::create(checkRates, sampleRate, masterClockRate, checkClockSource, clockSource, true, sampleRateError));
     }
 }

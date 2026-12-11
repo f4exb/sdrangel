@@ -53,6 +53,9 @@ public:
     qint32 getTimeoutCount();
     void setTimeoutCount(qint32 timeout_count);
 
+    qint64 getReplayBufferBytes();
+    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+
 
     virtual bool isSet() override;
 
@@ -68,6 +71,9 @@ private:
 
     qint32 timeout_count;
     bool m_timeout_count_isSet;
+
+    qint64 replay_buffer_bytes;
+    bool m_replay_buffer_bytes_isSet;
 
 };
 

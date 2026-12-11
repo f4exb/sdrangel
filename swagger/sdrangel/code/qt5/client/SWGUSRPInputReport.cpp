@@ -36,6 +36,8 @@ SWGUSRPInputReport::SWGUSRPInputReport() {
     m_overrun_count_isSet = false;
     timeout_count = 0;
     m_timeout_count_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 SWGUSRPInputReport::~SWGUSRPInputReport() {
@@ -52,10 +54,13 @@ SWGUSRPInputReport::init() {
     m_overrun_count_isSet = false;
     timeout_count = 0;
     m_timeout_count_isSet = false;
+    replay_buffer_bytes = 0L;
+    m_replay_buffer_bytes_isSet = false;
 }
 
 void
 SWGUSRPInputReport::cleanup() {
+
 
 
 
@@ -80,6 +85,8 @@ SWGUSRPInputReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&overrun_count, pJson["overrunCount"], "qint32", "");
     
     ::SWGSDRangel::setValue(&timeout_count, pJson["timeoutCount"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
     
 }
 
@@ -108,6 +115,9 @@ SWGUSRPInputReport::asJsonObject() {
     }
     if(m_timeout_count_isSet){
         obj->insert("timeoutCount", QJsonValue(timeout_count));
+    }
+    if(m_replay_buffer_bytes_isSet){
+        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
     }
 
     return obj;
@@ -153,6 +163,16 @@ SWGUSRPInputReport::setTimeoutCount(qint32 timeout_count) {
     this->m_timeout_count_isSet = true;
 }
 
+qint64
+SWGUSRPInputReport::getReplayBufferBytes() {
+    return replay_buffer_bytes;
+}
+void
+SWGUSRPInputReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
+    this->replay_buffer_bytes = replay_buffer_bytes;
+    this->m_replay_buffer_bytes_isSet = true;
+}
+
 
 bool
 SWGUSRPInputReport::isSet(){
@@ -168,6 +188,9 @@ SWGUSRPInputReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_timeout_count_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_buffer_bytes_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

@@ -93,6 +93,23 @@ SDRPlayV3Settings:
         Bias tee
           * 0 - inactive
           * 1 - active
+    replayOffset:
+      type: number
+      format: float
+      description: "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
+    replayLength:
+      type: number
+      format: float
+      description: "Replay buffer length in seconds (0 disables replay and frees the buffer)."
+    replayStep:
+      type: number
+      format: float
+      description: "Replay forward/back step in seconds."
+    replayLoop:
+      type: integer
+      description: "Replay the buffer repeatedly without recording new data (1 loop, 0 normal)."
+      minimum: 0
+      maximum: 1
     useReverseAPI:
       description: Synchronize with reverse API (1 for yes, 0 for no)
       type: integer
@@ -126,3 +143,7 @@ SDRPlayV3Report:
       description: "List of intermediate frequencies."
       items:
         $ref: "/doc/swagger/include/Structs.yaml#/Frequency"
+    replayBufferBytes:
+      type: integer
+      format: int64
+      description: "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."

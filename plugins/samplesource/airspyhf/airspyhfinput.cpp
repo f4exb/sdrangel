@@ -597,12 +597,13 @@ bool AirspyHFInput::applySettings(const AirspyHFSettings& settings, const QList<
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force) {
+    // The rate is set by its index here
+    if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRateIndex") || force) {
         m_replayBuffer.setSize(m_settings.m_replayLength, getSampleRateFromIndex(m_settings.m_devSampleRateIndex));
     }
 
-    if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * getSampleRateFromIndex(m_settings.m_devSampleRateIndex))) * 2);
+    if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRateIndex") || force) {
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, getSampleRateFromIndex(m_settings.m_devSampleRateIndex));
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -663,13 +664,22 @@ int AirspyHFInput::webapiSettingsPutPatch(
     (void) errorMessage;
     AirspyHFSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
+    QStringList settingsKeys = deviceSettingsKeys;
 
-    MsgConfigureAirspyHF *msg = MsgConfigureAirspyHF::create(settings, deviceSettingsKeys, force);
+    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    {
+        if (!settingsKeys.contains(key)) {
+            settingsKeys.append(key);
+        }
+    }
+
+    MsgConfigureAirspyHF *msg = MsgConfigureAirspyHF::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureAirspyHF *msgToGUI = MsgConfigureAirspyHF::create(settings, deviceSettingsKeys, force);
+        MsgConfigureAirspyHF *msgToGUI = MsgConfigureAirspyHF::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -708,6 +718,18 @@ void AirspyHFInput::webapiUpdateDeviceSettings(
     }
     if (deviceSettingsKeys.contains("bandIndex")) {
         settings.m_bandIndex = response.getAirspyHfSettings()->getBandIndex();
+    }
+    if (deviceSettingsKeys.contains("replayOffset")) {
+        settings.m_replayOffset = std::max(0.0f, response.getAirspyHfSettings()->getReplayOffset());
+    }
+    if (deviceSettingsKeys.contains("replayLength")) {
+        settings.m_replayLength = response.getAirspyHfSettings()->getReplayLength();
+    }
+    if (deviceSettingsKeys.contains("replayStep")) {
+        settings.m_replayStep = response.getAirspyHfSettings()->getReplayStep();
+    }
+    if (deviceSettingsKeys.contains("replayLoop")) {
+        settings.m_replayLoop = response.getAirspyHfSettings()->getReplayLoop() != 0;
     }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getAirspyHfSettings()->getUseReverseApi() != 0;
@@ -760,6 +782,10 @@ void AirspyHFInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& r
     response.getAirspyHfSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getAirspyHfSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getAirspyHfSettings()->setBandIndex(settings.m_bandIndex ? 1 : 0);
+    response.getAirspyHfSettings()->setReplayOffset(settings.m_replayOffset);
+    response.getAirspyHfSettings()->setReplayLength(settings.m_replayLength);
+    response.getAirspyHfSettings()->setReplayStep(settings.m_replayStep);
+    response.getAirspyHfSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
 
     response.getAirspyHfSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
@@ -782,6 +808,7 @@ void AirspyHFInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& r
 
 void AirspyHFInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response)
 {
+    response.getAirspyHfReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
     response.getAirspyHfReport()->setSampleRates(new QList<SWGSDRangel::SWGSampleRate*>);
 
     for (std::vector<uint32_t>::const_iterator it = getSampleRates().begin(); it != getSampleRates().end(); ++it)
@@ -888,6 +915,18 @@ void AirspyHFInput::webapiReverseSendSettings(const QList<QString>& deviceSettin
     }
     if (deviceSettingsKeys.contains("iqCorrection") || force) {
         swgAirspyHFSettings->setIqCorrection(settings.m_iqCorrection ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("replayOffset") || force) {
+        swgAirspyHFSettings->setReplayOffset(settings.m_replayOffset);
+    }
+    if (deviceSettingsKeys.contains("replayLength") || force) {
+        swgAirspyHFSettings->setReplayLength(settings.m_replayLength);
+    }
+    if (deviceSettingsKeys.contains("replayStep") || force) {
+        swgAirspyHFSettings->setReplayStep(settings.m_replayStep);
+    }
+    if (deviceSettingsKeys.contains("replayLoop") || force) {
+        swgAirspyHFSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
     }
 
     QString deviceSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")

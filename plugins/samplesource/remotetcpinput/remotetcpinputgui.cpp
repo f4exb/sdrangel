@@ -878,6 +878,7 @@ void RemoteTCPInputGui::on_channelGain_valueChanged(int value)
 void RemoteTCPInputGui::on_channelSampleRate_changed(quint64 value)
 {
     m_settings.m_channelSampleRate = value;
+    displayReplayLength(); // The memory in the tooltip depends on the rate
     m_settingsKeys.append("channelSampleRate");
     sendSettings();
 }
@@ -1120,6 +1121,10 @@ void RemoteTCPInputGui::displayReplayLength()
     ui->replayOffset->setEnabled(replayEnabled);
     ui->replayOffsetText->setEnabled(replayEnabled);
     ui->replaySave->setEnabled(replayEnabled);
+    const QString toolTip = BasicDeviceSettingsDialog::replayToolTip("Replay time delay in seconds",
+        m_settings.m_replayLength, (qint64) m_settings.m_channelSampleRate * 2 * sizeof(FixReal));
+    ui->replayLabel->setToolTip(toolTip);
+    ui->replayOffset->setToolTip(toolTip);
 }
 
 void RemoteTCPInputGui::displayReplayOffset()

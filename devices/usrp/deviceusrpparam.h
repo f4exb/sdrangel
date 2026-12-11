@@ -24,6 +24,8 @@
 #include <QMutex>
 #include <QWaitCondition>
 
+#include <atomic>
+
 #include <uhd/usrp/multi_usrp.hpp>
 #include <uhd/exception.hpp>
 #include <uhd/types/tune_request.hpp>
@@ -53,6 +55,7 @@ public:
     }
 
     void setEnabled(bool enabled) { m_enabled = enabled; }
+    bool isEnabled() const { return m_enabled; }
 
     void lock()
     {
@@ -111,6 +114,38 @@ struct DEVICES_API DeviceUSRPParams
     QStringList  m_clockSources;                //!< List of clock sources E.g. "internal", "external", "gpsdo"
     QRecursiveMutex m_mutex;                    //!< Serialises configuration of the device from the device engine threads of different buddies
     DeviceUSRPRecvLock m_recvLock;              //!< Serialises rx_streamer::recv() calls for streams of different buddies, where required
+    // Streams of buddies that exist, per channel. With both Rx or both Tx streams, UHD runs both chains of an
+    // AD936x (B2xx), which limits the master clock rate (See DeviceUSRP::prepareStream). Changed under m_mutex
+    std::atomic<bool> m_rxStreamInUse[2];
+    std::atomic<bool> m_txStreamInUse[2];
+    bool m_twoChainClock;                       //!< Master clock rate held at or below the two chain limit, with automatic selection off. Under m_mutex
+    // Set by prepareStream() when it holds the master clock for a stream about to be created: the rate and hold state
+    // before, restored if the stream isn't created (See DeviceUSRP::streamNotCreated). Under m_mutex
+    bool m_clockPrepared;
+    double m_clockBeforePrepare;
+    bool m_twoChainClockBeforePrepare;
+    // A stream stopped on an error (E.g. the device was unplugged): don't poll the device (sensors) until a stream starts again,
+    // as UHD can abort the process on calls to a device that is gone
+    std::atomic<bool> m_streamFailed;
+    // A stream failed because the device is gone (LIBUSB_ERROR_NO_DEVICE / LIBUSB_TRANSFER_NO_DEVICE in the error, as
+    // measured on a B210 unplugged): stopping makes no calls to the device (stream commands of buddies, filter, clock,
+    // GPIO), which UHD can abort the process on. Cleared when a stream starts again
+    std::atomic<bool> m_deviceGone;
+    // Tx LO frequencies tuned since the Tx LO leakage calibration last ran with the Tx filter open, per channel
+    // (See DeviceUSRP::setTxFrequency). Under m_mutex
+    bool m_txCalKnown[2];
+    double m_txCalLow[2];
+    double m_txCalHigh[2];
+    // Analog filter bandwidth requested per channel (0 if none). On AD936x devices (B2xx) one filter serves both chains,
+    // so it's set to the wider of the requests of the channels in use (See DeviceUSRP::setBandwidth). Under m_mutex
+    double m_rxBandwidth[2];
+    double m_txBandwidth[2];
+    // On B2xx, the async messages (E.g. underflows) of all Tx streams are in one queue, whichever stream reads them,
+    // with the channel they are for. Counts read for each channel, not yet taken by its stream. Under m_txAsyncMutex
+    bool m_txAsyncShared;
+    QMutex m_txAsyncMutex;
+    quint32 m_txUnderflows[2];
+    quint32 m_txDroppedPackets[2];
 
     DeviceUSRPParams() :
         m_dev(),
@@ -127,8 +162,27 @@ struct DEVICES_API DeviceUSRPParams
         m_txAntennas(),
         m_rxAntennas(),
         m_rxGainNames(),
-        m_clockSources()
+        m_clockSources(),
+        m_twoChainClock(false),
+        m_clockPrepared(false),
+        m_clockBeforePrepare(0.0),
+        m_twoChainClockBeforePrepare(false),
+        m_streamFailed(false),
+        m_deviceGone(false),
+        m_txAsyncShared(false)
     {
+        for (int channel = 0; channel < 2; channel++)
+        {
+            m_rxStreamInUse[channel] = false;
+            m_txStreamInUse[channel] = false;
+            m_txCalKnown[channel] = false;
+            m_txCalLow[channel] = 0.0;
+            m_txCalHigh[channel] = 0.0;
+            m_rxBandwidth[channel] = 0.0;
+            m_txBandwidth[channel] = 0.0;
+            m_txUnderflows[channel] = 0;
+            m_txDroppedPackets[channel] = 0;
+        }
     }
 
     /**

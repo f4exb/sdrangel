@@ -72,6 +72,14 @@ SWGRemoteTCPInputSettings::SWGRemoteTCPInputSettings() {
     m_pre_fill_isSet = false;
     protocol = nullptr;
     m_protocol_isSet = false;
+    replay_offset = 0.0f;
+    m_replay_offset_isSet = false;
+    replay_length = 0.0f;
+    m_replay_length_isSet = false;
+    replay_step = 0.0f;
+    m_replay_step_isSet = false;
+    replay_loop = 0;
+    m_replay_loop_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = nullptr;
@@ -132,6 +140,14 @@ SWGRemoteTCPInputSettings::init() {
     m_pre_fill_isSet = false;
     protocol = new QString("");
     m_protocol_isSet = false;
+    replay_offset = 0.0f;
+    m_replay_offset_isSet = false;
+    replay_length = 0.0f;
+    m_replay_length_isSet = false;
+    replay_step = 0.0f;
+    m_replay_step_isSet = false;
+    replay_loop = 0;
+    m_replay_loop_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = new QString("");
@@ -172,6 +188,10 @@ SWGRemoteTCPInputSettings::cleanup() {
     if(protocol != nullptr) { 
         delete protocol;
     }
+
+
+
+
 
     if(reverse_api_address != nullptr) { 
         delete reverse_api_address;
@@ -234,6 +254,14 @@ SWGRemoteTCPInputSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&pre_fill, pJson["preFill"], "qint32", "");
     
     ::SWGSDRangel::setValue(&protocol, pJson["protocol"], "QString", "QString");
+    
+    ::SWGSDRangel::setValue(&replay_offset, pJson["replayOffset"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_length, pJson["replayLength"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_step, pJson["replayStep"], "float", "");
+    
+    ::SWGSDRangel::setValue(&replay_loop, pJson["replayLoop"], "qint32", "");
     
     ::SWGSDRangel::setValue(&use_reverse_api, pJson["useReverseAPI"], "qint32", "");
     
@@ -324,6 +352,18 @@ SWGRemoteTCPInputSettings::asJsonObject() {
     }
     if(protocol != nullptr && *protocol != QString("")){
         toJsonValue(QString("protocol"), protocol, obj, QString("QString"));
+    }
+    if(m_replay_offset_isSet){
+        obj->insert("replayOffset", QJsonValue(replay_offset));
+    }
+    if(m_replay_length_isSet){
+        obj->insert("replayLength", QJsonValue(replay_length));
+    }
+    if(m_replay_step_isSet){
+        obj->insert("replayStep", QJsonValue(replay_step));
+    }
+    if(m_replay_loop_isSet){
+        obj->insert("replayLoop", QJsonValue(replay_loop));
     }
     if(m_use_reverse_api_isSet){
         obj->insert("useReverseAPI", QJsonValue(use_reverse_api));
@@ -561,6 +601,46 @@ SWGRemoteTCPInputSettings::setProtocol(QString* protocol) {
     this->m_protocol_isSet = true;
 }
 
+float
+SWGRemoteTCPInputSettings::getReplayOffset() {
+    return replay_offset;
+}
+void
+SWGRemoteTCPInputSettings::setReplayOffset(float replay_offset) {
+    this->replay_offset = replay_offset;
+    this->m_replay_offset_isSet = true;
+}
+
+float
+SWGRemoteTCPInputSettings::getReplayLength() {
+    return replay_length;
+}
+void
+SWGRemoteTCPInputSettings::setReplayLength(float replay_length) {
+    this->replay_length = replay_length;
+    this->m_replay_length_isSet = true;
+}
+
+float
+SWGRemoteTCPInputSettings::getReplayStep() {
+    return replay_step;
+}
+void
+SWGRemoteTCPInputSettings::setReplayStep(float replay_step) {
+    this->replay_step = replay_step;
+    this->m_replay_step_isSet = true;
+}
+
+qint32
+SWGRemoteTCPInputSettings::getReplayLoop() {
+    return replay_loop;
+}
+void
+SWGRemoteTCPInputSettings::setReplayLoop(qint32 replay_loop) {
+    this->replay_loop = replay_loop;
+    this->m_replay_loop_isSet = true;
+}
+
 qint32
 SWGRemoteTCPInputSettings::getUseReverseApi() {
     return use_reverse_api;
@@ -670,6 +750,18 @@ SWGRemoteTCPInputSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(protocol && *protocol != QString("")){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_offset_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_length_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_step_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_replay_loop_isSet){
             isObjectUpdated = true; break;
         }
         if(m_use_reverse_api_isSet){

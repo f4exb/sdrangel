@@ -66,6 +66,8 @@ private:
     quint64 m_deviceCenterFrequency; //!< Center frequency in device
     int m_lastEngineState;
     bool m_doApplySettings;
+    QList<QString> m_keysBeforeBlock;   //!< Keys to send when blockApplySettings(true) was called
+    bool m_timerActiveBeforeBlock;      //!< Whether a send was pending then
     bool m_forceSettings;
     int m_statusCounter;
     int m_deviceStatusCounter;
