@@ -137,7 +137,11 @@ public:
         }
     }
 
-    RDSParser *getRDSParser() { return m_running ? &m_basebandSink->getRDSParser() : nullptr; }
+    RDSParser *getRDSParser()
+    {
+        BFMDemodBaseband *sink = m_basebandSink;
+        return (m_running && sink) ? &sink->getRDSParser() : nullptr;
+    }
 
     virtual int webapiSettingsGet(
             SWGSDRangel::SWGChannelSettings& response,
