@@ -86,18 +86,6 @@ FOBOSGui::FOBOSGui(DeviceUISet *deviceUISet, QWidget* parent) :
 
     // Fobos SDR: Auto backend selection with controlled restart, live gain control and device-busy diagnostics.
     // Device stop/start lifecycle is handled by FOBOSWorker.
-    ui->autoCorrLabel->setText(QStringLiteral("LNA"));
-    ui->autoCorr->clear();
-    ui->autoCorr->addItem(QStringLiteral("0"));
-    ui->autoCorr->addItem(QStringLiteral("1"));
-    ui->autoCorr->addItem(QStringLiteral("2"));
-
-    ui->modulationLabel->setText(QStringLiteral("VGA"));
-    ui->modulation->clear();
-    for (int i = 0; i <= 31; ++i) {
-        ui->modulation->addItem(QString::number(i));
-    }
-
     ui->samplerateLabel->setText(QStringLiteral("SR"));
     ui->sampleRateUnit->setText(QStringLiteral("S/s"));
     ui->amplitudeCoarseLabel->setText(QStringLiteral("IQ scale coarse"));
@@ -147,8 +135,6 @@ FOBOSGui::FOBOSGui(DeviceUISet *deviceUISet, QWidget* parent) :
     ui->line_4->setVisible(false);
 
     ui->power->setText(QStringLiteral("Stopped"));
-    ui->autoCorr->setToolTip(QStringLiteral("Fobos LNA gain 0..2"));
-    ui->modulation->setToolTip(QStringLiteral("Fobos VGA gain 0..31"));
     ui->sampleRate->setToolTip(QStringLiteral("Fobos sample rate in S/s. Supported rates are read from API on Start. Changing sample rate while running requires restart."));
     ui->amplitudeCoarse->setToolTip(QStringLiteral("Digital IQ display scale coarse: value/100. Live software display gain."));
     ui->amplitudeFine->setToolTip(QStringLiteral("Digital IQ display scale fine: value/100. Live software display gain."));
@@ -227,14 +213,29 @@ void FOBOSGui::on_centerFrequency_changed(quint64 value)
     sendSettings();
 }
 
-void FOBOSGui::on_autoCorr_currentIndexChanged(int index)
+void FOBOSGui::on_dcOffset_toggled(bool checked)
 {
-    if ((index < 0) || (index > 2)) {
+    m_settings.m_dcBlock = checked;
+    m_settingsKeys.append("dcBlock");
+    sendSettings();
+}
+
+void FOBOSGui::on_iqImbalance_toggled(bool checked)
+{
+    m_settings.m_iqCorrection = checked;
+    m_settingsKeys.append("iqCorrection");
+    sendSettings();
+}
+
+void FOBOSGui::on_lnaGain_valueChanged(int value)
+{
+    if ((value < FOBOSSettings::m_lnaGainMin) || (value > FOBOSSettings::m_lnaGainMax)) {
         return;
     }
 
-    m_settings.m_autoCorrOptions = static_cast<FOBOSSettings::AutoCorrOptions>(index);
-    m_settingsKeys.append("autoCorrOptions");
+    ui->lnaGainText->setText(tr("%1dB").arg(FOBOSSettings::lnaGainDB(value)));
+    m_settings.m_lnaGain = value;
+    m_settingsKeys.append("lnaGain");
     sendSettings();
 }
 
@@ -312,14 +313,15 @@ void FOBOSGui::on_amplitudeFine_valueChanged(int value)
     sendSettings();
 }
 
-void FOBOSGui::on_modulation_currentIndexChanged(int index)
+void FOBOSGui::on_vgaGain_valueChanged(int value)
 {
-    if ((index < 0) || (index > 31)) {
+    if ((value < FOBOSSettings::m_vgaGainMin) || (value > FOBOSSettings::m_vgaGainMax)) {
         return;
     }
 
-    m_settings.m_modulation = static_cast<FOBOSSettings::Modulation>(index);
-    m_settingsKeys.append("modulation");
+    ui->vgaGainText->setText(tr("%1dB").arg(FOBOSSettings::vgaGainDB(value)));
+    m_settings.m_vgaGain = value;
+    m_settingsKeys.append("vgaGain");
     sendSettings();
 }
 
@@ -491,9 +493,13 @@ void FOBOSGui::displaySettings()
     int phaseImbalancePercent = roundf(m_settings.m_phaseImbalance * 100.0f);
     ui->phaseImbalance->setValue((int) phaseImbalancePercent);
     ui->phaseImbalanceText->setText(QString(tr("%1 %").arg(phaseImbalancePercent)));
-    ui->autoCorr->setCurrentIndex(m_settings.m_autoCorrOptions);
+    ui->dcOffset->setChecked(m_settings.m_dcBlock);
+    ui->iqImbalance->setChecked(m_settings.m_iqCorrection);
+    ui->lnaGain->setValue(m_settings.m_lnaGain);
+    ui->lnaGainText->setText(tr("%1dB").arg(FOBOSSettings::lnaGainDB(m_settings.m_lnaGain)));
     ui->sampleSize->blockSignals(false);
-    ui->modulation->setCurrentIndex((int) m_settings.m_modulation);
+    ui->vgaGain->setValue(m_settings.m_vgaGain);
+    ui->vgaGainText->setText(tr("%1dB").arg(FOBOSSettings::vgaGainDB(m_settings.m_vgaGain)));
     ui->modulationFrequency->setValue(m_settings.m_modulationTone);
     ui->modulationFrequencyText->setText(QString("%1").arg(m_settings.m_modulationTone / 100.0, 0, 'f', 2));
     ui->amModulation->setValue(m_settings.m_amModulation);
@@ -703,41 +709,43 @@ bool FOBOSGui::openFobosOperatorSettingsDialog(const QPoint& p)
     QGroupBox* gainGroup = new QGroupBox(tr("Gain / display scale"), &dialog);
     QFormLayout* gainLayout = new QFormLayout(gainGroup);
 
-    // Fobos SDR: uSDR-style gain sliders. LNA has only 0..2 steps, VGA has 0..31 steps.
+    // Fobos SDR: uSDR-style gain sliders. LNA has steps 1..3, VGA has steps 0..31.
     QWidget* lnaWidget = new QWidget(gainGroup);
     QHBoxLayout* lnaRow = new QHBoxLayout(lnaWidget);
     lnaRow->setContentsMargins(0, 0, 0, 0);
     QSlider* lnaSlider = new QSlider(Qt::Horizontal, lnaWidget);
-    lnaSlider->setRange(0, 2);
+    lnaSlider->setRange(FOBOSSettings::m_lnaGainMin, FOBOSSettings::m_lnaGainMax);
     lnaSlider->setSingleStep(1);
     lnaSlider->setPageStep(1);
     lnaSlider->setTickPosition(QSlider::TicksBelow);
     lnaSlider->setTickInterval(1);
-    lnaSlider->setValue(qBound(0, (int) m_settings.m_autoCorrOptions, 2));
-    QLabel* lnaValue = new QLabel(QStringLiteral("#%1").arg(lnaSlider->value()), lnaWidget);
-    lnaValue->setMinimumWidth(28);
+    lnaSlider->setValue(m_settings.m_lnaGain);
+    lnaSlider->setToolTip(tr("LNA gain: 0, 16 or 33 dB"));
+    QLabel* lnaValue = new QLabel(tr("%1dB").arg(FOBOSSettings::lnaGainDB(lnaSlider->value())), lnaWidget);
+    lnaValue->setMinimumWidth(32);
     lnaRow->addWidget(lnaSlider, 1);
     lnaRow->addWidget(lnaValue);
     connect(lnaSlider, &QSlider::valueChanged, lnaValue, [lnaValue](int v) {
-        lnaValue->setText(QStringLiteral("#%1").arg(v));
+        lnaValue->setText(tr("%1dB").arg(FOBOSSettings::lnaGainDB(v)));
     });
 
     QWidget* vgaWidget = new QWidget(gainGroup);
     QHBoxLayout* vgaRow = new QHBoxLayout(vgaWidget);
     vgaRow->setContentsMargins(0, 0, 0, 0);
     QSlider* vgaSlider = new QSlider(Qt::Horizontal, vgaWidget);
-    vgaSlider->setRange(0, 31);
+    vgaSlider->setRange(FOBOSSettings::m_vgaGainMin, FOBOSSettings::m_vgaGainMax);
     vgaSlider->setSingleStep(1);
     vgaSlider->setPageStep(4);
     vgaSlider->setTickPosition(QSlider::TicksBelow);
     vgaSlider->setTickInterval(4);
-    vgaSlider->setValue(qBound(0, (int) m_settings.m_modulation, 31));
-    QLabel* vgaValue = new QLabel(QStringLiteral("#%1").arg(vgaSlider->value()), vgaWidget);
+    vgaSlider->setValue(m_settings.m_vgaGain);
+    vgaSlider->setToolTip(tr("VGA gain dB"));
+    QLabel* vgaValue = new QLabel(tr("%1dB").arg(FOBOSSettings::vgaGainDB(vgaSlider->value())), vgaWidget);
     vgaValue->setMinimumWidth(32);
     vgaRow->addWidget(vgaSlider, 1);
     vgaRow->addWidget(vgaValue);
     connect(vgaSlider, &QSlider::valueChanged, vgaValue, [vgaValue](int v) {
-        vgaValue->setText(QStringLiteral("#%1").arg(v));
+        vgaValue->setText(tr("%1dB").arg(FOBOSSettings::vgaGainDB(v)));
     });
 
     QComboBox* scaleCombo = new QComboBox(gainGroup);
@@ -788,13 +796,13 @@ bool FOBOSGui::openFobosOperatorSettingsDialog(const QPoint& p)
         sendSettings();
     };
     connect(lnaSlider, &QSlider::valueChanged, this, [this, liveApply](int v) {
-        m_settings.m_autoCorrOptions = static_cast<FOBOSSettings::AutoCorrOptions>(qBound(0, v, 2));
-        m_settingsKeys.append("autoCorrOptions");
+        m_settings.m_lnaGain = v;
+        m_settingsKeys.append("lnaGain");
         liveApply();
     });
     connect(vgaSlider, &QSlider::valueChanged, this, [this, liveApply](int v) {
-        m_settings.m_modulation = static_cast<FOBOSSettings::Modulation>(qBound(0, v, 31));
-        m_settingsKeys.append("modulation");
+        m_settings.m_vgaGain = v;
+        m_settingsKeys.append("vgaGain");
         liveApply();
     });
     connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, scaleCombo, liveApply](int) {
@@ -871,11 +879,11 @@ bool FOBOSGui::openFobosOperatorSettingsDialog(const QPoint& p)
     m_settings.m_bandwidthPercent = bw;
     m_settingsKeys.append("bandwidthPercent");
 
-    m_settings.m_autoCorrOptions = static_cast<FOBOSSettings::AutoCorrOptions>(qBound(0, lnaSlider->value(), 2));
-    m_settingsKeys.append("autoCorrOptions");
+    m_settings.m_lnaGain = lnaSlider->value();
+    m_settingsKeys.append("lnaGain");
 
-    m_settings.m_modulation = static_cast<FOBOSSettings::Modulation>(qBound(0, vgaSlider->value(), 31));
-    m_settingsKeys.append("modulation");
+    m_settings.m_vgaGain = vgaSlider->value();
+    m_settingsKeys.append("vgaGain");
 
     const int iqScale = scaleCombo->currentData().toInt();
     m_settings.m_amplitudeBits = iqScale * 100;
@@ -913,7 +921,9 @@ void FOBOSGui::makeUIConnections()
 {
     QObject::connect(ui->startStop, &ButtonSwitch::toggled, this, &FOBOSGui::on_startStop_toggled);
     QObject::connect(ui->centerFrequency, &ValueDial::changed, this, &FOBOSGui::on_centerFrequency_changed);
-    QObject::connect(ui->autoCorr, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FOBOSGui::on_autoCorr_currentIndexChanged);
+    QObject::connect(ui->dcOffset, &ButtonSwitch::toggled, this, &FOBOSGui::on_dcOffset_toggled);
+    QObject::connect(ui->iqImbalance, &ButtonSwitch::toggled, this, &FOBOSGui::on_iqImbalance_toggled);
+    QObject::connect(ui->lnaGain, &QSlider::valueChanged, this, &FOBOSGui::on_lnaGain_valueChanged);
     QObject::connect(ui->frequencyShift, &ValueDialZ::changed, this, &FOBOSGui::on_frequencyShift_changed);
     QObject::connect(ui->decimation, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FOBOSGui::on_decimation_currentIndexChanged);
     QObject::connect(ui->fcPos, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FOBOSGui::on_fcPos_currentIndexChanged);
@@ -921,7 +931,7 @@ void FOBOSGui::makeUIConnections()
     QObject::connect(ui->sampleSize, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FOBOSGui::on_sampleSize_currentIndexChanged);
     QObject::connect(ui->amplitudeCoarse, &QSlider::valueChanged, this, &FOBOSGui::on_amplitudeCoarse_valueChanged);
     QObject::connect(ui->amplitudeFine, &QSlider::valueChanged, this, &FOBOSGui::on_amplitudeFine_valueChanged);
-    QObject::connect(ui->modulation, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FOBOSGui::on_modulation_currentIndexChanged);
+    QObject::connect(ui->vgaGain, &QSlider::valueChanged, this, &FOBOSGui::on_vgaGain_valueChanged);
     QObject::connect(ui->modulationFrequency, &QDial::valueChanged, this, &FOBOSGui::on_modulationFrequency_valueChanged);
     QObject::connect(ui->amModulation, &QDial::valueChanged, this, &FOBOSGui::on_amModulation_valueChanged);
     QObject::connect(ui->fmDeviation, &QDial::valueChanged, this, &FOBOSGui::on_fmDeviation_valueChanged);

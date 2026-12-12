@@ -140,8 +140,8 @@ bool FOBOSInput::start()
     m_worker->setFcPos(static_cast<int>(m_settings.m_fcPos));
     m_worker->setFrequencyShift(m_settings.m_frequencyShift);
     m_worker->setAmplitudeBits(m_settings.m_amplitudeBits);
-    m_worker->setLnaGain(static_cast<unsigned int>(m_settings.m_autoCorrOptions));
-    m_worker->setModulation(static_cast<int>(m_settings.m_modulation));
+    m_worker->setLnaGain(static_cast<unsigned int>(m_settings.m_lnaGain));
+    m_worker->setVgaGain(static_cast<unsigned int>(m_settings.m_vgaGain));
     m_worker->setInputMode(static_cast<int>(m_settings.m_inputMode));
     m_worker->setBandwidthPercent(m_settings.m_bandwidthPercent);
     m_worker->setGpoMask(m_settings.m_gpoMask);
@@ -347,24 +347,21 @@ bool FOBOSInput::applySettings(const FOBOSSettings& settings, const QList<QStrin
         return restartOk;
     }
 
-    if (settingsKeys.contains("autoCorrOptions") || force)
-    {
-        switch(settings.m_autoCorrOptions)
-        {
-        case FOBOSSettings::AutoCorrDC:
-            m_deviceAPI->configureCorrections(true, false);
-            break;
-        case FOBOSSettings::AutoCorrDCAndIQ:
-            m_deviceAPI->configureCorrections(true, true);
-            break;
-        case FOBOSSettings::AutoCorrNone:
-        default:
-            m_deviceAPI->configureCorrections(false, false);
-            break;
-        }
+    if (settingsKeys.contains("dcBlock") || settingsKeys.contains("iqCorrection") || force) {
+        m_deviceAPI->configureCorrections(settings.m_dcBlock, settings.m_iqCorrection);
+    }
 
+    if (settingsKeys.contains("lnaGain") || force)
+    {
         if (m_worker != 0) {
-            m_worker->setLnaGain(static_cast<unsigned int>(settings.m_autoCorrOptions));
+            m_worker->setLnaGain(static_cast<unsigned int>(settings.m_lnaGain));
+        }
+    }
+
+    if (settingsKeys.contains("vgaGain") || force)
+    {
+        if (m_worker != 0) {
+            m_worker->setVgaGain(static_cast<unsigned int>(settings.m_vgaGain));
         }
     }
 
@@ -519,22 +516,6 @@ bool FOBOSInput::applySettings(const FOBOSSettings& settings, const QList<QStrin
         }
     }
 
-    if (settingsKeys.contains("modulation") || force)
-    {
-        if (m_worker != 0)
-        {
-            m_worker->setModulation(settings.m_modulation);
-
-            if (settings.m_modulation == FOBOSSettings::ModulationPattern0) {
-                m_worker->setPattern0();
-            } else if (settings.m_modulation == FOBOSSettings::ModulationPattern1) {
-                m_worker->setPattern1();
-            } else if (settings.m_modulation == FOBOSSettings::ModulationPattern2) {
-                m_worker->setPattern2();
-            }
-        }
-    }
-
     if (settingsKeys.contains("amModulation") || force)
     {
         if (m_worker != 0) {
@@ -616,12 +597,24 @@ int FOBOSInput::webapiSettingsPutPatch(
     FOBOSSettings settings = m_settings;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
 
-    MsgConfigureFOBOS *msg = MsgConfigureFOBOS::create(settings, deviceSettingsKeys, force);
+    // The TestSource API schema is reused: autoCorrOptions carries the LNA gain and modulation the VGA gain
+    QStringList settingsKeys = deviceSettingsKeys;
+
+    for (QString& key : settingsKeys)
+    {
+        if (key == "autoCorrOptions") {
+            key = "lnaGain";
+        } else if (key == "modulation") {
+            key = "vgaGain";
+        }
+    }
+
+    MsgConfigureFOBOS *msg = MsgConfigureFOBOS::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureFOBOS *msgToGUI = MsgConfigureFOBOS::create(settings, deviceSettingsKeys, force);
+        MsgConfigureFOBOS *msgToGUI = MsgConfigureFOBOS::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -663,14 +656,10 @@ void FOBOSInput::webapiUpdateDeviceSettings(
         settings.m_amplitudeBits = response.getTestSourceSettings()->getAmplitudeBits();
     }
     if (deviceSettingsKeys.contains("autoCorrOptions")) {
-        int autoCorrOptions = response.getTestSourceSettings()->getAutoCorrOptions();
-        autoCorrOptions = autoCorrOptions < 0 ? 0 : autoCorrOptions >= FOBOSSettings::AutoCorrLast ? FOBOSSettings::AutoCorrLast-1 : autoCorrOptions;
-        settings.m_autoCorrOptions = (FOBOSSettings::AutoCorrOptions) autoCorrOptions;
+        settings.m_lnaGain = qBound(FOBOSSettings::m_lnaGainMin, response.getTestSourceSettings()->getAutoCorrOptions(), FOBOSSettings::m_lnaGainMax);
     }
     if (deviceSettingsKeys.contains("modulation")) {
-        int modulation = response.getTestSourceSettings()->getModulation();
-        modulation = modulation < 0 ? 0 : modulation >= FOBOSSettings::ModulationLast ? FOBOSSettings::ModulationLast-1 : modulation;
-        settings.m_modulation = (FOBOSSettings::Modulation) modulation;
+        settings.m_vgaGain = qBound(FOBOSSettings::m_vgaGainMin, response.getTestSourceSettings()->getModulation(), FOBOSSettings::m_vgaGainMax);
     }
     if (deviceSettingsKeys.contains("modulationTone")) {
         settings.m_modulationTone = response.getTestSourceSettings()->getModulationTone();
@@ -722,8 +711,8 @@ void FOBOSInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& resp
     response.getTestSourceSettings()->setFcPos((int) settings.m_fcPos);
     response.getTestSourceSettings()->setSampleSizeIndex((int) settings.m_sampleSizeIndex);
     response.getTestSourceSettings()->setAmplitudeBits(settings.m_amplitudeBits);
-    response.getTestSourceSettings()->setAutoCorrOptions((int) settings.m_autoCorrOptions);
-    response.getTestSourceSettings()->setModulation((int) settings.m_modulation);
+    response.getTestSourceSettings()->setAutoCorrOptions(settings.m_lnaGain);
+    response.getTestSourceSettings()->setModulation(settings.m_vgaGain);
     response.getTestSourceSettings()->setModulationTone(settings.m_modulationTone);
     response.getTestSourceSettings()->setAmModulation(settings.m_amModulation);
     response.getTestSourceSettings()->setFmDeviation(settings.m_fmDeviation);
@@ -779,11 +768,11 @@ void FOBOSInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsK
     if (deviceSettingsKeys.contains("amplitudeBits") || force) {
         SWGTestSourceSettings->setAmplitudeBits(settings.m_amplitudeBits);
     }
-    if (deviceSettingsKeys.contains("autoCorrOptions") || force) {
-        SWGTestSourceSettings->setAutoCorrOptions((int) settings.m_autoCorrOptions);
+    if (deviceSettingsKeys.contains("lnaGain") || force) {
+        SWGTestSourceSettings->setAutoCorrOptions(settings.m_lnaGain);
     }
-    if (deviceSettingsKeys.contains("modulation") || force) {
-        SWGTestSourceSettings->setModulation((int) settings.m_modulation);
+    if (deviceSettingsKeys.contains("vgaGain") || force) {
+        SWGTestSourceSettings->setModulation(settings.m_vgaGain);
     }
     if (deviceSettingsKeys.contains("modulationTone")) {
         SWGTestSourceSettings->setModulationTone(settings.m_modulationTone);

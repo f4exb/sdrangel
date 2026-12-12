@@ -56,12 +56,8 @@ public:
     void setPhaseImbalance(float phaseImbalance);
     void setFrequencyShift(int shift);
     void setToneFrequency(int toneFrequency);
-    void setModulation(int modulation);
     void setAMModulation(float amModulation);
     void setFMDeviation(float deviation);
-    void setPattern0();
-    void setPattern1();
-    void setPattern2();
 
 signals:
     void backendStatusChanged(const QString& backend, const QString& details);

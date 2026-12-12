@@ -36,8 +36,10 @@ void FOBOSSettings::resetToDefaults()
     m_fcPos = FC_POS_CENTER;
     m_sampleSizeIndex = 0;
     m_amplitudeBits = 3200;
-    m_autoCorrOptions = AutoCorrDCAndIQ;
-    m_modulation = static_cast<Modulation>(8);
+    m_lnaGain = 2;
+    m_vgaGain = 8;
+    m_dcBlock = true;
+    m_iqCorrection = true;
     m_modulationTone = 44; // 440 Hz
     m_amModulation = 50; // 50%
     m_fmDeviation = 50; // 5 kHz
@@ -66,12 +68,12 @@ QByteArray FOBOSSettings::serialize() const
     s.writeS32(5, (int) m_fcPos);
     s.writeU32(6, m_sampleSizeIndex);
     s.writeS32(7, m_amplitudeBits);
-    s.writeS32(8, (int) m_autoCorrOptions);
+    s.writeS32(8, m_lnaGain);
     s.writeFloat(10, m_dcFactor);
     s.writeFloat(11, m_iFactor);
     s.writeFloat(12, m_qFactor);
     s.writeFloat(13, m_phaseImbalance);
-    s.writeS32(14, (int) m_modulation);
+    s.writeS32(14, m_vgaGain);
     s.writeS32(15, m_modulationTone);
     s.writeS32(16, m_amModulation);
     s.writeS32(17, m_fmDeviation);
@@ -83,6 +85,8 @@ QByteArray FOBOSSettings::serialize() const
     s.writeU32(23, m_bandwidthPercent);
     s.writeU32(24, m_gpoMask);
     s.writeBool(25, m_externalClock);
+    s.writeBool(26, m_dcBlock);
+    s.writeBool(27, m_iqCorrection);
 
     return s.final();
 }
@@ -111,24 +115,15 @@ bool FOBOSSettings::deserialize(const QByteArray& data)
         d.readU32(6, &m_sampleSizeIndex, 2);
         d.readS32(7, &m_amplitudeBits, 3200);
         d.readS32(8, &intval, 0);
-
-        if (intval < 0 || intval > 2) {
-            m_autoCorrOptions = AutoCorrDCAndIQ;
-        } else {
-            m_autoCorrOptions = static_cast<AutoCorrOptions>(intval);
-        }
+        const int lnaGain = (intval < 0 || intval > m_lnaGainMax) ? 2 : intval;
+        m_lnaGain = lnaGain < m_lnaGainMin ? m_lnaGainMin : lnaGain; // steps 0 and 1 are the same gain
 
         d.readFloat(10, &m_dcFactor, 0.0f);
         d.readFloat(11, &m_iFactor, 0.0f);
         d.readFloat(12, &m_qFactor, 0.0f);
         d.readFloat(13, &m_phaseImbalance, 0.0f);
         d.readS32(14, &intval, 0);
-
-        if (intval < 0 || intval > (int) ModulationLast) {
-            m_modulation = static_cast<Modulation>(8);
-        } else {
-            m_modulation = (Modulation) intval;
-        }
+        m_vgaGain = (intval < m_vgaGainMin || intval > m_vgaGainMax) ? 8 : intval;
 
         d.readS32(15, &m_modulationTone, 44);
         d.readS32(16, &m_amModulation, 50);
@@ -165,6 +160,15 @@ bool FOBOSSettings::deserialize(const QByteArray& data)
         m_gpoMask = utmp & 0xffu;
         d.readBool(25, &m_externalClock, false);
 
+        // Settings saved before the DC/IQ flags existed used the LNA value as the correction mode:
+        // 0: none, 1: DC, 2: DC and IQ.
+        if (!d.readBool(26, &m_dcBlock, false)) {
+            m_dcBlock = lnaGain >= 1;
+        }
+        if (!d.readBool(27, &m_iqCorrection, false)) {
+            m_iqCorrection = lnaGain >= 2;
+        }
+
         return true;
     }
     else
@@ -200,11 +204,17 @@ void FOBOSSettings::applySettings(const QStringList& settingsKeys, const FOBOSSe
     if (settingsKeys.contains("amplitudeBits")) {
         m_amplitudeBits = settings.m_amplitudeBits;
     }
-    if (settingsKeys.contains("autoCorrOptions")) {
-        m_autoCorrOptions = settings.m_autoCorrOptions;
+    if (settingsKeys.contains("lnaGain")) {
+        m_lnaGain = settings.m_lnaGain;
     }
-    if (settingsKeys.contains("modulation")) {
-        m_modulation = settings.m_modulation;
+    if (settingsKeys.contains("vgaGain")) {
+        m_vgaGain = settings.m_vgaGain;
+    }
+    if (settingsKeys.contains("dcBlock")) {
+        m_dcBlock = settings.m_dcBlock;
+    }
+    if (settingsKeys.contains("iqCorrection")) {
+        m_iqCorrection = settings.m_iqCorrection;
     }
     if (settingsKeys.contains("modulationTone")) {
         m_modulationTone = settings.m_modulationTone;
@@ -281,11 +291,17 @@ QString FOBOSSettings::getDebugString(const QStringList& settingsKeys, bool forc
     if (settingsKeys.contains("amplitudeBits") || force) {
         ostr << " m_amplitudeBits: " << m_amplitudeBits;
     }
-    if (settingsKeys.contains("autoCorrOptions") || force) {
-        ostr << " m_autoCorrOptions: " << m_autoCorrOptions;
+    if (settingsKeys.contains("lnaGain") || force) {
+        ostr << " m_lnaGain: " << m_lnaGain;
     }
-    if (settingsKeys.contains("modulation") || force) {
-        ostr << " m_modulation: " << m_modulation;
+    if (settingsKeys.contains("vgaGain") || force) {
+        ostr << " m_vgaGain: " << m_vgaGain;
+    }
+    if (settingsKeys.contains("dcBlock") || force) {
+        ostr << " m_dcBlock: " << m_dcBlock;
+    }
+    if (settingsKeys.contains("iqCorrection") || force) {
+        ostr << " m_iqCorrection: " << m_iqCorrection;
     }
     if (settingsKeys.contains("modulationTone") || force) {
         ostr << " m_modulationTone: " << m_modulationTone;
