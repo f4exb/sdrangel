@@ -107,7 +107,6 @@ bool AaroniaRTSAInput::start()
 	m_aaroniaRTSAWorker->moveToThread(m_aaroniaRTSAWorkerThread);
 
     QObject::connect(m_aaroniaRTSAWorkerThread, &QThread::finished, m_aaroniaRTSAWorker, &QObject::deleteLater);
-    QObject::connect(m_aaroniaRTSAWorkerThread, &QThread::finished, m_aaroniaRTSAWorkerThread, &QThread::deleteLater);
 
 	connect(this, &AaroniaRTSAInput::setWorkerCenterFrequency, m_aaroniaRTSAWorker, &AaroniaRTSAInputWorker::onCenterFrequencyChanged);
     connect(this, &AaroniaRTSAInput::setWorkerSampleRate, m_aaroniaRTSAWorker, &AaroniaRTSAInputWorker::onSampleRateChanged);
@@ -138,6 +137,11 @@ void AaroniaRTSAInput::stop()
 	{
         m_aaroniaRTSAWorkerThread->quit();
         m_aaroniaRTSAWorkerThread->wait();
+        if (m_aaroniaRTSAWorkerThread->thread() == QThread::currentThread()) {
+            delete m_aaroniaRTSAWorkerThread;
+        } else {
+            m_aaroniaRTSAWorkerThread->deleteLater();
+        }
 		m_aaroniaRTSAWorker = nullptr;
         m_aaroniaRTSAWorkerThread = nullptr;
 	}

@@ -26,6 +26,7 @@
 #include <functional>
 #include <cstdio>
 
+#include <QMetaObject>
 #include <QThread>
 #include <QDebug>
 
@@ -3532,7 +3533,6 @@ void FT4Decoder::entry(
         QObject::connect(th, &QThread::started, ft4, &FT4::start_work);
         QObject::connect(ft4, &FT4::finished, th, &QThread::quit, Qt::DirectConnection);
         QObject::connect(th, &QThread::finished, ft4, &QObject::deleteLater);
-        QObject::connect(th, &QThread::finished, th, &QThread::deleteLater);
         th->start();
     }
 }
@@ -3543,12 +3543,38 @@ void FT4Decoder::wait(double time_left)
 
     while (threads.size() != 0)
     {
-        bool success = threads.front()->wait(thread_timeout);
+        QThread *th = threads.front();
+        bool success = th->wait(thread_timeout);
 
         if (!success)
         {
             qDebug("FT4::FT4Decoder::wait: thread timed out");
             thread_timeout = 50; // only 50ms for the rest
+
+            if (th->thread() == QThread::currentThread())
+            {
+                QObject::connect(th, &QThread::finished, th, &QThread::deleteLater);
+                if (th->isFinished()) {
+                    th->deleteLater();
+                }
+            }
+            else
+            {
+                QMetaObject::invokeMethod(th, [th]() {
+                    QObject::connect(th, &QThread::finished, th, &QThread::deleteLater);
+                    if (th->isFinished()) {
+                        th->deleteLater();
+                    }
+                }, Qt::QueuedConnection);
+            }
+        }
+        else
+        {
+            if (th->thread() == QThread::currentThread()) {
+                delete th;
+            } else {
+                th->deleteLater();
+            }
         }
 
         threads.erase(threads.begin());
@@ -3559,8 +3585,16 @@ void FT4Decoder::forceQuit()
 {
     while (threads.size() != 0)
     {
-        threads.front()->quit();
-        threads.front()->wait();
+        QThread *th = threads.front();
+        th->quit();
+        th->wait();
+
+        if (th->thread() == QThread::currentThread()) {
+            delete th;
+        } else {
+            th->deleteLater();
+        }
+
         threads.erase(threads.begin());
     }
 }

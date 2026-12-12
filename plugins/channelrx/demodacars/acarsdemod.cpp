@@ -78,7 +78,6 @@ AcarsDemod::AcarsDemod(DeviceAPI *deviceAPI) :
     m_worker->moveToThread(m_workerThread);
     QObject::connect(m_workerThread, &QThread::started, m_worker, &AcarsDemodWorker::startWork);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
     m_workerThread->start();
 
     // The sink sends its frames straight to the worker
@@ -121,6 +120,11 @@ AcarsDemod::~AcarsDemod()
     // sink is deleted
     m_workerThread->quit();
     m_workerThread->wait();
+    if (m_workerThread->thread() == QThread::currentThread()) {
+        delete m_workerThread;
+    } else {
+        m_workerThread->deleteLater();
+    }
     m_worker = nullptr;
     m_workerThread = nullptr;
 

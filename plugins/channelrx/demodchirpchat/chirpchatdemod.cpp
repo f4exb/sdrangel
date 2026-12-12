@@ -148,7 +148,6 @@ void ChirpChatDemod::start()
     m_decoder->moveToThread(m_decoderThread);
 
     QObject::connect(m_decoderThread, &QThread::finished, m_decoder, &QObject::deleteLater);
-    QObject::connect(m_decoderThread, &QThread::finished, m_decoderThread, &QThread::deleteLater);
     m_decoderThread->start();
 
     m_thread = new QThread(this);
@@ -159,7 +158,6 @@ void ChirpChatDemod::start()
     m_basebandSink->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSink, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
 
     m_basebandSink->reset();
     m_thread->start();
@@ -185,9 +183,21 @@ void ChirpChatDemod::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
     m_decoderThread->exit();
     m_decoderThread->wait();
+    if (m_decoderThread->thread() == QThread::currentThread()) {
+        delete m_decoderThread;
+    } else {
+        m_decoderThread->deleteLater();
+    }
+    m_decoder = nullptr;
     m_decoderThread = nullptr;
 }
 

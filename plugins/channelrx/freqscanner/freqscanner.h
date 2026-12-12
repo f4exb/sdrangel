@@ -19,6 +19,7 @@
 #define INCLUDE_FREQSCANNER_H
 
 #include <QNetworkRequest>
+#include <QMutexLocker>
 #include <QThread>
 #include <QTimer>
 #include <QDateTime>
@@ -376,7 +377,10 @@ public:
 
     void setMessageQueueToGUI(MessageQueue* queue) final {
         ChannelAPI::setMessageQueueToGUI(queue);
-        m_basebandSink->setMessageQueueToGUI(queue);
+        QMutexLocker m_lock(&m_mutex);
+        if (m_basebandSink) {
+            m_basebandSink->setMessageQueueToGUI(queue);
+        }
     }
 
     uint32_t getNumberOfDeviceStreams() const;
@@ -390,10 +394,11 @@ private:
     DeviceAPI *m_deviceAPI;
     QThread *m_thread;
     FreqScannerBaseband* m_basebandSink;
-    QRecursiveMutex m_mutex;
+    mutable QRecursiveMutex m_mutex;
     bool m_running;
     FreqScannerSettings m_settings;
     int m_basebandSampleRate; //!< stored from device message used when starting baseband sink
+    int m_lastChannelSampleRate; //!< guarded by m_mutex; fallback for stopped WebAPI reports
     qint64 m_centerFrequency;
 
     QNetworkAccessManager *m_networkManager;

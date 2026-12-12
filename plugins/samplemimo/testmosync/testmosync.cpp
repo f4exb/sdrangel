@@ -79,7 +79,6 @@ bool TestMOSync::startTx()
     m_sinkWorker->moveToThread(m_sinkWorkerThread);
 
     QObject::connect(m_sinkWorkerThread, &QThread::finished, m_sinkWorker, &QObject::deleteLater);
-    QObject::connect(m_sinkWorkerThread, &QThread::finished, m_sinkWorkerThread, &QThread::deleteLater);
 
     m_sampleMOFifo.reset();
     m_sinkWorker->setFifo(&m_sampleMOFifo);
@@ -122,6 +121,13 @@ void TestMOSync::stopWorker()
     m_sinkWorker->stopWork();
     m_sinkWorkerThread->quit();
     m_sinkWorkerThread->wait();
+    if (m_sinkWorkerThread->thread() == QThread::currentThread()) {
+        delete m_sinkWorkerThread;
+    } else {
+        m_sinkWorkerThread->deleteLater();
+    }
+    m_sinkWorker = nullptr;
+    m_sinkWorkerThread = nullptr;
 }
 
 QByteArray TestMOSync::serialize() const

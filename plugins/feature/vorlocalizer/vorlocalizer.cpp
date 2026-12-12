@@ -115,12 +115,6 @@ void VORLocalizer::start()
         m_worker,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
     m_worker->setAvailableChannels(&m_availableChannels);
@@ -148,6 +142,12 @@ void VORLocalizer::stop()
     setState(StIdle);
 	m_thread->quit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
+    m_thread = nullptr;
 }
 
 bool VORLocalizer::handleMessage(const Message& cmd)

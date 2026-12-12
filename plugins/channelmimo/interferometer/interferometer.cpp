@@ -131,7 +131,6 @@ void Interferometer::startSinks()
     m_basebandSink->moveToThread(m_thread);
 
     QObject::connect(m_thread, &QThread::finished, m_basebandSink, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
 
     if (m_deviceSampleRate != 0) {
         m_basebandSink->setBasebandSampleRate(m_deviceSampleRate);
@@ -164,6 +163,11 @@ void Interferometer::stopSinks()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr;
     m_thread = nullptr;
 }

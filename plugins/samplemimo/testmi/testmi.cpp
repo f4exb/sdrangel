@@ -149,7 +149,6 @@ void TestMI::startWorkers()
     for (; (itW != m_testSourceWorkers.end()) && (itT != m_testSourceWorkerThreads.end()); ++itW, ++itT)
     {
         QObject::connect(*itT, &QThread::finished, *itW, &QObject::deleteLater);
-        QObject::connect(*itT, &QThread::finished, *itT, &QThread::deleteLater);
         (*itW)->startWork();
         (*itT)->start();
     }
@@ -165,6 +164,12 @@ void TestMI::stopWorkers()
         (*itW)->stopWork();
         (*itT)->quit();
         (*itT)->wait();
+        if ((*itT)->thread() == QThread::currentThread()) {
+            delete *itT;
+        } else {
+            (*itT)->deleteLater();
+        }
+        *itT = nullptr;
     }
 }
 

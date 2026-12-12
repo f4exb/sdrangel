@@ -80,7 +80,6 @@ Aircraft::Aircraft(WebAPIAdapterInterface *webAPIAdapterInterface) :
     m_tracker->moveToThread(m_thread);
     QObject::connect(m_thread, &QThread::started, m_tracker, &AircraftTracker::startWork);
     QObject::connect(m_thread, &QThread::finished, m_tracker, &QObject::deleteLater);
-    QObject::connect(m_thread, &QThread::finished, m_thread, &QThread::deleteLater);
     m_thread->start();
 }
 
@@ -99,6 +98,11 @@ Aircraft::~Aircraft()
     delete m_networkManager;
     m_thread->quit();
     m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_tracker = nullptr;
     m_thread = nullptr;
 }

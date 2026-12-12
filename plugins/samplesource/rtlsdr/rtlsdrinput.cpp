@@ -27,6 +27,7 @@
 #include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
+#include <QThread>
 #include <QTimer>
 
 #include "SWGDeviceSettings.h"
@@ -314,6 +315,9 @@ bool RTLSDRInput::start()
         if (!self) {
             return; // the source was deleted while the signal was queued
         }
+#ifndef __EMSCRIPTEN__
+        RTLSDRThread *worker = nullptr;
+#endif
         {
             // This handler runs in the source's thread while start() and stop()
             // run in the DSP engine thread. Take the same mutex as they do, so
@@ -322,6 +326,9 @@ bool RTLSDRInput::start()
             if (generation != m_workerGeneration) {
                 return; // worker was already replaced or stopped normally
             }
+#ifndef __EMSCRIPTEN__
+            worker = m_rtlSDRThread;
+#endif
             m_rtlSDRThread = nullptr;
             m_running = false; // allow a later start() to create a new worker
             // librtlsdr leaves its async transfers in an unusable state when
@@ -336,6 +343,17 @@ bool RTLSDRInput::start()
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
+#ifndef __EMSCRIPTEN__
+        if (worker)
+        {
+            worker->wait();
+            if (worker->thread() == QThread::currentThread()) {
+                delete worker;
+            } else {
+                worker->deleteLater();
+            }
+        }
+#endif
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
@@ -344,9 +362,11 @@ bool RTLSDRInput::start()
         // resume streaming instead of leaving the user to press Run each time.
         scheduleRestart();
     });
+#ifdef __EMSCRIPTEN__
     // connect deleteLater after the handler above so the handler runs first and
     // clears m_rtlSDRThread while the object is still alive
     connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
+#endif
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -455,13 +475,22 @@ void RTLSDRInput::checkDeviceResponsive()
         }
 
         errors = m_rtlSDRThread->ioErrorCount();
-        m_rtlSDRThread->stopWork();
+        RTLSDRThread *worker = m_rtlSDRThread;
         m_rtlSDRThread = nullptr;
         ++m_workerGeneration; // ignore the finished() signal from this stop
         m_running = false;
         m_deviceNeedsReopen = true;
         m_devLostElapsed.start();
         m_autoRestart = false; // do not probe a device that is not responding
+        worker->stopWork();
+#ifndef __EMSCRIPTEN__
+        worker->wait();
+        if (worker->thread() == QThread::currentThread()) {
+            delete worker;
+        } else {
+            worker->deleteLater();
+        }
+#endif
     }
 
     qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
@@ -528,15 +557,25 @@ void RTLSDRInput::stop()
 
 	if (m_rtlSDRThread)
 	{
+        RTLSDRThread *worker = m_rtlSDRThread;
+        m_rtlSDRThread = nullptr;
+
         // The read ended on a USB error before the queued finished() handler ran:
         // record it here, synchronously, so teardown does not close a dead handle.
-        if (m_rtlSDRThread->errorExit()) {
+        if (worker->errorExit()) {
             m_deviceNeedsReopen = true;
             m_devLostElapsed.start();
         }
 
-		m_rtlSDRThread->stopWork();
-		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
+		worker->stopWork();
+#ifndef __EMSCRIPTEN__
+		worker->wait();
+		if (worker->thread() == QThread::currentThread()) {
+			delete worker;
+		} else {
+			worker->deleteLater();
+		}
+#endif
 	}
 
 	++m_workerGeneration; // ignore the finished() signal from this normal stop

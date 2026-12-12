@@ -99,7 +99,6 @@ bool AaroniaRTSAOutput::start()
 
     QObject::connect(m_workerThread, &QThread::started, m_worker, &AaroniaRTSAOutputWorker::startWork);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
     QObject::connect(m_worker, &AaroniaRTSAOutputWorker::updateStatus, this, &AaroniaRTSAOutput::setWorkerStatus);
 
     m_workerThread->start();
@@ -129,6 +128,11 @@ void AaroniaRTSAOutput::stop()
         m_worker->stopWork();
         m_workerThread->quit();
         m_workerThread->wait();
+        if (m_workerThread->thread() == QThread::currentThread()) {
+            delete m_workerThread;
+        } else {
+            m_workerThread->deleteLater();
+        }
 		m_worker = nullptr;
         m_workerThread = nullptr;
 	}

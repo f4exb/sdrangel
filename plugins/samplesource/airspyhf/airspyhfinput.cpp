@@ -187,7 +187,6 @@ bool AirspyHFInput::start()
 
     QObject::connect(m_airspyHFWorkerThread, &QThread::started, m_airspyHFWorker, &AirspyHFWorker::startWork);
     QObject::connect(m_airspyHFWorkerThread, &QThread::finished, m_airspyHFWorker, &QObject::deleteLater);
-    QObject::connect(m_airspyHFWorkerThread, &QThread::finished, m_airspyHFWorkerThread, &QThread::deleteLater);
 
     if (m_settings.m_devSampleRateIndex >= m_sampleRates.size()) {
         sampleRateIndex = m_sampleRates.size() - 1;
@@ -237,6 +236,11 @@ void AirspyHFInput::stop()
     {
         m_airspyHFWorkerThread->quit();
         m_airspyHFWorkerThread->wait();
+        if (m_airspyHFWorkerThread->thread() == QThread::currentThread()) {
+            delete m_airspyHFWorkerThread;
+        } else {
+            m_airspyHFWorkerThread->deleteLater();
+        }
         m_airspyHFWorkerThread = nullptr;
         m_airspyHFWorker = nullptr;
     }

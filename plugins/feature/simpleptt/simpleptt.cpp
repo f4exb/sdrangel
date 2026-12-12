@@ -97,12 +97,6 @@ void SimplePTT::start()
         m_worker,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_worker->setMessageQueueToGUI(getMessageQueueToGUI());
     m_worker->startWork();
@@ -129,6 +123,12 @@ void SimplePTT::stop()
     setState(StIdle);
 	m_thread->quit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
+    m_thread = nullptr;
 }
 
 bool SimplePTT::handleMessage(const Message& cmd)

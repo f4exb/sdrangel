@@ -163,12 +163,6 @@ void WDSPRx::start()
         m_basebandSink,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_thread->start();
 
@@ -193,7 +187,13 @@ void WDSPRx::stop()
     m_running = false;
 	m_thread->exit();
 	m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+    m_thread = nullptr;
 }
 
 bool WDSPRx::handleMessage(const Message& cmd)

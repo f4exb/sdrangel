@@ -119,6 +119,11 @@ AudioDeviceManager::~AudioDeviceManager()
     {
         (*otit)->exit();
         (*otit)->wait();
+        if ((*otit)->thread() == QThread::currentThread()) {
+            delete *otit;
+        } else {
+            (*otit)->deleteLater();
+        }
     }
 
     QMap<int, AudioInputDevice*>::iterator aiit = m_audioInputs.begin();
@@ -133,6 +138,11 @@ AudioDeviceManager::~AudioDeviceManager()
     {
         (*itit)->exit();
         (*itit)->wait();
+        if ((*itit)->thread() == QThread::currentThread()) {
+            delete *itit;
+        } else {
+            (*itit)->deleteLater();
+        }
     }
 }
 
@@ -319,12 +329,6 @@ void AudioDeviceManager::addAudioSink(AudioFifo* audioFifo, MessageQueue *sample
             audioOutputDevice,
             &QObject::deleteLater
         );
-        QObject::connect(
-            thread,
-            &QThread::finished,
-            thread,
-            &QThread::deleteLater
-        );
 
         thread->start();
     }
@@ -415,12 +419,6 @@ void AudioDeviceManager::addAudioSource(AudioFifo* audioFifo, MessageQueue *samp
             &QThread::finished,
             audioInputDevice,
             &QObject::deleteLater
-        );
-        QObject::connect(
-            thread,
-            &QThread::finished,
-            thread,
-            &QThread::deleteLater
         );
 
         thread->start();

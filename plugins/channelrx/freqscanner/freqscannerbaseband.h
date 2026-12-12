@@ -85,7 +85,7 @@ private:
     MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
     MessageQueue *m_messageQueueToGUI;
     FreqScannerSettings m_settings;
-    QRecursiveMutex m_mutex;
+    mutable QRecursiveMutex m_mutex;
     int m_currentBasebandSampleRate;
 
     bool handleMessage(const Message& cmd);

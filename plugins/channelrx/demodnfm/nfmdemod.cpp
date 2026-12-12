@@ -146,12 +146,6 @@ void NFMDemod::start()
         m_basebandSink,
         &QObject::deleteLater
     );
-    QObject::connect(
-        m_thread,
-        &QThread::finished,
-        m_thread,
-        &QThread::deleteLater
-    );
 
     m_thread->start();
 
@@ -172,8 +166,14 @@ void NFMDemod::stop()
 
     qDebug() << "NFMDemod::stop";
     m_running = false;
-	m_thread->quit();
-	m_thread->wait();
+    m_thread->quit();
+    m_thread->wait();
+    if (m_thread->thread() == QThread::currentThread()) {
+        delete m_thread;
+    } else {
+        m_thread->deleteLater();
+    }
+    m_thread = nullptr;
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
 }
 

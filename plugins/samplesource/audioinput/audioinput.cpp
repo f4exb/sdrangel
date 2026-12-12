@@ -124,7 +124,6 @@ bool AudioInput::start()
 
     QObject::connect(m_workerThread, &QThread::started, m_worker, &AudioInputWorker::startWork);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
 
     m_worker->setLog2Decimation(m_settings.m_log2Decim);
     m_worker->setIQMapping(m_settings.m_iqMapping);
@@ -152,6 +151,11 @@ void AudioInput::stop()
     {
         m_workerThread->quit();
         m_workerThread->wait();
+        if (m_workerThread->thread() == QThread::currentThread()) {
+            delete m_workerThread;
+        } else {
+            m_workerThread->deleteLater();
+        }
         m_workerThread = nullptr;
         m_worker = nullptr;
     }

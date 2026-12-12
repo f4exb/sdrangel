@@ -176,6 +176,7 @@ void FreqScannerBaseband::applySettings(const FreqScannerSettings& settings, con
 
 int FreqScannerBaseband::getChannelSampleRate() const
 {
+    QMutexLocker mutexLocker(&m_mutex);
     return m_channelizer->getChannelSampleRate();
 }
 

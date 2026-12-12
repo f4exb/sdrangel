@@ -132,7 +132,6 @@ bool FOBOSInput::start()
     QObject::connect(m_workerThread, &QThread::started, m_worker, &FOBOSWorker::startWork);
     QObject::connect(m_worker, &FOBOSWorker::backendStatusChanged, this, &FOBOSInput::handleWorkerBackendStatus, Qt::QueuedConnection);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater, Qt::QueuedConnection);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
 
 	m_worker->setSamplerate(m_settings.m_sampleRate);
     // FOBOS_START_SETTINGS_HANDOFF
@@ -172,6 +171,11 @@ void FOBOSInput::stop()
         m_worker->stopWork();
         m_workerThread->quit();
         m_workerThread->wait();
+        if (m_workerThread->thread() == QThread::currentThread()) {
+            delete m_workerThread;
+        } else {
+            m_workerThread->deleteLater();
+        }
         m_worker = nullptr;
         m_workerThread = nullptr;
     }

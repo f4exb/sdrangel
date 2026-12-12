@@ -79,7 +79,6 @@ ADSBDemod::ADSBDemod(DeviceAPI *devieAPI) :
     QObject::connect(m_workerThread, &QThread::started, m_tracker, &ADSBDemodTracker::startWork);
     QObject::connect(m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
     QObject::connect(m_workerThread, &QThread::finished, m_tracker, &QObject::deleteLater);
-    QObject::connect(m_workerThread, &QThread::finished, m_workerThread, &QThread::deleteLater);
     m_workerThread->start();
 
     // Frames are decoded by the tracker, which passes them on for export and logging
@@ -124,8 +123,14 @@ ADSBDemod::~ADSBDemod()
     // the worker delete themselves when it finishes
     m_workerThread->quit();
     m_workerThread->wait();
+    if (m_workerThread->thread() == QThread::currentThread()) {
+        delete m_workerThread;
+    } else {
+        m_workerThread->deleteLater();
+    }
     m_tracker = nullptr;
     m_worker = nullptr;
+    m_workerThread = nullptr;
 }
 
 void ADSBDemod::setMessageQueueToGUI(MessageQueue* queue)
