@@ -125,6 +125,8 @@ void BFMDemod::start()
         return;
     }
 
+    QMutexLocker locker(&m_sinkMutex);
+
     qDebug() << "BFMDemod::start";
     m_thread = new QThread();
     m_thread->setObjectName("BFMDemod");
@@ -160,6 +162,8 @@ void BFMDemod::stop()
         return;
     }
 
+    QMutexLocker locker(&m_sinkMutex);
+
     qDebug() << "BFMDemod::stop";
     m_running = false;
     m_thread->quit();
@@ -171,6 +175,45 @@ void BFMDemod::stop()
     }
     m_thread = nullptr;
     m_basebandSink = nullptr; // Freed by deleteLater when the thread finished
+}
+
+bool BFMDemod::copyRDSParser(RDSParser& out)
+{
+    QMutexLocker locker(&m_sinkMutex);
+
+    if (!m_running || !m_basebandSink) {
+        return false;
+    }
+
+    out = m_basebandSink->getRDSParser();
+    return true;
+}
+
+bool BFMDemod::takeRDSStationChanged()
+{
+    QMutexLocker locker(&m_sinkMutex);
+
+    if (!m_running || !m_basebandSink) {
+        return false;
+    }
+
+    RDSParser& parser = m_basebandSink->getRDSParser();
+
+    if (!parser.m_stationChanged) {
+        return false;
+    }
+
+    parser.m_stationChanged = false;
+    return true;
+}
+
+void BFMDemod::clearRDSParser()
+{
+    QMutexLocker locker(&m_sinkMutex);
+
+    if (m_running && m_basebandSink) {
+        m_basebandSink->getRDSParser().clearAllFields();
+    }
 }
 
 bool BFMDemod::handleMessage(const Message& cmd)
@@ -594,27 +637,29 @@ void BFMDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response
 
 void BFMDemod::webapiFormatRDSReport(SWGSDRangel::SWGRDSReport *report)
 {
-    if (getRDSParser())
+    RDSParser parser;
+
+    if (copyRDSParser(parser))
     {
         report->setDemodStatus(round(getDemodQua()));
         report->setDecodStatus(round(getDecoderQua()));
         report->setRdsDemodAccumDb(CalcDb::dbPower(std::fabs(getDemodAcc())));
         report->setRdsDemodFrequency(getDemodFclk());
-        report->setPid(new QString(str(boost::format("%04X") % getRDSParser()->m_pi_program_identification).c_str()));
-        report->setPiType(new QString(RDS::m_programmeTypes[getRDSParser()->m_pi_program_type]));
-        report->setPiCoverage(new QString(getRDSParser()->coverage_area_codes[getRDSParser()->m_pi_area_coverage_index].c_str()));
+        report->setPid(new QString(str(boost::format("%04X") % parser.m_pi_program_identification).c_str()));
+        report->setPiType(new QString(RDS::m_programmeTypes[parser.m_pi_program_type]));
+        report->setPiCoverage(new QString(parser.coverage_area_codes[parser.m_pi_area_coverage_index].c_str()));
         // RDS pads these to a fixed width, which is a transport detail rather than part of the
         // name, and the radio text ends with a carriage return
-        report->setProgServiceName(new QString(RDS::toQString(getRDSParser()->m_g0_program_service_name_complete, 8).trimmed()));
-        report->setMusicSpeech(new QString((getRDSParser()->m_g0_music_speech ? "Music" : "Speech")));
-        report->setMonoStereo(new QString((getRDSParser()->m_g0_mono_stereo ? "Stereo" : "Mono")));
-        report->setRadioText(new QString(RDS::toQString(getRDSParser()->m_g2_radiotext, 64, true).trimmed()));
+        report->setProgServiceName(new QString(RDS::toQString(parser.m_g0_program_service_name_complete, 8).trimmed()));
+        report->setMusicSpeech(new QString((parser.m_g0_music_speech ? "Music" : "Speech")));
+        report->setMonoStereo(new QString((parser.m_g0_mono_stereo ? "Stereo" : "Mono")));
+        report->setRadioText(new QString(RDS::toQString(parser.m_g2_radiotext, 64, true).trimmed()));
         std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (UTC%+.1fh)")\
-            % (1900 + getRDSParser()->m_g4_year) % getRDSParser()->m_g4_month % getRDSParser()->m_g4_day % getRDSParser()->m_g4_hours % getRDSParser()->m_g4_minutes % getRDSParser()->m_g4_local_time_offset);
+            % (1900 + parser.m_g4_year) % parser.m_g4_month % parser.m_g4_day % parser.m_g4_hours % parser.m_g4_minutes % parser.m_g4_local_time_offset);
         report->setTime(new QString(time.c_str()));
         report->setAltFrequencies(new QList<SWGSDRangel::SWGRDSReport_altFrequencies*>);
 
-        for (std::set<double>::iterator it = getRDSParser()->m_g0_alt_freq.begin(); it != getRDSParser()->m_g0_alt_freq.end(); ++it)
+        for (std::set<double>::iterator it = parser.m_g0_alt_freq.begin(); it != parser.m_g0_alt_freq.end(); ++it)
         {
             if (*it > 76.0)
             {

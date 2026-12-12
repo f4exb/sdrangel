@@ -137,7 +137,22 @@ public:
         }
     }
 
-    RDSParser *getRDSParser() { return m_running ? &m_basebandSink->getRDSParser() : nullptr; }
+    /** Copy of the RDS parser as it stands now.
+     *
+     * The copy is taken under the same lock that start() and stop() replace the
+     * baseband sink under, so the sink cannot be destroyed between a null check
+     * and the use. Callers work on their own copy instead of on a pointer into
+     * the sink, which can go stale on a preset load or a stop.
+     *
+     * @return true when a copy was taken, false when the channel is not running.
+     */
+    bool copyRDSParser(RDSParser& out);
+
+    /** Consume the "another station" flag from the live parser. */
+    bool takeRDSStationChanged();
+
+    /** Clear the live parser's fields. */
+    void clearRDSParser();
 
     virtual int webapiSettingsGet(
             SWGSDRangel::SWGChannelSettings& response,
@@ -176,6 +191,7 @@ private:
     QThread *m_thread;
     BFMDemodBaseband* m_basebandSink;
     bool m_running;
+    QMutex m_sinkMutex; //!< Guards replacing m_basebandSink in start()/stop() and copying from it
 	BFMDemodSettings m_settings;
     SpectrumVis m_spectrumVis;
     int m_basebandSampleRate; //!< stored from device message used when starting baseband sink
