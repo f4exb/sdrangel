@@ -43,10 +43,22 @@ public:
     static const int m_maxGlyphs = 8;           //!< Glyph and aliases of an entry
     typedef const char *Entry[m_maxGlyphs];
 
+    //!< A character of two codes: the escape code of its table, then this code
+    struct Escape
+    {
+        unsigned m_code;
+        Entry m_glyphs;                         //!< The glyph and its aliases
+    };
+
     struct Table
     {
-        int m_codeBits;                         //!< 7 (128 entries) or 6 (64)
+        int m_codeBits;                         //!< 7 (128 entries), 6 (64) or 8 (256, NMT 8-bit sets)
         const Entry *m_entries;
+        //!< The escape code (NMT: 0x1B, the GSM extension table) and the characters of the codes after it; a
+        //!< code after it that is not listed is its own character (3GPP TS 23.038 6.2.1.1). None without escapes
+        unsigned m_escape = 0;
+        const Escape *m_escapes = nullptr;
+        int m_escapeCount = 0;
     };
 
     //!< A special format of the messages of a pager on top of its table (a command language of the pager, a
@@ -115,6 +127,8 @@ public:
         std::string *warning = nullptr);
     //!< The code of the character at text[pos] (advanced past it), -1 if it has none
     static int encodeOne(const Codepage& codepage, const std::string& text, size_t& pos);
+    //!< The code after the escape of a character (one UTF-8 character) of two codes, -1 if it is none
+    static int encodeEscaped(const Codepage& codepage, const std::string& character);
 };
 
 // The custom codepage of a protocol (generic/generic/custom): the default table of the protocol with codes mapped to
@@ -142,7 +156,7 @@ public:
 private:
     std::string m_protocol;
     std::vector<std::string> m_glyphs;      //!< The UTF-8 of each code mapped
-    RadioPagingCharset::Entry m_entries[128];
+    RadioPagingCharset::Entry m_entries[256];
     RadioPagingCharset::Table m_table;
     RadioPagingCharset::Codepage m_codepage;
 };

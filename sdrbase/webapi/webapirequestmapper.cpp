@@ -5861,6 +5861,13 @@ bool WebAPIRequestMapper::getFeatureSettings(
             featureSettings->setAprsSettings(new SWGSDRangel::SWGAPRSSettings());
             featureSettings->getAprsSettings()->fromJsonObject(settingsJsonObject);
         }
+        else if (featureSettingsKey == "CellularSettings")
+        {
+            // init(): the list of networks has to exist before it is read
+            featureSettings->setCellularSettings(new SWGSDRangel::SWGCellularSettings());
+            featureSettings->getCellularSettings()->init();
+            featureSettings->getCellularSettings()->fromJsonObject(settingsJsonObject);
+        }
         else if (featureSettingsKey == "DemodAnalyzerSettings")
         {
             featureSettings->setDemodAnalyzerSettings(new SWGSDRangel::SWGDemodAnalyzerSettings());
@@ -6012,6 +6019,11 @@ bool WebAPIRequestMapper::getFeatureActions(
         {
             featureActions->setLimeRfeActions(new SWGSDRangel::SWGLimeRFEActions());
             featureActions->getLimeRfeActions()->fromJsonObject(actionsJsonObject);
+        }
+        else if (featureActionsKey == "CellularActions")
+        {
+            featureActions->setCellularActions(new SWGSDRangel::SWGCellularActions());
+            featureActions->getCellularActions()->fromJsonObject(actionsJsonObject);
         }
         else if (featureActionsKey == "MapActions")
         {
@@ -6349,6 +6361,7 @@ void WebAPIRequestMapper::resetFeatureSettings(SWGSDRangel::SWGFeatureSettings& 
     featureSettings.setAisSettings(nullptr);
     featureSettings.setAntennaToolsSettings(nullptr);
     featureSettings.setAprsSettings(nullptr);
+    featureSettings.setCellularSettings(nullptr);
     featureSettings.setFreqDisplaySettings(nullptr);
     featureSettings.setGs232ControllerSettings(nullptr);
     featureSettings.setMapSettings(nullptr);
@@ -6370,6 +6383,7 @@ void WebAPIRequestMapper::resetFeatureReport(SWGSDRangel::SWGFeatureReport& feat
     featureReport.setFeatureType(nullptr);
     featureReport.setAfcReport(nullptr);
     featureReport.setAircraftReport(nullptr);
+    featureReport.setCellularReport(nullptr);
     featureReport.setFreqDisplayReport(nullptr);
     featureReport.setGs232ControllerReport(nullptr);
     featureReport.setMessageCenterReport(nullptr);
@@ -6390,6 +6404,7 @@ void WebAPIRequestMapper::resetFeatureActions(SWGSDRangel::SWGFeatureActions& fe
     featureActions.setFeatureType(nullptr);
     featureActions.setAfcActions(nullptr);
     featureActions.setAircraftActions(nullptr);
+    featureActions.setCellularActions(nullptr);
     featureActions.setGs232ControllerActions(nullptr);
     featureActions.setMapActions(nullptr);
     featureActions.setMessageCenterActions(nullptr);

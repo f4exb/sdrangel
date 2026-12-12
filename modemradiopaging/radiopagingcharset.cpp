@@ -134,6 +134,14 @@ const std::vector<RadioPagingCharset::Codepage>& RadioPagingCharset::codepages()
         {"flex", "generic", "generic", "kanji", "Generic - Kanji (Shift JIS, HEX/binary messages)", &pocsagAscii, &kanji},
         // GSC
         {"gsc", "generic", "generic", "ascii", "Generic - ASCII", &gscAscii},
+        // NMT SMS: TP-DCS 0x00 and 0x30 + set (Annex 24 4.2, 4.3)
+        {"nmt", "generic", "generic", "gsm", "Generic - GSM default alphabet", &nmtGsm},
+        {"nmt", "generic", "generic", "cyrillic", "Generic - Set 0 Cyrillic", &nmtCyrillic},
+        {"nmt", "nokia", "generic", "cyrillic", "Nokia - Set 0 Cyrillic", &nmtCyrillic},
+        {"nmt", "generic", "generic", "baltic", "Generic - Set 1 Baltic", &nmtBaltic},
+        {"nmt", "generic", "generic", "central", "Generic - Set 2 Central", &nmtCentral},
+        {"nmt", "generic", "generic", "western", "Generic - Set 3 Western", &nmtWestern},
+        {"nmt", "generic", "generic", "thai", "Generic - Set 4 Thai", &nmtThai},
     };
 
     return list;
@@ -179,10 +187,26 @@ const RadioPagingCharset::Codepage *RadioPagingCharset::defaultFor(const std::st
 std::string RadioPagingCharset::decode(const Codepage& codepage, const std::vector<uint8_t>& codes)
 {
     std::string text;
+    const Table& table = *codepage.m_table;
 
-    for (uint8_t code : codes)
+    for (size_t i = 0; i < codes.size(); i++)
     {
+        uint8_t code = codes[i];
         const char *glyph = codepage.glyph(code);
+
+        // a character of two codes: the escape and the next code, which is its own character when it is not listed
+        if ((table.m_escapeCount > 0) && (code == table.m_escape) && (i + 1 < codes.size()))
+        {
+            code = codes[++i];
+            glyph = codepage.glyph(code);
+
+            for (int e = 0; e < table.m_escapeCount; e++)
+            {
+                if (table.m_escapes[e].m_code == code) {
+                    glyph = table.m_escapes[e].m_glyphs[0];
+                }
+            }
+        }
 
         if (glyph)
         {
@@ -262,6 +286,23 @@ int RadioPagingCharset::encodeOne(const Codepage& codepage, const std::string& t
     return -1;
 }
 
+int RadioPagingCharset::encodeEscaped(const Codepage& codepage, const std::string& character)
+{
+    const Table& table = *codepage.m_table;
+
+    for (int e = 0; e < table.m_escapeCount; e++)
+    {
+        for (int g = 0; (g < m_maxGlyphs) && table.m_escapes[e].m_glyphs[g]; g++)
+        {
+            if (character == table.m_escapes[e].m_glyphs[g]) {
+                return (int) table.m_escapes[e].m_code;
+            }
+        }
+    }
+
+    return -1;
+}
+
 bool RadioPagingCharset::encode(const Codepage& codepage, const std::string& userText, std::vector<uint8_t>& codes, std::string *error,
     std::string *warning)
 {
@@ -292,6 +333,14 @@ bool RadioPagingCharset::encode(const Codepage& codepage, const std::string& use
 
         if (code < 0)
         {
+            const int escaped = encodeEscaped(codepage, text.substr(start, pos - start));
+
+            if (escaped >= 0)
+            {
+                codes.push_back((uint8_t) codepage.m_table->m_escape);
+                codes.push_back((uint8_t) escaped);
+                continue;
+            }
             if (error) {
                 *error = "The character '" + text.substr(start, pos - start) + "' has no code in the codepage " + codepage.m_label;
             }
@@ -431,7 +480,7 @@ RadioPagingCustomCodepage::RadioPagingCustomCodepage(const std::string& protocol
     bool rtl = false;
     parse(m_protocol, text, codes, rtl, error);   // The codes before the first not valid one
 
-    for (int code = 0; code < 128; code++)
+    for (int code = 0; code < 256; code++)
     {
         for (int i = 0; i < RadioPagingCharset::m_maxGlyphs; i++) {
             m_entries[code][i] = (code < size) ? table->m_entries[code][i] : nullptr;
@@ -455,6 +504,9 @@ RadioPagingCustomCodepage::RadioPagingCustomCodepage(const std::string& protocol
 
     m_table.m_codeBits = table->m_codeBits;
     m_table.m_entries = m_entries;
+    m_table.m_escape = table->m_escape;
+    m_table.m_escapes = table->m_escapes;
+    m_table.m_escapeCount = table->m_escapeCount;
     m_codepage.m_protocol = m_protocol.c_str();
     m_codepage.m_vendor = "generic";
     m_codepage.m_model = "generic";
