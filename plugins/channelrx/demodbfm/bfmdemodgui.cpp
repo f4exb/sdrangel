@@ -693,44 +693,48 @@ void BFMDemodGUI::tick()
 
 void BFMDemodGUI::rdsUpdateFixedFields()
 {
-	if (!m_bfmDemod->getRDSParser()) {
+	RDSParser *parser = m_bfmDemod->getRDSParser();
+
+	if (!parser) {
 		return;
 	}
 
-	ui->g00Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[0].c_str());
-	ui->g01Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[1].c_str());
-	ui->g02Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[2].c_str());
-	ui->g03Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[3].c_str());
-	ui->g04Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[4].c_str());
-	//ui->g05Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[5].c_str());
-	//ui->g06Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[6].c_str());
-	//ui->g07Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[7].c_str());
-	ui->g08Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[8].c_str());
-	ui->g09Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[9].c_str());
-	ui->g14Label->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[14].c_str());
+	ui->g00Label->setText(parser->rds_group_acronym_tags[0].c_str());
+	ui->g01Label->setText(parser->rds_group_acronym_tags[1].c_str());
+	ui->g02Label->setText(parser->rds_group_acronym_tags[2].c_str());
+	ui->g03Label->setText(parser->rds_group_acronym_tags[3].c_str());
+	ui->g04Label->setText(parser->rds_group_acronym_tags[4].c_str());
+	//ui->g05Label->setText(parser->rds_group_acronym_tags[5].c_str());
+	//ui->g06Label->setText(parser->rds_group_acronym_tags[6].c_str());
+	//ui->g07Label->setText(parser->rds_group_acronym_tags[7].c_str());
+	ui->g08Label->setText(parser->rds_group_acronym_tags[8].c_str());
+	ui->g09Label->setText(parser->rds_group_acronym_tags[9].c_str());
+	ui->g14Label->setText(parser->rds_group_acronym_tags[14].c_str());
 
-	ui->g00CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[0].c_str());
-	ui->g01CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[1].c_str());
-	ui->g02CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[2].c_str());
-	ui->g03CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[3].c_str());
-	ui->g04CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[4].c_str());
-	ui->g05CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[5].c_str());
-	ui->g06CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[6].c_str());
-	ui->g07CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[7].c_str());
-	ui->g08CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[8].c_str());
-	ui->g09CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[9].c_str());
-	ui->g14CountLabel->setText(m_bfmDemod->getRDSParser()->rds_group_acronym_tags[14].c_str());
+	ui->g00CountLabel->setText(parser->rds_group_acronym_tags[0].c_str());
+	ui->g01CountLabel->setText(parser->rds_group_acronym_tags[1].c_str());
+	ui->g02CountLabel->setText(parser->rds_group_acronym_tags[2].c_str());
+	ui->g03CountLabel->setText(parser->rds_group_acronym_tags[3].c_str());
+	ui->g04CountLabel->setText(parser->rds_group_acronym_tags[4].c_str());
+	ui->g05CountLabel->setText(parser->rds_group_acronym_tags[5].c_str());
+	ui->g06CountLabel->setText(parser->rds_group_acronym_tags[6].c_str());
+	ui->g07CountLabel->setText(parser->rds_group_acronym_tags[7].c_str());
+	ui->g08CountLabel->setText(parser->rds_group_acronym_tags[8].c_str());
+	ui->g09CountLabel->setText(parser->rds_group_acronym_tags[9].c_str());
+	ui->g14CountLabel->setText(parser->rds_group_acronym_tags[14].c_str());
 }
 
 void BFMDemodGUI::rdsUpdate(bool force)
 {
-	if (!m_bfmDemod->getRDSParser()) {
+	RDSParser *parser = m_bfmDemod->getRDSParser();
+
+	if (!parser) {
 		return;
 	}
 
-	if (m_bfmDemod->getRDSParser()->m_stationChanged) // another station: as the Clear button
+	if (parser->m_stationChanged) // another station: as the Clear button
 	{
-		m_bfmDemod->getRDSParser()->m_stationChanged = false;
+		parser->m_stationChanged = false;
 		on_clearData_clicked(false);
 		return; // on_clearData_clicked updates
 	}
@@ -760,21 +764,21 @@ void BFMDemodGUI::rdsUpdate(bool force)
 		.arg(corrected).arg(bad).arg(m_bfmDemod->getDecoderBER() * 100.0, 0, 'f', 2));
 
 	// PI group
-	if (m_bfmDemod->getRDSParser()->m_pi_updated || force)
+	if (parser->m_pi_updated || force)
 	{
 		ui->piLabel->setStyleSheet("QLabel { background-color : green; }");
-		ui->piCountText->setNum((int) m_bfmDemod->getRDSParser()->m_pi_count);
-		QString pistring(str(boost::format("%04X") % m_bfmDemod->getRDSParser()->m_pi_program_identification).c_str());
+		ui->piCountText->setNum((int) parser->m_pi_count);
+		QString pistring(str(boost::format("%04X") % parser->m_pi_program_identification).c_str());
 		ui->piText->setText(pistring);
 
-		if (m_bfmDemod->getRDSParser()->m_pi_traffic_program) {
+		if (parser->m_pi_traffic_program) {
 			ui->piTPIndicator->setStyleSheet("QLabel { background-color : green; }");
 		} else {
 			ui->piTPIndicator->setStyleSheet("QLabel { background:rgb(79,79,79); }");
 		}
 
-		ui->piType->setText(QString(RDS::m_programmeTypes[m_bfmDemod->getRDSParser()->m_pi_program_type]));
-		ui->piCoverage->setText(QString(m_bfmDemod->getRDSParser()->coverage_area_codes[m_bfmDemod->getRDSParser()->m_pi_area_coverage_index].c_str()));
+		ui->piType->setText(QString(RDS::m_programmeTypes[parser->m_pi_program_type]));
+		ui->piCoverage->setText(QString(parser->coverage_area_codes[parser->m_pi_area_coverage_index].c_str()));
 	}
 	else
 	{
@@ -782,27 +786,27 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G0 group
-	if (m_bfmDemod->getRDSParser()->m_g0_updated || force)
+	if (parser->m_g0_updated || force)
 	{
 		ui->g00Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g00CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g0_count);
+		ui->g00CountText->setNum((int) parser->m_g0_count);
 
-		ui->g00ProgServiceName->setText(RDS::toQString(m_bfmDemod->getRDSParser()->m_g0_program_service_name_complete, 8));
+		ui->g00ProgServiceName->setText(RDS::toQString(parser->m_g0_program_service_name_complete, 8));
 
-		if (m_bfmDemod->getRDSParser()->m_g0_traffic_announcement) {
+		if (parser->m_g0_traffic_announcement) {
 			ui->g00TrafficAnnouncement->setStyleSheet("QLabel { background-color : green; }");
 		} else {
 			ui->g00TrafficAnnouncement->setStyleSheet("QLabel { background:rgb(79,79,79); }");
 		}
 
-		ui->g00MusicSpeech->setText(QString((m_bfmDemod->getRDSParser()->m_g0_music_speech ? "Music" : "Speech")));
-		ui->g00MonoStereo->setText(QString((m_bfmDemod->getRDSParser()->m_g0_mono_stereo ? "Stereo" : "Mono")));
+		ui->g00MusicSpeech->setText(QString((parser->m_g0_music_speech ? "Music" : "Speech")));
+		ui->g00MonoStereo->setText(QString((parser->m_g0_mono_stereo ? "Stereo" : "Mono")));
 
-		if (m_bfmDemod->getRDSParser()->m_g0_af_updated)
+		if (parser->m_g0_af_updated)
 		{
 			ui->g00AltFrequenciesBox->clear();
 
-			for (std::set<double>::iterator it = m_bfmDemod->getRDSParser()->m_g0_alt_freq.begin(); it != m_bfmDemod->getRDSParser()->m_g0_alt_freq.end(); ++it)
+			for (std::set<double>::iterator it = parser->m_g0_alt_freq.begin(); it != parser->m_g0_alt_freq.end(); ++it)
 			{
 				if (*it > 76.0)
 				{
@@ -821,21 +825,21 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G1 group
-	if (m_bfmDemod->getRDSParser()->m_g1_updated || force)
+	if (parser->m_g1_updated || force)
 	{
 		ui->g01Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g01CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g1_count);
+		ui->g01CountText->setNum((int) parser->m_g1_count);
 
-		if ((m_bfmDemod->getRDSParser()->m_g1_country_page_index >= 0) && (m_bfmDemod->getRDSParser()->m_g1_country_index >= 0)) {
-			ui->g01CountryCode->setText(QString((m_bfmDemod->getRDSParser()->pi_country_codes[m_bfmDemod->getRDSParser()->m_g1_country_page_index][m_bfmDemod->getRDSParser()->m_g1_country_index]).c_str()));
+		if ((parser->m_g1_country_page_index >= 0) && (parser->m_g1_country_index >= 0)) {
+			ui->g01CountryCode->setText(QString((parser->pi_country_codes[parser->m_g1_country_page_index][parser->m_g1_country_index]).c_str()));
 		}
 
-		if (m_bfmDemod->getRDSParser()->m_g1_language_index >= 0) {
-			ui->g01Language->setText(QString(m_bfmDemod->getRDSParser()->language_codes[m_bfmDemod->getRDSParser()->m_g1_language_index].c_str()));
+		if (parser->m_g1_language_index >= 0) {
+			ui->g01Language->setText(QString(parser->language_codes[parser->m_g1_language_index].c_str()));
 		}
 
-		if (m_bfmDemod->getRDSParser()->m_g1_pin_day) { // day 0: no PIN
-			ui->g01DHM->setText(QString(str(boost::format("%id:%02i:%02i") % m_bfmDemod->getRDSParser()->m_g1_pin_day % m_bfmDemod->getRDSParser()->m_g1_pin_hour % m_bfmDemod->getRDSParser()->m_g1_pin_minute).c_str()));
+		if (parser->m_g1_pin_day) { // day 0: no PIN
+			ui->g01DHM->setText(QString(str(boost::format("%id:%02i:%02i") % parser->m_g1_pin_day % parser->m_g1_pin_hour % parser->m_g1_pin_minute).c_str()));
 		}
 	}
 	else
@@ -844,11 +848,11 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G2 group
-	if (m_bfmDemod->getRDSParser()->m_g2_updated || force)
+	if (parser->m_g2_updated || force)
 	{
 		ui->g02Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g02CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g2_count);
-        bool radiotext_AB_flag = m_bfmDemod->getRDSParser()->m_radiotext_AB_flag;
+		ui->g02CountText->setNum((int) parser->m_g2_count);
+        bool radiotext_AB_flag = parser->m_radiotext_AB_flag;
 
         if (m_radiotext_AB_flag != radiotext_AB_flag)
         {
@@ -856,7 +860,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
             ui->go2PrevText->setText(oldText);
         }
 
-		ui->go2Text->setText(RDS::toQString(m_bfmDemod->getRDSParser()->m_g2_radiotext, 64, true).trimmed());
+		ui->go2Text->setText(RDS::toQString(parser->m_g2_radiotext, 64, true).trimmed());
         m_radiotext_AB_flag = radiotext_AB_flag;
 	}
 	else
@@ -865,11 +869,11 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G3 group
-	if (m_bfmDemod->getRDSParser()->m_g3_updated || force)
+	if (parser->m_g3_updated || force)
 	{
 		ui->g03Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g03CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g3_count);
-		std::string g3str = str(boost::format("%02X%c %04X %04X") % m_bfmDemod->getRDSParser()->m_g3_appGroup % (m_bfmDemod->getRDSParser()->m_g3_groupB ? 'B' : 'A') % m_bfmDemod->getRDSParser()->m_g3_message % m_bfmDemod->getRDSParser()->m_g3_aid);
+		ui->g03CountText->setNum((int) parser->m_g3_count);
+		std::string g3str = str(boost::format("%02X%c %04X %04X") % parser->m_g3_appGroup % (parser->m_g3_groupB ? 'B' : 'A') % parser->m_g3_message % parser->m_g3_aid);
 		ui->g03Data->setText(QString(g3str.c_str()));
 	}
 	else
@@ -878,12 +882,12 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G4 group
-	if (m_bfmDemod->getRDSParser()->m_g4_updated || force)
+	if (parser->m_g4_updated || force)
 	{
 		ui->g04Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g04CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g4_count);
+		ui->g04CountText->setNum((int) parser->m_g4_count);
 		std::string time = str(boost::format("%4i-%02i-%02i %02i:%02i (UTC%+.1fh)")\
-			% (1900 + m_bfmDemod->getRDSParser()->m_g4_year) % m_bfmDemod->getRDSParser()->m_g4_month % m_bfmDemod->getRDSParser()->m_g4_day % m_bfmDemod->getRDSParser()->m_g4_hours % m_bfmDemod->getRDSParser()->m_g4_minutes % m_bfmDemod->getRDSParser()->m_g4_local_time_offset);
+			% (1900 + parser->m_g4_year) % parser->m_g4_month % parser->m_g4_day % parser->m_g4_hours % parser->m_g4_minutes % parser->m_g4_local_time_offset);
 	    ui->g04Time->setText(QString(time.c_str()));
 	}
 	else
@@ -892,42 +896,42 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G5 group
-	if (m_bfmDemod->getRDSParser()->m_g5_updated || force)
+	if (parser->m_g5_updated || force)
 	{
-		ui->g05CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g5_count);
+		ui->g05CountText->setNum((int) parser->m_g5_count);
 	}
 
 	// G6 group
-	if (m_bfmDemod->getRDSParser()->m_g6_updated || force)
+	if (parser->m_g6_updated || force)
 	{
-		ui->g06CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g6_count);
+		ui->g06CountText->setNum((int) parser->m_g6_count);
 	}
 
 	// G7 group
-	if (m_bfmDemod->getRDSParser()->m_g7_updated || force)
+	if (parser->m_g7_updated || force)
 	{
-		ui->g07CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g7_count);
+		ui->g07CountText->setNum((int) parser->m_g7_count);
 	}
 
 	// G8 group
-	if (m_bfmDemod->getRDSParser()->m_g8_updated || force)
+	if (parser->m_g8_updated || force)
 	{
 		ui->g08Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g08CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g8_count);
+		ui->g08CountText->setNum((int) parser->m_g8_count);
 
 		std::ostringstream os;
-		os << (m_bfmDemod->getRDSParser()->m_g8_sign ? "-" : "+") << m_bfmDemod->getRDSParser()->m_g8_extent + 1;
+		os << (parser->m_g8_sign ? "-" : "+") << parser->m_g8_extent + 1;
 		ui->g08Extent->setText(QString(os.str().c_str()));
-		int event_line = RDSTMC::get_tmc_event_code_index(m_bfmDemod->getRDSParser()->m_g8_event, 1);
+		int event_line = RDSTMC::get_tmc_event_code_index(parser->m_g8_event, 1);
 		ui->g08TMCEvent->setText(QString(RDSTMC::get_tmc_events(event_line, 1).c_str()));
-		QString pistring(str(boost::format("%04X") % m_bfmDemod->getRDSParser()->m_g8_location).c_str());
+		QString pistring(str(boost::format("%04X") % parser->m_g8_location).c_str());
 		ui->g08Location->setText(pistring);
 
-		if (m_bfmDemod->getRDSParser()->m_g8_label_index >= 0) {
-			ui->g08Description->setText(QString(m_bfmDemod->getRDSParser()->label_descriptions[m_bfmDemod->getRDSParser()->m_g8_label_index].c_str()));
+		if (parser->m_g8_label_index >= 0) {
+			ui->g08Description->setText(QString(parser->label_descriptions[parser->m_g8_label_index].c_str()));
 		}
 
-		ui->g08Content->setNum(m_bfmDemod->getRDSParser()->m_g8_content);
+		ui->g08Content->setNum(parser->m_g8_content);
 	}
 	else
 	{
@@ -935,11 +939,11 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G9 group
-	if (m_bfmDemod->getRDSParser()->m_g9_updated || force)
+	if (parser->m_g9_updated || force)
 	{
 		ui->g09Label->setStyleSheet("QLabel { background-color : green; }");
-		ui->g09CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g9_count);
-		std::string g9str = str(boost::format("%02X %04X %04X %02X %04X") % m_bfmDemod->getRDSParser()->m_g9_varA % m_bfmDemod->getRDSParser()->m_g9_cA % m_bfmDemod->getRDSParser()->m_g9_dA % m_bfmDemod->getRDSParser()->m_g9_varB % m_bfmDemod->getRDSParser()->m_g9_dB);
+		ui->g09CountText->setNum((int) parser->m_g9_count);
+		std::string g9str = str(boost::format("%02X %04X %04X %02X %04X") % parser->m_g9_varA % parser->m_g9_cA % parser->m_g9_dA % parser->m_g9_varB % parser->m_g9_dB);
 		ui->g09Data->setText(QString(g9str.c_str()));
 	}
 	else
@@ -948,18 +952,18 @@ void BFMDemodGUI::rdsUpdate(bool force)
 	}
 
 	// G14 group
-	if (m_bfmDemod->getRDSParser()->m_g14_updated || force)
+	if (parser->m_g14_updated || force)
 	{
-		ui->g14CountText->setNum((int) m_bfmDemod->getRDSParser()->m_g14_count);
+		ui->g14CountText->setNum((int) parser->m_g14_count);
 
-		if (m_bfmDemod->getRDSParser()->m_g14_data_available)
+		if (parser->m_g14_data_available)
 		{
 			ui->g14Label->setStyleSheet("QLabel { background-color : green; }");
 			m_g14ComboIndex.clear();
 			ui->g14ProgServiceNames->clear();
 
-			RDSParser::psns_map_t::iterator it = m_bfmDemod->getRDSParser()->m_g14_program_service_names.begin();
-			const RDSParser::psns_map_t::iterator itEnd = m_bfmDemod->getRDSParser()->m_g14_program_service_names.end();
+			RDSParser::psns_map_t::iterator it = parser->m_g14_program_service_names.begin();
+			const RDSParser::psns_map_t::iterator itEnd = parser->m_g14_program_service_names.end();
 
 			for (; it != itEnd; ++it)
 			{
@@ -974,7 +978,7 @@ void BFMDemodGUI::rdsUpdate(bool force)
 		}
 	}
 
-	m_bfmDemod->getRDSParser()->clearUpdateFlags();
+	parser->clearUpdateFlags();
 }
 
 void BFMDemodGUI::changeFrequency(qint64 f)
