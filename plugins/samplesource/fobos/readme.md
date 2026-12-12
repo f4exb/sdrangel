@@ -14,8 +14,9 @@ Initial scope:
 - Center frequency control
 - Sample rate selection
 - Relative bandwidth control for Agile backend (shown but ignored by Regular backend)
-- LNA gain control, 0..2
-- VGA gain control, 0..31
+- LNA gain control: 0, 16 or 33 dB
+- VGA gain control: 0 to 62 dB in 2 dB steps
+- Automatic DC offset removal and IQ imbalance correction (DC and IQ buttons)
 - GPO control
 - Internal/external clock selection
 - Synchronous streaming into the SDRangel sample FIFO

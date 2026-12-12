@@ -48,7 +48,9 @@ namespace
     static const double kDefaultFrequencyHz = 104000000.0;
     static const int kDefaultSampleRateHz = 25000000;
     static const unsigned int kDefaultLna = 2;
+    static const unsigned int kMaxLna = 3;
     static const unsigned int kDefaultVga = 8;
+    static const unsigned int kMaxVga = 31;
     static const double kDefaultIqGain = 32.0;
     static const int kDefaultInputMode = 0; // RF
     static const unsigned int kDefaultBandwidthPercent = 90;
@@ -328,7 +330,7 @@ void FOBOSWorker::setAmplitudeBits(int32_t amplitudeBits)
 void FOBOSWorker::setLnaGain(unsigned int lnaGain)
 {
     QMutexLocker locker(&m_settingsMutex);
-    m_lnaGain = lnaGain > 2u ? 2u : lnaGain;
+    m_lnaGain = lnaGain > kMaxLna ? kMaxLna : lnaGain;
     fobos_dev_t* dev = m_dev.load();
     if (dev) {
         int r = callSetLnaGain(dev, m_lnaGain);
@@ -338,7 +340,7 @@ void FOBOSWorker::setLnaGain(unsigned int lnaGain)
 void FOBOSWorker::setVgaGain(unsigned int vgaGain)
 {
     QMutexLocker locker(&m_settingsMutex);
-    m_vgaGain = vgaGain > 31u ? 31u : vgaGain;
+    m_vgaGain = vgaGain > kMaxVga ? kMaxVga : vgaGain;
     fobos_dev_t* dev = m_dev.load();
     if (dev) {
         int r = callSetVgaGain(dev, m_vgaGain);
@@ -397,22 +399,8 @@ void FOBOSWorker::setQFactor(float) {}
 void FOBOSWorker::setPhaseImbalance(float) {}
 void FOBOSWorker::setFrequencyShift(int shift) { QMutexLocker locker(&m_settingsMutex); m_frequencyShift = shift; }
 void FOBOSWorker::setToneFrequency(int) {}
-void FOBOSWorker::setModulation(int modulation)
-{
-    // Legacy modulation combo is now the uSDR-style VGA gain control.
-    // Direct range is 0..31.
-    if (modulation < 0) {
-        modulation = 0;
-    } else if (modulation > 31) {
-        modulation = 31;
-    }
-    setVgaGain(static_cast<unsigned int>(modulation));
-}
 void FOBOSWorker::setAMModulation(float) {}
 void FOBOSWorker::setFMDeviation(float) {}
-void FOBOSWorker::setPattern0() {}
-void FOBOSWorker::setPattern1() {}
-void FOBOSWorker::setPattern2() {}
 
 
 

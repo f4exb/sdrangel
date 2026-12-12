@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>360</width>
-    <height>331</height>
+    <height>205</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -19,13 +19,13 @@
   <property name="minimumSize">
    <size>
     <width>360</width>
-    <height>331</height>
+    <height>205</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
     <width>380</width>
-    <height>343</height>
+    <height>205</height>
    </size>
   </property>
   <property name="font">
@@ -184,32 +184,30 @@
    <item>
     <layout class="QHBoxLayout" name="autoCorrectionsLayout">
      <item>
-      <widget class="QLabel" name="autoCorrLabel">
+      <widget class="QLabel" name="corrLabel">
        <property name="text">
-        <string>Corr</string>
+        <string>Auto</string>
        </property>
       </widget>
      </item>
      <item>
-      <widget class="QComboBox" name="autoCorr">
+      <widget class="ButtonSwitch" name="dcOffset">
        <property name="toolTip">
-        <string>DC offset and IQ correction options</string>
+        <string>Automatic DC offset removal</string>
        </property>
-       <item>
-        <property name="text">
-         <string>None</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>DC</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>DC+IQ</string>
-        </property>
-       </item>
+       <property name="text">
+        <string>DC</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="ButtonSwitch" name="iqImbalance">
+       <property name="toolTip">
+        <string>Automatic IQ imbalance correction</string>
+       </property>
+       <property name="text">
+        <string>IQ</string>
+       </property>
       </widget>
      </item>
      <item>
@@ -449,56 +447,6 @@
       </spacer>
      </item>
      <item>
-      <widget class="QLabel" name="modulationLabel">
-       <property name="text">
-        <string>Mod</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QComboBox" name="modulation">
-       <property name="maximumSize">
-        <size>
-         <width>50</width>
-         <height>16777215</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>Modulation</string>
-       </property>
-       <item>
-        <property name="text">
-         <string>No</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>AM</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>FM</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>P0</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>P1</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>P2</string>
-        </property>
-       </item>
-      </widget>
-     </item>
-     <item>
       <widget class="QDial" name="modulationFrequency">
        <property name="maximumSize">
         <size>
@@ -533,6 +481,25 @@
        </property>
        <property name="text">
         <string>0.00</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="power">
+       <property name="minimumSize">
+        <size>
+         <width>52</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Power</string>
+       </property>
+       <property name="text">
+        <string>-100 dB</string>
        </property>
        <property name="alignment">
         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
@@ -592,19 +559,6 @@
         <string>Hz</string>
        </property>
       </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer_3">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
      </item>
      <item>
       <widget class="QLabel" name="amModulationLabel">
@@ -705,7 +659,91 @@
    </item>
    <item>
     <layout class="QGridLayout" name="amplitudeLayout">
+     <item row="0" column="0">
+      <widget class="QLabel" name="lnaGainLabel">
+       <property name="text">
+        <string>LNA</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QSlider" name="lnaGain">
+       <property name="toolTip">
+        <string>LNA gain: 0, 16 or 33 dB</string>
+       </property>
+       <property name="minimum">
+        <number>1</number>
+       </property>
+       <property name="maximum">
+        <number>3</number>
+       </property>
+       <property name="pageStep">
+        <number>1</number>
+       </property>
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="2">
+      <widget class="QLabel" name="lnaGainText">
+       <property name="minimumSize">
+        <size>
+         <width>40</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="text">
+        <string>16dB</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
      <item row="1" column="0">
+      <widget class="QLabel" name="vgaGainLabel">
+       <property name="text">
+        <string>VGA</string>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QSlider" name="vgaGain">
+       <property name="toolTip">
+        <string>VGA gain dB</string>
+       </property>
+       <property name="minimum">
+        <number>0</number>
+       </property>
+       <property name="maximum">
+        <number>31</number>
+       </property>
+       <property name="pageStep">
+        <number>1</number>
+       </property>
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="2">
+      <widget class="QLabel" name="vgaGainText">
+       <property name="minimumSize">
+        <size>
+         <width>40</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="text">
+        <string>16dB</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="0">
       <widget class="QLabel" name="amplitudeFineLabel">
        <property name="minimumSize">
         <size>
@@ -718,7 +756,7 @@
        </property>
       </widget>
      </item>
-     <item row="0" column="0">
+     <item row="2" column="0">
       <widget class="QLabel" name="amplitudeCoarseLabel">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
@@ -737,7 +775,7 @@
        </property>
       </widget>
      </item>
-     <item row="0" column="1">
+     <item row="2" column="1">
       <widget class="QSlider" name="amplitudeCoarse">
        <property name="enabled">
         <bool>true</bool>
@@ -756,7 +794,7 @@
        </property>
       </widget>
      </item>
-     <item row="0" column="2">
+     <item row="2" column="2">
       <widget class="QLabel" name="amplitudeBits">
        <property name="toolTip">
         <string>Amplitude in bits</string>
@@ -769,26 +807,7 @@
        </property>
       </widget>
      </item>
-     <item row="1" column="2">
-      <widget class="QLabel" name="power">
-       <property name="minimumSize">
-        <size>
-         <width>52</width>
-         <height>0</height>
-        </size>
-       </property>
-       <property name="toolTip">
-        <string>Power</string>
-       </property>
-       <property name="text">
-        <string>-100 dB</string>
-       </property>
-       <property name="alignment">
-        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
-       </property>
-      </widget>
-     </item>
-     <item row="1" column="1">
+     <item row="3" column="1">
       <widget class="QSlider" name="amplitudeFine">
        <property name="toolTip">
         <string>Amplitude fine (x1)</string>

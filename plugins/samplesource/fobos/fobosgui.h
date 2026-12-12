@@ -80,7 +80,9 @@ private slots:
     void handleInputMessages();
 	void on_startStop_toggled(bool checked);
     void on_centerFrequency_changed(quint64 value);
-    void on_autoCorr_currentIndexChanged(int index);
+    void on_dcOffset_toggled(bool checked);
+    void on_iqImbalance_toggled(bool checked);
+    void on_lnaGain_valueChanged(int value);
     void on_frequencyShift_changed(qint64 value);
     void on_decimation_currentIndexChanged(int index);
     void on_fcPos_currentIndexChanged(int index);
@@ -88,7 +90,7 @@ private slots:
     void on_sampleSize_currentIndexChanged(int index);
     void on_amplitudeCoarse_valueChanged(int value);
     void on_amplitudeFine_valueChanged(int value);
-    void on_modulation_currentIndexChanged(int index);
+    void on_vgaGain_valueChanged(int value);
     void on_modulationFrequency_valueChanged(int value);
     void on_amModulation_valueChanged(int value);
     void on_fmDeviation_valueChanged(int value);

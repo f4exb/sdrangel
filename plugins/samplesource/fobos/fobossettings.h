@@ -31,30 +31,21 @@ struct FOBOSSettings {
     } fcPos_t;
 
     typedef enum {
-        AutoCorrNone,
-        AutoCorrDC,
-        AutoCorrDCAndIQ,
-        AutoCorrLast,
-    } AutoCorrOptions;
-
-    typedef enum {
         InputRF = 0,
         InputIQDirect,
         InputHF1Direct,
         InputHF2Direct
     } InputMode;
 
-    // Reuse this legacy field as Fobos VGA gain index 0..31.
-    // Keep the old enum name to avoid larger SDRangel/WebAPI changes in this UI-only iteration.
-    typedef enum {
-        ModulationNone = 0,
-        ModulationAM = 1,
-        ModulationFM = 2,
-        ModulationPattern0 = 3,
-        ModulationPattern1 = 4,
-        ModulationPattern2 = 5,
-        ModulationLast = 31
-    } Modulation;
+    // Gain steps as taken by fobos_rx_set_lna_gain / fobos_sdr_set_lna_gain and the VGA equivalents.
+    // LNA steps 0 and 1 are the same 0 dB setting in the library so the lowest step exposed is 1.
+    static constexpr int m_lnaGainMin = 1;
+    static constexpr int m_lnaGainMax = 3;
+    static constexpr int m_vgaGainMin = 0;
+    static constexpr int m_vgaGainMax = 31;
+
+    static int lnaGainDB(int lnaGain) { return lnaGain <= 1 ? 0 : lnaGain == 2 ? 16 : 33; }
+    static int vgaGainDB(int vgaGain) { return 2 * vgaGain; }
 
     QString m_title;
     quint64 m_centerFrequency;
@@ -64,8 +55,10 @@ struct FOBOSSettings {
     fcPos_t m_fcPos;
 	quint32 m_sampleSizeIndex;
 	qint32 m_amplitudeBits;
-    AutoCorrOptions m_autoCorrOptions;
-    Modulation m_modulation;
+    int m_lnaGain;          //!< LNA gain step 1..3 (0, +16, +33 dB)
+    int m_vgaGain;          //!< VGA gain step 0..31 (2 dB per step)
+    bool m_dcBlock;
+    bool m_iqCorrection;
     int m_modulationTone;   //!< 10'Hz
     int m_amModulation;     //!< percent
     int m_fmDeviation;      //!< 100'Hz
