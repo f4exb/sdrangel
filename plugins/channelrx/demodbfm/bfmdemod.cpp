@@ -185,7 +185,7 @@ bool BFMDemod::copyRDSParser(RDSParser& out)
         return false;
     }
 
-    out = m_basebandSink->getRDSParser();
+    m_basebandSink->copyRDSParser(out); // Under the sink's parser mutex: the decoder writes it meanwhile
     return true;
 }
 
@@ -197,14 +197,7 @@ bool BFMDemod::takeRDSStationChanged()
         return false;
     }
 
-    RDSParser& parser = m_basebandSink->getRDSParser();
-
-    if (!parser.m_stationChanged) {
-        return false;
-    }
-
-    parser.m_stationChanged = false;
-    return true;
+    return m_basebandSink->takeRDSStationChanged();
 }
 
 void BFMDemod::clearRDSParser()
@@ -212,7 +205,7 @@ void BFMDemod::clearRDSParser()
     QMutexLocker locker(&m_sinkMutex);
 
     if (m_running && m_basebandSink) {
-        m_basebandSink->getRDSParser().clearAllFields();
+        m_basebandSink->clearRDSParser();
     }
 }
 
@@ -232,12 +225,10 @@ bool BFMDemod::handleMessage(const Message& cmd)
         DSPSignalNotification& notif = (DSPSignalNotification&) cmd;
         m_basebandSampleRate = notif.getSampleRate();
         // Forward to the sink
-        if (m_running)
-        {
-            DSPSignalNotification* rep = new DSPSignalNotification(notif); // make a copy
+        withSink([&notif](BFMDemodBaseband *sink) {
             qDebug() << "BFMDemod::handleMessage: DSPSignalNotification";
-            m_basebandSink->getInputMessageQueue()->push(rep);
-        }
+            sink->getInputMessageQueue()->push(new DSPSignalNotification(notif)); // make a copy
+        });
 
         if (getMessageQueueToGUI()) {
             getMessageQueueToGUI()->push(new DSPSignalNotification(notif));
@@ -300,11 +291,9 @@ void BFMDemod::applySettings(const QStringList& settingsKeys, const BFMDemodSett
         }
     }
 
-    if (m_running)
-    {
-        BFMDemodBaseband::MsgConfigureBFMDemodBaseband *msg = BFMDemodBaseband::MsgConfigureBFMDemodBaseband::create(settingsKeys, settings, force);
-        m_basebandSink->getInputMessageQueue()->push(msg);
-    }
+    withSink([&settingsKeys, &settings, force](BFMDemodBaseband *sink) {
+        sink->getInputMessageQueue()->push(BFMDemodBaseband::MsgConfigureBFMDemodBaseband::create(settingsKeys, settings, force));
+    });
 
     if (settings.m_useReverseAPI)
     {
@@ -618,9 +607,9 @@ void BFMDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response
     getMagSqLevels(magsqAvg, magsqPeak, nbMagsqSamples);
 
     response.getBfmDemodReport()->setChannelPowerDb(CalcDb::dbPower(magsqAvg));
-    response.getBfmDemodReport()->setSquelch(m_basebandSink->getSquelchState() > 0 ? 1 : 0);
-    response.getBfmDemodReport()->setAudioSampleRate(m_basebandSink->getAudioSampleRate());
-    response.getBfmDemodReport()->setChannelSampleRate(m_basebandSink->getChannelSampleRate());
+    response.getBfmDemodReport()->setSquelch(fromSink(0, [](const BFMDemodBaseband *sink) { return sink->getSquelchState(); }) > 0 ? 1 : 0);
+    response.getBfmDemodReport()->setAudioSampleRate(getAudioSampleRate());
+    response.getBfmDemodReport()->setChannelSampleRate(getChannelSampleRate());
     response.getBfmDemodReport()->setPilotLocked(getPilotLock() ? 1 : 0);
     response.getBfmDemodReport()->setPilotPowerDb(CalcDb::dbPower(getPilotLevel()));
 
@@ -866,7 +855,7 @@ void BFMDemod::networkManagerFinished(QNetworkReply *reply)
 
 void BFMDemod::handleIndexInDeviceSetChanged(int index)
 {
-    if (!m_running || (index < 0)) {
+    if (index < 0) {
         return;
     }
 
@@ -874,11 +863,13 @@ void BFMDemod::handleIndexInDeviceSetChanged(int index)
         .arg(m_channelId)
         .arg(m_deviceAPI->getDeviceSetIndex())
         .arg(index);
-    m_basebandSink->setFifoLabel(fifoLabel);
-    m_basebandSink->setAudioFifoLabel(fifoLabel);
+    withSink([&fifoLabel](BFMDemodBaseband *sink) {
+        sink->setFifoLabel(fifoLabel);
+        sink->setAudioFifoLabel(fifoLabel);
+    });
 }
 
 int BFMDemod::getChannelSampleRate() const
 {
-    return m_basebandSink ? m_basebandSink->getChannelSampleRate() : 0;
+    return fromSink(0, [](const BFMDemodBaseband *sink) { return sink->getChannelSampleRate(); });
 }
