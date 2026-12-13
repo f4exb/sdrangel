@@ -22,7 +22,7 @@ Device start / stop button.
 
 <h3>2A: Sample rate</h3>
 
-This is the sample rate at which IQ samples are transferred from SDRangel to the device, in kS/s (k) or MS/s (M).
+This is the sample rate at which IQ samples are transferred from SDRangel to the device, in kS/s (k) or MS/s (M). While running, it is the rate the device runs at, in red when it isn't the rate set (8).
 
 <h3>2B: Stream sample rate</h3>
 
@@ -82,11 +82,11 @@ Use this combo box to select the clock source for the device, such as "internal"
 
 <h3>8: Sample rate</h3>
 
-This is the device to/from host stream sample rate or baseband sample rate in samples per second (S/s). The control (8A) is used to switch between the two input modes. The device to/from host stream sample rate is the same for the Rx and Tx systems.
+This is the device to/from host stream sample rate or baseband sample rate in samples per second (S/s). The control (8A) is used to switch between the two input modes.
 
 The limits are adjusted automatically. In baseband input mode the limits are driven by the software interpolation factor (9). You may need to increase this interpolation factor to be able to reach lower values.
 
-This is the device to/from host stream sample rate in S/s. It is the same for the Rx and Tx systems.
+This is the rate set. The Rx and Tx streams of a device share its master clock, of which each rate must be a whole fraction. When a rate set isn't possible with the clock a running stream of another device set uses, the device runs at the nearest possible rate: the sample rates (2A) and (2B) show it, in red, and the status line at the bottom of the window says why. The running stream keeps its rate. The rate set is kept, and set again at the next start.
 
 Use the wheels to adjust the sample rate. Pressing shift simultaneously moves digit by 5 and pressing control moves it by 2. Left click on a digit sets the cursor position at this digit. Right click on a digit sets all digits on the right to zero. This effectively floors value at the digit position. Wheels are moved with the mousewheel while pointing at the wheel or by selecting the wheel with the left mouse click and using the keyboard arrows.
 

@@ -779,6 +779,6 @@ void USRPInputThread::applyDeviceSettings(
     }
 
     if ((checkRates || checkClockSource) && reportQueue) {
-        reportQueue->push(DeviceUSRPShared::MsgReportDeviceSettings::create(checkRates, sampleRate, masterClockRate, checkClockSource, clockSource, true, sampleRateError));
+        reportQueue->push(DeviceUSRPShared::MsgReportDeviceSettings::create(checkRates, sampleRate, masterClockRate, checkClockSource, clockSource, true, sampleRateError, settings.m_devSampleRate));
     }
 }

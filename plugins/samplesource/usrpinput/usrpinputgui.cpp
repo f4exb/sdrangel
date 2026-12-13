@@ -40,6 +40,7 @@ USRPInputGUI::USRPInputGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     ui(new Ui::USRPInputGUI),
     m_settings(),
     m_sampleRateMode(true),
+    m_actualSampleRate(0),
     m_sampleRate(0),
     m_lastEngineState(DeviceAPI::StNotStarted),
     m_doApplySettings(true),
@@ -57,29 +58,13 @@ USRPInputGUI::USRPInputGUI(DeviceUISet *deviceUISet, QWidget* parent) :
     getContents()->setStyleSheet("#USRPInputGUI { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/usrpinput/readme.md";
 
-    float minF, maxF;
-
     ui->centerFrequency->setColorMapper(ColorMapper(ColorMapper::GrayGold));
-    updateFrequencyLimits(); // frequency dial is in kHz
-
-    m_usrpInput->getSRRange(minF, maxF);
     ui->sampleRate->setColorMapper(ColorMapper(ColorMapper::GrayGreenYellow));
-    ui->sampleRate->setValueRange(8, (uint32_t) minF, (uint32_t) maxF);
-
     ui->loOffset->setColorMapper(ColorMapper(ColorMapper::GrayYellow));
-    ui->loOffset->setValueRange(false, 5, (int32_t)-maxF/2/1000, (int32_t)maxF/2/1000); // LO offset shouldn't be greater than half the sample rate
-
-    m_usrpInput->getLPRange(minF, maxF);
     ui->lpf->setColorMapper(ColorMapper(ColorMapper::GrayYellow));
-    ui->lpf->setValueRange(5, (minF/1000)+1, maxF/1000);
-
-    m_usrpInput->getGainRange(minF, maxF);
-    ui->gain->setRange((int)minF, (int)maxF);
+    updateDeviceRanges();
 
     ui->channelNumberText->setText(tr("#%1").arg(m_usrpInput->getChannelIndex()));
-
-    ui->antenna->addItems(m_usrpInput->getRxAntennas());
-    ui->clockSource->addItems(m_usrpInput->getClockSources());
 
     connect(&m_updateTimer, SIGNAL(timeout()), this, SLOT(updateHardware()));
     connect(&m_statusTimer, SIGNAL(timeout()), this, SLOT(updateStatus()));
@@ -182,13 +167,13 @@ bool USRPInputGUI::handleMessage(const Message& message)
     else if (DeviceUSRPShared::MsgReportBuddyChange::match(message))
     {
         DeviceUSRPShared::MsgReportBuddyChange& report = (DeviceUSRPShared::MsgReportBuddyChange&) message;
+        // From our input: the rate and master clock rate the device runs at (0 and -1 while not running).
+        // The rate set stays in m_settings
         m_settings.m_masterClockRate = report.getMasterClockRate();
 
         if (report.getRxElseTx()) {
+            m_actualSampleRate = report.getDevSampleRate();
             // Don't overwrite edits that haven't been sent yet
-            if (!m_settingsKeys.contains("devSampleRate")) {
-                m_settings.m_devSampleRate = report.getDevSampleRate();
-            }
             if (!m_settingsKeys.contains("centerFrequency")) {
                 m_settings.m_centerFrequency = report.getCenterFrequency();
             }
@@ -227,12 +212,22 @@ bool USRPInputGUI::handleMessage(const Message& message)
 
         return true;
     }
-    else if (DeviceUSRPShared::MsgReportSampleRateError::match(message))
+    else if (DeviceUSRPShared::MsgReportDeviceOpened::match(message))
     {
-        // A rate refused while running (E.g. above the limit with both chains in use): the rate shown went back to
-        // the device's, the status line says why, until a rate is set
-        const auto& report = (const DeviceUSRPShared::MsgReportSampleRateError&) message;
-        setStatus(report.getError().isEmpty() ? QString() : QString("Sample rate not changed: %1").arg(report.getError()));
+        // A buddy opened the device after our open failed: show its ranges and lists, and our settings in them
+        updateDeviceRanges();
+        blockApplySettings(true);
+        displaySettings();
+        blockApplySettings(false);
+
+        return true;
+    }
+    else if (DeviceUSRPShared::MsgReportSampleRateStatus::match(message))
+    {
+        // Why the device doesn't run at the rate set: refused while running (E.g. above the limit with both chains
+        // in use), or coerced (master clock rate shared with the other streams). The rate shown is the device's
+        const auto& report = (const DeviceUSRPShared::MsgReportSampleRateStatus&) message;
+        setStatus(report.getStatus());
 
         return true;
     }
@@ -287,6 +282,35 @@ bool USRPInputGUI::handleMessage(const Message& message)
     {
         return false;
     }
+}
+
+// Ranges, antennas and clock sources of the device: when created, and again if the device is only opened later
+// (See DeviceUSRPShared::MsgReportDeviceOpened). The lists are filled without their signals, so the settings keep
+// the antenna and clock source set
+void USRPInputGUI::updateDeviceRanges()
+{
+    float minF, maxF;
+
+    updateFrequencyLimits(); // frequency dial is in kHz
+
+    m_usrpInput->getSRRange(minF, maxF);
+    ui->sampleRate->setValueRange(8, (uint32_t) minF, (uint32_t) maxF);
+    ui->loOffset->setValueRange(false, 5, (int32_t)-maxF/2/1000, (int32_t)maxF/2/1000); // LO offset shouldn't be greater than half the sample rate
+
+    m_usrpInput->getLPRange(minF, maxF);
+    ui->lpf->setValueRange(5, (minF/1000)+1, maxF/1000);
+
+    m_usrpInput->getGainRange(minF, maxF);
+    ui->gain->setRange((int)minF, (int)maxF);
+
+    ui->antenna->blockSignals(true);
+    ui->antenna->clear();
+    ui->antenna->addItems(m_usrpInput->getRxAntennas());
+    ui->antenna->blockSignals(false);
+    ui->clockSource->blockSignals(true);
+    ui->clockSource->clear();
+    ui->clockSource->addItems(m_usrpInput->getClockSources());
+    ui->clockSource->blockSignals(false);
 }
 
 void USRPInputGUI::updateFrequencyLimits()
@@ -360,7 +384,7 @@ void USRPInputGUI::handleInputMessages()
 
 void USRPInputGUI::updateSampleRate()
 {
-    uint32_t sr = m_settings.m_devSampleRate;
+    uint32_t sr = shownSampleRate();
     int cr = m_settings.m_masterClockRate;
 
     if (sr < 100000000) {
@@ -368,6 +392,10 @@ void USRPInputGUI::updateSampleRate()
     } else {
         ui->sampleRateLabel->setText(tr("%1M").arg(QString::number(sr / 1000000.0f, 'g', 5)));
     }
+    ui->sampleRateLabel->setStyleSheet(sampleRateDiffers() ? "QLabel { color: red; }" : "");
+    ui->sampleRateLabel->setToolTip(sampleRateDiffers()
+        ? "Device to host sample rate the device runs at (k or MS/s): not the rate set (the status line says why)"
+        : "Device to host sample rate (k or MS/s)");
     if (cr < 0) {
        ui->masterClockRateLabel->setText("-");
     } else if (cr < 100000000) {
@@ -386,11 +414,24 @@ void USRPInputGUI::updateSampleRateAndFrequency()
     displaySampleRate();
 }
 
+uint32_t USRPInputGUI::shownSampleRate() const
+{
+    return m_actualSampleRate > 0 ? m_actualSampleRate : m_settings.m_devSampleRate;
+}
+
+bool USRPInputGUI::sampleRateDiffers() const
+{
+    return (m_actualSampleRate > 0) && (m_actualSampleRate != m_settings.m_devSampleRate);
+}
+
 void USRPInputGUI::displaySampleRate()
 {
     float minF, maxF;
     m_usrpInput->getSRRange(minF, maxF);
 
+    // The dial is the rate set, so it never jumps while being changed. The labels show the rate the device runs at,
+    // in red when it differs from the rate set (the status line says why)
+    const uint32_t rate = shownSampleRate();
     ui->sampleRate->blockSignals(true);
 
     if (m_sampleRateMode)
@@ -399,9 +440,11 @@ void USRPInputGUI::displaySampleRate()
         ui->sampleRateMode->setText("SR");
         ui->sampleRate->setValueRange(8, (uint32_t) minF, (uint32_t) maxF);
         ui->sampleRate->setValue(m_settings.m_devSampleRate);
-        ui->sampleRate->setToolTip("Device to host sample rate (S/s)");
-        ui->deviceRateText->setToolTip("Baseband sample rate (S/s)");
-        uint32_t basebandSampleRate = m_settings.m_devSampleRate/(1<<m_settings.m_log2SoftDecim);
+        ui->sampleRate->setToolTip("Device to host sample rate set (S/s). The rate the device runs at is shown at the top");
+        ui->deviceRateText->setToolTip(sampleRateDiffers()
+            ? "Baseband sample rate (S/s) from the rate the device runs at: not the rate set (the status line says why)"
+            : "Baseband sample rate (S/s)");
+        uint32_t basebandSampleRate = rate/(1<<m_settings.m_log2SoftDecim);
         ui->deviceRateText->setText(tr("%1k").arg(QString::number(basebandSampleRate / 1000.0f, 'g', 5)));
     }
     else
@@ -410,10 +453,14 @@ void USRPInputGUI::displaySampleRate()
         ui->sampleRateMode->setText("BB");
         ui->sampleRate->setValueRange(8, (uint32_t) minF/(1<<m_settings.m_log2SoftDecim), (uint32_t) maxF/(1<<m_settings.m_log2SoftDecim));
         ui->sampleRate->setValue(m_settings.m_devSampleRate/(1<<m_settings.m_log2SoftDecim));
-        ui->sampleRate->setToolTip("Baseband sample rate (S/s)");
-        ui->deviceRateText->setToolTip("Device to host sample rate (S/s)");
-        ui->deviceRateText->setText(tr("%1k").arg(QString::number(m_settings.m_devSampleRate / 1000.0f, 'g', 5)));
+        ui->sampleRate->setToolTip("Baseband sample rate set (S/s). The rate the device runs at is shown at the top");
+        ui->deviceRateText->setToolTip(sampleRateDiffers()
+            ? "Device to host sample rate (S/s) the device runs at: not the rate set (the status line says why)"
+            : "Device to host sample rate (S/s)");
+        ui->deviceRateText->setText(tr("%1k").arg(QString::number(rate / 1000.0f, 'g', 5)));
     }
+
+    ui->deviceRateText->setStyleSheet(sampleRateDiffers() ? "QLabel { color: red; }" : "");
 
     ui->sampleRate->blockSignals(false);
 }
@@ -615,6 +662,7 @@ void USRPInputGUI::on_sampleRate_changed(quint64 value)
         m_settings.m_devSampleRate = value * (1 << m_settings.m_log2SoftDecim);
     }
 
+    m_actualSampleRate = 0; // The rate set is shown until the device reports the one it runs at
     updateSampleRate();
     displayReplayLength(); // The memory in the tooltip depends on the rate
     m_settingsKeys.append("devSampleRate");
@@ -724,7 +772,7 @@ void USRPInputGUI::openDeviceSettingsDialog(const QPoint& p)
     if (m_contextMenuType == ContextMenuDeviceSettings)
     {
         BasicDeviceSettingsDialog dialog(this);
-        dialog.setReplayBytesPerSecond(m_settings.m_devSampleRate * 2 * sizeof(qint16));
+        dialog.setReplayBytesPerSecond((qint64) shownSampleRate() * 2 * sizeof(qint16));
         dialog.setReplayLength(m_settings.m_replayLength);
         dialog.setReplayStep(m_settings.m_replayStep);
         dialog.setUseReverseAPI(m_settings.m_useReverseAPI);
@@ -780,7 +828,7 @@ void USRPInputGUI::displayReplayLength()
     ui->replayOffsetText->setEnabled(replayEnabled);
     ui->replaySave->setEnabled(replayEnabled);
     const QString toolTip = BasicDeviceSettingsDialog::replayToolTip("Replay time delay in seconds",
-        m_settings.m_replayLength, (qint64) m_settings.m_devSampleRate * 2 * sizeof(qint16));
+        m_settings.m_replayLength, (qint64) shownSampleRate() * 2 * sizeof(qint16));
     ui->replayLabel->setToolTip(toolTip);
     ui->replayOffset->setToolTip(toolTip);
 }

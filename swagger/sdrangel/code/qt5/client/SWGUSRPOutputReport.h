@@ -22,6 +22,7 @@
 #include <QJsonObject>
 
 
+#include <QString>
 
 #include "SWGObject.h"
 #include "export.h"
@@ -53,6 +54,15 @@ public:
     qint32 getDroppedPacketsCount();
     void setDroppedPacketsCount(qint32 dropped_packets_count);
 
+    qint32 getDeviceSampleRate();
+    void setDeviceSampleRate(qint32 device_sample_rate);
+
+    qint32 getMasterClockRate();
+    void setMasterClockRate(qint32 master_clock_rate);
+
+    QString* getSampleRateStatus();
+    void setSampleRateStatus(QString* sample_rate_status);
+
 
     virtual bool isSet() override;
 
@@ -68,6 +78,15 @@ private:
 
     qint32 dropped_packets_count;
     bool m_dropped_packets_count_isSet;
+
+    qint32 device_sample_rate;
+    bool m_device_sample_rate_isSet;
+
+    qint32 master_clock_rate;
+    bool m_master_clock_rate_isSet;
+
+    QString* sample_rate_status;
+    bool m_sample_rate_status_isSet;
 
 };
 

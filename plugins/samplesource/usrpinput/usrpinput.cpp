@@ -59,7 +59,9 @@ USRPInput::USRPInput(DeviceAPI *deviceAPI) :
     m_channelAcquired(false),
     m_bufSamples(0),
     m_startGeneration(0),
-    m_appliedClockRate(0)
+    m_appliedClockRate(0),
+    m_actualSampleRate(0),
+    m_replayRate(0)
 {
     m_sampleFifo.setLabel(m_deviceDescription);
     m_streamId = nullptr;
@@ -192,6 +194,10 @@ bool USRPInput::openDevice()
             qDebug("USRPInput::openDevice: getting device parameters from Rx buddy");
         }
 
+        if (!reopenFailedBuddyDevice()) {
+            ret = false;
+        }
+
         if (m_deviceAPI->getSourceBuddies().size() == deviceParams->m_nbRxChannels)
         {
             qCritical("USRPInput::openDevice: no more Rx channels available in device");
@@ -246,6 +252,10 @@ bool USRPInput::openDevice()
             qDebug("USRPInput::openDevice: getting device parameters from Tx buddy");
         }
 
+        if (!reopenFailedBuddyDevice()) {
+            ret = false;
+        }
+
         m_deviceShared.m_channel = requestedChannel; // acknowledge the requested channel
     }
     // There are no buddies then create the first USRP common parameters
@@ -256,20 +266,8 @@ bool USRPInput::openDevice()
         qDebug("USRPInput::openDevice: open device here");
 
         m_deviceShared.m_deviceParams = new DeviceUSRPParams();
-        QString deviceStr;
-        // If a non-discoverable device, serial with be of the form USRP-N
-        if (m_deviceAPI->getSamplingDeviceSerial().startsWith("USRP"))
-        {
-            deviceStr = m_deviceAPI->getHardwareUserArguments();
-        }
-        else
-        {
-            deviceStr = m_deviceAPI->getSamplingDeviceSerial();
-            if (m_deviceAPI->getHardwareUserArguments().size() != 0) {
-                deviceStr = deviceStr + ',' + m_deviceAPI->getHardwareUserArguments();
-            }
-        }
-        if (!m_deviceShared.m_deviceParams->open(deviceStr, false))
+
+        if (!m_deviceShared.m_deviceParams->open(deviceArgs(), false))
         {
             qCritical("USRPInput::openDevice: failed to open device");
             // We need to set setBuddySharedPtr below even if open fails
@@ -279,6 +277,56 @@ bool USRPInput::openDevice()
     }
 
     return ret;
+}
+
+// Arguments to open the device with: its serial and the user arguments
+QString USRPInput::deviceArgs() const
+{
+    // If a non-discoverable device, serial with be of the form USRP-N
+    if (m_deviceAPI->getSamplingDeviceSerial().startsWith("USRP")) {
+        return m_deviceAPI->getHardwareUserArguments();
+    }
+
+    QString deviceStr = m_deviceAPI->getSamplingDeviceSerial();
+
+    if (m_deviceAPI->getHardwareUserArguments().size() != 0) {
+        deviceStr = deviceStr + ',' + m_deviceAPI->getHardwareUserArguments();
+    }
+
+    return deviceStr;
+}
+
+// The buddy that opened the device failed (E.g. it was in use by another program): open it again in the shared
+// parameters, so this device set works once the device can be opened, and its buddies can start too (their GUIs show
+// the device's ranges once selected again). Returns whether the device is open
+bool USRPInput::reopenFailedBuddyDevice()
+{
+    DeviceUSRPParams *deviceParams = m_deviceShared.m_deviceParams;
+
+    if (deviceParams->getDevice()) {
+        return true;
+    }
+
+    qDebug("USRPInput::reopenFailedBuddyDevice: the buddy's open failed: open device here");
+
+    if (!deviceParams->open(deviceArgs(), false))
+    {
+        qCritical("USRPInput::reopenFailedBuddyDevice: failed to open device");
+        return false;
+    }
+
+    deviceParams->m_streamFailed = false;
+    deviceParams->m_deviceGone = false;
+
+    // The buddies' GUIs were filled while the device couldn't be opened
+    for (DeviceAPI *buddy : m_deviceAPI->getSourceBuddies()) {
+        buddy->getSamplingDeviceInputMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceOpened::create());
+    }
+    for (DeviceAPI *buddy : m_deviceAPI->getSinkBuddies()) {
+        buddy->getSamplingDeviceInputMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceOpened::create());
+    }
+
+    return true;
 }
 
 // Get device parameters shared with buddies, or nullptr if there are no buddies. Called from GUI thread.
@@ -693,6 +741,12 @@ void USRPInput::stopLocked()
     }
 
     releaseChannel();
+
+    // Not running: the GUI shows the rate set and no clock rate, and no coerced rate in the status line
+    QMutexLocker settingsLocker(&m_settingsMutex);
+    m_actualSampleRate = 0;
+    notifySampleRateChange();
+    reportSampleRateStatus();
 }
 
 // When the thread exists, settings (including GPIO) are sent to it to be applied. If the thread is then deleted
@@ -776,7 +830,7 @@ const QString& USRPInput::getDeviceDescription() const
 int USRPInput::getSampleRate() const
 {
     QMutexLocker settingsLocker(&m_settingsMutex);
-    int rate = m_settings.m_devSampleRate;
+    int rate = deviceSampleRate();
     return (rate / (1<<m_settings.m_log2SoftDecim));
 }
 
@@ -936,27 +990,42 @@ bool USRPInput::handleMessage(const Message& message)
             forwardClockSource();
         }
 
-        if (report.getSampleRateValid())
+        bool threadExists;
+        {
+            QMutexLocker threadLocker(&m_threadMutex);
+            threadExists = m_usrpInputThread != nullptr;
+        }
+
+        // Not a read-back queued before a stop: the rate the device runs at is known only while running
+        if (report.getSampleRateValid() && threadExists)
         {
             int devSampleRate = (int) std::round(report.getSampleRate());
             int masterClockRate = (int) std::round(report.getMasterClockRate());
             qDebug() << "USRPInput::handleMessage: MsgReportDeviceSettings: devSampleRate:" << devSampleRate << "masterClockRate:" << masterClockRate;
 
-            if ((devSampleRate != m_settings.m_devSampleRate) || (masterClockRate != m_settings.m_masterClockRate))
+            // Samples recorded at another rate (E.g. coerced in the previous run) can't be replayed with these
+            if (devSampleRate != m_replayRate)
             {
-                if (devSampleRate != m_settings.m_devSampleRate)
-                {
-                    m_replayBuffer.clear();
-                    m_replayBuffer.setSize(m_settings.m_replayLength, devSampleRate);
-                    m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, devSampleRate);
-                }
+                m_replayBuffer.clear();
+                m_replayBuffer.setSize(m_settings.m_replayLength, devSampleRate);
+                m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, devSampleRate);
+                m_replayRate = devSampleRate;
+            }
 
-                m_settings.m_devSampleRate = devSampleRate;
+            // The rate set stays in m_settings (saved, shown when stopped, set again at the next start):
+            // the rate the device runs at is kept apart, for the samples and the GUI
+            if ((devSampleRate != deviceSampleRate()) || (masterClockRate != m_settings.m_masterClockRate))
+            {
+                m_actualSampleRate = devSampleRate;
                 m_settings.m_masterClockRate = masterClockRate;
 
                 if (!report.getForwardToBuddies()) {
                     notifySampleRateChange();
                 }
+            }
+            else
+            {
+                m_actualSampleRate = devSampleRate;
             }
 
             // Result of our own settings change, so the device has changed and buddies need to be informed,
@@ -966,17 +1035,49 @@ bool USRPInput::handleMessage(const Message& message)
             if (report.getForwardToBuddies())
             {
                 m_appliedClockRate = masterClockRate;
-                forwardChangeAllDSP();
+                // Only for the rate set now: the report of a request changed again since (E.g. a refused rate
+                // corrected quickly) isn't acted on, the report of the newer request follows
+                const bool current = (report.getRequestedSampleRate() == 0)
+                    || (report.getRequestedSampleRate() == m_settings.m_devSampleRate);
 
-                // Why our rate change was refused (the rate shown goes back to the one the device has), or clear it
-                if (getMessageQueueToGUI()) {
-                    getMessageQueueToGUI()->push(DeviceUSRPShared::MsgReportSampleRateError::create(report.getSampleRateError()));
+                // Why our rate change was refused, or none
+                if (current) {
+                    m_sampleRateError = report.getSampleRateError();
                 }
+
+                // Refused (E.g. above the two chain limit): the device keeps its rate, which is the rate set again,
+                // so it isn't saved or set again at the next start. A coerced rate isn't refused: the rate set stays
+                if (current && !m_sampleRateError.isEmpty() && (devSampleRate != m_settings.m_devSampleRate))
+                {
+                    m_settings.m_devSampleRate = devSampleRate;
+
+                    if (getMessageQueueToGUI()) {
+                        getMessageQueueToGUI()->push(MsgConfigureUSRP::create(m_settings, QList<QString>{"devSampleRate"}, false));
+                    }
+
+                    if (m_settings.m_useReverseAPI) {
+                        webapiReverseSendSettings(QList<QString>{"devSampleRate"}, m_settings, false);
+                    }
+                }
+
+                forwardChangeAllDSP();
             }
             else
             {
                 reapplyAfterClockChange(masterClockRate);
             }
+
+            // At every read-back, so it also follows a buddy's change and clears itself
+            reportSampleRateStatus();
+        }
+
+        return true;
+    }
+    else if (DeviceUSRPShared::MsgReportDeviceOpened::match(message))
+    {
+        // A buddy opened the device after the first open failed: the GUI can read its ranges and lists now
+        if (getMessageQueueToGUI()) {
+            getMessageQueueToGUI()->push(DeviceUSRPShared::MsgReportDeviceOpened::create());
         }
 
         return true;
@@ -1119,7 +1220,16 @@ bool USRPInput::handleMessage(const Message& message)
     else if (MsgSaveReplay::match(message))
     {
         MsgSaveReplay& cmd = (MsgSaveReplay&) message;
-        m_replayBuffer.save(cmd.getFilename(), m_settings.m_devSampleRate, getCenterFrequency());
+        int replayRate;
+        qint64 centerFrequency;
+        {
+            // The rate the samples were recorded at, which can differ from the rate set (coerced), and also once
+            // stopped. Read under the mutex: a stop clears the rate the device runs at from another thread
+            QMutexLocker settingsLocker(&m_settingsMutex);
+            replayRate = m_replayRate;
+            centerFrequency = m_settings.m_centerFrequency;
+        }
+        m_replayBuffer.save(cmd.getFilename(), replayRate, centerFrequency);
         return true;
     }
     else
@@ -1140,8 +1250,10 @@ bool USRPInput::applySettings(const USRPInputSettings& settings, const QList<QSt
     {
         changeAllDSP = true;
 
-        if (settings.m_devSampleRate != m_settings.m_devSampleRate) {
+        if (settings.m_devSampleRate != m_settings.m_devSampleRate)
+        {
             m_replayBuffer.clear();
+            m_actualSampleRate = 0; // Known again when read back after the device is set
         }
     }
 
@@ -1233,8 +1345,18 @@ bool USRPInput::applySettings(const USRPInputSettings& settings, const QList<QSt
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force) {
-        m_replayBuffer.setSize(m_settings.m_replayLength, m_settings.m_devSampleRate);
+    if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force)
+    {
+        // Samples recorded at another rate (E.g. coerced in a previous run) can't be kept
+        const int rate = deviceSampleRate();
+
+        if (rate != m_replayRate)
+        {
+            m_replayBuffer.clear();
+            m_replayRate = rate;
+        }
+
+        m_replayBuffer.setSize(m_settings.m_replayLength, m_replayRate);
     }
 
     // The offset within the length (0 when replay is off), or a later longer length would replay with the old offset
@@ -1257,7 +1379,7 @@ bool USRPInput::applySettings(const USRPInputSettings& settings, const QList<QSt
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate") || offsetReset || force) {
-        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
+        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_replayRate);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -1312,7 +1434,7 @@ void USRPInput::forwardChangeAllDSP()
     for (; itSource != sourceBuddies.end(); ++itSource)
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
-                m_settings.m_devSampleRate, m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
+                deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
         (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
     }
 
@@ -1323,17 +1445,11 @@ void USRPInput::forwardChangeAllDSP()
     for (; itSink != sinkBuddies.end(); ++itSink)
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
-                m_settings.m_devSampleRate, m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
+                deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
         (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
     }
 
-    // send to GUI so it can see master clock rate and if actual rate differs
-    if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
-    {
-        DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
-                m_settings.m_devSampleRate, m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
-        m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
-    }
+    reportRatesToGUI();
 }
 
 // Forward sample rate and frequency to self and Rx buddies
@@ -1351,7 +1467,7 @@ void USRPInput::forwardChangeRxDSP()
     for (; itSource != sourceBuddies.end(); ++itSource)
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
-                m_settings.m_devSampleRate, m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
+                deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true, m_deviceShared.m_channel);
         (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
     }
 }
@@ -1359,7 +1475,7 @@ void USRPInput::forwardChangeRxDSP()
 // Forward sample rate and frequency to self only
 void USRPInput::forwardChangeOwnDSP()
 {
-    int sampleRate = m_settings.m_devSampleRate/(1<<m_settings.m_log2SoftDecim);
+    int sampleRate = deviceSampleRate()/(1<<m_settings.m_log2SoftDecim);
     DSPSignalNotification *notif = new DSPSignalNotification(sampleRate, m_settings.m_centerFrequency);
     m_deviceAPI->getDeviceEngineInputMessageQueue()->push(notif);
 }
@@ -1368,12 +1484,45 @@ void USRPInput::forwardChangeOwnDSP()
 void USRPInput::notifySampleRateChange()
 {
     forwardChangeOwnDSP();
+    reportRatesToGUI();
+}
 
-    if (getMessageQueueToGUI())
+// To the GUI: the rate and master clock rate the device runs at, 0 and -1 while not running or not yet read back,
+// so it shows the rate set then, and no clock rate (the clock follows the other streams of the device).
+// With the frequency and LO offset
+void USRPInput::reportRatesToGUI()
+{
+    if (!getMessageQueueToGUI()) {
+        return;
+    }
+
+    QMutexLocker settingsLocker(&m_settingsMutex);
+    const bool known = m_actualSampleRate > 0; // Only read back while running, cleared when stopped
+    DeviceUSRPShared::MsgReportBuddyChange *reportToGUI = DeviceUSRPShared::MsgReportBuddyChange::create(
+            known ? m_actualSampleRate : 0, m_settings.m_centerFrequency, m_settings.m_loOffset,
+            known ? m_settings.m_masterClockRate : -1, true, m_deviceShared.m_channel);
+    getMessageQueueToGUI()->push(reportToGUI);
+}
+
+// To the GUI's status line, and the log when it changes: why the device doesn't run at the rate set (refused or
+// coerced), or nothing
+void USRPInput::reportSampleRateStatus()
+{
+    QMutexLocker settingsLocker(&m_settingsMutex);
+    const QString status = DeviceUSRPShared::sampleRateStatus(m_sampleRateError, m_settings.m_devSampleRate,
+        m_actualSampleRate, m_settings.m_masterClockRate);
+
+    if (status != m_sampleRateStatus)
     {
-        DeviceUSRPShared::MsgReportBuddyChange *reportToGUI = DeviceUSRPShared::MsgReportBuddyChange::create(
-                m_settings.m_devSampleRate, m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, true);
-        getMessageQueueToGUI()->push(reportToGUI);
+        if (!status.isEmpty()) {
+            qWarning("USRPInput::reportSampleRateStatus: %s", qPrintable(status));
+        }
+
+        m_sampleRateStatus = status;
+    }
+
+    if (getMessageQueueToGUI()) {
+        getMessageQueueToGUI()->push(DeviceUSRPShared::MsgReportSampleRateStatus::create(status));
     }
 }
 
@@ -1653,6 +1802,15 @@ void USRPInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response)
     bool active = false;
     quint32 overflows = 0;
     quint32 timeouts = 0;
+
+    {
+        // Before the thread mutex: elsewhere the settings mutex is held first
+        QMutexLocker settingsLocker(&m_settingsMutex);
+        const bool known = m_actualSampleRate > 0; // Only read back while running, cleared when stopped
+        response.getUsrpInputReport()->setDeviceSampleRate(known ? m_actualSampleRate : 0);
+        response.getUsrpInputReport()->setMasterClockRate(known ? m_settings.m_masterClockRate : -1);
+        *response.getUsrpInputReport()->getSampleRateStatus() = m_sampleRateStatus; // Allocated by the report's init()
+    }
 
     QMutexLocker threadLocker(&m_threadMutex);
 

@@ -258,11 +258,17 @@ private:
     size_t m_bufSamples;
     quint64 m_startGeneration; //!< Counts starts: a stream error is acted on only if it comes from the current start's thread
     int m_appliedClockRate; //!< Master clock rate the device's bandwidth and gain were last applied for (0: unknown)
+    int m_actualSampleRate; //!< Rate the device runs at, as read back while running (0: not known). m_settings.m_devSampleRate is the rate set. Under m_settingsMutex
+    int m_replayRate; //!< Rate the replay buffer holds samples at (0: none yet). Under m_settingsMutex
+    QString m_sampleRateError; //!< Why the last rate change was refused (empty: it wasn't). Under m_settingsMutex
+    QString m_sampleRateStatus; //!< Last status sent to the GUI, also logged when it changes. Under m_settingsMutex
     QNetworkAccessManager *m_networkManager;
     QNetworkRequest m_networkRequest;
     ReplayBuffer<qint16> m_replayBuffer;
 
     bool openDevice();
+    QString deviceArgs() const;
+    bool reopenFailedBuddyDevice();
     void closeDevice();
     void reapplyLostGPIO(USRPInputThread *thread);
     bool acquireChannel(const USRPInputSettings& settings);
@@ -278,6 +284,9 @@ private:
     void forwardChangeOwnDSP();
     void forwardClockSource();
     void notifySampleRateChange();
+    int deviceSampleRate() const { return m_actualSampleRate > 0 ? m_actualSampleRate : m_settings.m_devSampleRate; } //!< Rate of the samples, the one set until read back. m_settingsMutex must be held
+    void reportRatesToGUI();
+    void reportSampleRateStatus();
     void forwardDeviceInfo(bool temperatureValid, float temperature);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response);
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const USRPInputSettings& settings, bool force);

@@ -131,8 +131,9 @@ public:
 
     /**
      * Set sample rate of a single channel. If it can't be achieved with a master clock rate UHD chooses automatically
-     * to also suit other channels' rates (E.g. a buddy's), the master clock rate is set for the requested rate,
-     * and other channels' rates are coerced, so need to be read back. With both chains in use, the master clock rate
+     * to also suit other channels' rates (E.g. a buddy's): with another stream in use, the rate is left as UHD coerced
+     * it, so a running stream's rate never changes; otherwise the master clock rate is set for the requested rate,
+     * and other (stopped) channels' rates are coerced. Either way the actual rates need to be read back. With both chains in use, the master clock rate
      * is kept within the two chain limit, and a rate above it throws, leaving the rate unchanged. So does a Tx rate other
      * than that of the other Tx channel's stream in use.
      */
