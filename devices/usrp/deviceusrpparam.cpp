@@ -16,20 +16,96 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cstdint>
+#include <cstdio>
 #include <functional>
+#include <string>
 #include <utility>
 
 #include <QDebug>
+#include <uhd/types/device_addr.hpp>
+#include <uhd/version.hpp>
 #include "deviceusrpparam.h"
+
+namespace {
+
+// Since UHD 4.10, a device is found by serial only if both serials read as hexadecimal numbers that fit
+// a signed 32-bit int (uhd::utils::serial_numbers_match uses std::stoi(serial, 0, 16)). Same test here.
+bool uhdCanMatchSerial(const std::string& serial)
+{
+    try
+    {
+        (void) std::stoi(serial, nullptr, 16); // throws if UHD can't read it either
+        return true;
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
+}
+
+bool uhdMatchesSerialAsNumber()
+{
+    int major = 0;
+    int minor = 0;
+    if (std::sscanf(uhd::get_version_string().c_str(), "%d.%d", &major, &minor) != 2) {
+        return false;
+    }
+    return (major > 4) || ((major == 4) && (minor >= 10));
+}
+
+// A serial of 7 hexadecimal digits derived from the old one, so the proposal is the same each time
+QString proposedSerial(const std::string& serial)
+{
+    uint32_t hash = 2166136261u; // FNV-1a
+    for (unsigned char c : serial)
+    {
+        hash ^= c;
+        hash *= 16777619u;
+    }
+    return QString::number(0x1000000u + (hash % 0xF000000u), 16).toUpper();
+}
+
+// The open failed: say so if it is because the serial can't be matched by this UHD, and how to fix it
+void reportUnmatchableSerial(const std::string& deviceArgs, const std::exception& error)
+{
+    // "No devices found" is a uhd::key_error
+    if (!dynamic_cast<const uhd::lookup_error*>(&error) || !uhdMatchesSerialAsNumber()) {
+        return;
+    }
+
+    const uhd::device_addr_t addr(deviceArgs);
+
+    if (!addr.has_key("serial") || uhdCanMatchSerial(addr["serial"])) {
+        return;
+    }
+
+    const QString serial = QString::fromStdString(addr["serial"]);
+    QString select = addr.has_key("type") ? QString("type=%1").arg(QString::fromStdString(addr["type"])) : QString();
+    if (addr.has_key("name")) {
+        select += QString("%1name=%2").arg(select.isEmpty() ? "" : ",").arg(QString::fromStdString(addr["name"]));
+    }
+    const QString newSerial = proposedSerial(addr["serial"]);
+
+    qWarning().noquote() << QString(
+        "DeviceUSRPParams::open: UHD %1 can't open the device by its serial \"%2\": since UHD 4.10 a serial "
+        "must be a hexadecimal number (digits 0-9 and A-F, at most 7). To fix it, write a hexadecimal serial "
+        "to the device's EEPROM with UHD's tool, with no other device of the same name connected: "
+        "usrp_burn_mb_eeprom --args \"%3\" --values \"serial=%4\" "
+        "then power-cycle the device, change [serial=%2] to [serial=%4] in uhd.conf if it has such a section, "
+        "and select the device again.")
+        .arg(QString::fromStdString(uhd::get_version_string()), serial, select, newSerial);
+}
+
+} // namespace
 
 bool DeviceUSRPParams::open(const QString &deviceStr, bool channelNumOnly)
 {
     qDebug("DeviceUSRPParams::open: %s", qPrintable(deviceStr));
+    std::string device_args(qPrintable(deviceStr));
 
     try
     {
-        std::string device_args(qPrintable(deviceStr));
-
         // UHD's default receive buffering for USB devices (B2xx) is only a few ms at high sample rates,
         // which isn't enough to absorb OS scheduling latency (particularly on Windows), resulting in overflows.
         // So increase it (to ~4MB), unless specified by the user.
@@ -63,6 +139,7 @@ bool DeviceUSRPParams::open(const QString &deviceStr, bool channelNumOnly)
     catch (const std::exception& e)
     {
         qDebug() << "DeviceUSRPParams::open: exception: " << e.what();
+        reportUnmatchableSerial(device_args, e);
         close();
         return false;
     }
