@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////////
+﻿///////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2012 maintech GmbH, Otto-Hahn-Str. 15, 97204 Hoechberg, Germany //
 // written by Christian Daniel                                                   //
 // Copyright (C) 2015-2022 Edouard Griffiths, F4EXB <f4exb06@gmail.com>          //
@@ -136,6 +136,15 @@ public:
 	FFTWindow::Function m_fftWindow;
 	Real m_refLevel;
 	Real m_powerRange;
+	bool m_autoRange;           //!< Auto range: frame the spectrum from the noise floor and the peak
+	Real m_autoRangeAbovePeak;  //!< dB from the strongest signal to the top of the display
+	Real m_autoRangeBelowFloor; //!< dB from the noise floor to the bottom of the display
+	Real m_autoRangeFollowS;    //!< s, time the framing takes to settle on a new value
+	Real m_autoRangeMinSpan;    //!< dB, floor on the height of the display
+	Real m_autoRangeHoldS;      //!< s, the framing waits this long after a settings change
+	bool m_autoRangeKeepPeaks;  //!< leave extra room above the strongest signal
+	bool m_autoRangeEase;       //!< glide to a new framing instead of taking it in one step
+	bool m_autoRangeLegacy;     //!< the original one press autoscale, kept as a choice
 	int m_fpsPeriodMs; //!< FPS capping period in ms FPS = 1000/m_fpsPeriodMs. If zero: no limit.
 	int m_decay;
 	int m_decayDivisor;
@@ -229,3 +238,6 @@ private:
 };
 
 #endif // SDRBASE_DSP_SPECTRUMSETTNGS_H
+
+
+

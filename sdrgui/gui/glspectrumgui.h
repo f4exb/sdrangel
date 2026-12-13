@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////////
+﻿///////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2012 maintech GmbH, Otto-Hahn-Str. 15, 97204 Hoechberg, Germany //
 // written by Christian Daniel                                                   //
 // Copyright (C) 2015-2018, 2020-2022 Edouard Griffiths, F4EXB <f4exb06@gmail.com> //
@@ -91,6 +91,13 @@ private:
     QString displayScaled(int64_t value, char type, int precision, bool showMult);
 	void setMathMemory();
 	void convertSpectrum(QList<Real> &spectrum, bool fromDB, bool toDB) const;
+	void autoRangeTick();
+	void legacyAutoscale();
+	void setAutoRange(bool enabled);
+	QTimer *m_autoRangeTimer;
+	bool m_autoRangeValid;
+	Real m_autoRangeLo;
+	Real m_autoRangeHi;
 	void memContextMenu(int memoryIdx, const QPoint &p);
 	void loadMem(int memoryIdx);
 	void saveMem(int memoryIdx);
@@ -106,6 +113,7 @@ private slots:
 	void on_fftSize_currentIndexChanged(int index);
 	void on_fftOverlap_valueChanged(int value);
 	void on_autoscale_clicked(bool checked);
+	void autoRangeOptions();
 	void on_refLevel_valueChanged(int value);
 	void on_levelRange_valueChanged(int value);
 	void on_fps_currentIndexChanged(int index);
@@ -171,3 +179,4 @@ signals:
 };
 
 #endif // INCLUDE_GLSPECTRUMGUI_H
+

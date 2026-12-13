@@ -1044,7 +1044,10 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>Autoscale max level and range</string>
+        <string>Auto range: follow the noise floor and the peak. Click again to keep the current range and adjust it by hand</string>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
        </property>
        <property name="text">
         <string>A</string>

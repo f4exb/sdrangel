@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////////
+﻿///////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2019-2023 Edouard Griffiths, F4EXB <f4exb06@gmail.com>          //
 // Copyright (C) 2020 Vort <vvort@yandex.ru>                                     //
 // Copyright (C) 2022 Jon Beniston, M7RCE <jon@beniston.com>                     //
@@ -41,6 +41,15 @@ void SpectrumSettings::resetToDefaults()
 	m_fftWindow = FFTWindow::Hanning;
 	m_refLevel = 0;
 	m_powerRange = 100;
+	m_autoRange = false;
+	m_autoRangeAbovePeak = 10.0;
+	m_autoRangeBelowFloor = -3.0;
+	m_autoRangeFollowS = 1.0;
+	m_autoRangeMinSpan = 30.0;
+	m_autoRangeHoldS = 3.0;
+	m_autoRangeKeepPeaks = false;
+	m_autoRangeEase = true;
+	m_autoRangeLegacy = false;
 	m_fpsPeriodMs = 50;
 	m_decay = 1;
 	m_decayDivisor = 1;
@@ -191,6 +200,15 @@ QByteArray SpectrumSettings::serialize() const
 	s.writeList(62, m_spectrumMemory);
 	s.writeS32(63, (int) m_showControls);
 	s.writeU32(64, m_spectrumColor);
+	s.writeBool(65, m_autoRange);
+	s.writeReal(66, m_autoRangeAbovePeak);
+	s.writeReal(67, m_autoRangeBelowFloor);
+	s.writeReal(68, m_autoRangeFollowS);
+	s.writeReal(69, m_autoRangeMinSpan);
+	s.writeReal(70, m_autoRangeHoldS);
+	s.writeBool(71, m_autoRangeKeepPeaks);
+	s.writeBool(72, m_autoRangeEase);
+	s.writeBool(73, m_autoRangeLegacy);
 
     s.writeS32(100, m_histogramMarkers.size());
 
@@ -316,6 +334,15 @@ bool SpectrumSettings::deserialize(const QByteArray& data)
 		d.readS32(63, (int *) &m_showControls, ShowStandard);
 #endif
 		d.readU32(64, &m_spectrumColor, qRgb(255, 255, 63));
+		d.readBool(65, &m_autoRange, false);
+		d.readReal(66, &m_autoRangeAbovePeak, 10.0);
+		d.readReal(67, &m_autoRangeBelowFloor, -3.0);
+		d.readReal(68, &m_autoRangeFollowS, 1.0);
+		d.readReal(69, &m_autoRangeMinSpan, 30.0);
+		d.readReal(70, &m_autoRangeHoldS, 3.0);
+		d.readBool(71, &m_autoRangeKeepPeaks, false);
+		d.readBool(72, &m_autoRangeEase, true);
+		d.readBool(73, &m_autoRangeLegacy, false);
 
 		int histogramMarkersSize;
 		d.readS32(100, &histogramMarkersSize, 0);
@@ -984,3 +1011,7 @@ QDataStream& operator>>(QDataStream& in, SpectrumSettings::SpectrumMemory& setti
 	settings.deserialize(data);
 	return in;
 }
+
+
+
+

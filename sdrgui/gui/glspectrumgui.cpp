@@ -1,11 +1,11 @@
-///////////////////////////////////////////////////////////////////////////////////
+﻿///////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2012 maintech GmbH, Otto-Hahn-Str. 15, 97204 Hoechberg, Germany //
 // written by Christian Daniel                                                   //
 // Copyright (C) 2014 John Greb <karikoa@One.greyskull>                          //
 // Copyright (C) 2015, 2017-2023 Edouard Griffiths, F4EXB <f4exb06@gmail.com>    //
 // Copyright (C) 2018 beta-tester <alpha-beta-release@gmx.net>                   //
 // Copyright (C) 2022-2023 Jon Beniston, M7RCE <jon@beniston.com>                //
-// Copyright (C) 2023 Arne Jünemann <das-iro@das-iro.de>                         //
+// Copyright (C) 2023 Arne JÃ¼nemann <das-iro@das-iro.de>                         //
 // Copyright (C) 2023 Daniele Forsi <iu5hkx@gmail.com>                           //
 //                                                                               //
 // OpenGL interface modernization.                                               //
@@ -31,8 +31,18 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QScreen>
+#include <QTimer>
+
+#include <algorithm>
+#include <cmath>
 
 #include "gui/glspectrumgui.h"
+#include "gui/autorangedialog.h"
+
+// Auto range internals: not settings, not shown to the user
+static const int kAutoRangeIntervalMs = 500;   // two updates a second
+static const int kAutoRangeFloorPercent = 20;  // the quietest fifth is taken as the noise floor
+static const Real kAutoRangeDeadbandDB = 2.0;  // ignore wobbles smaller than this
 #include "dsp/fftwindow.h"
 #include "dsp/spectrumvis.h"
 #include "gui/glspectrum.h"
@@ -66,6 +76,16 @@ GLSpectrumGUI::GLSpectrumGUI(QWidget* parent) :
     m_contextMenu(nullptr)
 {
     ui->setupUi(this);
+
+    m_autoRangeTimer = new QTimer(this);
+    m_autoRangeTimer->setInterval(500);
+    m_autoRangeValid = false;
+    m_autoRangeLo = 0.0;
+    m_autoRangeHi = 0.0;
+    connect(m_autoRangeTimer, &QTimer::timeout, this, &GLSpectrumGUI::autoRangeTick);
+
+    CRightClickEnabler *autoRangeRightClickEnabler = new CRightClickEnabler(ui->autoscale);
+    connect(autoRangeRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(autoRangeOptions()), Qt::QueuedConnection);
 
     // Use the custom flow layout for the 3 main horizontal layouts (lines)
     ui->verticalLayout->removeItem(ui->Line7Layout);
@@ -198,6 +218,11 @@ void GLSpectrumGUI::displaySettings()
     bool blocked = blockApplySettings(true);
     ui->showControls->setCurrentIndex((int) m_settings.m_showControls);
     setPowerAndRefRange();
+    if (ui->refLevel->value() != (int) (m_settings.m_refLevel + m_calibrationShiftdB)) {
+        qInfo("GLSpectrumGUI[refLevel]: displaySettings writes %d (was %d) refLevel=%f calibrationShift=%f",
+              (int) (m_settings.m_refLevel + m_calibrationShiftdB), ui->refLevel->value(),
+              m_settings.m_refLevel, m_calibrationShiftdB);
+    }
     ui->refLevel->setValue(m_settings.m_refLevel + m_calibrationShiftdB);
     ui->levelRange->setValue(m_settings.m_powerRange);
     ui->decay->setSliderPosition(m_settings.m_decay);
@@ -293,6 +318,18 @@ void GLSpectrumGUI::displaySettings()
     ui->mathMode->blockSignals(false);
     ui->mathAvgCount->blockSignals(false);
     blockApplySettings(blocked);
+
+    if (m_settings.m_autoRangeLegacy) { m_settings.m_autoRange = false; }
+    ui->autoscale->setChecked(m_settings.m_autoRange);
+    ui->autoscale->setStyleSheet(m_settings.m_autoRange
+        ? "QPushButton { background-color: #3aa63a; color: black; font-weight: bold; }"
+        : "");
+    m_autoRangeTimer->setInterval(kAutoRangeIntervalMs);
+    if (m_settings.m_autoRange) {
+        m_autoRangeTimer->start();
+    } else {
+        m_autoRangeTimer->stop();
+    }
 
     updateMeasurements();
 }
@@ -500,12 +537,136 @@ void GLSpectrumGUI::on_fftOverlap_valueChanged(int value)
     setAveragingToolitp();
 }
 
-void GLSpectrumGUI::on_autoscale_clicked(bool checked)
+void GLSpectrumGUI::setAutoRange(bool enabled)
 {
-    (void) checked;
+    m_settings.m_autoRange = enabled;
+    ui->autoscale->setChecked(enabled);
+    ui->autoscale->setStyleSheet(enabled
+        ? "QPushButton { background-color: #3aa63a; color: black; font-weight: bold; }"
+        : "");
+
+    if (enabled)
+    {
+        m_autoRangeValid = false; // start from the current frame, not from a stale range
+        autoRangeTick();
+        m_autoRangeTimer->start();
+    }
+    else
+    {
+        // switching off keeps the last auto range in m_settings.m_refLevel / m_powerRange,
+        // and the ref level and range controls stay editable from there
+        m_autoRangeTimer->stop();
+    }
+
+    applySettings();
+}
+
+void GLSpectrumGUI::autoRangeTick()
+{
+    if (!m_glSpectrum) {
+        return;
+    }
 
     // Autoscale according to currently displayed spectrum (which may be old, if scrolling enabled)
+    std::vector<Real> psd;
+    m_glSpectrum->getDisplayedSpectrumCopy(psd, true);
 
+    // Drop bins that carry no value and refuse frames that are too small to describe a band
+    std::vector<Real> v;
+    v.reserve(psd.size());
+
+    for (Real x : psd) {
+        if (std::isfinite(x)) {
+            v.push_back(x);
+        }
+    }
+
+    if (v.size() < 64) {
+        return;
+    }
+
+    // Floor: the configured percentile of the bins, so a few nulls or a single spur cannot drag it.
+    // Peak: the maximum.
+    size_t k = (v.size() * (size_t) kAutoRangeFloorPercent) / 100;
+    if (k >= v.size()) {
+        k = v.size() - 1;
+    }
+    std::nth_element(v.begin(), v.begin() + k, v.end());
+    Real floor = v[k];
+    Real peak = *std::max_element(v.begin(), v.end());
+
+    Real lo;
+    Real hi;
+
+    if (m_settings.m_linear)
+    {
+        lo = CalcDb::dbPower(floor * 2);
+        hi = CalcDb::dbPower(peak * 10);
+    }
+    else
+    {
+        Real margin = m_settings.m_autoRangeAbovePeak + (m_settings.m_autoRangeKeepPeaks ? (Real) 6.0 : (Real) 0.0);
+        lo = floor - m_settings.m_autoRangeBelowFloor;
+        Real above = peak + margin;
+        Real least = lo + (Real) 30.0;
+        hi = above > least ? above : least;
+    }
+
+    if (hi - lo < m_settings.m_autoRangeMinSpan) {
+        hi = lo + m_settings.m_autoRangeMinSpan;
+    }
+
+    if (m_autoRangeValid && m_settings.m_autoRangeEase)
+    {
+        // Glide instead of jumping, and ignore movement smaller than the deadband
+        const Real dt = kAutoRangeIntervalMs / 1000.0;
+        const Real tau = m_settings.m_autoRangeFollowS > 0.05 ? m_settings.m_autoRangeFollowS : 0.05;
+        const Real blend = std::min((Real) 1.0, (Real) (1.0 - std::exp(-dt / tau)));
+        Real nlo = m_autoRangeLo + (lo - m_autoRangeLo) * blend;
+        Real nhi = m_autoRangeHi + (hi - m_autoRangeHi) * blend;
+
+        if (std::fabs(nlo - m_autoRangeLo)  > kAutoRangeDeadbandDB) {
+            m_autoRangeLo = nlo;
+        }
+        if (std::fabs(nhi - m_autoRangeHi)  > kAutoRangeDeadbandDB) {
+            m_autoRangeHi = nhi;
+        }
+    }
+    else
+    {
+        m_autoRangeLo = lo;
+        m_autoRangeHi = hi;
+        m_autoRangeValid = true;
+    }
+
+    // Whole dB on the axis: fractional labels change the width of the magnitude list and
+    // make the spectrum jump sideways as the framing moves
+    Real snappedRef = std::round(m_autoRangeHi);
+    Real snappedRange = std::round(m_autoRangeHi - m_autoRangeLo);
+
+    if (snappedRange < (Real) 1.0) {
+        snappedRange = (Real) 1.0;
+    }
+
+    m_settings.m_refLevel = snappedRef;
+    m_settings.m_powerRange = snappedRange;
+
+    // Straight to the display: a full settings message here would rebuild the whole
+    // spectrum chain twice a second, which is what bogs the UI down
+    Real ref = m_settings.m_linear ? std::pow(10.0, m_settings.m_refLevel / 10.0) : m_settings.m_refLevel;
+    Real range = m_settings.m_linear ? std::pow(10.0, m_settings.m_powerRange / 10.0) : m_settings.m_powerRange;
+
+    blockApplySettings(true);
+    ui->refLevel->setValue(m_settings.m_refLevel + m_calibrationShiftdB);
+    ui->levelRange->setValue(m_settings.m_powerRange);
+    m_glSpectrum->setReferenceLevel(ref);
+    m_glSpectrum->setPowerRange(range);
+    blockApplySettings(false);
+}
+
+void GLSpectrumGUI::legacyAutoscale()
+{
+    // The original one press autoscale, kept as the Legacy look
     if (!m_glSpectrum) {
         return;
     }
@@ -514,7 +675,7 @@ void GLSpectrumGUI::on_autoscale_clicked(bool checked)
     m_glSpectrum->getDisplayedSpectrumCopy(psd, true);
     int avgRange = m_settings.m_fftSize / 32;
 
-    if (psd.size() < (unsigned int) avgRange) {
+    if (psd.size() < (unsigned int) avgRange || avgRange < 1) {
         return;
     }
 
@@ -529,6 +690,7 @@ void GLSpectrumGUI::on_autoscale_clicked(bool checked)
     float minAvg = minSum / avgRange;
     int minLvl;
     int maxLvl;
+
     if (m_settings.m_linear)
     {
         minLvl = CalcDb::dbPower(minAvg*2);
@@ -542,12 +704,37 @@ void GLSpectrumGUI::on_autoscale_clicked(bool checked)
 
     m_settings.m_refLevel = maxLvl;
     m_settings.m_powerRange = maxLvl - minLvl;
+    m_autoRangeValid = false;
     ui->refLevel->setValue(m_settings.m_refLevel + m_calibrationShiftdB);
     ui->levelRange->setValue(m_settings.m_powerRange);
-    // qDebug("GLSpectrumGUI::on_autoscale_clicked: max: %d min %d max: %e min: %e",
-    //     maxLvl, minLvl, maxAvg, minAvg);
-
     applySettings();
+}
+
+void GLSpectrumGUI::on_autoscale_clicked(bool checked)
+{
+    if (m_settings.m_autoRangeLegacy)
+    {
+        legacyAutoscale();
+        ui->autoscale->setChecked(false);
+        ui->autoscale->setStyleSheet("");
+        return;
+    }
+
+    setAutoRange(checked);
+}
+
+void GLSpectrumGUI::autoRangeOptions()
+{
+    AutoRangeDialog *dialog = new AutoRangeDialog(m_settings, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &AutoRangeDialog::settingsChanged, this, &GLSpectrumGUI::applySettings);
+    connect(dialog, &QDialog::accepted, this, [this]() {
+        // Legacy fires on OK, as the original one press autoscale did
+        if (m_settings.m_autoRangeLegacy) {
+            legacyAutoscale();
+        }
+    });
+    dialog->show();
 }
 
 void GLSpectrumGUI::on_averagingMode_currentIndexChanged(int index)
@@ -998,7 +1185,7 @@ void GLSpectrumGUI::setNumberStr(float v, int decimalPlaces, QString& s)
     if (v < 1e-6) {
         s = tr("%1n").arg(v*1e9, 0, 'f', decimalPlaces);
     } else if (v < 1e-3) {
-        s = tr("%1µ").arg(v*1e6, 0, 'f', decimalPlaces);
+        s = tr("%1Âµ").arg(v*1e6, 0, 'f', decimalPlaces);
     } else if (v < 1.0) {
         s = tr("%1m").arg(v*1e3, 0, 'f', decimalPlaces);
     } else if (v < 1e3) {
@@ -1114,6 +1301,8 @@ bool GLSpectrumGUI::handleMessage(const Message& message)
     else if (GLSpectrumView::MsgReportPowerScale::match(message))
     {
         const GLSpectrumView::MsgReportPowerScale& report = (const GLSpectrumView::MsgReportPowerScale&) message;
+        qInfo("GLSpectrumGUI[refLevel]: MsgReportPowerScale ref=%f range=%f (widget had %d)",
+              report.getRefLevel(), report.getRange(), ui->refLevel->value());
         m_settings.m_refLevel = report.getRefLevel();
         m_settings.m_powerRange = report.getRange();
         ui->refLevel->blockSignals(true);
@@ -1127,6 +1316,8 @@ bool GLSpectrumGUI::handleMessage(const Message& message)
     else if (GLSpectrumView::MsgReportCalibrationShift::match(message))
     {
         const GLSpectrumView::MsgReportCalibrationShift& report = (GLSpectrumView::MsgReportCalibrationShift&) message;
+        qInfo("GLSpectrumGUI[refLevel]: MsgReportCalibrationShift shift=%f (was %f, widget %d)",
+              report.getCalibrationShiftdB(), m_calibrationShiftdB, ui->refLevel->value());
         m_calibrationShiftdB = report.getCalibrationShiftdB();
         ui->refLevel->blockSignals(true);
         ui->refLevel->setValue(m_settings.m_refLevel + m_calibrationShiftdB);
@@ -1681,3 +1872,10 @@ int GLSpectrumGUI::findEquivalentText(QComboBox *combo, int value)
     }
     return -1;
 }
+
+
+
+
+
+
+

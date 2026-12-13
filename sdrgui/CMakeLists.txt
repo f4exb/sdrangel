@@ -76,6 +76,7 @@ set(sdrgui_SOURCES
     gui/glvideointeropiosurface.cpp
     gui/glspectrum.cpp
     gui/glspectrumgui.cpp
+    gui/autorangedialog.cpp
     gui/glspectrumview.cpp
     gui/graphicsdialog.cpp
     gui/graphicsviewzoom.cpp
@@ -235,6 +236,7 @@ set(sdrgui_HEADERS
     gui/glshadertextured.h
     gui/glspectrum.h
     gui/glspectrumgui.h
+    gui/autorangedialog.h
     gui/glspectrumview.h
     gui/graphicsdialog.h
     gui/graphicsviewzoom.h
