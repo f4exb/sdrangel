@@ -39,7 +39,10 @@ QString ScaleEngine::formatTick(double value, int decimalPlaces)
     }
 	else if (m_physicalUnit != Unit::TimeHMS)
 	{
-        if (m_physicalUnit == Unit::Scientific) {
+        if (m_physicalUnit == Unit::Decibel) {
+            // dB axes are labelled with whole numbers only, whatever the tick step is
+            return QString::number(qRound64(value));
+        } else if (m_physicalUnit == Unit::Scientific) {
             return QString("%1").arg(m_makeOpposite ? -value : value, 0, 'e', m_fixedDecimalPlaces);
         } else {
             return QString("%1%2%3")
@@ -329,10 +332,6 @@ double ScaleEngine::calcMajorTickUnits(double distance, int* retDecimalPlaces)
         base = 1.0;
     } else if(base <= 2.0) {
         base = 2.0;
-    } else if(base <= 2.5) {
-        base = 2.5;
-        if(decimalPlaces >= 0)
-            decimalPlaces++;
     } else if(base <= 5.0) {
         base = 5.0;
     } else {
@@ -555,6 +554,13 @@ void ScaleEngine::reCalcStd()
 
             step++;
 			str = formatTick(value, m_decimalPlaces);
+
+			// dB axes: a tick that falls on a fractional value is left unlabelled rather than
+			// printing a decimal that appears and disappears as the range changes
+			if (m_physicalUnit == Unit::Decibel && fabs(value - (double) qRound64(value)) > 1e-9) {
+				str.clear();
+			}
+
 			tick.text = str;
 			tick.textSize = fontMetrics.boundingRect(tick.text).width();
 

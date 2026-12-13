@@ -5362,15 +5362,21 @@ void GLSpectrumView::setPowerScale(int height)
     {
         Real referenceLevel = m_useCalibration ? m_referenceLevel * m_calibrationGain : m_referenceLevel;
         m_powerScale.setRange(Unit::Scientific, 0.0f, referenceLevel);
+
+        if (m_powerScale.getScaleWidth() > m_leftMargin) {
+            m_leftMargin = m_powerScale.getScaleWidth();
+        }
     }
     else
     {
         Real referenceLevel = m_useCalibration ? m_referenceLevel + m_calibrationShiftdB : m_referenceLevel;
         m_powerScale.setRange(Unit::Decibel, referenceLevel - m_powerRange, referenceLevel);
-    }
 
-    if (m_powerScale.getScaleWidth() > m_leftMargin) {
-        m_leftMargin = m_powerScale.getScaleWidth();
+        // Fixed width for the dB label column, sized for the widest label the scale can show
+        // ("-000" is 4 characters). Tracking the current labels instead lets the column widen
+        // when a value gains a digit (-99 to -100) and the plot then shifts sideways.
+        QFontMetrics fm(font());
+        m_leftMargin = fm.horizontalAdvance(QStringLiteral("-000"));
     }
 }
 
