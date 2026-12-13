@@ -38,6 +38,12 @@ SWGUSRPInputReport::SWGUSRPInputReport() {
     m_timeout_count_isSet = false;
     replay_buffer_bytes = 0L;
     m_replay_buffer_bytes_isSet = false;
+    device_sample_rate = 0;
+    m_device_sample_rate_isSet = false;
+    master_clock_rate = 0;
+    m_master_clock_rate_isSet = false;
+    sample_rate_status = nullptr;
+    m_sample_rate_status_isSet = false;
 }
 
 SWGUSRPInputReport::~SWGUSRPInputReport() {
@@ -56,6 +62,12 @@ SWGUSRPInputReport::init() {
     m_timeout_count_isSet = false;
     replay_buffer_bytes = 0L;
     m_replay_buffer_bytes_isSet = false;
+    device_sample_rate = 0;
+    m_device_sample_rate_isSet = false;
+    master_clock_rate = 0;
+    m_master_clock_rate_isSet = false;
+    sample_rate_status = new QString("");
+    m_sample_rate_status_isSet = false;
 }
 
 void
@@ -65,6 +77,11 @@ SWGUSRPInputReport::cleanup() {
 
 
 
+
+
+    if(sample_rate_status != nullptr) { 
+        delete sample_rate_status;
+    }
 }
 
 SWGUSRPInputReport*
@@ -87,6 +104,12 @@ SWGUSRPInputReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&timeout_count, pJson["timeoutCount"], "qint32", "");
     
     ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
+    
+    ::SWGSDRangel::setValue(&device_sample_rate, pJson["deviceSampleRate"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&master_clock_rate, pJson["masterClockRate"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&sample_rate_status, pJson["sampleRateStatus"], "QString", "QString");
     
 }
 
@@ -118,6 +141,15 @@ SWGUSRPInputReport::asJsonObject() {
     }
     if(m_replay_buffer_bytes_isSet){
         obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
+    }
+    if(m_device_sample_rate_isSet){
+        obj->insert("deviceSampleRate", QJsonValue(device_sample_rate));
+    }
+    if(m_master_clock_rate_isSet){
+        obj->insert("masterClockRate", QJsonValue(master_clock_rate));
+    }
+    if(sample_rate_status != nullptr && *sample_rate_status != QString("")){
+        toJsonValue(QString("sampleRateStatus"), sample_rate_status, obj, QString("QString"));
     }
 
     return obj;
@@ -173,6 +205,36 @@ SWGUSRPInputReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
     this->m_replay_buffer_bytes_isSet = true;
 }
 
+qint32
+SWGUSRPInputReport::getDeviceSampleRate() {
+    return device_sample_rate;
+}
+void
+SWGUSRPInputReport::setDeviceSampleRate(qint32 device_sample_rate) {
+    this->device_sample_rate = device_sample_rate;
+    this->m_device_sample_rate_isSet = true;
+}
+
+qint32
+SWGUSRPInputReport::getMasterClockRate() {
+    return master_clock_rate;
+}
+void
+SWGUSRPInputReport::setMasterClockRate(qint32 master_clock_rate) {
+    this->master_clock_rate = master_clock_rate;
+    this->m_master_clock_rate_isSet = true;
+}
+
+QString*
+SWGUSRPInputReport::getSampleRateStatus() {
+    return sample_rate_status;
+}
+void
+SWGUSRPInputReport::setSampleRateStatus(QString* sample_rate_status) {
+    this->sample_rate_status = sample_rate_status;
+    this->m_sample_rate_status_isSet = true;
+}
+
 
 bool
 SWGUSRPInputReport::isSet(){
@@ -191,6 +253,15 @@ SWGUSRPInputReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_replay_buffer_bytes_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_device_sample_rate_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_master_clock_rate_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(sample_rate_status && *sample_rate_status != QString("")){
             isObjectUpdated = true; break;
         }
     }while(false);

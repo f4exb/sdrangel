@@ -122,6 +122,7 @@ public:
         const QString& getClockSource() const { return m_clockSource; }
         bool getForwardToBuddies() const { return m_forwardToBuddies; }
         const QString& getSampleRateError() const { return m_sampleRateError; }
+        int getRequestedSampleRate() const { return m_requestedSampleRate; }
 
         static MsgReportDeviceSettings* create(
                 bool sampleRateValid,
@@ -130,7 +131,8 @@ public:
                 bool clockSourceValid,
                 const QString& clockSource,
                 bool forwardToBuddies,
-                const QString& sampleRateError = QString())
+                const QString& sampleRateError = QString(),
+                int requestedSampleRate = 0)
         {
             return new MsgReportDeviceSettings(
                     sampleRateValid,
@@ -139,7 +141,8 @@ public:
                     clockSourceValid,
                     clockSource,
                     forwardToBuddies,
-                    sampleRateError);
+                    sampleRateError,
+                    requestedSampleRate);
         }
 
     private:
@@ -150,6 +153,7 @@ public:
         QString m_clockSource;          //!< Actual clock source
         bool    m_forwardToBuddies;     //!< Result of our own settings change, so buddies need to be informed
         QString m_sampleRateError;      //!< Why the requested sample rate wasn't set (empty if it was, or wasn't changed)
+        int     m_requestedSampleRate;  //!< Rate the settings applied asked for (0: not known), so a refusal is only acted on if it is still the rate set
 
         MsgReportDeviceSettings(
                 bool sampleRateValid,
@@ -158,7 +162,8 @@ public:
                 bool clockSourceValid,
                 const QString& clockSource,
                 bool forwardToBuddies,
-                const QString& sampleRateError) :
+                const QString& sampleRateError,
+                int requestedSampleRate) :
             Message(),
             m_sampleRateValid(sampleRateValid),
             m_sampleRate(sampleRate),
@@ -166,32 +171,75 @@ public:
             m_clockSourceValid(clockSourceValid),
             m_clockSource(clockSource),
             m_forwardToBuddies(forwardToBuddies),
-            m_sampleRateError(sampleRateError)
+            m_sampleRateError(sampleRateError),
+            m_requestedSampleRate(requestedSampleRate)
         { }
     };
 
     /**
-     * To the GUI: why the last sample rate change was refused (E.g. refused while both chains run), shown in the
-     * device's status line. Empty when a rate was set: clears it
+     * To the GUI: why the last sample rate change was refused (E.g. refused while both chains run), or why the device
+     * runs at another rate than the one set (master clock rate shared with other streams), shown in the device's
+     * status line as is. Empty when the device runs at the rate set: clears it
      */
-    class DEVICES_API MsgReportSampleRateError : public Message {
+    class DEVICES_API MsgReportSampleRateStatus : public Message {
         MESSAGE_CLASS_DECLARATION
 
     public:
-        const QString& getError() const { return m_error; }
+        const QString& getStatus() const { return m_status; }
 
-        static MsgReportSampleRateError* create(const QString& error) {
-            return new MsgReportSampleRateError(error);
+        static MsgReportSampleRateStatus* create(const QString& status) {
+            return new MsgReportSampleRateStatus(status);
         }
 
     private:
-        QString m_error;
+        QString m_status;
 
-        explicit MsgReportSampleRateError(const QString& error) :
+        explicit MsgReportSampleRateStatus(const QString& status) :
             Message(),
-            m_error(error)
+            m_status(status)
         { }
     };
+
+    /**
+     * To buddies and from them to their GUIs: the device was opened by a buddy after the first open failed (E.g. the
+     * device was in use by another program), so its ranges, antennas and clock sources can be read now
+     */
+    class DEVICES_API MsgReportDeviceOpened : public Message {
+        MESSAGE_CLASS_DECLARATION
+
+    public:
+        static MsgReportDeviceOpened* create() {
+            return new MsgReportDeviceOpened();
+        }
+
+    private:
+        MsgReportDeviceOpened() :
+            Message()
+        { }
+    };
+
+    /**
+     * Status line text for a channel whose device rate differs from the rate set: refused (error not empty) or
+     * coerced (actualRate > 0 and not the rate set). Empty otherwise
+     */
+    static QString sampleRateStatus(const QString& error, int requestedRate, int actualRate, int masterClockRate)
+    {
+        if (!error.isEmpty()) {
+            return QString("Sample rate not changed: %1").arg(error);
+        }
+
+        if ((actualRate > 0) && (actualRate != requestedRate))
+        {
+            // What the device does first: the status line is cut to the width of the panel
+            return QString("Running at %1 MS/s: %2 MS/s not possible with the master clock rate (%3 MHz) shared "
+                "with the other streams of the device")
+                .arg(actualRate / 1e6, 0, 'g', 9)
+                .arg(requestedRate / 1e6, 0, 'g', 9)
+                .arg(masterClockRate / 1e6, 0, 'g', 9);
+        }
+
+        return QString();
+    }
 
     /** Request for the device engine thread to read back the actual sample rate (E.g. after a buddy has changed the master clock rate) */
     class DEVICES_API MsgReadDeviceSampleRate : public Message {

@@ -29005,6 +29005,18 @@ margin-bottom: 20px;
       "type" : "integer",
       "format" : "int64",
       "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
+    },
+    "deviceSampleRate" : {
+      "type" : "integer",
+      "description" : "Sample rate the device runs at in S/s, as read back from it (0 when not running). Can differ from devSampleRate in the settings, the rate set, when the master clock rate shared with the other streams of the device doesn't allow it (See sampleRateStatus)."
+    },
+    "masterClockRate" : {
+      "type" : "integer",
+      "description" : "Master clock rate of the device in Hz while running, -1 otherwise."
+    },
+    "sampleRateStatus" : {
+      "type" : "string",
+      "description" : "Why the device doesn't run at the rate set (refused or coerced), as shown in the GUI, empty when it does."
     }
   },
   "description" : "USRP"
@@ -29353,6 +29365,18 @@ margin-bottom: 20px;
     "droppedPacketsCount" : {
       "type" : "integer",
       "description" : "Number of dropped packets."
+    },
+    "deviceSampleRate" : {
+      "type" : "integer",
+      "description" : "Sample rate the device runs at in S/s, as read back from it (0 when not running). Can differ from devSampleRate in the settings, the rate set, when the master clock rate shared with the other streams of the device doesn't allow it (See sampleRateStatus)."
+    },
+    "masterClockRate" : {
+      "type" : "integer",
+      "description" : "Master clock rate of the device in Hz while running, -1 otherwise."
+    },
+    "sampleRateStatus" : {
+      "type" : "string",
+      "description" : "Why the device doesn't run at the rate set (refused or coerced), as shown in the GUI, empty when it does."
     }
   },
   "description" : "USRP"

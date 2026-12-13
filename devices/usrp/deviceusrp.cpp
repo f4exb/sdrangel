@@ -984,8 +984,13 @@ void DeviceUSRP::setSampleRate(DeviceUSRPParams *params, bool rx, int channel, d
 
     double actualRate = rx ? usrp->get_rx_rate(channel) : usrp->get_tx_rate(channel);
 
+    // No master clock rate suits this and the other channels' rates. With another stream running, keep the clock
+    // and the rate UHD coerced this one to: a clock set for this rate alone would change the running stream's rate
+    // (Measured on a B2xx: Rx at 7 MS/s running, Tx set to 9 MS/s: clock 56 -> 36 MHz, Rx 7 -> 7.2 MS/s).
+    // Otherwise set the clock for this rate: the rates of stopped channels are set again when they start.
     // Single channel streams, so 1 channel for clock rate limit, as UHD uses
-    if ((std::abs(actualRate - sampleRate) >= 1.0) && setMasterClockRateForSampleRate(usrp, sampleRate, 1))
+    if ((std::abs(actualRate - sampleRate) >= 1.0) && !otherStreamInUse(params, rx, channel)
+        && setMasterClockRateForSampleRate(usrp, sampleRate, 1))
     {
         qDebug("DeviceUSRP::setSampleRate: %s channel %d: rate coerced to %f - setting master clock rate for %f",
             rx ? "Rx" : "Tx", channel, actualRate, sampleRate);

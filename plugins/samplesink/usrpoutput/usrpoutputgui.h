@@ -61,6 +61,7 @@ private:
     USRPOutputSettings m_settings;
     QList<QString> m_settingsKeys;
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
+    int m_actualSampleRate; //!< Rate the device runs at, as reported (0: not running or not known: the rate set is shown)
     bool m_rateFixed; //!< The sample rate can't change while the other Tx channel runs
     QTimer m_updateTimer;
     QTimer m_statusTimer;
@@ -79,12 +80,15 @@ private:
 
     void displaySettings();
     void displaySampleRate();
+    uint32_t shownSampleRate() const; //!< The rate the device runs at, else the rate set (stopped, or not yet read back)
+    bool sampleRateDiffers() const; //!< The device runs at another rate than the one set
     void setCenterFrequencyDisplay();
     void setCenterFrequencySetting(uint64_t kHzValue);
     void sendSettings();
     void updateSampleRateAndFrequency();
     void updateSampleRate();
     void updateFrequencyLimits();
+    void updateDeviceRanges();
     void blockApplySettings(bool block);
     void makeUIConnections();
 

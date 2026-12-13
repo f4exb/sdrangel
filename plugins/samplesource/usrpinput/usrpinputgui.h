@@ -60,6 +60,7 @@ private:
     USRPInputSettings m_settings;
     QList<QString> m_settingsKeys;
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
+    int m_actualSampleRate; //!< Rate the device runs at, as reported (0: not running or not known: the rate set is shown)
     QTimer m_updateTimer;
     QTimer m_statusTimer;
     int m_sampleRate;
@@ -77,6 +78,8 @@ private:
 
     void displaySettings();
     void displaySampleRate();
+    uint32_t shownSampleRate() const; //!< The rate the device runs at, else the rate set (stopped, or not yet read back)
+    bool sampleRateDiffers() const; //!< The device runs at another rate than the one set
 	void displayReplayLength();
 	void displayReplayOffset();
 	void displayReplayStep();
@@ -86,6 +89,7 @@ private:
     void updateSampleRateAndFrequency();
     void updateSampleRate();
     void updateFrequencyLimits();
+    void updateDeviceRanges();
     void blockApplySettings(bool block);
     bool handleMessage(const Message& message);
     void makeUIConnections();

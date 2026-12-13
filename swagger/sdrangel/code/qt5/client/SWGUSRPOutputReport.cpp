@@ -36,6 +36,12 @@ SWGUSRPOutputReport::SWGUSRPOutputReport() {
     m_underrun_count_isSet = false;
     dropped_packets_count = 0;
     m_dropped_packets_count_isSet = false;
+    device_sample_rate = 0;
+    m_device_sample_rate_isSet = false;
+    master_clock_rate = 0;
+    m_master_clock_rate_isSet = false;
+    sample_rate_status = nullptr;
+    m_sample_rate_status_isSet = false;
 }
 
 SWGUSRPOutputReport::~SWGUSRPOutputReport() {
@@ -52,6 +58,12 @@ SWGUSRPOutputReport::init() {
     m_underrun_count_isSet = false;
     dropped_packets_count = 0;
     m_dropped_packets_count_isSet = false;
+    device_sample_rate = 0;
+    m_device_sample_rate_isSet = false;
+    master_clock_rate = 0;
+    m_master_clock_rate_isSet = false;
+    sample_rate_status = new QString("");
+    m_sample_rate_status_isSet = false;
 }
 
 void
@@ -60,6 +72,11 @@ SWGUSRPOutputReport::cleanup() {
 
 
 
+
+
+    if(sample_rate_status != nullptr) { 
+        delete sample_rate_status;
+    }
 }
 
 SWGUSRPOutputReport*
@@ -80,6 +97,12 @@ SWGUSRPOutputReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&underrun_count, pJson["underrunCount"], "qint32", "");
     
     ::SWGSDRangel::setValue(&dropped_packets_count, pJson["droppedPacketsCount"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&device_sample_rate, pJson["deviceSampleRate"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&master_clock_rate, pJson["masterClockRate"], "qint32", "");
+    
+    ::SWGSDRangel::setValue(&sample_rate_status, pJson["sampleRateStatus"], "QString", "QString");
     
 }
 
@@ -108,6 +131,15 @@ SWGUSRPOutputReport::asJsonObject() {
     }
     if(m_dropped_packets_count_isSet){
         obj->insert("droppedPacketsCount", QJsonValue(dropped_packets_count));
+    }
+    if(m_device_sample_rate_isSet){
+        obj->insert("deviceSampleRate", QJsonValue(device_sample_rate));
+    }
+    if(m_master_clock_rate_isSet){
+        obj->insert("masterClockRate", QJsonValue(master_clock_rate));
+    }
+    if(sample_rate_status != nullptr && *sample_rate_status != QString("")){
+        toJsonValue(QString("sampleRateStatus"), sample_rate_status, obj, QString("QString"));
     }
 
     return obj;
@@ -153,6 +185,36 @@ SWGUSRPOutputReport::setDroppedPacketsCount(qint32 dropped_packets_count) {
     this->m_dropped_packets_count_isSet = true;
 }
 
+qint32
+SWGUSRPOutputReport::getDeviceSampleRate() {
+    return device_sample_rate;
+}
+void
+SWGUSRPOutputReport::setDeviceSampleRate(qint32 device_sample_rate) {
+    this->device_sample_rate = device_sample_rate;
+    this->m_device_sample_rate_isSet = true;
+}
+
+qint32
+SWGUSRPOutputReport::getMasterClockRate() {
+    return master_clock_rate;
+}
+void
+SWGUSRPOutputReport::setMasterClockRate(qint32 master_clock_rate) {
+    this->master_clock_rate = master_clock_rate;
+    this->m_master_clock_rate_isSet = true;
+}
+
+QString*
+SWGUSRPOutputReport::getSampleRateStatus() {
+    return sample_rate_status;
+}
+void
+SWGUSRPOutputReport::setSampleRateStatus(QString* sample_rate_status) {
+    this->sample_rate_status = sample_rate_status;
+    this->m_sample_rate_status_isSet = true;
+}
+
 
 bool
 SWGUSRPOutputReport::isSet(){
@@ -168,6 +230,15 @@ SWGUSRPOutputReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_dropped_packets_count_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_device_sample_rate_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_master_clock_rate_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(sample_rate_status && *sample_rate_status != QString("")){
             isObjectUpdated = true; break;
         }
     }while(false);
