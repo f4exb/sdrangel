@@ -1,0 +1,498 @@
+CellularSettings:
+  description: "Cellular base station controller: the NMT, AMPS, TACS and JTACS networks it runs on the Cellular Rx and Cellular Tx channels. AMPS in the descriptions below stands for AMPS, TACS and JTACS"
+  properties:
+    console:
+      $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularConsole"
+    sip:
+      $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularSip"
+    leadMs:
+      type: integer
+      description: "Lead of the transmitters over the receivers in ms (part of the round trip). Taken when the controller starts."
+      minimum: 20
+      maximum: 1000
+    logEnabled:
+      type: integer
+      description: "Write the log also into the file logFilename (1 enabled, 0 disabled): CSV with the columns Date, Time, Network, Kind, Text, appended to."
+    logFilename:
+      type: string
+      description: "Log file name or path."
+    networks:
+      description: "The networks. When present the list replaces the networks of the controller; while it runs, networks that are switched on start and networks that are switched off or not in the list stop."
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularNetworkSettings"
+    mobiles:
+      description: "The book of phones. When present, each item merges into the book by system and number (a phone that is not in the book is added); the fields given become typed values (an empty string gives the field back to learning). Phones are forgotten with the action forget. Changes of the book do not restart networks."
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularMobile"
+    title:
+      type: string
+      description: "Title of the feature window."
+    rgbColor:
+      type: integer
+      description: "Title color of the feature window (RGB)."
+
+CellularConsole:
+  description: "The console: the operator's own phone, one for all networks, registered on every network that runs. Its calls are made with the console actions."
+  properties:
+    number:
+      type: string
+      description: "The number the phones call it on (NMT: country digit and six digits)."
+    speaker:
+      type: string
+      description: "Audio output device by name (also for listening in); empty: the default."
+    microphone:
+      type: string
+      description: "Audio input device by name; empty: the default."
+    volumeDb:
+      type: integer
+      description: "Speaker volume in dB, at most 0."
+    micGainDb:
+      type: integer
+      description: "Microphone gain in dB, -20 to 20."
+    autoAnswer:
+      type: integer
+      description: "A call to the console is answered at once (1) or rings (0)."
+    speakerMute:
+      type: integer
+      description: "The speaker plays nothing, listening in too (1)."
+    micMute:
+      type: integer
+      description: "The far end hears silence, touch tones still go (1)."
+
+CellularSip:
+  description: "The SIP connection of the networks, one for all: an account of a provider or a PBX, or a trunk to a PBX. A rule of a network's dialplan with the target SIP (6) calls out by it; incoming calls are dialled into a network. A change starts the connection again (its calls end)."
+  properties:
+    enabled:
+      type: integer
+      description: "The connection runs while the controller runs (1) or not (0)."
+    mode:
+      type: integer
+      description: "0 an account (a user that registers, one number; calls out show the account), 1 a trunk (a peer; calls out show the phone's number)."
+    server:
+      type: string
+      description: "Account: the registrar. Trunk: the peer. host or address, :port (5060 if none)."
+    user:
+      type: string
+      description: "Account: its user (mostly its number). Trunk: the user to register at the peer, empty: none."
+    authUser:
+      type: string
+      description: "The user of the digest authentication; empty: user."
+    password:
+      type: string
+      description: "The password of the digest authentication."
+    displayName:
+      type: string
+      description: "Account: the name shown with its calls."
+    registerTrunk:
+      type: integer
+      description: "Trunk: register at the peer too (1)."
+    registerSeconds:
+      type: integer
+      description: "How long a registration lasts before it is renewed, in s (60..86400)."
+    keepAlive:
+      type: integer
+      description: "Trunk: OPTIONS to the peer every so many seconds (0..3600), a PBX's qualify; any answer means the peer is there, none that it is not. 0: off (the peer's state is known only from calls and messages)."
+    localAddress:
+      type: string
+      description: "The local address of the connection and its speech (RTP); empty: the one routed to the server."
+    localPort:
+      type: integer
+      description: "The local SIP port (UDP); 0: any."
+    rtpPortMin:
+      type: integer
+      description: "The first local port of the speech (RTP)."
+    rtpPortMax:
+      type: integer
+      description: "The last local port of the speech (RTP)."
+    allowed:
+      type: string
+      description: "The addresses calls may come from, separated by spaces or commas; others are refused (403). Empty: the server's address only."
+    numberFromTo:
+      type: integer
+      description: "Trunk: the number an incoming call dials is the user of its To header (1), else of its request URI (0)."
+    incomingNumber:
+      type: string
+      description: "Account: the number an incoming call dials in the network (a phone, the console's number); empty: user."
+    incomingNetwork:
+      type: integer
+      description: "The id of the network incoming calls are dialled into; 0: the first whose dialplan takes the number."
+    codecs:
+      type: string
+      description: "The codecs in the order offered, separated by spaces: L16 (linear 16 bit, 8 kHz), PCMU, PCMA."
+
+CellularMobile:
+  description: "What the tester knows of a phone: values learned from it or typed by the user"
+  properties:
+    number:
+      type: string
+      description: "NMT: country digit and six digits. AMPS, TACS, JTACS: ten digits."
+    system:
+      type: integer
+      description: "0 NMT-450, 1 NMT-900, 2 AMPS, 3 TACS, 4 JTACS."
+    name:
+      type: string
+    notes:
+      type: string
+    password:
+      type: string
+      description: "Password K (three digits)."
+    smsCentre:
+      type: string
+      description: "SMS centre of the phone: it reaches the centre on this number whatever the network's is."
+    voiceMail:
+      type: string
+      description: "Number the phone calls for its voice mail."
+    voiceMailCode:
+      type: string
+    typed:
+      type: string
+      description: "The fields typed by the user, comma separated (the others are learned). Read only."
+    dialled:
+      type: string
+      description: "Numbers the phone dialled, the newest first. Read only."
+    smsCentresUsed:
+      type: string
+      description: "Numbers it sent short messages to or fetched them from, with the traffic area. Read only."
+    areas:
+      type: string
+      description: "Traffic areas (Y1 Y2) of the networks it was heard on, the newest first. Read only."
+    lastSeen:
+      type: string
+      description: "When a network last heard it (ISO 8601 date and time), empty if never. Read only."
+    lastSeenNetwork:
+      type: string
+      description: "The name of the network that last heard it. Read only."
+    esn:
+      type: string
+      description: "AMPS, TACS, JTACS: the electronic serial number it registered with and its manufacturer by the code (0x82123456 (130-1193046, name)), empty if not known. Read only."
+
+CellularNetworkSettings:
+  description: "One network (one base station: NMT, AMPS, TACS or JTACS) and the radios it runs on"
+  properties:
+    id:
+      type: integer
+      description: "Network id 1..200000, unique in the controller. The carrier ids are id * 10000 + channel number."
+    name:
+      type: string
+      description: "Name of the network."
+    enabled:
+      type: integer
+      description: "On the air while the controller runs (1) or not (0)."
+      minimum: 0
+      maximum: 1
+    preset:
+      type: string
+      description: "Write only: a network to start from, applied before the other fields given: nmt450, nmt900, amps-a (control channel 313, SID 1), amps-b (control channel 353, SID 40), tacs-a (control channel 43), tacs-b (control channel 343) or jtacs (control channel 456). It sets the system, the carriers (a control channel and three voice or traffic channels next to it), the SID or AID, the name and the default dialplan."
+    system:
+      type: integer
+      description: "(0 NMT-450, 1 NMT-900, 2 AMPS, 3 TACS, 4 JTACS)"
+    sid:
+      type: integer
+      description: "AMPS: the system identification SID 0..32767; TACS, JTACS: the area identification AID, 0 takes the default (TACS band A 2051, band B 3600 by the control channel, JTACS 1)."
+    dcc:
+      type: integer
+      description: "AMPS: the digital colour code 0..3."
+    scc:
+      type: integer
+      description: "AMPS: the SAT colour code 0..2 of the voice channels (a carrier may give its own: 356:vc:1)."
+    country:
+      type: string
+      description: "Short name of the frequency plan: DK, SE, NO, FI, NL, HU ..."
+    area:
+      type: integer
+      description: "Traffic area within the country (the second digit Y2)."
+    y1:
+      type: integer
+      description: "Country digit Y1 in place of the country's (test network): 0..15 for NMT-450, 0..7 for NMT-900; -1 for the country's."
+    areaNo:
+      type: integer
+      description: "Area number 1..4, 0 for none."
+    msPower:
+      type: integer
+      description: "NMT: the highest power level of the phones 0..3 (3 is the highest)."
+    ampsPower:
+      type: integer
+      description: "AMPS: the power level of the phones 0..7 (0 is the highest, 4 dB steps)."
+    carriers:
+      type: string
+      description: "The carriers, comma separated: channel:type[:supervisory]. Type (required): cc, cca, ccb, tc, actc, cctc or test; supervisory tone 1..4 on a traffic channel, 0 for none (given for every traffic channel or for none; when none is given the traffic channels get 1..4 in turn). Example: 1:cctc:1, 5:tc:2, 6:tc:3"
+    compandor:
+      type: integer
+      description: "Compandor on speech (1) or not (0)."
+    sendCallerId:
+      type: integer
+      description: "Send the number of the caller while the phone rings (1) or not (0)."
+    sendClock:
+      type: integer
+      description: "Send the time of day (1) or not (0)."
+    smscNumber:
+      type: string
+      description: "The number the phones send short messages to; empty for none."
+    smsCodepage:
+      type: string
+      description: "NMT: the character set of the short messages to the phones, as vendor/model/codepage of the paging codepages of protocol nmt (generic/generic/cyrillic, nokia/generic/cyrillic, generic/generic/baltic, generic/generic/central, generic/generic/western, generic/generic/thai); empty for the GSM default alphabet. A message with a character the set has not is refused."
+    smsRetry:
+      type: integer
+      description: "NMT: seconds after which a short message the phone did not take (no answer to the page, no channel, not acknowledged, its memory full) is tried again (at least 5; a busy phone is tried again in 5 s, a phone heard again or saying it has room at once)."
+    smsKeep:
+      type: integer
+      description: "NMT: seconds a short message stays in the queue (its time to live), then it is dropped (at least smsRetry)."
+    callWaiting:
+      type: integer
+      description: "Call waiting (1) or not (0): a call to a phone in a call waits (the caller hears ringback, the phone the call waiting tone; AMPS shows the caller) instead of busy, for 30 s. The phone takes it: AMPS a flash; NMT the register recall (a digit and Send in the call): 2 or Send alone holds the current call and takes the other (again: swaps), 1 ends the current call and takes the other, 0 refuses the waiting call. Hanging up with a call held or waiting, the phone is called again for it."
+    dialplan:
+      description: "The rules of the network's dialplan, in order: the first that matches a dialled number takes the call; a number no rule takes is refused as unknown. Given, it replaces all rules. Changing them does not restart the network."
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularDialRule"
+    callLimit:
+      type: integer
+      description: "The longest call of the network in seconds (0..3600), 0 for no limit."
+    rxDeviceSetIndex:
+      type: integer
+      description: "Index of the device set with the Cellular Rx channel of the network."
+    txDeviceSetIndex:
+      type: integer
+      description: "Index of the device set with the Cellular Tx channel of the network."
+
+CellularDialRule:
+  description: "One rule of a network's dialplan: which dialled numbers it takes, how it rewrites the dialled and the calling number, where the call goes."
+  properties:
+    match:
+      type: integer
+      description: "0 exact (the number is pattern), 1 prefix (it starts with pattern), 2 any, 3 the console's number, 4 a phone of the network (registered, or of its form: paged), 5 NMT: the caller's SMS centre (its own, else the network's)."
+    pattern:
+      type: string
+      description: "The number (exact) or its first digits (prefix)."
+    minLength:
+      type: integer
+      description: "The fewest digits of the dialled number, 0 for no limit."
+    maxLength:
+      type: integer
+      description: "The most digits of the dialled number, 0 for no limit."
+    dialStrip:
+      type: integer
+      description: "The dialled number loses so many first digits, then dialAdd is put in front."
+    dialAdd:
+      type: string
+      description: "Digits put in front of the dialled number."
+    callerStrip:
+      type: integer
+      description: "The calling number the called phone is given loses so many first digits, then callerAdd is put in front."
+    callerAdd:
+      type: string
+      description: "Digits put in front of the calling number."
+    callerSet:
+      type: string
+      description: "Not empty: the calling number the called phone is given, in place of the caller's."
+    target:
+      type: integer
+      description: "0 the phone of the number on this network (paged if not registered), 1 the console, 2 NMT: the SMS centre, 3 echo, 4 music, 5 refused, 6 out by SIP (the number as rewritten; a call that came by SIP is refused)."
+    cause:
+      type: integer
+      description: "Refused: the tone of 0 unknown number, 1 busy, 2 congestion, 3 out of order."
+    echoDelay:
+      type: integer
+      description: "Echo: its delay in ms (200..3000)."
+    echoLevel:
+      type: integer
+      description: "Echo: its level in dB (-30..0)."
+    echoAnnounce:
+      type: integer
+      description: "Echo: a short tone when it answers (1) or not (0)."
+    musicSource:
+      type: integer
+      description: "Music: 0 built-in melody, 1 WAV file, 2 audio input."
+    musicFile:
+      type: string
+      description: "Music: the WAV file."
+    musicInput:
+      type: string
+      description: "Music: the audio input device by name; empty for the default."
+    musicLevel:
+      type: integer
+      description: "Music: its level in dB (-30..0)."
+    musicLoop:
+      type: integer
+      description: "Music: in a loop (1) or once, then the call ends (0)."
+
+CellularReport:
+  description: "Cellular base station controller report"
+  properties:
+    running:
+      type: integer
+      description: "The controller runs (1) or not (0)."
+    sipStatus:
+      type: string
+      description: "The SIP connection now (listening on, registering at, registered at, not registered: why); empty: off."
+    sipHealth:
+      type: integer
+      description: "The SIP connection's state: 0 off, 1 on but not confirmed (registering, a trunk whose peer has not been heard yet), 2 working (registered, the peer answered or sent something), 3 not working (registration refused or timed out, the peer did not answer, the port or the server's name failed)."
+    sipCalls:
+      type: integer
+      description: "The SIP calls up now."
+    networks:
+      description: "The networks that run."
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularNetworkReport"
+
+CellularNetworkReport:
+  description: "The state of one network"
+  properties:
+    id:
+      type: integer
+      description: "Network id."
+    onAir:
+      type: integer
+      description: "The network is on the air (1) or not (0)."
+    summary:
+      type: string
+      description: "One line of the state of the network."
+    registered:
+      type: integer
+      description: "Number of phones that registered."
+    calls:
+      type: integer
+      description: "Number of calls in progress."
+    carriers:
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularCarrierReport"
+    phones:
+      description: "Phones the network heard or registered."
+      type: array
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Cellular.yaml#/CellularPhoneReport"
+
+CellularPhoneReport:
+  description: "A phone a network heard (its identity in a frame a channel took) or registered"
+  properties:
+    number:
+      type: string
+      description: "Country digit and six digits."
+    registered:
+      type: integer
+      description: "The phone made a roaming update to this network (1) or not (0)."
+    channel:
+      type: integer
+      description: "Channel the phone was last heard on."
+    state:
+      type: string
+      description: "What the phone does now on the channels, empty if nothing."
+    lastHeard:
+      type: string
+      description: "Time the phone was last heard (ISO 8601), empty if not heard since the network started."
+    level:
+      type: number
+      format: float
+      description: "Received level of the channel then, in dB of full scale."
+    quality:
+      type: number
+      format: float
+      description: "Quality of the last frame of the phone, 0..1."
+    power:
+      type: integer
+      description: "Power level 0..3 in the frames of the phone (0, 1 low, 2 medium, 3 high), -1 if not known."
+    lastFrame:
+      type: string
+      description: "Type of the last frame of the phone."
+    password:
+      type: string
+      description: "Password K of the phone (three digits) as its frames show it, empty if not known."
+    dialled:
+      type: string
+      description: "Numbers the phone dialled, the newest first, comma separated."
+    smsCentre:
+      type: string
+      description: "Numbers the phone sent short messages to or asked for its waiting messages on, with the traffic area of the network, comma separated."
+    held:
+      type: integer
+      description: "Short messages the SMS centre keeps for the phone until it fetches them."
+    pendingIndicators:
+      type: integer
+      description: "Message waiting indicators postponed until the phone is free (flags: 1 SMS, 2 voice mail, 4 fax, 8 e-mail, 16 data)."
+
+CellularActions:
+  description: "Cellular actions: the tester acts on a phone of a network, and the console calls"
+  properties:
+    networkId:
+      type: integer
+      description: "Id of the network."
+    action:
+      type: string
+      description: >
+        call (the network calls the phone, registered or not; the far end is the network's other
+        numbers as set: echo or music),
+        hangup (ends that call), release (releases any call of the phone), sms (text to the phone),
+        mwi (message waiting indicators, value: flags; text for a phone in a call: incall or
+        clearing, empty for both), power (level 0..3 of the phone in its call),
+        move (the call to another traffic channel, value: channel, 0 for any free one),
+        hold (text the SMS centre keeps until the phone calls it for its waiting messages),
+        forget (the phone's record in the book; the system is the one of the network),
+        audit (AMPS: the phone confirms it is there, idle or in its call),
+        disabledtmf (AMPS: the phone in its conversation mutes its touch tones until it has sent the
+        called address after its next flash),
+        flashinfo (AMPS: the flash with info, text of 1..33 ASCII characters the phone that rings or
+        talks shows, as the caller of a waiting call).
+        On AMPS mwi is the message waiting order (value: the count 0..31, 0 clears; no text),
+        power the level 0..7, move the handoff to that voice channel;
+        sms and hold are NMT's.
+        listen (the call of the phone to the console's speaker, value: 0 off, 1 both sides, 2 the
+        phone only, 3 the far end only).
+        The console: consoledial (calls number: a phone or another number; networkId 0 picks the
+        network by the kind of number), consoleanswer (answers the call that rings),
+        consolehangup (ends its call), consoledigit (text: one touch tone in its call),
+        consoleflash (the flash, register recall, in its connected call to the network, which logs it),
+        consolesms (NMT: text as a short message from the console's number to number).
+        consoleanswer, consolehangup, consoledigit and consoleflash need no networkId.
+    number:
+      type: string
+      description: "Number of the phone: NMT the country digit and six digits, AMPS the 10 digits."
+    text:
+      type: string
+      description: "Text of the short message (sms, hold), shown on the phone (flashinfo), when the indicators go (NMT mwi)."
+    value:
+      type: integer
+      description: "Flags (NMT mwi), the count (AMPS mwi), power level (power) or channel (move)."
+
+CellularCarrierReport:
+  description: "The state of one carrier of a network"
+  properties:
+    channel:
+      type: integer
+      description: "Channel number."
+    type:
+      type: string
+      description: "Type of the channel as in the network's carriers (NMT CC, TC, AC/TC, CC/TC; AMPS CC/PC, VC)."
+    downlink:
+      type: integer
+      format: int64
+      description: "Frequency of the base station in Hz."
+    uplink:
+      type: integer
+      format: int64
+      description: "Frequency of the phone in Hz."
+    state:
+      type: string
+      description: "State of the channel, or off with the reason."
+    rxLevel:
+      type: number
+      format: float
+      description: "Received level in dB of full scale."
+    txFillMs:
+      type: number
+      format: float
+      description: "Audio in the queue of the transmitter in ms."
+    underruns:
+      type: integer
+      description: "Times the queue of the transmitter ran empty."
+    phone:
+      type: string
+      description: "Number of the phone the channel serves, empty for none."
+    framesReceived:
+      type: integer
+      format: int64
+      description: "Frames received on the channel since the network started (any phone, any type)."

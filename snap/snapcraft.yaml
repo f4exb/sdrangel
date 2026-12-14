@@ -171,7 +171,7 @@ parts:
         override-pull: |
             craftctl default
             craftctl set version="$(git describe --tags --abbrev=0 | sed 's/v//')"
-        after: [apt, mbevocoder, vocoscodec, serialdv, codec2, sgp4, cspice, inmarsatc, libacars, cm265cc, fdkaac, libmirisdr, airspy, rtlsdr, pluto, bladerf, hackrf, limesuite, airspyhf, uhd, uhdfpga, soapysdr, soapyremote]
+        after: [apt, mbevocoder, vocoscodec, serialdv, codec2, sgp4, cspice, inmarsatc, libacars, cm265cc, fdkaac, libre, libmirisdr, airspy, rtlsdr, pluto, bladerf, hackrf, limesuite, airspyhf, uhd, uhdfpga, soapysdr, soapyremote]
         cmake-parameters:
             - -DDEBUG_OUTPUT=OFF
             - -DBUILD_TYPE=RELEASE
@@ -202,6 +202,7 @@ parts:
             - -DFDKAAC_DIR=$CRAFT_STAGE/opt/install/sdrangel
             - -DMBEVOCODER_DIR=$CRAFT_STAGE/opt/install/sdrangel
             - -DVOCOSCODEC_DIR=$CRAFT_STAGE/opt/install/sdrangel
+            - -DLIBRE_DIR=$CRAFT_STAGE/opt/install/sdrangel
             - -DARCH_OPT=nehalem
         build-packages:
             - libfftw3-dev
@@ -562,6 +563,38 @@ parts:
         override-build: |
             craftctl default
             install -Dm644 $CRAFT_PART_SRC/NOTICE $CRAFT_PART_INSTALL/opt/install/sdrangel/share/licenses/fdk-aac/NOTICE
+
+    # libre: the SIP connection of the Cellular feature. A static library: sdrangel links it with
+    # OpenSSL and zlib, nothing of it is needed at run time but its licence. The pin is LIBRE_TAG in
+    # external/CMakeLists.txt. libzstd-dev: pkg-config names it in the static flags of libcrypto
+    libre:
+        plugin: cmake
+        source: https://github.com/baresip/re.git
+        source-type: git
+        source-tag: v4.13.0
+        build-packages:
+            - pkg-config
+            - libssl-dev
+            - zlib1g-dev
+            - libzstd-dev
+        cmake-parameters:
+            - -DCMAKE_INSTALL_PREFIX=/opt/install/sdrangel
+            - -DCMAKE_INSTALL_LIBDIR=lib
+            - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            - -DLIBRE_BUILD_SHARED=OFF
+            - -DLIBRE_BUILD_STATIC=ON
+            - -DUSE_BFCP=OFF
+            - -DUSE_PCP=OFF
+            - -DUSE_RTMP=OFF
+        override-build: |
+            craftctl default
+            install -Dm644 $CRAFT_PART_SRC/LICENSE $CRAFT_PART_INSTALL/opt/install/sdrangel/share/licenses/libre/LICENSE
+        prime:
+            - -opt/install/sdrangel/include/re
+            - -opt/install/sdrangel/lib/libre.a
+            - -opt/install/sdrangel/lib/pkgconfig/libre.pc
+            - -opt/install/sdrangel/lib/cmake/libre
+            - -opt/install/sdrangel/lib/cmake/re
 
 #    libsigmf:
 #        plugin: cmake

@@ -587,6 +587,32 @@ modules:
         url: https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz
         sha256: 0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37
 
+  # libre: the SIP connection of the Cellular feature, static (the pin is LIBRE_TAG in
+  # external/CMakeLists.txt)
+  - name: libre
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+      - -DLIBRE_BUILD_SHARED=OFF
+      - -DLIBRE_BUILD_STATIC=ON
+      - -DUSE_BFCP=OFF
+      - -DUSE_PCP=OFF
+      - -DUSE_RTMP=OFF
+    sources:
+      - type: git
+        url: https://github.com/baresip/re.git
+        tag: v4.13.0
+        commit: b827bcaf55a18be141ca7bcee1e22872a3a29656
+    post-install:
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/libre/LICENSE
+    cleanup:
+      - /include/re
+      - /lib/libre.a
+      - /lib/pkgconfig/libre.pc
+      - /lib/cmake/libre
+      - /lib/cmake/re
+
   - name: sdrangel
     buildsystem: cmake-ninja
     build-options:

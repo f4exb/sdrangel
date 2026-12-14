@@ -92,6 +92,17 @@
 #include "SWGBladeRF2OutputSettings.h"
 #include "SWGCWKeyerSettings.h"
 #include "SWGCapture.h"
+#include "SWGCellularActions.h"
+#include "SWGCellularCarrierReport.h"
+#include "SWGCellularConsole.h"
+#include "SWGCellularDialRule.h"
+#include "SWGCellularMobile.h"
+#include "SWGCellularNetworkReport.h"
+#include "SWGCellularNetworkSettings.h"
+#include "SWGCellularPhoneReport.h"
+#include "SWGCellularReport.h"
+#include "SWGCellularSettings.h"
+#include "SWGCellularSip.h"
 #include "SWGChannel.h"
 #include "SWGChannelActions.h"
 #include "SWGChannelAnalyzerSettings.h"
@@ -883,6 +894,61 @@ namespace SWGSDRangel {
     }
     if(QString("SWGCapture").compare(type) == 0) {
       SWGCapture *obj = new SWGCapture();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularActions").compare(type) == 0) {
+      SWGCellularActions *obj = new SWGCellularActions();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularCarrierReport").compare(type) == 0) {
+      SWGCellularCarrierReport *obj = new SWGCellularCarrierReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularConsole").compare(type) == 0) {
+      SWGCellularConsole *obj = new SWGCellularConsole();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularDialRule").compare(type) == 0) {
+      SWGCellularDialRule *obj = new SWGCellularDialRule();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularMobile").compare(type) == 0) {
+      SWGCellularMobile *obj = new SWGCellularMobile();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularNetworkReport").compare(type) == 0) {
+      SWGCellularNetworkReport *obj = new SWGCellularNetworkReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularNetworkSettings").compare(type) == 0) {
+      SWGCellularNetworkSettings *obj = new SWGCellularNetworkSettings();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularPhoneReport").compare(type) == 0) {
+      SWGCellularPhoneReport *obj = new SWGCellularPhoneReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularReport").compare(type) == 0) {
+      SWGCellularReport *obj = new SWGCellularReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularSettings").compare(type) == 0) {
+      SWGCellularSettings *obj = new SWGCellularSettings();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGCellularSip").compare(type) == 0) {
+      SWGCellularSip *obj = new SWGCellularSip();
       obj->init();
       return obj;
     }
