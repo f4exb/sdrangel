@@ -43,6 +43,7 @@ jobs:
           name: sdrangel-${{ steps.get_version.outputs.version }}-${{ matrix.arch }}.snap
           path: ${{ steps.build.outputs.snap }}
       - uses: snapcore/action-publish@v1
+        if: github.repository == 'f4exb/sdrangel'
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STORE_LOGIN }}
         with:
