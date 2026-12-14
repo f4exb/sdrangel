@@ -360,9 +360,13 @@ bool RadioPagingCustomCodepage::parse(const std::string& protocol, const std::st
 
         const size_t equal = token.find('=');
         char *end = nullptr;
-        const long code = (equal == std::string::npos) ? -1 : std::strtol(token.substr(0, equal).c_str(), &end, 16);
+        const std::string codeStr = (equal == std::string::npos) ? "" : token.substr(0, equal);
+        const long code = (equal == std::string::npos) ? -1 : std::strtol(codeStr.c_str(), &end, 16);
         const bool codeOk = (equal != std::string::npos) && (equal > 0) && end && (*end == '\0') && (code >= 0) && (code < size);
-        const unsigned long point = codeOk ? std::strtoul(token.substr(equal + 1).c_str(), &end, 16) : 0;
+
+        const std::string pointStr = codeOk ? token.substr(equal + 1) : "";
+        const unsigned long point = codeOk ? std::strtoul(pointStr.c_str(), &end, 16) : 0;
+
         const bool pointOk = codeOk && (equal + 1 < token.size()) && end && (*end == '\0') && (point > 0) && (point <= 0x10FFFF)
             && ((point < 0xD800) || (point > 0xDFFF));
 
