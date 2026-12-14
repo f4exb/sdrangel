@@ -424,7 +424,8 @@ parts:
             - libpq5
             - libpsl5t64
             - libqhull-r8.0
-            - libquadmath0
+            - on amd64:
+                - libquadmath0
             - libraw1394-11
             - librtmp1
             - librttopo1
