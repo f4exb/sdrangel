@@ -108,29 +108,52 @@ public:
         return m_settings.m_inputFrequencyOffset;
     }
 
-	double getMagSq() const { return m_running ? m_basebandSink->getMagSq() : 0.0; }
+    // Values from the baseband sink, read from the GUI and web API threads while start() and stop() replace the sink
+    // in the device engine thread: read under the same mutex, else stop() could null it between the check and the read
+    template <typename T, typename Get>
+    T fromSink(T stopped, Get get) const
+    {
+        QMutexLocker locker(&m_sinkMutex);
+        return (m_running && m_basebandSink) ? get(m_basebandSink) : stopped;
+    }
 
-	bool getPilotLock() const { return m_running ? m_basebandSink->getPilotLock() : false; }
-	Real getPilotLevel() const { return m_running ? m_basebandSink->getPilotLevel() : 0.0f; }
-	double getCNR() const { return m_running ? m_basebandSink->getCNR() : -1.0; }
-	bool getCNRAvailable() const { return m_running ? m_basebandSink->getCNRAvailable() : true; }
-	Real getStereoBlend() const { return m_running ? m_basebandSink->getStereoBlend() : 0.0f; }
-	Real getHighBlend() const { return m_running ? m_basebandSink->getHighBlend() : 0.0f; }
-	Real getSoftMuteDB() const { return m_running ? m_basebandSink->getSoftMuteDB() : 0.0f; }
+    // The same for using the sink (messages, labels) from the channel's thread: nothing when stopped
+    template <typename Use>
+    void withSink(Use use)
+    {
+        QMutexLocker locker(&m_sinkMutex);
 
-	Real getDecoderQua() const { return m_running ? m_basebandSink->getDecoderQua() : 0.0f; }
-	bool getDecoderSynced() const { return m_running ? m_basebandSink->getDecoderSynced() : false; }
-	int getDecoderCorrectedBlocks() const { return m_running ? m_basebandSink->getDecoderCorrectedBlocks() : 0; }
-	int getDecoderBadBlocks() const { return m_running ? m_basebandSink->getDecoderBadBlocks() : 0; }
-	float getDecoderBER() const { return m_running ? m_basebandSink->getDecoderBER() : 0.0f; }
-	Real getDemodAcc() const { return m_running ? m_basebandSink->getDemodAcc() : 0.0f; }
-	Real getDemodQua() const { return m_running ? m_basebandSink->getDemodQua() : 0.0f; }
-	Real getDemodFclk() const { return m_running ? m_basebandSink->getDemodFclk() : 0.0f; }
-    bool getSquelchOpen() const { return m_running && m_basebandSink->getSquelchOpen(); }
-    int getAudioSampleRate() const override { return m_running ? m_basebandSink->getAudioSampleRate() : 0; }
+        if (m_running && m_basebandSink) {
+            use(m_basebandSink);
+        }
+    }
 
-    void getMagSqLevels(double& avg, double& peak, int& nbSamples) {
-        if (m_running) {
+	double getMagSq() const { return fromSink(0.0, [](const BFMDemodBaseband *sink) { return sink->getMagSq(); }); }
+
+	bool getPilotLock() const { return fromSink(false, [](const BFMDemodBaseband *sink) { return sink->getPilotLock(); }); }
+	Real getPilotLevel() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getPilotLevel(); }); }
+	double getCNR() const { return fromSink(-1.0, [](const BFMDemodBaseband *sink) { return sink->getCNR(); }); }
+	bool getCNRAvailable() const { return fromSink(true, [](const BFMDemodBaseband *sink) { return sink->getCNRAvailable(); }); }
+	Real getStereoBlend() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getStereoBlend(); }); }
+	Real getHighBlend() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getHighBlend(); }); }
+	Real getSoftMuteDB() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getSoftMuteDB(); }); }
+
+	Real getDecoderQua() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDecoderQua(); }); }
+	bool getDecoderSynced() const { return fromSink(false, [](const BFMDemodBaseband *sink) { return sink->getDecoderSynced(); }); }
+	int getDecoderCorrectedBlocks() const { return fromSink(0, [](const BFMDemodBaseband *sink) { return sink->getDecoderCorrectedBlocks(); }); }
+	int getDecoderBadBlocks() const { return fromSink(0, [](const BFMDemodBaseband *sink) { return sink->getDecoderBadBlocks(); }); }
+	float getDecoderBER() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDecoderBER(); }); }
+	Real getDemodAcc() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDemodAcc(); }); }
+	Real getDemodQua() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDemodQua(); }); }
+	Real getDemodFclk() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDemodFclk(); }); }
+    bool getSquelchOpen() const { return fromSink(false, [](const BFMDemodBaseband *sink) { return sink->getSquelchOpen(); }); }
+    int getAudioSampleRate() const override { return fromSink(0, [](const BFMDemodBaseband *sink) { return sink->getAudioSampleRate(); }); }
+
+    void getMagSqLevels(double& avg, double& peak, int& nbSamples)
+    {
+        QMutexLocker locker(&m_sinkMutex);
+
+        if (m_running && m_basebandSink) {
             m_basebandSink->getMagSqLevels(avg, peak, nbSamples);
         } else {
             avg = 0.0; peak = 0.0; nbSamples = 1;
@@ -191,7 +214,7 @@ private:
     QThread *m_thread;
     BFMDemodBaseband* m_basebandSink;
     bool m_running;
-    QMutex m_sinkMutex; //!< Guards replacing m_basebandSink in start()/stop() and copying from it
+    mutable QMutex m_sinkMutex; //!< Guards replacing m_basebandSink in start()/stop() and reading from it
 	BFMDemodSettings m_settings;
     SpectrumVis m_spectrumVis;
     int m_basebandSampleRate; //!< stored from device message used when starting baseband sink

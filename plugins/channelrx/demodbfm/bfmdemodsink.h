@@ -24,6 +24,7 @@
 #include <cmath>
 
 #include <QVector>
+#include <QMutex>
 
 #include "dsp/channelsamplesink.h"
 #include "dsp/nco.h"
@@ -102,7 +103,27 @@ public:
         m_magsqCount = 0;
     }
 
-    RDSParser& getRDSParser() { return m_rdsParser; }
+    // The RDS parser is written by the decoder in the baseband thread (processRDS) and read from the GUI and
+    // web API threads: both under m_rdsParserMutex, so a copy never sees a group half parsed
+    void copyRDSParser(RDSParser& out) const
+    {
+        QMutexLocker locker(&m_rdsParserMutex);
+        out = m_rdsParser;
+    }
+
+    bool takeRDSStationChanged()
+    {
+        QMutexLocker locker(&m_rdsParserMutex);
+        const bool changed = m_rdsParser.m_stationChanged;
+        m_rdsParser.m_stationChanged = false;
+        return changed;
+    }
+
+    void clearRDSParser()
+    {
+        QMutexLocker locker(&m_rdsParserMutex);
+        m_rdsParser.clearAllFields();
+    }
 
     void applyChannelSettings(int channelSampleRate, int channelFrequencyOffset, bool force = false);
     void applySettings(const QStringList& keys, const BFMDemodSettings& settings, bool force = false);
@@ -173,6 +194,7 @@ private:
 	RDSDemod m_rdsDemod;
 	RDSDecoder m_rdsDecoder;
 	RDSParser m_rdsParser;
+	mutable QMutex m_rdsParserMutex; //!< Guards m_rdsParser: written in the baseband thread, copied from others
 
 	LowPassFilterRC m_deemphasisFilterX;
 	LowPassFilterRC m_deemphasisFilterY;

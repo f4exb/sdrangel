@@ -96,7 +96,9 @@ public:
 	Real getDemodQua() const { return m_sink.getDemodQua(); }
 	Real getDemodFclk() const { return m_sink.getDemodFclk(); }
     void getMagSqLevels(double& avg, double& peak, int& nbSamples) { m_sink.getMagSqLevels(avg, peak, nbSamples); }
-    RDSParser& getRDSParser() { return m_sink.getRDSParser(); }
+    void copyRDSParser(RDSParser& out) const { m_sink.copyRDSParser(out); }
+    bool takeRDSStationChanged() { return m_sink.takeRDSStationChanged(); }
+    void clearRDSParser() { m_sink.clearRDSParser(); }
     void setFifoLabel(const QString& label) { m_sampleFifo.setLabel(label); }
     void setAudioFifoLabel(const QString& label) { m_sink.setAudioFifoLabel(label); }
 

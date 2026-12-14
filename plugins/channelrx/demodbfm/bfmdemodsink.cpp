@@ -193,7 +193,9 @@ void BFMDemodSink::processRDS(const Complex& sample)
     if (m_rdsDemod.process(sample, bit))
     {
         // a group slot: the display takes the complete groups
-        if (m_rdsDecoder.frameSync(bit, m_rdsDemod.getSoft()) && (m_rdsDecoder.getGroupMask() == 0xF)) {
+        if (m_rdsDecoder.frameSync(bit, m_rdsDemod.getSoft()) && (m_rdsDecoder.getGroupMask() == 0xF))
+        {
+            QMutexLocker locker(&m_rdsParserMutex); // Read from the GUI and web API threads
             m_rdsParser.parseGroup(m_rdsDecoder.getGroup());
         }
     }
