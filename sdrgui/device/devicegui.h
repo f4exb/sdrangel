@@ -29,6 +29,7 @@
 #include <QByteArray>
 #include <QWidget>
 #include <QLabel>
+#include <QPointer>
 
 #include "gui/channeladddialog.h"
 #include "gui/framelesswindowresizer.h"
@@ -43,6 +44,10 @@ class QPushButton;
 class QVBoxLayout;
 class QHBoxLayout;
 class QSizeGrip;
+class QAbstractScrollArea;
+class QScreen;
+class QShowEvent;
+class QEvent;
 class DeviceUISet;
 
 class SDRGUI_API DeviceGUI : public WorkspaceWindow, public SerializableInterface {
@@ -72,6 +77,7 @@ public:
 
     QWidget *getContents() { return m_contents; }
     void sizeToContents();
+    void setMaximumHeightToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents);
     void setDeviceType(DeviceType type);
     DeviceType getDeviceType() const { return m_deviceType; }
     QColor getDeviceTypeColor() const;
@@ -89,6 +95,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *obj, QEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -96,6 +104,9 @@ protected:
     void resetContextMenuType() { m_contextMenuType = ContextMenuNone; }
     int getAdditionalHeight() const { return 22 + 22; }
     void setStatus(const QString &status) { m_statusLabel->setText(status); }
+    void updateMaximumHeight();
+    void scheduleSizeUpdate();
+    void updateScreenGeometryConnection();
 
     DeviceUISet* m_deviceUISet;
     DeviceType m_deviceType;
@@ -136,6 +147,14 @@ private:
     QVBoxLayout *m_centerLayout;
     QHBoxLayout *m_bottomLayout;
     QSizeGrip *m_sizeGripBottomRight;
+    QPointer<QAbstractScrollArea> m_scrollArea;
+    QPointer<QWidget> m_scrollContents;
+    QPointer<QWidget> m_workspaceWidget;
+    QPointer<QScreen> m_screen;
+    QMetaObject::Connection m_screenChangedConnection;
+    QMetaObject::Connection m_screenGeometryConnection;
+    QMetaObject::Connection m_screenOrientationConnection;
+    bool m_sizeUpdatePending;
     bool m_drag;
     QPoint m_DragPosition;
     int m_currentDeviceIndex; //!< Index in device plugins registrations
