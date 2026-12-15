@@ -26,6 +26,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QLineEdit>
+#include <cmath>
 #include <QToolTip>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -511,7 +512,9 @@ void GLSpectrumGUI::on_autoscale_clicked(bool checked)
     }
 
     std::vector<Real> psd;
+    std::vector<Real> peakPsd;
     m_glSpectrum->getDisplayedSpectrumCopy(psd, true);
+    m_glSpectrum->getAutoscalePeakCopy(peakPsd, true);
     int avgRange = m_settings.m_fftSize / 32;
 
     if (psd.size() < (unsigned int) avgRange) {
@@ -520,6 +523,15 @@ void GLSpectrumGUI::on_autoscale_clicked(bool checked)
 
     std::sort(psd.begin(), psd.end());
     float max = psd[psd.size() - 1];
+    if (!peakPsd.empty())
+    {
+        // Short ADS-B pulses may be absent from the single frame on display; scale to the
+        // peak latched over the last couple of seconds so they stay inside the range.
+        const auto peakIt = std::max_element(peakPsd.begin(), peakPsd.end());
+        if (std::isfinite(*peakIt) && (*peakIt > max)) {
+            max = *peakIt;
+        }
+    }
     float minSum = 0.0f;
 
     for (int i = 0; i < avgRange; i++) {

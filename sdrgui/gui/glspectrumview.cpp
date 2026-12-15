@@ -24,6 +24,8 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include <QtAlgorithms>
 #include <QMouseEvent>
@@ -1160,6 +1162,8 @@ void GLSpectrumView::newSpectrum(const Real *spectrum, int fftSize, quint32 samp
         updateSpectrumNoBuffer(&spectrum[0], m_fftSize);
         m_currentSpectrum = m_spectrumNoBuffer.data();
     }
+
+    updateAutoscalePeak(spectrum, m_fftSize, sampleRate, centerFrequency);
 
     measure(spectrum, false);
 
@@ -6046,6 +6050,58 @@ void GLSpectrumView::getDisplayedSpectrumCopy(std::vector<Real>& copy, bool zoom
             copy.assign(m_currentSpectrum + m_fftMin, m_currentSpectrum + m_fftMax);
         } else {
             copy.assign(m_currentSpectrum, m_currentSpectrum + m_fftSize);
+        }
+    }
+}
+
+void GLSpectrumView::updateAutoscalePeak(const Real *spectrum, int fftSize, quint32 sampleRate, qint64 centerFrequency)
+{
+    // Reset the hold when the spectrum geometry changes; otherwise old peaks at unrelated
+    // frequencies/sample rates could set the scale after a retune or FFT-size change.
+    if ((fftSize != m_autoscaleFFTSize) || (sampleRate != m_autoscaleSampleRate)
+        || (centerFrequency != m_autoscaleCenterFrequency)
+        || ((int) m_autoscalePeak.size() != fftSize)) {
+        m_autoscaleFFTSize = fftSize;
+        m_autoscaleSampleRate = sampleRate;
+        m_autoscaleCenterFrequency = centerFrequency;
+        m_autoscalePeak.assign(fftSize, -1.0e30f);
+        m_autoscalePeakTimeMs.assign(fftSize, 0);
+    }
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+    for (int i = 0; i < fftSize; i++) {
+        const Real v = spectrum[i];
+        if (std::isfinite(v)
+            && ((v >= m_autoscalePeak[i])
+                || ((now - m_autoscalePeakTimeMs[i]) >= m_autoscalePeakWindowMs))) {
+            m_autoscalePeak[i] = v;
+            m_autoscalePeakTimeMs[i] = now;
+        }
+    }
+}
+
+void GLSpectrumView::getAutoscalePeakCopy(std::vector<Real>& copy, bool zoomed)
+{
+    QMutexLocker mutexLocker(&m_mutex);
+
+    if ((int) m_autoscalePeak.size() != m_fftSize) {
+        copy.clear();
+        return;
+    }
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const int first = zoomed ? m_fftMin : 0;
+    const int last = zoomed ? m_fftMax : m_fftSize;
+
+    copy.resize(last - first);
+
+    for (int i = first; i < last; i++) {
+        // A stopped or paused source must not leave an old pulse in the hold forever.
+        if ((now - m_autoscalePeakTimeMs[i]) >= m_autoscalePeakWindowMs) {
+            copy[i - first] = m_currentSpectrum ? m_currentSpectrum[i] : std::numeric_limits<Real>::lowest();
+        } else {
+            copy[i - first] = m_autoscalePeak[i];
         }
     }
 }

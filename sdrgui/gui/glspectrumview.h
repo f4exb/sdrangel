@@ -277,6 +277,8 @@ public:
     void writeCSV(QTextStream &out);
     bool writeImage(const QString& filename);
     void getDisplayedSpectrumCopy(std::vector<Real>& copy, bool zoomed);
+    // Per-bin peak over the last couple of seconds, for autoscale of pulsed signals
+    void getAutoscalePeakCopy(std::vector<Real>& copy, bool zoomed);
     void setMemory(int memoryIdx, const SpectrumSettings::SpectrumMemory &memory);
 
     QString formatTick(double value) const override;
@@ -496,6 +498,15 @@ private:
     int m_cursorFFTBin;
 
     std::vector<Real> m_spectrumNoBuffer; // Copy of most recent spectrum, when scroll buffer disabled
+    // Per-bin peak over the last couple of seconds, so short pulses that are absent from the
+    // single frame displayed at the moment A is clicked still count for autoscale.
+    void updateAutoscalePeak(const Real *spectrum, int fftSize, quint32 sampleRate, qint64 centerFrequency);
+    std::vector<Real> m_autoscalePeak;
+    std::vector<qint64> m_autoscalePeakTimeMs;
+    int m_autoscaleFFTSize{0};
+    quint32 m_autoscaleSampleRate{0};
+    qint64 m_autoscaleCenterFrequency{0};
+    static const qint64 m_autoscalePeakWindowMs = 2000;
 
     // Spectrum scroll buffer
 

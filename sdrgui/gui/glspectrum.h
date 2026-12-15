@@ -138,6 +138,7 @@ public:
     void writeCSV(QTextStream &out) { m_spectrum->writeCSV(out); }
     bool writeImage(const QString& filename) { return m_spectrum->writeImage(filename); }
     void getDisplayedSpectrumCopy(std::vector<Real>& copy, bool zoomed) const { m_spectrum->getDisplayedSpectrumCopy(copy, zoomed); }
+    void getAutoscalePeakCopy(std::vector<Real>& copy, bool zoomed) const { m_spectrum->getAutoscalePeakCopy(copy, zoomed); }
     void setMemory(int memoryIdx, const SpectrumSettings::SpectrumMemory &memory) { m_spectrum->setMemory(memoryIdx, memory); }
 
 private:
