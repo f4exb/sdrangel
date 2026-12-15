@@ -22,6 +22,7 @@
 
 #include <QDebug>
 #include <QGroupBox>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QSlider>
@@ -616,11 +617,17 @@ void RTLSDRGui::updateLevel()
     // StReady is a running engine that has not yet been started from the API/UI; the samples
     // are flowing in both cases, so both are worth showing a level for
     if ((state != DeviceAPI::StRunning) && (state != DeviceAPI::StReady)) {
-        m_levelText->setText(tr("---"));
-        m_levelText->setStyleSheet(QString());
-        if (m_latchedText) {
-            m_latchedText->setText(tr("---"));
-            m_latchedText->setStyleSheet(QString());
+        if (m_levelPeakText) {
+            m_levelPeakText->setText(QStringLiteral("Pk -- dBFS"));
+            m_levelRmsText->setText(QStringLiteral("RMS -- dBFS"));
+            m_levelClipText->setText(QStringLiteral("clip --%"));
+            m_levelMaxPeakText->setText(QStringLiteral("Pk -- dBFS"));
+            m_levelMaxClipText->setText(QStringLiteral("clip --%"));
+            m_levelPeakText->setStyleSheet(QString());
+            m_levelRmsText->setStyleSheet(QString());
+            m_levelClipText->setStyleSheet(QString());
+            m_levelMaxPeakText->setStyleSheet(QString());
+            m_levelMaxClipText->setStyleSheet(QString());
         }
         return;
     }
@@ -630,32 +637,21 @@ void RTLSDRGui::updateLevel()
     const float clip = m_sampleSource->getClipPercent();
     const bool overload = clip >= 0.1f;
 
-    // One line only: the panel is narrow, and the applied gain is not shown because it only
-    // echoes the slider (the RTL2832U 0x19 bit 5 checkbox is a fixed +18 dB digital gain,
-    // not an AGC and not a tuner gain stage)
-    m_levelText->setText(
-        tr("Pk %1  RMS %2  clip %3%")
-            .arg(peak, 0, 'f', 1)
-            .arg(rms, 0, 'f', 1)
-            .arg(clip, 0, 'f', 2)
-    );
+    if (m_levelPeakText) {
+        const QString warnStyle = QStringLiteral("QLabel { color: rgb(255, 90, 90); font-weight: bold; }");
+        m_levelPeakText->setText(tr("Pk %1 dBFS").arg(peak, 0, 'f', 1));
+        m_levelRmsText->setText(tr("RMS %1 dBFS").arg(rms, 0, 'f', 1));
+        m_levelClipText->setText(tr("clip %1%").arg(clip, 0, 'f', 2));
+        m_levelPeakText->setStyleSheet(QString());
+        m_levelRmsText->setStyleSheet(QString());
+        m_levelClipText->setStyleSheet(overload ? warnStyle : QString());
 
-    m_levelText->setStyleSheet(overload
-        ? QStringLiteral("QLabel { color: rgb(255,90,90); font-weight: bold; }")
-        : QString());
-
-    if (m_latchedText) {
         const float latchedPeak = m_sampleSource->getLatchedPeakDbfs();
         const float latchedClip = m_sampleSource->getLatchedClipPercent();
-        const bool latchedOverload = (latchedClip > 0.0f) || (latchedPeak >= -0.5f);
-        m_latchedText->setText(
-            tr("max 10s: Pk %1  clip %2%")
-            .arg(latchedPeak, 0, 'f', 1)
-            .arg(latchedClip, 0, 'f', 2)
-        );
-        m_latchedText->setStyleSheet(latchedOverload
-            ? QStringLiteral("QLabel { color: rgb(255,90,90); font-weight: bold; }")
-            : QString());
+        m_levelMaxPeakText->setText(tr("Pk %1 dBFS").arg(latchedPeak, 0, 'f', 1));
+        m_levelMaxClipText->setText(tr("clip %1%").arg(latchedClip, 0, 'f', 2));
+        m_levelMaxPeakText->setStyleSheet(latchedPeak >= -0.5f ? warnStyle : QString());
+        m_levelMaxClipText->setStyleSheet(latchedClip > 0.0f ? warnStyle : QString());
     }
 }
 
@@ -1341,12 +1337,49 @@ void RTLSDRGui::setupRegisterPanel()
     m_rawNotice->setStyleSheet(QStringLiteral("QLabel { color: rgb(255,180,60); }"));
     m_rawNotice->setVisible(false);
     wideBottomLayout->addWidget(m_rawNotice);
-    m_levelText = new QLabel(QStringLiteral("---"), wideBottom);
-    m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
-    wideBottomLayout->addWidget(m_levelText);
-    m_latchedText = new QLabel(QStringLiteral("---"), wideBottom);
-    m_latchedText->setToolTip(tr("Worst peak sample and highest full-scale sample percentage seen in the current 10 s window, so a 1 us pulse clip is not missed between live updates. Red when any sample railed or the peak came within 0.5 dB of full scale."));
-    wideBottomLayout->addWidget(m_latchedText);
+    // Compact level card: live Pk/RMS/clip on the first row, 10 s worst values on the second.
+    // Captions are muted, numbers stay in the normal font, and only the offending value turns red.
+    QFrame *levelCard = new QFrame(wideBottom);
+    levelCard->setObjectName("rtlsdrLevelCard");
+    levelCard->setStyleSheet(
+        "QFrame#rtlsdrLevelCard { background-color: rgb(52, 52, 52);"
+        " border: 1px solid rgb(82, 82, 82); border-radius: 3px; }");
+    levelCard->setToolTip(tr("Level of the device samples in dBFS (0 dBFS = full scale). "
+                             "The second row latches the worst peak sample and highest block clip percentage "
+                             "over the current 10 s window, so a brief pulse clip is not missed between live updates."));
+    QGridLayout *levelGrid = new QGridLayout(levelCard);
+    levelGrid->setContentsMargins(6, 4, 6, 4);
+    levelGrid->setHorizontalSpacing(8);
+    levelGrid->setVerticalSpacing(2);
+
+    auto makeCaption = [&](const QString &text) {
+        QLabel *l = new QLabel(text, levelCard);
+        l->setStyleSheet(QStringLiteral("QLabel { color: rgb(170, 170, 170); }"));
+        return l;
+    };
+
+    m_levelNowText = makeCaption(tr("now"));
+    m_levelPeakText = new QLabel(QStringLiteral("Pk -- dBFS"), levelCard);
+    m_levelPeakText->setToolTip(tr("Peak sample level of the last block (dBFS; 0 dBFS = full scale)."));
+    m_levelRmsText = new QLabel(QStringLiteral("RMS -- dBFS"), levelCard);
+    m_levelRmsText->setToolTip(tr("RMS level of the last block (dBFS; 0 dBFS = full scale)."));
+    m_levelClipText = new QLabel(QStringLiteral("clip --%"), levelCard);
+    m_levelClipText->setToolTip(tr("Percentage of samples at full scale (0 or 255) in the last block."));
+    m_levelMaxText = makeCaption(tr("max 10 s"));
+    m_levelMaxPeakText = new QLabel(QStringLiteral("Pk -- dBFS"), levelCard);
+    m_levelMaxPeakText->setToolTip(tr("Worst peak sample level in the current 10 s window. Red when within 0.5 dB of full scale."));
+    m_levelMaxClipText = new QLabel(QStringLiteral("clip --%"), levelCard);
+    m_levelMaxClipText->setToolTip(tr("Highest clipped-sample percentage of any block in the current 10 s window. Red when any sample railed."));
+
+    levelGrid->addWidget(m_levelNowText, 0, 0);
+    levelGrid->addWidget(m_levelPeakText, 0, 1);
+    levelGrid->addWidget(m_levelRmsText, 0, 2);
+    levelGrid->addWidget(m_levelClipText, 0, 3);
+    levelGrid->addWidget(m_levelMaxText, 1, 0);
+    levelGrid->addWidget(m_levelMaxPeakText, 1, 1);
+    levelGrid->addWidget(m_levelMaxClipText, 1, 2, 1, 2);
+
+    wideBottomLayout->addWidget(levelCard);
     root->addWidget(wideBottom);
     m_wideWidgets << wideBottom;
 
