@@ -29,6 +29,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QElapsedTimer>
+#include <QDialog>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QFile>
@@ -99,6 +100,17 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     m_sampleSource = (RTLSDRInput*) m_deviceUISet->m_deviceAPI->getSampleSource();
 
     ui->setupUi(getContents());
+    // Stock SDRangel pins the window size, but this panel has many sliders: let the width be
+    // dragged wider (height stays at the original 240) so the sliders get the room.
+    {
+        QWidget *host = getContents();
+        QSizePolicy sp = host->sizePolicy();
+        sp.setHorizontalPolicy(QSizePolicy::Expanding);
+        sp.setVerticalPolicy(QSizePolicy::Fixed);
+        host->setSizePolicy(sp);
+        host->setMinimumSize(360, 240);
+        host->setMaximumSize(QWIDGETSIZE_MAX, 240);
+    }
     setupRegisterPanel();
     sizeToContents();
     getContents()->setStyleSheet("#RTLSDRGui { background-color: rgb(64, 64, 64); }");
@@ -878,7 +890,31 @@ void RTLSDRGui::setupRegisterPanel()
 
     m_wideWidgets.clear();
 
-    // Wide-only rows: view selector, level readout and the truthful +18 dB control. Nothing
+    // Wide controls live in their own window so the stock device window keeps its exact size
+    // and every original control stays put when the W toggle is used.
+    m_wideWindow = new QDialog(host);
+    m_wideWindow->setWindowTitle(tr("RTL-SDR Wide Controls"));
+    m_wideWindow->setModal(false);
+    m_wideWindow->setMinimumSize(360, 320);
+    m_wideWindow->resize(400, 440);
+    m_wideWindow->setSizeGripEnabled(true);
+    QVBoxLayout *wideLayout = new QVBoxLayout(m_wideWindow);
+    wideLayout->setContentsMargins(6, 6, 6, 6);
+    wideLayout->setSpacing(4);
+    connect(m_wideWindow, &QDialog::rejected, this, [this]() {
+        if (m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE) {
+            m_settings.m_showControls = RTLSDRSettings::SHOW_NORMAL;
+            if (m_wideToggle) {
+                const QSignalBlocker b(m_wideToggle);
+                m_wideToggle->setChecked(false);
+            }
+            m_settingsKeys.append("showControls");
+            applyShowControls();
+            sendSettings();
+        }
+    });
+
+    // Wide-only rows: level readout and the truthful +18 dB control. Nothing
     // here is in the stock layout: in Normal all of it is hidden and the original panel is
     // exactly as SDRangel ships it; right-click the window to switch views.
     QWidget *wideTop = new QWidget(host);
@@ -919,8 +955,7 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
     ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
-    root->addWidget(wideTop);
-    m_wideWidgets << wideTop;
+    wideLayout->addWidget(wideTop);
 
     // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
     // controls a listener actually touches; no box title, it would waste a whole line. ----
@@ -966,8 +1001,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("swAgc"); sendSettings();
     });
 
-    root->addWidget(feBox);
-    m_wideWidgets.append(feBox);
+    wideLayout->addWidget(feBox);
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
     // detector thresholds and the DE search, Min hides the panel entirely. ----
@@ -1185,14 +1219,7 @@ void RTLSDRGui::setupRegisterPanel()
     scroll->setWidget(panel);
     m_regScroll = scroll;
     m_regPanel = panel;
-    root->addWidget(scroll);
-    m_wideWidgets.append(scroll);
-
-    // Absorbs the unused height in Normal so the stock rows stay compact at the top while the
-    // window keeps the same width and height in both views (the W button never moves).
-    m_normalSpacer = new QWidget(host);
-    m_normalSpacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-    root->addWidget(m_normalSpacer);
+    wideLayout->addWidget(scroll, 1);
 }
 
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
@@ -1203,34 +1230,13 @@ void RTLSDRGui::applyShowControls()
     const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
     const bool showWide = level == (int) RTLSDRSettings::SHOW_WIDE;
 
-    for (int i = 0; i < m_wideWidgets.size(); i++) {
-        if (m_wideWidgets[i]) m_wideWidgets[i]->setVisible(showWide);
+    // The device window is never resized or re-laid out: Wide is a separate window shown next
+    // to it, so all stock controls and the W button stay exactly where they are.
+    if (m_wideWindow && showWide && !m_wideWindow->isVisible()) {
+        m_wideWindow->move(geometry().right() + 8, geometry().top());
     }
-    if (m_normalSpacer) {
-        m_normalSpacer->setVisible(!showWide);
-    }
-
-    if (level == m_appliedShowLevel) {
-        return;
-    }
-    m_appliedShowLevel = level;
-
-    QWidget *host = getContents();
-    if (host)
-    {
-        if (showWide && m_regScroll)
-        {
-            m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-            m_regScroll->setMinimumHeight(140);
-            m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
-        }
-
-        // One fixed footprint for both views: the window never changes width or height, so the
-        // W button stays at the same position whether Normal or Wide is selected.
-        host->setMinimumSize(360, 560);
-        host->setMaximumSize(360, 560);
-        displayGains();
-        sizeToContents();
+    if (m_wideWindow) {
+        m_wideWindow->setVisible(showWide);
     }
 }
 
