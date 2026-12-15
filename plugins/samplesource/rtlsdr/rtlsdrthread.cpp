@@ -665,19 +665,25 @@ void RTLSDRThread::snrEstimate()
 
 static const int kDeVgaTrim = 4;
 static const int kDeMixTrim = 3;
-static const qint64 kDeSettleMs = 20;   // let the new gain reach the samples
-static const qint64 kDeMeasureMs = 30;  // average the level over this window
+static const qint64 kDeSettleMs = 15;   // let the new gain reach the samples
+static const qint64 kDeMeasureMs = 25;  // average the level over this window
 static const float kDeClipLimitPct = 0.05f; // overloaded above this percentage of railed samples
 static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
 
+// One write per register, from the block cached at the start of the sweep: the old code did a
+// read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
+// a sweep take seconds.
 void RTLSDRThread::deApplyCandidate(const int *v)
 {
-    r82xx_write_field(m_dev, 0x0c, (uint8_t) (v[0] & 0x0f), 0x0f);   // VGA code
-    r82xx_write_field(m_dev, 0x0c, 0x00, 0x10);                      // VGA from code, not the pin
-    r82xx_write_field(m_dev, 0x07, (uint8_t) (v[1] & 0x0f), 0x0f);   // mixer index
-    r82xx_write_field(m_dev, 0x07, 0x00, 0x10);                      // mixer manual
-    r82xx_write_field(m_dev, 0x05, (uint8_t) (v[2] & 0x0f), 0x0f);   // LNA index
-    r82xx_write_field(m_dev, 0x05, 0x10, 0x10);                      // LNA manual
+    const uint8_t r05 = (uint8_t) ((m_deBase05 & ~0x1fu) | 0x10u | (v[2] & 0x0f)); // LNA manual
+    const uint8_t r07 = (uint8_t) ((m_deBase07 & ~0x1fu) | (v[1] & 0x0f));         // mixer manual
+    const uint8_t r0c = (uint8_t) ((m_deBase0c & ~0x1fu) | (v[0] & 0x0f));         // VGA code
+    r82xxWriteForced(m_dev, 0x05, r05);
+    r82xxWriteForced(m_dev, 0x07, r07);
+    r82xxWriteForced(m_dev, 0x0c, r0c);
+    m_reg05.store(r05);
+    m_reg07.store(r07);
+    m_reg0c.store(r0c);
 }
 
 void RTLSDRThread::requestDeStart()
@@ -712,6 +718,13 @@ void RTLSDRThread::deStart()
         m_deOrig05 = block[0x05];
         m_deOrig07 = block[0x07];
         m_deOrig0c = block[0x0c];
+        m_deBase05 = block[0x05];
+        m_deBase07 = block[0x07];
+        m_deBase0c = block[0x0c];
+    } else {
+        m_deBase05 = (uint8_t) (0x90 | (m_settings.m_lnaGain & 0x0f));
+        m_deBase07 = (uint8_t) (0x60 | (m_settings.m_mixGain & 0x0f));
+        m_deBase0c = (uint8_t) (0x60 | (m_settings.m_vgaCode & 0x0f));
     }
 
     // Software AGC drives the VGA from the VAGC pin and would cancel every LNA step during
@@ -746,7 +759,6 @@ void RTLSDRThread::deStart()
     const int v[3] = { kDeVgaTrim, kDeMixTrim, 0 };
     deApplyCandidate(v);
     m_deClock.restart();
-    readChipRegisters();
     m_deTimer.start(10);
 }
 
@@ -809,7 +821,6 @@ void RTLSDRThread::deTick()
     const int v[3] = { kDeVgaTrim, kDeMixTrim, m_deIdx };
     deApplyCandidate(v);
     m_deClock.restart();
-    readChipRegisters();
 }
 
 void RTLSDRThread::deFinalize()

@@ -139,6 +139,9 @@ private:
     uint8_t m_deOrig05{0};
     uint8_t m_deOrig07{0};
     uint8_t m_deOrig0c{0};
+    uint8_t m_deBase05{0x90};
+    uint8_t m_deBase07{0x60};
+    uint8_t m_deBase0c{0x60};
     bool   m_deOrigValid{false};
     bool   m_deResumeSwAgc{false};
     void deStart();
