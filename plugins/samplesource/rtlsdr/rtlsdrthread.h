@@ -1,0 +1,205 @@
+///////////////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2012 maintech GmbH, Otto-Hahn-Str. 15, 97204 Hoechberg, Germany //
+// written by Christian Daniel                                                   //
+// Copyright (C) 2014 John Greb <hexameron@spam.no>                              //
+// Copyright (C) 2015-2016, 2018-2020 Edouard Griffiths, F4EXB <f4exb06@gmail.com> //
+//                                                                               //
+// This program is free software; you can redistribute it and/or modify          //
+// it under the terms of the GNU General Public License as published by          //
+// the Free Software Foundation as version 3 of the License, or                  //
+// (at your option) any later version.                                           //
+//                                                                               //
+// This program is distributed in the hope that it will be useful,               //
+// but WITHOUT ANY WARRANTY; without even the implied warranty of                //
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                  //
+// GNU General Public License V3 for more details.                               //
+//                                                                               //
+// You should have received a copy of the GNU General Public License             //
+// along with this program. If not, see <http://www.gnu.org/licenses/>.          //
+///////////////////////////////////////////////////////////////////////////////////
+
+#ifndef INCLUDE_RTLSDRTHREAD_H
+#define INCLUDE_RTLSDRTHREAD_H
+
+#include <QThread>
+#include <QMutex>
+#include <QWaitCondition>
+#include <atomic>
+#include <rtl-sdr.h>
+
+#include "rtlsdrsettings.h"
+#include "rtlsdrfields.h"
+
+#include "dsp/replaybuffer.h"
+#include "dsp/samplesinkfifo.h"
+#include "dsp/decimatorsu.h"
+
+class RTLSDRThread : public QThread {
+	Q_OBJECT
+
+public:
+	RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* parent = nullptr);
+	~RTLSDRThread();
+
+	void startWork();
+	void stopWork();
+	MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
+    bool errorExit() const { return m_errorExit.load(); }
+    int ioErrorCount() const { return m_ioErrors.load(); }
+    float peakDbfs() const { return m_peakDbfs.load(); }
+    float rmsDbfs() const { return m_rmsDbfs.load(); }
+    float clipPercent() const { return m_clipPercent.load(); }
+    int appliedGain() const { return m_appliedGain.load(); }
+    float snrDb() const { return m_snrDb.load(); }
+    bool deRunning() const { return m_deRunning.load(); }
+    void requestDeStart() { m_deStartRequested.store(true); }
+    void requestDeStop() { m_deStopRequested.store(true); }
+    bool deRan() const { return m_deRan.load(); }
+    int deResultVga() const { return m_deResVga.load(); }
+    int deResultMix() const { return m_deResMix.load(); }
+    int deResultLna() const { return m_deResLna.load(); }
+    void clearDeResult() { m_deRan.store(false); }
+    int reg01() const { return m_reg01.load(); }
+    int reg02() const { return m_reg02.load(); }
+    int reg03() const { return m_reg03.load(); }
+    int reg04() const { return m_reg04.load(); }
+    int reg05() const { return m_reg05.load(); }
+    int reg07() const { return m_reg07.load(); }
+    int reg0c() const { return m_reg0c.load(); }
+    int reg0d() const { return m_reg0d.load(); }
+    int reg0e() const { return m_reg0e.load(); }
+    int rtlAgcField(int i) const { return (i >= 0 && i < kRtl2832AgcFieldCount) ? m_rtlAgcVal[i].load() : -1; }
+    int rtlAgcIfVal() const { return m_agcIfVal.load(); }
+    int rtlAgcRfVal() const { return m_agcRfVal.load(); }
+    int aagcLock() const { return m_aagcLock.load(); }
+    int dagcVal() const { return m_dagcVal.load(); }
+    int p0_08() const { return m_p0_08.load(); }
+    int p0_19() const { return m_p0_19.load(); }
+    int p1_b1() const { return m_p1_b1.load(); }
+    int p1_0c() const { return m_p1_0c.load(); }
+    int p1_0e() const { return m_p1_0e.load(); }
+
+private:
+	QMutex m_startWaitMutex;
+	QWaitCondition m_startWaiter;
+	bool m_running;
+    std::atomic<bool> m_errorExit{false}; //!< the read ended with a USB error, not a requested stop
+
+	rtlsdr_dev_t* m_dev;
+	SampleVector m_convertBuffer;
+	SampleSinkFifo* m_sampleFifo;
+	ReplayBuffer<quint8> *m_replayBuffer;
+
+	RTLSDRSettings m_settings;
+	MessageQueue m_inputMessageQueue;  //!< Queue for asynchronous inbound communication
+
+    // Incremented by applySettings() when a control transfer to the device fails.
+    // A device that has left the bus accepts the calls but they all fail; the input
+    // uses this to tell the difference between "running" and "pretending to run".
+    std::atomic<int> m_ioErrors{0};
+
+    // Level of the raw 8-bit samples, measured per block. A sample at 0 or 255 is railed,
+    // so the ADC is overloaded: that is the one thing about gain that is a fact and not an
+    // impression, and it is what the GUI shows next to the gain.
+    std::atomic<float> m_peakDbfs{0.0f};    //!< peak magnitude of the last block, 0 dBFS = full scale
+    std::atomic<float> m_rmsDbfs{0.0f};     //!< RMS of the last block; falls while peak stays up if the tuner compresses
+    std::atomic<float> m_clipPercent{0.0f}; //!< percentage of samples at a rail in the last block
+    std::atomic<int> m_appliedGain{0};
+    // Live readback of the R82xx block, straight from the chip: reads always stream from
+    // register 0, so one 16 byte transfer covers R00..R0F and every field below lives there.
+    // Differential evolution of the three gain stages, run here and not in the GUI: the
+    // candidates are written straight to the registers and fitness is this thread's own SNR
+    // estimate, so a generation costs no message round trips at all.
+    static const int kDeNP = 8;
+    static const int kDeGens = 8;
+    int  m_dePop[3][kDeNP];     // [0]=VGA, [1]=mixer, [2]=LNA (last stage first)
+    float m_deFit[kDeNP];
+    int  m_deTrial[3][kDeNP];
+    float m_deTrialFit[kDeNP];
+    int  m_deGen{0};
+    int  m_deInd{0};
+    bool m_deMeasure{false};
+    std::atomic<bool> m_deRunning{false};
+    std::atomic<bool> m_deStopRequested{false};
+    std::atomic<bool> m_deStartRequested{false};
+    std::atomic<bool> m_deRan{false};
+    std::atomic<int> m_deResVga{-1};
+    std::atomic<int> m_deResMix{-1};
+    std::atomic<int> m_deResLna{-1};
+    QElapsedTimer m_deClock;
+    int  m_deBest[3]{0, 0, 0};
+    // best set ever found at the current frequency, so a bad run cannot leave the
+    // receiver worse than a good run already did
+    qint64 m_deHistFreq{-1};
+    int    m_deHistGains[3]{-1, -1, -1};
+    float  m_deHistFit{-1000.0f};
+    float m_deBestFit{-1000.0f};
+    void deStart();
+    void deStop(bool restore);
+    void swAgcStart();
+    void swAgcStop(bool vgaMode);
+    bool swAgcApplyValue(int val);
+    void swAgcStep(float rmsDb, float clipPct);
+    void deAdvance();
+    void deApplyCandidate(const int *v);
+    void deMakeTrials();
+
+    // Device-side SNR: signal power in the FM channel against the noise floor in the outer
+    // passband, computed from the raw baseband samples. No demodulator data is involved.
+    std::atomic<float> m_snrDb{-1.0f};
+    static const int kSnrN = 1024;
+    float m_snrRe[kSnrN];
+    float m_snrIm[kSnrN];
+    int m_snrFill{0};
+    float m_snrHist[5]{0,0,0,0,0};
+    int m_snrHistPos{0};
+    void snrAccumulate(const quint8 *inBuf, qint32 len);
+    void snrEstimate();
+
+    std::atomic<int> m_reg01{-1};
+    std::atomic<int> m_reg02{-1};
+    std::atomic<int> m_reg03{-1};
+    std::atomic<int> m_reg04{-1};
+    std::atomic<int> m_reg05{-1};
+    std::atomic<int> m_reg07{-1};
+    std::atomic<int> m_reg0c{-1};
+    std::atomic<int> m_reg0d{-1};
+    std::atomic<int> m_reg0e{-1};
+    std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
+    std::atomic<int> m_agcIfVal{-1};
+    std::atomic<int> m_agcRfVal{-1};
+    std::atomic<int> m_aagcLock{-1};
+    std::atomic<int> m_dagcVal{-1};
+    std::atomic<int> m_p0_08{-1};
+    std::atomic<int> m_p0_19{-1};
+    std::atomic<int> m_p1_b1{-1};
+    std::atomic<int> m_p1_0c{-1};
+    std::atomic<int> m_p1_0e{-1};
+    // software AGC: measures the samples and drives the RTL2832U IF_AGC pin (IF_AGC_MAN value)
+    std::atomic<bool> m_swAgcActive{false};
+    std::atomic<int> m_swAgcValue{0};
+    std::atomic<int> m_swAgcApplied{0};
+    float m_swAgcRmsSmooth{-120.0f};
+    int m_swAgcBlocks{0};
+    void readChipRegisters();
+    void readRtl2832AgcRegisters();
+
+	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, true> m_decimatorsIQ;
+	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, false> m_decimatorsQI;
+
+	void run();
+	void callbackIQ(const quint8* buf, qint32 len);
+	void callbackQI(const quint8* buf, qint32 len);
+
+	bool handleMessage(const Message& cmd);
+	bool applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force);
+
+#ifndef __EMSCRIPTEN__
+	static void callbackHelper(unsigned char* buf, uint32_t len, void* ctx);
+#endif
+
+private slots:
+	void handleInputMessages();
+};
+
+#endif // INCLUDE_RTLSDRTHREAD_H
