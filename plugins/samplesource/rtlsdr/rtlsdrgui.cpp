@@ -1241,7 +1241,11 @@ void RTLSDRGui::applyShowControls()
             const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
             host->setMinimumHeight(h);
             host->setMaximumHeight(h);
-            resize(width(), h + getAdditionalHeight());
+            // Let DeviceGUI compute the exact window height (it knows its frame overhead),
+            // then restore the width so a width chosen by the user is never changed.
+            const int keepWidth = width();
+            sizeToContents();
+            resize(keepWidth, height());
         }
     }
 }
