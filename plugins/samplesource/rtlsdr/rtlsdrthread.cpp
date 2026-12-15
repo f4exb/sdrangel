@@ -171,47 +171,7 @@ void RTLSDRThread::run()
 void RTLSDRThread::callbackIQ(const quint8* inBuf, qint32 len)
 {
     snrAccumulate(inBuf, len);
-
-    // Peak and clipping of the raw samples, before conversion. A byte at 0 or 255 is railed:
-    // the converter is overloaded, which is what a gain set too high actually looks like.
-    if (len > 0)
-    {
-        int peak = 0;
-        qint32 clipped = 0;
-        double sumSq = 0.0;
-
-        for (qint32 i = 0; i < len; i++)
-        {
-            quint8 v = inBuf[i];
-            int d = 127 - (int) v;
-
-            if (d < 0) {
-                d = -d;
-            }
-            if (d > peak) {
-                peak = d;
-            }
-            sumSq += (double) d * (double) d;
-            if ((v == 0) || (v == 255)) {
-                clipped++;
-            }
-        }
-
-        const double rms = std::sqrt(sumSq / (double) len);
-
-        m_peakDbfs.store(peak > 0 ? 20.0f * std::log10((float) peak / 127.0f) : -120.0f);
-        m_rmsDbfs.store(rms > 0.0 ? 20.0f * std::log10((float) (rms / 127.0)) : -120.0f);
-        m_clipPercent.store(100.0f * (float) clipped / (float) len);
-        if (m_swAgcActive.load())
-        {
-            const float rmsDb = rms > 0.0 ? 20.0f * std::log10((float) (rms / 127.0)) : -120.0f;
-            m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.8f * m_swAgcRmsSmooth + 0.2f * rmsDb;
-            if (++m_swAgcBlocks >= 16) {
-                m_swAgcBlocks = 0;
-                swAgcStep(rmsDb, 100.0f * (float) clipped / (float) len);
-            }
-        }
-    }
+    accumulateLevel(inBuf, len);
 
     SampleVector::iterator it = m_convertBuffer.begin();
 
@@ -334,6 +294,7 @@ void RTLSDRThread::callbackIQ(const quint8* inBuf, qint32 len)
 
 void RTLSDRThread::callbackQI(const quint8* inBuf, qint32 len)
 {
+    accumulateLevel(inBuf, len);
     SampleVector::iterator it = m_convertBuffer.begin();
 
     // Save data to replay buffer
@@ -696,6 +657,77 @@ static void fftRadix2(float *re, float *im, int n)
                 const float ncr = cr * wr - ci * wi;
                 ci = cr * wi + ci * wr; cr = ncr;
             }
+        }
+    }
+}
+
+void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
+{
+    if (len <= 0) {
+        return;
+    }
+
+    // Peak and clipping of the raw samples, before conversion. A byte at 0 or 255 is railed:
+    // the converter is overloaded, which is what a gain set too high actually looks like.
+    int peak = 0;
+    qint32 clipped = 0;
+    double sumSq = 0.0;
+
+    for (qint32 i = 0; i < len; i++)
+    {
+        quint8 v = inBuf[i];
+        int d = 127 - (int) v;
+
+        if (d < 0) {
+            d = -d;
+        }
+        if (d > peak) {
+            peak = d;
+        }
+        sumSq += (double) d * (double) d;
+        if ((v == 0) || (v == 255)) {
+            clipped++;
+        }
+    }
+
+    const double rms = std::sqrt(sumSq / (double) len);
+    const float peakDb = peak > 0 ? 20.0f * std::log10((float) peak / 127.0f) : -120.0f;
+    const float rmsDb = rms > 0.0 ? 20.0f * std::log10((float) (rms / 127.0)) : -120.0f;
+    const float clipPct = 100.0f * (float) clipped / (float) len;
+
+    m_peakDbfs.store(peakDb);
+    m_rmsDbfs.store(rmsDb);
+    m_clipPercent.store(clipPct);
+
+    // Latched peak and clip over a 10 s window (device sample rate is complex samples/s,
+    // 2 bytes per sample). Publish the running worst so the GUI fills immediately, and start
+    // a fresh window every 10 s so a one-off pulse eventually clears.
+    if (peakDb > m_latchCurPeakDbfs) {
+        m_latchCurPeakDbfs = peakDb;
+    }
+    if (clipPct > m_latchCurClipPercent) {
+        m_latchCurClipPercent = clipPct;
+    }
+    m_latchBytes += len;
+    const int rate = std::max(100000, m_settings.m_devSampleRate);
+    const qint64 windowBytes = 20LL * (qint64) rate;
+    if (m_latchBytes >= windowBytes) {
+        m_latchedPeakDbfs.store(m_latchCurPeakDbfs);
+        m_latchedClipPercent.store(m_latchCurClipPercent);
+        m_latchCurPeakDbfs = -120.0f;
+        m_latchCurClipPercent = 0.0f;
+        m_latchBytes = 0;
+    } else {
+        m_latchedPeakDbfs.store(m_latchCurPeakDbfs);
+        m_latchedClipPercent.store(m_latchCurClipPercent);
+    }
+
+    if (m_swAgcActive.load())
+    {
+        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.8f * m_swAgcRmsSmooth + 0.2f * rmsDb;
+        if (++m_swAgcBlocks >= 16) {
+            m_swAgcBlocks = 0;
+            swAgcStep(rmsDb, clipPct);
         }
     }
 }

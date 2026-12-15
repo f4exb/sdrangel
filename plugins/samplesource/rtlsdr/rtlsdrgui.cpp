@@ -618,6 +618,10 @@ void RTLSDRGui::updateLevel()
     if ((state != DeviceAPI::StRunning) && (state != DeviceAPI::StReady)) {
         m_levelText->setText(tr("---"));
         m_levelText->setStyleSheet(QString());
+        if (m_latchedText) {
+            m_latchedText->setText(tr("---"));
+            m_latchedText->setStyleSheet(QString());
+        }
         return;
     }
 
@@ -639,6 +643,20 @@ void RTLSDRGui::updateLevel()
     m_levelText->setStyleSheet(overload
         ? QStringLiteral("QLabel { color: rgb(255,90,90); font-weight: bold; }")
         : QString());
+
+    if (m_latchedText) {
+        const float latchedPeak = m_sampleSource->getLatchedPeakDbfs();
+        const float latchedClip = m_sampleSource->getLatchedClipPercent();
+        const bool latchedOverload = (latchedClip > 0.0f) || (latchedPeak >= -0.5f);
+        m_latchedText->setText(
+            tr("max 10s: Pk %1  clip %2%")
+            .arg(latchedPeak, 0, 'f', 1)
+            .arg(latchedClip, 0, 'f', 2)
+        );
+        m_latchedText->setStyleSheet(latchedOverload
+            ? QStringLiteral("QLabel { color: rgb(255,90,90); font-weight: bold; }")
+            : QString());
+    }
 }
 
 void RTLSDRGui::blockApplySettings(bool block)
@@ -1326,6 +1344,9 @@ void RTLSDRGui::setupRegisterPanel()
     m_levelText = new QLabel(QStringLiteral("---"), wideBottom);
     m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
     wideBottomLayout->addWidget(m_levelText);
+    m_latchedText = new QLabel(QStringLiteral("---"), wideBottom);
+    m_latchedText->setToolTip(tr("Worst peak sample and highest full-scale sample percentage seen in the current 10 s window, so a 1 us pulse clip is not missed between live updates. Red when any sample railed or the peak came within 0.5 dB of full scale."));
+    wideBottomLayout->addWidget(m_latchedText);
     root->addWidget(wideBottom);
     m_wideWidgets << wideBottom;
 

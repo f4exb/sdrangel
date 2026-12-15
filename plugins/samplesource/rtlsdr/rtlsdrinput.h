@@ -200,6 +200,8 @@ public:
     float getPeakDbfs() const;
     float getRmsDbfs() const;
     float getClipPercent() const;
+    float getLatchedPeakDbfs() const;
+    float getLatchedClipPercent() const;
     int getAppliedGain() const;
     rtlsdr_tuner getTunerType() const { return m_tunerType; }
     QString getTunerName() const;
