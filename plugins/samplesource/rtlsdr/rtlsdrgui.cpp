@@ -661,11 +661,6 @@ void RTLSDRGui::on_agc_stateChanged(int state)
     }
     m_settingsKeys.append("lnaGainMode");
     m_settingsKeys.append("mixGainMode");
-    if (on && m_settings.m_swAgc) {
-        m_settings.m_swAgc = false;
-        if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-        m_settingsKeys.append("swAgc");
-    }
     sendSettings();
 }
 
@@ -935,7 +930,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("agc");
         sendSettings();
     });
-    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off; turns Software AGC off."));
+    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
     root->addWidget(wideTop);
     m_wideWidgets << wideTop;
 
@@ -970,7 +965,7 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(new QLabel(tr("Software AGC"), feBox), 1, 0);
     m_cSwAgc = new QCheckBox(feBox);
     m_cSwAgc->setChecked(m_settings.m_swAgc);
-    m_cSwAgc->setToolTip(tr("Plugin AGC: drives the IF_AGC pin to hold RMS at -15 dBFS; puts LNA/MIX AGC in manual while on."));
+    m_cSwAgc->setToolTip(tr("Plugin AGC: drives the IF_AGC pin to hold RMS at -15 dBFS; backs off on clipping."));
     feGrid->addWidget(m_cSwAgc, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
@@ -980,19 +975,7 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_swAgc = (state == Qt::Checked);
-        m_settingsKeys.append("swAgc");
-        if (m_settings.m_swAgc) {
-            // Software AGC owns the level control: put the tuner's own LNA/MIX AGC loops in
-            // manual so the two loops do not hunt against each other (4 Hz pumping).
-            m_settings.m_lnaGainMode = true;
-            m_settings.m_mixGainMode = false;
-            if (m_cLnaMode) { const QSignalBlocker b(m_cLnaMode); m_cLnaMode->setChecked(false); }
-            if (m_cMixMode) { const QSignalBlocker b(m_cMixMode); m_cMixMode->setChecked(false); }
-            if (ui->agc) { const QSignalBlocker b(ui->agc); ui->agc->setChecked(false); }
-            m_settingsKeys.append("lnaGainMode");
-            m_settingsKeys.append("mixGainMode");
-        }
-        sendSettings();
+        m_settingsKeys.append("swAgc"); sendSettings();
     });
 
     root->addWidget(feBox);
@@ -1064,11 +1047,6 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
-        if (state == Qt::Checked && m_settings.m_swAgc) {
-            m_settings.m_swAgc = false;
-            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-            m_settingsKeys.append("swAgc");
-        }
         m_regEditHold.restart(); m_settingsKeys.append("lnaGainMode"); sendSettings();
     });
 
@@ -1089,11 +1067,6 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_mixGainMode = (state == Qt::Checked);
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
-        if (state == Qt::Checked && m_settings.m_swAgc) {
-            m_settings.m_swAgc = false;
-            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-            m_settingsKeys.append("swAgc");
-        }
         m_regEditHold.restart(); m_settingsKeys.append("mixGainMode"); sendSettings();
     });
 
@@ -1125,7 +1098,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaVth);
     row++;
     connect(m_sLnaVthHigh, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_lnaVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthHigh"); sendSettings();
+        int hi = v;
+        int lo = m_settings.lnaVthLow;
+        if (hi <= lo) {
+            if (hi > 0) lo = hi - 1;
+            else { hi = 1; lo = 0; }
+        }
+        m_settings.lnaVthHigh = hi;
+        m_settings.lnaVthLow = lo;
+        { const QSignalBlocker b(m_sLnaVthHigh); m_sLnaVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sLnaVthLow); m_sLnaVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("lnaVthHigh");
+        m_settingsKeys.append("lnaVthLow");
+        sendSettings();
     });
 
     // R0D[3:0] LNAVTH_L
@@ -1134,7 +1120,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaVthLow);
     row++;
     connect(m_sLnaVthLow, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_lnaVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthLow"); sendSettings();
+        int lo = v;
+        int hi = m_settings.lnaVthHigh;
+        if (lo >= hi) {
+            if (lo < 15) hi = lo + 1;
+            else { hi = 15; lo = 14; }
+        }
+        m_settings.lnaVthHigh = hi;
+        m_settings.lnaVthLow = lo;
+        { const QSignalBlocker b(m_sLnaVthHigh); m_sLnaVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sLnaVthLow); m_sLnaVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("lnaVthHigh");
+        m_settingsKeys.append("lnaVthLow");
+        sendSettings();
     });
 
     // R0E[7:4] MIXVTH_H
@@ -1143,7 +1142,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixVth);
     row++;
     connect(m_sMixVthHigh, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_mixVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthHigh"); sendSettings();
+        int hi = v;
+        int lo = m_settings.mixVthLow;
+        if (hi <= lo) {
+            if (hi > 0) lo = hi - 1;
+            else { hi = 1; lo = 0; }
+        }
+        m_settings.mixVthHigh = hi;
+        m_settings.mixVthLow = lo;
+        { const QSignalBlocker b(m_sMixVthHigh); m_sMixVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sMixVthLow); m_sMixVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("mixVthHigh");
+        m_settingsKeys.append("mixVthLow");
+        sendSettings();
     });
 
     // R0E[3:0] MIXVTH_L
@@ -1152,7 +1164,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixVthLow);
     row++;
     connect(m_sMixVthLow, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_mixVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthLow"); sendSettings();
+        int lo = v;
+        int hi = m_settings.mixVthHigh;
+        if (lo >= hi) {
+            if (lo < 15) hi = lo + 1;
+            else { hi = 15; lo = 14; }
+        }
+        m_settings.mixVthHigh = hi;
+        m_settings.mixVthLow = lo;
+        { const QSignalBlocker b(m_sMixVthHigh); m_sMixVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sMixVthLow); m_sMixVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("mixVthHigh");
+        m_settingsKeys.append("mixVthLow");
+        sendSettings();
     });
 
     // The outcome of the three gain controls, so the sliders are not a puzzle
