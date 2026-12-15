@@ -58,6 +58,8 @@ static const float s_lnaGainDb[16] = {
     0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
     19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
 };
+// Cumulative R820T driver slope table. The last mixer step is -0.8 dB, so index 15 really is
+// 15.3 dB, below index 14's 16.1 dB (verified against the R820T gain measurements).
 static const float s_mixGainDb[16] = {
     0.0f, 0.5f, 1.5f, 2.5f, 4.4f, 5.3f, 6.3f, 8.8f,
     10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
@@ -1216,7 +1218,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_cLnaMode->setToolTip(tr("LNA AGC (register 05 bit 4)."));
     }
     if (m_sMixGain) {
-        m_sMixGain->setToolTip(tr("Mixer gain index (register 07 bits 3:0). With MIX AGC on the loop controls the gain."));
+        m_sMixGain->setToolTip(tr("Mixer gain index (register 07 bits 3:0). Index 14 is the maximum; 15 is 0.8 dB lower on the R820T."));
     }
     if (m_cMixMode) {
         m_cMixMode->setToolTip(tr("Mixer AGC (register 07 bit 4)."));
