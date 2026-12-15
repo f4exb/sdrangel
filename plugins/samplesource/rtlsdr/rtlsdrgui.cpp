@@ -1219,14 +1219,14 @@ void RTLSDRGui::applyShowControls()
 
     if (showWide && m_regScroll && m_regPanel)
     {
-        // Tuner panel scrolls inside a bounded height so the Wide window stays reasonably short.
-        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        // Give the tuner panel its full content height so every control is visible at once.
+        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_regScroll->setMinimumHeight(0);
         m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
         if (QLayout *pl = m_regPanel->layout()) {
             pl->activate();
         }
-        m_regScroll->setFixedHeight(qMin(m_regPanel->sizeHint().height(), 170));
+        m_regScroll->setFixedHeight(m_regPanel->sizeHint().height());
     }
 
     // Fit the window height to the visible controls. Width is never touched: the user's chosen
