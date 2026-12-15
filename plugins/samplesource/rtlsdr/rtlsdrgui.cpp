@@ -29,7 +29,6 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QElapsedTimer>
-#include <QDialog>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QFile>
@@ -100,8 +99,8 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     m_sampleSource = (RTLSDRInput*) m_deviceUISet->m_deviceAPI->getSampleSource();
 
     ui->setupUi(getContents());
-    // Stock SDRangel pins the window size, but this panel has many sliders: let the width be
-    // dragged wider (height stays at the original 240) so the sliders get the room.
+    // Stock SDRangel pins the window size, but this panel has many sliders: the width is
+    // resizable (min 360) so the sliders get the room; height follows the visible controls.
     {
         QWidget *host = getContents();
         QSizePolicy sp = host->sizePolicy();
@@ -109,7 +108,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
         sp.setVerticalPolicy(QSizePolicy::Fixed);
         host->setSizePolicy(sp);
         host->setMinimumSize(360, 240);
-        host->setMaximumSize(QWIDGETSIZE_MAX, 240);
+        host->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     }
     setupRegisterPanel();
     sizeToContents();
@@ -890,30 +889,6 @@ void RTLSDRGui::setupRegisterPanel()
 
     m_wideWidgets.clear();
 
-    // Wide controls live in their own window so the stock device window keeps its exact size
-    // and every original control stays put when the W toggle is used.
-    m_wideWindow = new QDialog(host);
-    m_wideWindow->setWindowTitle(tr("RTL-SDR Wide Controls"));
-    m_wideWindow->setModal(false);
-    m_wideWindow->setMinimumSize(360, 320);
-    m_wideWindow->resize(400, 440);
-    m_wideWindow->setSizeGripEnabled(true);
-    QVBoxLayout *wideLayout = new QVBoxLayout(m_wideWindow);
-    wideLayout->setContentsMargins(6, 6, 6, 6);
-    wideLayout->setSpacing(4);
-    connect(m_wideWindow, &QDialog::rejected, this, [this]() {
-        if (m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE) {
-            m_settings.m_showControls = RTLSDRSettings::SHOW_NORMAL;
-            if (m_wideToggle) {
-                const QSignalBlocker b(m_wideToggle);
-                m_wideToggle->setChecked(false);
-            }
-            m_settingsKeys.append("showControls");
-            applyShowControls();
-            sendSettings();
-        }
-    });
-
     // Wide-only rows: level readout and the truthful +18 dB control. Nothing
     // here is in the stock layout: in Normal all of it is hidden and the original panel is
     // exactly as SDRangel ships it; right-click the window to switch views.
@@ -955,7 +930,8 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
     ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
-    wideLayout->addWidget(wideTop);
+    root->addWidget(wideTop);
+    m_wideWidgets << wideTop;
 
     // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
     // controls a listener actually touches; no box title, it would waste a whole line. ----
@@ -1001,7 +977,8 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("swAgc"); sendSettings();
     });
 
-    wideLayout->addWidget(feBox);
+    root->addWidget(feBox);
+    m_wideWidgets << feBox;
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
     // detector thresholds and the DE search, Min hides the panel entirely. ----
@@ -1219,7 +1196,8 @@ void RTLSDRGui::setupRegisterPanel()
     scroll->setWidget(panel);
     m_regScroll = scroll;
     m_regPanel = panel;
-    wideLayout->addWidget(scroll, 1);
+    root->addWidget(scroll);
+    m_wideWidgets << scroll;
 }
 
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
@@ -1230,14 +1208,41 @@ void RTLSDRGui::applyShowControls()
     const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
     const bool showWide = level == (int) RTLSDRSettings::SHOW_WIDE;
 
-    // The device window is never resized or re-laid out: Wide is a separate window shown next
-    // to it, so all stock controls and the W button stay exactly where they are.
-    if (m_wideWindow && showWide && !m_wideWindow->isVisible()) {
-        // Put it beside the device window in screen coordinates (geometry() is parent-relative).
-        m_wideWindow->move(mapToGlobal(QPoint(width() + 8, 0)));
+    for (int i = 0; i < m_wideWidgets.size(); i++) {
+        if (m_wideWidgets[i]) m_wideWidgets[i]->setVisible(showWide);
     }
-    if (m_wideWindow) {
-        m_wideWindow->setVisible(showWide);
+
+    if (level == m_appliedShowLevel) {
+        return;
+    }
+    m_appliedShowLevel = level;
+
+    if (showWide && m_regScroll && m_regPanel)
+    {
+        // Tuner panel scrolls inside a bounded height so the Wide window stays reasonably short.
+        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        m_regScroll->setMinimumHeight(0);
+        m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (QLayout *pl = m_regPanel->layout()) {
+            pl->activate();
+        }
+        m_regScroll->setFixedHeight(qMin(m_regPanel->sizeHint().height(), 170));
+    }
+
+    // Fit the window height to the visible controls. Width is never touched: the user's chosen
+    // width persists across Normal/Wide, so the W button keeps the same x position, and because
+    // the added rows are below the replay row its y position stays the same too.
+    QWidget *host = getContents();
+    if (host)
+    {
+        if (QLayout *lay = host->layout())
+        {
+            lay->activate();
+            const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
+            host->setMinimumHeight(h);
+            host->setMaximumHeight(h);
+            resize(width(), h + getAdditionalHeight());
+        }
     }
 }
 

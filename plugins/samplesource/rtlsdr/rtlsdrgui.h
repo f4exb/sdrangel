@@ -33,7 +33,6 @@
 class QPushButton;
 class QScrollArea;
 class QToolButton;
-class QDialog;
 class QContextMenuEvent;
 
 #include "util/messagequeue.h"
@@ -99,7 +98,6 @@ private:
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;
     QWidget *m_regPanel = nullptr;
-    QDialog *m_wideWindow = nullptr;
     QToolButton *m_wideToggle = nullptr;
     int m_appliedShowLevel = -1;
     // set when the user moves a register control; the chip readback stops adopting chip values
