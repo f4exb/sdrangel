@@ -1202,8 +1202,12 @@ void RTLSDRGui::setupRegisterPanel()
     m_wideWidgets << scroll;
 }
 
-// Keep the window height exactly matched to the visible controls at the current width. Runs
-// whenever the view changes or the user drags the window width, so nothing is ever clipped.
+// Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
+// checkbox, original window footprint). Wide keeps every stock control exactly as it is and
+// only adds the plugin's extra panels below them. Persisted as showControls (0/1).
+// Always size the window height to the controls that are visible at the current width.
+// Width is never touched here: the user's chosen width persists, so the W button keeps the
+// same x position, and because the added rows are below the replay row, same y as well.
 void RTLSDRGui::fitWindowHeight()
 {
     if (m_fitGuard) {
@@ -1218,8 +1222,9 @@ void RTLSDRGui::fitWindowHeight()
         return;
     }
     m_fitGuard = true;
-    const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
-    if (level == (int) RTLSDRSettings::SHOW_WIDE && m_regScroll && m_regPanel)
+    m_fitLastWidth = host->width();
+
+    if (m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE && m_regScroll && m_regPanel)
     {
         m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_regScroll->setMinimumHeight(0);
@@ -1234,50 +1239,17 @@ void RTLSDRGui::fitWindowHeight()
     }
 
     lay->activate();
-    int h = lay->sizeHint().height();
-    if (h <= 0) {
-        h = lay->minimumSize().height();
-    }
-    h = qMax(h, lay->minimumSize().height());
+    const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
     host->setMinimumHeight(h);
     host->setMaximumHeight(h);
-
-    if (m_frameExtraH <= 0)
-    {
-        const int keepW = width();
-        sizeToContents();
-        m_frameExtraH = height() - host->height();
-        if (m_frameExtraH <= 0) {
-            m_frameExtraH = getAdditionalHeight();
-        }
-        resize(keepW, height());
-    }
-    const int targetH = h + m_frameExtraH;
+    // +24 px safety margin: QVBoxLayout sizeHint can trail the real rows by a few pixels.
+    const int targetH = h + getAdditionalHeight() + 24;
     if (height() != targetH) {
         resize(width(), targetH);
     }
     m_fitGuard = false;
 }
 
-bool RTLSDRGui::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == getContents() && event->type() == QEvent::Resize)
-    {
-        const int w = getContents()->width();
-        if (w != m_fitLastWidth)
-        {
-            m_fitLastWidth = w;
-            if (!m_fitGuard) {
-                QTimer::singleShot(0, this, [this]() { fitWindowHeight(); });
-            }
-        }
-    }
-    return DeviceGUI::eventFilter(watched, event);
-}
-
-// Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
-// checkbox, original window footprint). Wide keeps every stock control exactly as it is and
-// only adds the plugin's extra panels below them. Persisted as showControls (0/1).
 void RTLSDRGui::applyShowControls()
 {
     const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
@@ -1292,6 +1264,20 @@ void RTLSDRGui::applyShowControls()
     }
     m_appliedShowLevel = level;
     fitWindowHeight();
+}
+
+bool RTLSDRGui::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == getContents() && event->type() == QEvent::Resize)
+    {
+        const int w = getContents()->width();
+        if (w != m_fitLastWidth)
+        {
+            m_fitLastWidth = w;
+            QTimer::singleShot(0, this, [this]() { fitWindowHeight(); });
+        }
+    }
+    return DeviceGUI::eventFilter(watched, event);
 }
 
 // Software AGC gain readout, refreshed at 10 Hz (the loop steps about every 80 ms). The
