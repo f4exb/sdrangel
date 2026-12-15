@@ -95,19 +95,13 @@ public:
     void setStatusToolTip(const QString& toolTip);
 
 protected:
-    FramelessWindowResizer m_resizer;
     ContextMenuType m_contextMenuType;
     QString m_helpURL;
     QString m_displayedName;
 
     void closeEvent(QCloseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
     void resetContextMenuType() { m_contextMenuType = ContextMenuType::ContextMenuNone; }
     void updateIndexLabel();
-    int getAdditionalHeight() const { return 22 + 22; }  // height of top and bottom bars
     void setHighlighted(bool highlighted);
     int gripSize() const { return m_resizer.m_gripSize; } // size in pixels of resize grip around the window
 
@@ -116,7 +110,7 @@ protected slots:
     void maximizeWindow();
 
 private:
-    bool isOnMovingPad() const;
+    bool isOnMovingPad() const override;
     QString getDeviceTypeTag() const;
     static QColor getTitleColor(const QColor& backgroundColor);
 
@@ -144,8 +138,6 @@ private:
     QHBoxLayout *m_centerLayout;
     QHBoxLayout *m_bottomLayout;
     QSizeGrip *m_sizeGripBottomRight;
-    bool m_drag;
-    QPoint m_DragPosition;
     QMap<QWidget*, int> m_heightsMap;
     bool m_disableResize;
     QMdiArea *m_mdi;                    // Saved pointer to MDI when in full screen mode

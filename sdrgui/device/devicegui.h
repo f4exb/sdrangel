@@ -102,12 +102,7 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
-    void leaveEvent(QEvent *event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
     void resetContextMenuType() { m_contextMenuType = ContextMenuNone; }
-    int getAdditionalHeight() const { return 22 + 22; }
     void setStatus(const QString &status) { m_statusLabel->setText(status); }
     void updateMaximumHeight();
     void scheduleSizeUpdate();
@@ -122,14 +117,13 @@ protected:
     QString m_helpURL;
     QWidget *m_contents;
     ContextMenuType m_contextMenuType;
-    FramelessWindowResizer m_resizer;
 
 protected slots:
     void shrinkWindow();
     void maximizeWindow();
 
 private:
-    bool isOnMovingPad();
+    bool isOnMovingPad() const override;
     QString getDeviceTypeTag();
 
     QLabel *m_indexLabel;
@@ -161,8 +155,6 @@ private:
     QMetaObject::Connection m_screenGeometryConnection;
     QMetaObject::Connection m_screenOrientationConnection;
     bool m_sizeUpdatePending;
-    bool m_drag;
-    QPoint m_DragPosition;
     int m_currentDeviceIndex; //!< Index in device plugins registrations
     ChannelAddDialog m_channelAddDialog;
 

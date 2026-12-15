@@ -41,12 +41,10 @@
 
 ChannelGUI::ChannelGUI(QWidget *parent) :
     WorkspaceWindow(parent),
-    m_resizer(this),
     m_contextMenuType(ContextMenuType::ContextMenuNone),
     m_deviceType(DeviceType::DeviceRx),
     m_deviceSetIndex(0),
     m_channelIndex(0),
-    m_drag(false),
     m_disableResize(false),
     m_mdi(nullptr)
 {
@@ -226,44 +224,6 @@ void ChannelGUI::closeEvent(QCloseEvent *event)
     qDebug("ChannelGUI::closeEvent");
     emit closing();
     event->accept();
-}
-
-void ChannelGUI::mousePressEvent(QMouseEvent* event)
-{
-    if ((event->button() == Qt::LeftButton) && isOnMovingPad())
-    {
-        m_drag = true;
-        m_DragPosition = event->globalPos() - pos();
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mousePressEvent(event);
-    }
-}
-
-void ChannelGUI::mouseReleaseEvent(QMouseEvent* event)
-{
-    m_resizer.mouseReleaseEvent(event);
-}
-
-void ChannelGUI::mouseMoveEvent(QMouseEvent* event)
-{
-    if ((event->buttons() & Qt::LeftButton) && isOnMovingPad())
-    {
-        move(event->globalPos() - m_DragPosition);
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mouseMoveEvent(event);
-    }
-}
-
-void ChannelGUI::leaveEvent(QEvent* event)
-{
-    m_resizer.leaveEvent(event);
-    QMdiSubWindow::leaveEvent(event);
 }
 
 void ChannelGUI::activateSettingsDialog()

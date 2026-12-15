@@ -52,9 +52,7 @@ DeviceGUI::DeviceGUI(QWidget *parent) :
     m_deviceSetIndex(0),
     m_workspaceIndex(0),
     m_contextMenuType(ContextMenuNone),
-    m_resizer(this),
     m_sizeUpdatePending(false),
-    m_drag(false),
     m_currentDeviceIndex(-1),
     m_channelAddDialog(this)
 {
@@ -493,44 +491,6 @@ void DeviceGUI::closeEvent(QCloseEvent *event)
     event->ignore(); // Don't automatically delete the GUI -  MainWindow::RemoveDeviceSetFSM::removeUI will do it
 }
 
-void DeviceGUI::mousePressEvent(QMouseEvent* event)
-{
-    if ((event->button() == Qt::LeftButton) && isOnMovingPad())
-    {
-        m_drag = true;
-        m_DragPosition = event->globalPos() - pos();
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mousePressEvent(event);
-    }
-}
-
-void DeviceGUI::mouseReleaseEvent(QMouseEvent* event)
-{
-    m_resizer.mouseReleaseEvent(event);
-}
-
-void DeviceGUI::mouseMoveEvent(QMouseEvent* event)
-{
-    if ((event->buttons() & Qt::LeftButton) && isOnMovingPad())
-    {
-        move(event->globalPos() - m_DragPosition);
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mouseMoveEvent(event);
-    }
-}
-
-void DeviceGUI::leaveEvent(QEvent* event)
-{
-    m_resizer.leaveEvent(event);
-    QMdiSubWindow::leaveEvent(event);
-}
-
 void DeviceGUI::openChangeDeviceDialog()
 {
     SamplingDeviceDialog dialog((int) m_deviceType, this);
@@ -633,7 +593,7 @@ QString DeviceGUI::getTitle() const
     return m_titleLabel->text();
 }
 
-bool DeviceGUI::isOnMovingPad()
+bool DeviceGUI::isOnMovingPad() const
 {
     return m_indexLabel->underMouse() || m_titleLabel->underMouse() || m_statusLabel->underMouse();
 }
