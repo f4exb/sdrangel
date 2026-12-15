@@ -1204,7 +1204,7 @@ void RTLSDRGui::setupRegisterPanel()
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedWidth(24);
-    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping; turns Software AGC off so the VGA code applies. Press again to stop."));
+    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. If Software AGC was on, VGA code is fixed at 50% (8) and Software AGC is restored afterwards. Press again to stop."));
     grid->addWidget(m_autoButton, row, 2);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
@@ -1500,18 +1500,17 @@ void RTLSDRGui::updateRegisterReadback()
             m_settingsKeys.append("mixGain");
             m_settingsKeys.append("mixGainMode");
 
-            // The result is a manual VGA code; Software AGC (which owns the VGA pin) is
-            // turned off when the scan starts, so the code is actually in use.
             m_settings.m_vgaCode = resVga;
-            m_settings.m_vgaMode = false;
             m_sVgaCode->setValue(resVga);
-            m_cVgaMode->setChecked(false);
             m_settingsKeys.append("vgaCode");
-            m_settingsKeys.append("vgaMode");
-            if (m_settings.m_swAgc) {
-                m_settings.m_swAgc = false;
-                if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-                m_settingsKeys.append("swAgc");
+            if (!m_settings.m_swAgc) {
+                m_settings.m_vgaMode = false;
+                m_cVgaMode->setChecked(false);
+                m_settingsKeys.append("vgaMode");
+            } else {
+                // Software AGC was set initially and the thread restored it with its VGA pin
+                // back on. Keep it on; VGA code stays at 50% for when it is switched off.
+                if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(true); }
             }
 
             sendSettings();
@@ -1607,22 +1606,22 @@ void RTLSDRGui::autoGainStart()
         if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
     } else {
         // Auto gain sets manual LNA/MIX/VGA codes. Software AGC owns the VGA pin and would
-        // override the found VGA code (turning the pin back on), so it is switched off
+        // override the VGA code result (turning the pin back on), so it is switched off
         // visibly before the sweep rather than silently left fighting the result.
-        if (m_settings.m_swAgc) {
-            m_settings.m_swAgc = false;
-            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-            // Software AGC forced the VGA pin on; return the VGA to code mode in the same
-            // update so swAgcStop does not re-enable the pin and race the sweep.
+        // If Software AGC was set initially, the VGA code is fixed at 50% (code 8) for the
+        // sweep and the sweep is told not to change it. The thread pauses Software AGC during
+        // the sweep and restores it afterwards (its VGA pin comes back on); the user's
+        // Software AGC setting is therefore preserved, not switched off.
+        const bool fixedVga = m_settings.m_swAgc;
+        if (fixedVga) {
+            m_settings.m_vgaCode = 8;
+            if (m_sVgaCode) { const QSignalBlocker b(m_sVgaCode); m_sVgaCode->setValue(8); }
             m_settings.m_vgaMode = false;
             if (m_cVgaMode) { const QSignalBlocker b(m_cVgaMode); m_cVgaMode->setChecked(false); }
-            m_settingsKeys.append("swAgc");
-            m_settingsKeys.append("vgaMode");
-            updateHardware();
         }
         m_deRequested = true;
         m_autoClock.restart();
-        m_sampleSource->requestDeStart();
+        m_sampleSource->requestDeStart(fixedVga);
         // answer the press immediately; the progress timer reports each candidate
         if (m_autoButton) { m_autoButton->setText(tr("...")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("LNA 0/%1").arg(m_sampleSource->getDeTotal())); }
