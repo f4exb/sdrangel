@@ -1204,7 +1204,7 @@ void RTLSDRGui::setupRegisterPanel()
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedWidth(24);
-    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. Press again to stop."));
+    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping; turns Software AGC off so the VGA code applies. Press again to stop."));
     grid->addWidget(m_autoButton, row, 2);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
@@ -1495,14 +1495,18 @@ void RTLSDRGui::updateRegisterReadback()
             m_settingsKeys.append("mixGain");
             m_settingsKeys.append("mixGainMode");
 
-            // Software AGC owns the VGA in pin mode; leave its controls alone if it is on.
-            if (!m_settings.m_swAgc) {
-                m_settings.m_vgaCode = resVga;
-                m_settings.m_vgaMode = false;
-                m_sVgaCode->setValue(resVga);
-                m_cVgaMode->setChecked(false);
-                m_settingsKeys.append("vgaCode");
-                m_settingsKeys.append("vgaMode");
+            // The result is a manual VGA code; Software AGC (which owns the VGA pin) is
+            // turned off when the scan starts, so the code is actually in use.
+            m_settings.m_vgaCode = resVga;
+            m_settings.m_vgaMode = false;
+            m_sVgaCode->setValue(resVga);
+            m_cVgaMode->setChecked(false);
+            m_settingsKeys.append("vgaCode");
+            m_settingsKeys.append("vgaMode");
+            if (m_settings.m_swAgc) {
+                m_settings.m_swAgc = false;
+                if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+                m_settingsKeys.append("swAgc");
             }
 
             sendSettings();
@@ -1597,6 +1601,15 @@ void RTLSDRGui::autoGainStart()
         if (m_autoButton) { m_autoButton->setText(tr("A")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
     } else {
+        // Auto gain sets manual LNA/MIX/VGA codes. Software AGC owns the VGA pin and would
+        // override the found VGA code (turning the pin back on), so it is switched off
+        // visibly before the sweep rather than silently left fighting the result.
+        if (m_settings.m_swAgc) {
+            m_settings.m_swAgc = false;
+            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+            m_settingsKeys.append("swAgc");
+            sendSettings();
+        }
         m_deRequested = true;
         m_autoClock.restart();
         m_sampleSource->requestDeStart();

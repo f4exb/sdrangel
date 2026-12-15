@@ -151,7 +151,6 @@ private:
     uint8_t m_deBase07{0x60};
     uint8_t m_deBase0c{0x60};
     bool   m_deOrigValid{false};
-    bool   m_deResumeSwAgc{false};
     void deStart();
     void deStop(bool restore);
     void deTick();
