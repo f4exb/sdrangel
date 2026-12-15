@@ -55,6 +55,8 @@ public:
     float peakDbfs() const { return m_peakDbfs.load(); }
     float rmsDbfs() const { return m_rmsDbfs.load(); }
     float clipPercent() const { return m_clipPercent.load(); }
+    float latchedPeakDbfs() const { return m_latchedPeakDbfs.load(); }
+    float latchedClipPercent() const { return m_latchedClipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
     int firSumHalf() const { return m_firSumHalf.load(); }
     int appliedGain() const { return m_appliedGain.load(); }
@@ -117,6 +119,13 @@ private:
     std::atomic<float> m_peakDbfs{0.0f};    //!< peak magnitude of the last block, 0 dBFS = full scale
     std::atomic<float> m_rmsDbfs{0.0f};     //!< RMS of the last block; falls while peak stays up if the tuner compresses
     std::atomic<float> m_clipPercent{0.0f}; //!< percentage of samples at a rail in the last block
+    // Worst values over the current 10 s window. A one-pulse clip can sit between 500 ms GUI reads;
+    // latching it catches it. Window length is 10 s of device samples, reset by the callback.
+    std::atomic<float> m_latchedPeakDbfs{-120.0f};
+    std::atomic<float> m_latchedClipPercent{0.0f};
+    float m_latchCurPeakDbfs{-120.0f};
+    float m_latchCurClipPercent{0.0f};
+    qint64 m_latchBytes{0};
     std::atomic<int> m_appliedGain{0};
     // Live readback of the R82xx block, straight from the chip: reads always stream from
     // register 0, so one 16 byte transfer covers R00..R0F and every field below lives there.
@@ -182,6 +191,7 @@ private:
     int m_snrHistPos{0};
     void snrAccumulate(const quint8 *inBuf, qint32 len);
     void snrEstimate();
+    void accumulateLevel(const quint8 *inBuf, qint32 len);
 
     std::atomic<int> m_reg01{-1};
     std::atomic<int> m_reg02{-1};
