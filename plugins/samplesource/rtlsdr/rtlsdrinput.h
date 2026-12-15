@@ -56,6 +56,7 @@ public:
     int getDeStage() const;
     int getDeStageBest() const;
     int getDeBestLna() const;
+    int getIfBandwidthHz() const;
     bool hasRawRegisterAccess() const;
     void clearDeResult();
     int getReg01() const;

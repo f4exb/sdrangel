@@ -1120,6 +1120,31 @@ void RTLSDRThread::readChipRegisters()
     m_reg0c.store(block[0x0c]);
     m_reg0d.store(block[0x0d]);
     m_reg0e.store(block[0x0e]);
+
+    // Decode the actual R820T IF filter bandwidth from page 0 registers 0x0A and 0x0B,
+    // exactly as r82xx_set_bandwidth() programs them. The RF bandwidth control is only the
+    // request; the chip quantises it to these low-pass steps plus high-pass corners.
+    static const int lowPassBw[] = {
+        1700000, 1600000, 1550000, 1450000, 1200000,
+        900000, 700000, 550000, 450000, 350000
+    };
+    const int r0a = block[0x0a];
+    const int r0b = block[0x0b];
+    int bw = -1;
+    if ((r0a & 0x10) != 0) {
+        // Wide modes (R0A bit 4 set): exact R0B values written by the driver
+        if (r0b == 0x0b) bw = 8000000;
+        else if (r0b == 0x2a) bw = 7000000;
+        else if (r0b == 0x6b) bw = 6000000;
+    } else if ((r0b & 0x80) != 0) {
+        const int idx = 15 - (r0b & 0x0f);
+        if (idx >= 0 && idx < 10) {
+            bw = lowPassBw[idx];
+            if ((r0b & 0x40) == 0) bw += 350000; // FILT_HP_BW1 in circuit
+            if ((r0b & 0x20) == 0) bw += 380000; // FILT_HP_BW2 in circuit
+        }
+    }
+    m_ifBandwidthHz.store(bw);
 }
 
 // RTL2832U AGC fields and state: all readable, so the panel can show the chip's real values.
