@@ -23,6 +23,15 @@
 #include <errno.h>
 #include <cmath>
 
+#ifdef _WIN32
+# ifndef NOMINMAX
+#  define NOMINMAX
+# endif
+# include <windows.h>
+#else
+# include <dlfcn.h>
+#endif
+
 #include "rtlsdrthread.h"
 
 #include <algorithm>
@@ -475,14 +484,88 @@ bool RTLSDRThread::handleMessage(const Message& cmd)
 }
 
 /*
+ * Raw tuner/demodulator register access lives in librtlsdr forks that export it
+ * (rtlsdrblog/rtl-sdr-blog). Resolve those symbols at runtime rather than at link time, so
+ * this plugin still builds and runs against a stock librtlsdr: the added register controls
+ * then simply have no backing registers to read or write.
+ */
+typedef int (*R82xxReadBlockFn)(rtlsdr_dev_t *, uint8_t, uint8_t *, int);
+typedef int (*R82xxWriteRegForcedFn)(rtlsdr_dev_t *, uint8_t, uint8_t);
+typedef int (*Rtl2832ReadRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t *);
+typedef int (*Rtl2832WriteRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t);
+
+struct R82xxRawApi
+{
+    R82xxReadBlockFn    readBlock;
+    R82xxWriteRegForcedFn writeRegForced;
+    Rtl2832ReadRegFn    rtl2832Read;
+    Rtl2832WriteRegFn   rtl2832Write;
+
+    R82xxRawApi()
+        : readBlock(nullptr),
+          writeRegForced(nullptr),
+          rtl2832Read(nullptr),
+          rtl2832Write(nullptr)
+    {
+        readBlock      = (R82xxReadBlockFn) resolve("rtlsdr_r82xx_read_block");
+        writeRegForced = (R82xxWriteRegForcedFn) resolve("rtlsdr_r82xx_write_reg_forced");
+        rtl2832Read    = (Rtl2832ReadRegFn) resolve("rtlsdr_rtl2832_read_reg");
+        rtl2832Write   = (Rtl2832WriteRegFn) resolve("rtlsdr_rtl2832_write_reg");
+    }
+
+    static void *resolve(const char *name)
+    {
+#ifdef _WIN32
+        static HMODULE module = nullptr;
+        if (!module) {
+            const char *names[] = { "rtlsdr.dll", "librtlsdr.dll", "librtlsdr-0.dll", nullptr };
+            for (int i = 0; names[i] && !module; i++) {
+                module = GetModuleHandleA(names[i]);
+            }
+            if (!module) {
+                module = GetModuleHandleA(nullptr); // statically linked fallback
+            }
+        }
+        return module ? (void *) GetProcAddress(module, name) : nullptr;
+#else
+        void *sym = dlsym(RTLD_DEFAULT, name);
+        if (sym) {
+            return sym;
+        }
+        static void *handle = nullptr;
+        if (!handle) {
+            const char *libs[] = {
+                "librtlsdr.so.0", "librtlsdr.so",
+                "librtlsdr.dylib", "librtlsdr.0.dylib", nullptr
+            };
+            for (int i = 0; libs[i] && !handle; i++) {
+                handle = dlopen(libs[i], RTLD_LAZY | RTLD_LOCAL);
+            }
+        }
+        return handle ? dlsym(handle, name) : nullptr;
+#endif
+    }
+};
+
+static R82xxRawApi &r82xxRawApi()
+{
+    static R82xxRawApi api;
+    return api;
+}
+
+/*
  * Read the R82xx register block through the RTL2832 bridge. Single transfers fail
  * occasionally at high sample rates (about one in five at 3.2 MS/s), and a settings change
  * must not be dropped because one USB control transfer misbehaved, so retry briefly.
  */
 static bool r82xxReadBlock(rtlsdr_dev_t *dev, uint8_t *block)
 {
+    R82xxRawApi &api = r82xxRawApi();
+    if (!api.readBlock) {
+        return false;
+    }
     for (int attempt = 0; attempt < 5; attempt++) {
-        if (rtlsdr_r82xx_read_block(dev, 0, block, 16) == 0) {
+        if (api.readBlock(dev, 0, block, 16) == 0) {
             return true;
         }
         if (attempt < 4) QThread::msleep(1u << attempt);   // 1, 2, 4, 8 ms
@@ -492,8 +575,12 @@ static bool r82xxReadBlock(rtlsdr_dev_t *dev, uint8_t *block)
 
 static bool r82xxWriteForced(rtlsdr_dev_t *dev, uint8_t reg, uint8_t val)
 {
+    R82xxRawApi &api = r82xxRawApi();
+    if (!api.writeRegForced) {
+        return false;
+    }
     for (int attempt = 0; attempt < 4; attempt++) {
-        if (rtlsdr_r82xx_write_reg_forced(dev, reg, val) == 0) {
+        if (api.writeRegForced(dev, reg, val) == 0) {
             return true;
         }
         if (attempt < 3) QThread::msleep(1u << attempt);
@@ -505,8 +592,12 @@ static bool r82xxWriteForced(rtlsdr_dev_t *dev, uint8_t reg, uint8_t val)
 // sample rates too; retry briefly so a control write is not lost.
 static bool rtl2832ReadReg(rtlsdr_dev_t *dev, int page, int reg, uint8_t *val)
 {
+    R82xxRawApi &api = r82xxRawApi();
+    if (!api.rtl2832Read) {
+        return false;
+    }
     for (int attempt = 0; attempt < 4; attempt++) {
-        if (rtlsdr_rtl2832_read_reg(dev, page, reg, val) == 0) {
+        if (api.rtl2832Read(dev, (uint8_t) page, (uint16_t) reg, val) == 0) {
             return true;
         }
         if (attempt < 3) QThread::msleep(1u << attempt);
@@ -516,8 +607,12 @@ static bool rtl2832ReadReg(rtlsdr_dev_t *dev, int page, int reg, uint8_t *val)
 
 static bool rtl2832WriteReg(rtlsdr_dev_t *dev, int page, int reg, uint8_t val)
 {
+    R82xxRawApi &api = r82xxRawApi();
+    if (!api.rtl2832Write) {
+        return false;
+    }
     for (int attempt = 0; attempt < 4; attempt++) {
-        if (rtlsdr_rtl2832_write_reg(dev, page, reg, val) == 0) {
+        if (api.rtl2832Write(dev, (uint8_t) page, (uint16_t) reg, val) == 0) {
             return true;
         }
         if (attempt < 3) QThread::msleep(1u << attempt);
@@ -654,12 +749,12 @@ void RTLSDRThread::snrEstimate()
 
 
 // ---- auto gain -------------------------------------------------------------------------
-// A deterministic one-pass sweep of the LNA index 0..15, with the mixer and VGA held at fixed
-// low-noise trims. The LNA is the stage that sets the noise figure on the R820T (with an
-// external LNA in front it is the correction stage); the objective is the highest RMS level
-// that stays below the overload threshold, measured over a short settling window per step.
-// Running in the thread that owns the device handle means every register write is a real USB
-// control transfer: earlier runs issued them from the sample callback, where transfers fail.
+// Deterministic sweep of the gain stages, run in the thread that owns the device handle where
+// USB control transfers work. Stage 0 sweeps the LNA index 0..15 with fixed low-noise mixer/VGA
+// trims; on weak signals (e.g. ADS-B at 1090 MHz) that whole range can sit below the ADC floor,
+// so if the LNA ends at max and the level is still low, stage 1 raises the VGA and then stage 2
+// raises the mixer, keeping the LNA at its best index. Each stage measures averaged level and
+// clipping per step and picks the highest RMS that stays below the overload threshold.
 
 static const int kDeVgaTrim = 4;
 static const int kDeMixTrim = 3;
@@ -667,6 +762,7 @@ static const qint64 kDeSettleMs = 15;   // let the new gain reach the samples
 static const qint64 kDeMeasureMs = 25;  // average the level over this window
 static const float kDeClipLimitPct = 0.05f; // overloaded above this percentage of railed samples
 static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
+static const float kDeWeakLevelDb = -20.0f; // LNA maxed and still below this: also raise VGA/mixer
 
 // One write per register, from the block cached at the start of the sweep: the old code did a
 // read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
@@ -682,6 +778,59 @@ void RTLSDRThread::deApplyCandidate(const int *v)
     m_reg05.store(r05);
     m_reg07.store(r07);
     m_reg0c.store(r0c);
+}
+
+void RTLSDRThread::deApplyStageCandidate(int index)
+{
+    int v[3];
+    if (m_deStage == 0) {
+        v[0] = kDeVgaTrim; v[1] = kDeMixTrim; v[2] = index;
+    } else if (m_deStage == 1) {
+        v[0] = index; v[1] = kDeMixTrim; v[2] = m_deBest[2];
+    } else {
+        v[0] = m_deBest[0]; v[1] = index; v[2] = m_deBest[2];
+    }
+    deApplyCandidate(v);
+}
+
+void RTLSDRThread::deBeginStage(int stage)
+{
+    m_deStage = stage;
+    m_deStageA.store(stage);
+    for (int i = 0; i < kDeSteps; i++) {
+        m_deScore[i] = -1000.0f;
+        m_deValid[i] = false;
+    }
+
+    if (stage == 0) {
+        m_deStageStart = 0;
+        m_deStageEnd = kDeSteps - 1;
+        m_deBest[0] = kDeVgaTrim;
+        m_deBest[1] = kDeMixTrim;
+        m_deStageBest.store(-1);
+    } else if (stage == 1) {
+        // keep the stage-0 best as the baseline candidate at the starting trim
+        m_deStageStart = kDeVgaTrim + 1;
+        m_deStageEnd = kDeSteps - 1;
+        m_deScore[kDeVgaTrim] = m_deBestFit;
+        m_deValid[kDeVgaTrim] = true;
+        m_deStageBest.store(kDeVgaTrim);
+    } else {
+        m_deStageStart = kDeMixTrim + 1;
+        m_deStageEnd = kDeSteps - 1;
+        m_deScore[kDeMixTrim] = m_deBestFit;
+        m_deValid[kDeMixTrim] = true;
+        m_deStageBest.store(kDeMixTrim);
+    }
+
+    m_deTotal.store(m_deStageEnd - m_deStageStart + 1);
+    m_deProgress.store(0);
+    m_deIdx = m_deStageStart;
+    m_deAccum = 0.0f;
+    m_deMaxClip = 0.0f;
+    m_deSamples = 0;
+    deApplyStageCandidate(m_deIdx);
+    m_deClock.restart();
 }
 
 void RTLSDRThread::requestDeStart()
@@ -725,16 +874,11 @@ void RTLSDRThread::deStart()
         m_deBase0c = (uint8_t) (0x60 | (m_settings.m_vgaCode & 0x0f));
     }
 
-    // Software AGC drives the VGA from the VAGC pin and would cancel every LNA step during
+    // Software AGC drives the VGA from the VAGC pin and would cancel every gain step during
     // the sweep; pause it for the duration of the scan and resume it afterwards.
     m_deResumeSwAgc = m_swAgcActive.load();
     if (m_deResumeSwAgc) {
         swAgcStop(m_settings.m_vgaMode);
-    }
-
-    for (int i = 0; i < kDeSteps; i++) {
-        m_deScore[i] = -1000.0f;
-        m_deValid[i] = false;
     }
 
     const int curLna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f)
@@ -745,18 +889,12 @@ void RTLSDRThread::deStart()
     m_deBestIndex = -1;
     m_deBestFit = -1000.0f;
     m_deBestLna.store(-1);
-    m_deProgress.store(0);
-    m_deIdx = 0;
-    m_deAccum = 0.0f;
-    m_deMaxClip = 0.0f;
-    m_deSamples = 0;
+    m_deStageBest.store(-1);
     m_deStopRequested.store(false);
     m_deRan.store(false);
     m_deRunning.store(true);
 
-    const int v[3] = { kDeVgaTrim, kDeMixTrim, 0 };
-    deApplyCandidate(v);
-    m_deClock.restart();
+    deBeginStage(0);
     m_deTimer.start(10);
 }
 
@@ -793,22 +931,27 @@ void RTLSDRThread::deTick()
 
     m_deScore[i] = avgRms;
     m_deValid[i] = valid;
-    qDebug("RTLSDRThread::deTick LNA %d rms %.2f clip %.3f valid %d",
-           i, avgRms, m_deMaxClip, valid ? 1 : 0);
+    qDebug("RTLSDRThread::deTick stage %d index %d rms %.2f clip %.3f valid %d",
+           m_deStage, i, avgRms, m_deMaxClip, valid ? 1 : 0);
 
     if (valid && avgRms > m_deBestFit) {
         m_deBestFit = avgRms;
+        m_deStageBest.store(i);
         m_deBestIndex = i;
-        m_deBest[0] = kDeVgaTrim;
-        m_deBest[1] = kDeMixTrim;
-        m_deBest[2] = i;
-        m_deBestLna.store(i);
+        if (m_deStage == 0) {
+            m_deBest[2] = i;
+            m_deBestLna.store(i);
+        } else if (m_deStage == 1) {
+            m_deBest[0] = i;
+        } else {
+            m_deBest[1] = i;
+        }
     }
 
-    m_deProgress.store(i + 1);
+    m_deProgress.store(i - m_deStageStart + 1);
     m_deIdx = i + 1;
 
-    if (m_deIdx >= kDeSteps) {
+    if (m_deIdx > m_deStageEnd) {
         deFinalize();
         return;
     }
@@ -816,47 +959,77 @@ void RTLSDRThread::deTick()
     m_deAccum = 0.0f;
     m_deMaxClip = 0.0f;
     m_deSamples = 0;
-    const int v[3] = { kDeVgaTrim, kDeMixTrim, m_deIdx };
-    deApplyCandidate(v);
+    deApplyStageCandidate(m_deIdx);
     m_deClock.restart();
 }
 
 void RTLSDRThread::deFinalize()
 {
-    // If adjacent steps give the same measured level, prefer the lower gain: more headroom
-    // and no dithering between them from one run to the next.
+    const int rangeStart = m_deStage == 0 ? 0
+                         : (m_deStage == 1 ? kDeVgaTrim : kDeMixTrim);
     float best = -1000.0f;
-    for (int i = 0; i < kDeSteps; i++) {
+    for (int i = rangeStart; i <= m_deStageEnd; i++) {
         if (m_deValid[i] && m_deScore[i] > best) {
             best = m_deScore[i];
         }
     }
 
+    int pick = rangeStart;
     if (best > -1000.0f) {
-        for (int i = 0; i < kDeSteps; i++) {
+        // If adjacent steps give the same measured level, prefer the lower gain: more headroom
+        // and no dithering between them from one run to the next.
+        for (int i = rangeStart; i <= m_deStageEnd; i++) {
             if (m_deValid[i] && m_deScore[i] >= best - kDeTieDb) {
-                m_deBestIndex = i;
-                m_deBest[0] = kDeVgaTrim;
-                m_deBest[1] = kDeMixTrim;
-                m_deBest[2] = i;
-                m_deBestFit = m_deScore[i];
-                m_deBestLna.store(i);
+                pick = i;
                 break;
             }
         }
+        m_deBestFit = m_deScore[pick];
     } else {
-        // Everything clipped (very strong input): use the lowest LNA gain.
-        m_deBestIndex = 0;
-        m_deBest[0] = kDeVgaTrim;
-        m_deBest[1] = kDeMixTrim;
-        m_deBest[2] = 0;
-        m_deBestFit = m_deScore[0];
-        m_deBestLna.store(0);
+        m_deBestFit = m_deScore[rangeStart];
     }
 
-    m_deProgress.store(kDeSteps);
-    qDebug("RTLSDRThread::deFinalize best LNA %d rms %.2f",
-           m_deBestIndex, (double) m_deBestFit);
+    if (m_deStage == 0) {
+        m_deBest[2] = pick;
+        m_deBest[0] = kDeVgaTrim;
+        m_deBest[1] = kDeMixTrim;
+        m_deBestLna.store(pick);
+        m_deBestIndex = pick;
+    } else if (m_deStage == 1) {
+        m_deBest[0] = pick;
+        m_deBestIndex = pick;
+    } else {
+        m_deBest[1] = pick;
+        m_deBestIndex = pick;
+    }
+    m_deStageBest.store(pick);
+    m_deProgress.store(m_deStageEnd - m_deStageStart + 1);
+    qDebug("RTLSDRThread::deFinalize stage %d pick %d rms %.2f best (%d,%d,%d)",
+           m_deStage, pick, (double) m_deBestFit,
+           m_deBest[0], m_deBest[1], m_deBest[2]);
+
+    if (m_deStage == 0 && m_deBestFit < kDeWeakLevelDb) {
+        // If even the highest LNA step gave no measurable change, the whole sweep sat at the
+        // ADC floor (ADS-B with the tracking filter in path at 1090 MHz): start from max LNA.
+        float lo = 1000.0f, hi = -1000.0f;
+        for (int i = 0; i < kDeSteps; i++) {
+            if (m_deValid[i]) {
+                if (m_deScore[i] < lo) lo = m_deScore[i];
+                if (m_deScore[i] > hi) hi = m_deScore[i];
+            }
+        }
+        if ((hi - lo) < 1.0f && m_deBest[2] != (kDeSteps - 1)) {
+            m_deBest[2] = kDeSteps - 1;
+            m_deBestLna.store(m_deBest[2]);
+        }
+        deBeginStage(1);
+        return;
+    }
+    if (m_deStage == 1 && m_deBest[0] == (kDeSteps - 1) && m_deBestFit < kDeWeakLevelDb) {
+        deBeginStage(2);
+        return;
+    }
+
     deStop(true);
 }
 

@@ -1202,7 +1202,7 @@ void RTLSDRGui::setupRegisterPanel()
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedWidth(24);
-    m_autoButton->setToolTip(tr("Auto gain: scans LNA gain for the highest level below clipping. Press again to stop."));
+    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. Press again to stop."));
     grid->addWidget(m_autoButton, row, 2);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
@@ -1455,10 +1455,12 @@ void RTLSDRGui::updateRegisterReadback()
         if (m_rbTotal) {
             const int done = m_sampleSource->getDeProgress();
             const int total = m_sampleSource->getDeTotal();
-            const int best = m_sampleSource->getDeBestLna();
+            const int stage = m_sampleSource->getDeStage();
+            const int best = m_sampleSource->getDeStageBest();
+            const QString label = stage == 1 ? tr("VGA") : (stage == 2 ? tr("MIX") : tr("LNA"));
             m_rbTotal->setText(best >= 0
-                ? tr("scan %1/%2 best L%3").arg(done).arg(total).arg(best)
-                : tr("scan %1/%2").arg(done).arg(total));
+                ? tr("%1 %2/%3 best %4").arg(label).arg(done).arg(total).arg(best)
+                : tr("%1 %2/%3").arg(label).arg(done).arg(total));
         }
     }
 
@@ -1598,7 +1600,7 @@ void RTLSDRGui::autoGainStart()
         m_sampleSource->requestDeStart();
         // answer the press immediately; the progress timer reports each candidate
         if (m_autoButton) { m_autoButton->setText(tr("...")); }
-        if (m_rbTotal)   { m_rbTotal->setText(tr("scan 0/%1").arg(m_sampleSource->getDeTotal())); }
+        if (m_rbTotal)   { m_rbTotal->setText(tr("LNA 0/%1").arg(m_sampleSource->getDeTotal())); }
         m_autoTimer.start();
     }
 }
