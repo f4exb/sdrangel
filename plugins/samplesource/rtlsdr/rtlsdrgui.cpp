@@ -661,6 +661,11 @@ void RTLSDRGui::on_agc_stateChanged(int state)
     }
     m_settingsKeys.append("lnaGainMode");
     m_settingsKeys.append("mixGainMode");
+    if (on && m_settings.m_swAgc) {
+        m_settings.m_swAgc = false;
+        if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+        m_settingsKeys.append("swAgc");
+    }
     sendSettings();
 }
 
@@ -930,7 +935,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("agc");
         sendSettings();
     });
-    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
+    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off; turns Software AGC off."));
     root->addWidget(wideTop);
     m_wideWidgets << wideTop;
 
@@ -965,7 +970,7 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(new QLabel(tr("Software AGC"), feBox), 1, 0);
     m_cSwAgc = new QCheckBox(feBox);
     m_cSwAgc->setChecked(m_settings.m_swAgc);
-    m_cSwAgc->setToolTip(tr("Plugin AGC: drives the IF_AGC pin to hold RMS at -15 dBFS; backs off on clipping."));
+    m_cSwAgc->setToolTip(tr("Plugin AGC: drives the IF_AGC pin to hold RMS at -15 dBFS; puts LNA/MIX AGC in manual while on."));
     feGrid->addWidget(m_cSwAgc, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
@@ -975,7 +980,19 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_swAgc = (state == Qt::Checked);
-        m_settingsKeys.append("swAgc"); sendSettings();
+        m_settingsKeys.append("swAgc");
+        if (m_settings.m_swAgc) {
+            // Software AGC owns the level control: put the tuner's own LNA/MIX AGC loops in
+            // manual so the two loops do not hunt against each other (4 Hz pumping).
+            m_settings.m_lnaGainMode = true;
+            m_settings.m_mixGainMode = false;
+            if (m_cLnaMode) { const QSignalBlocker b(m_cLnaMode); m_cLnaMode->setChecked(false); }
+            if (m_cMixMode) { const QSignalBlocker b(m_cMixMode); m_cMixMode->setChecked(false); }
+            if (ui->agc) { const QSignalBlocker b(ui->agc); ui->agc->setChecked(false); }
+            m_settingsKeys.append("lnaGainMode");
+            m_settingsKeys.append("mixGainMode");
+        }
+        sendSettings();
     });
 
     root->addWidget(feBox);
@@ -1047,6 +1064,11 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
+        if (state == Qt::Checked && m_settings.m_swAgc) {
+            m_settings.m_swAgc = false;
+            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+            m_settingsKeys.append("swAgc");
+        }
         m_regEditHold.restart(); m_settingsKeys.append("lnaGainMode"); sendSettings();
     });
 
@@ -1067,6 +1089,11 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_mixGainMode = (state == Qt::Checked);
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
+        if (state == Qt::Checked && m_settings.m_swAgc) {
+            m_settings.m_swAgc = false;
+            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+            m_settingsKeys.append("swAgc");
+        }
         m_regEditHold.restart(); m_settingsKeys.append("mixGainMode"); sendSettings();
     });
 

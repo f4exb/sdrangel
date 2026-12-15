@@ -1008,6 +1008,10 @@ bool RTLSDRThread::swAgcApplyValue(int val)
 void RTLSDRThread::swAgcStart()
 {
     // The loop owns the IF VGA: R820T R0C[4]=1 (VGA from the VAGC pin) and IF_AGC_MAN=1.
+    // The tuner's own LNA/MIX AGC loops are put in manual: with both active on a strong
+    // signal they fight the software loop (4 Hz pumping).
+    r82xx_write_field(m_dev, 0x05, 0x10, 0x10);
+    r82xx_write_field(m_dev, 0x07, 0x00, 0x10);
     r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
     m_swAgcValue.store(-8192);          // start at the bottom, climb to the target
     m_swAgcApplied.store(-99999);       // forces the first apply
