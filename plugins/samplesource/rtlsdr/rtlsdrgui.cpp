@@ -900,7 +900,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_levelText = new QLabel(QStringLiteral("---"), wideTop);
     m_levelText->setFont(QFont(QStringLiteral("Liberation Mono"), 10));
     m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
-    wideTopGrid->addWidget(m_levelText, 0, 0, 1, 2);
+    wideTopGrid->addWidget(m_levelText, 0, 0);
     // View toggle at the end of the last (replay) row, after the save icon: off = Normal
     // (stock UI), on = Wide (all added controls). A tooltip explains it.
     m_wideToggle = new QToolButton(host);
@@ -922,7 +922,8 @@ void RTLSDRGui::setupRegisterPanel()
 
     m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), wideTop);
     m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
-    wideTopGrid->addWidget(m_cAgcExt, 1, 1, Qt::AlignRight);
+    // Share the level readout's row instead of sitting alone on a row of its own.
+    wideTopGrid->addWidget(m_cAgcExt, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
     wideTopGrid->setColumnStretch(0, 1);
     wideTopGrid->setColumnStretch(1, 0);
     connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
