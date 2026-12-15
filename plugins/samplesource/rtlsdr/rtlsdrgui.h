@@ -88,6 +88,7 @@ private:
     QLabel *m_rbLnaVthLow = nullptr;
     QLabel *m_rbMixVth = nullptr;
     QLabel *m_rbMixVthLow = nullptr;
+    QLabel *m_rbIfBw = nullptr;
     QLabel *m_rbTotal = nullptr;
     QLabel *m_rbRfFilt = nullptr;
     QCheckBox *m_cSwAgc = nullptr;

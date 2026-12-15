@@ -1107,6 +1107,17 @@ void RTLSDRGui::setupRegisterPanel()
         m_regEditHold.restart(); m_settingsKeys.append("vgaMode"); sendSettings();
     });
 
+    // Actual R820T IF filter bandwidth decoded from registers 0x0A/0x0B; the RF bandwidth
+    // dial above only sends a request and the driver quantises it to these filter settings.
+    bucket = nullptr;
+    name(tr("IF filter BW"));
+    m_rbIfBw = new QLabel(QStringLiteral("--"), box);
+    m_rbIfBw->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbIfBw->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_rbIfBw->setToolTip(tr("Actual R820T IF low-pass + high-pass bandwidth decoded from registers 0x0A/0x0B. The RF bandwidth control is the requested value and the driver quantises it."));
+    grid->addWidget(m_rbIfBw, row, 1);
+    row++;
+
     // All: detector thresholds, only meaningful while a chip AGC loop is enabled
     bucket = nullptr;
 
@@ -1591,6 +1602,15 @@ void RTLSDRGui::updateRegisterReadback()
     if (r0e >= 0) {
         m_rbMixVth->setText(QString::number((r0e >> 4) & 0x0f));
         m_rbMixVthLow->setText(QString::number(r0e & 0x0f));
+    }
+    if (m_rbIfBw) {
+        const int bw = m_sampleSource->getIfBandwidthHz();
+        if (bw > 0) {
+            m_rbIfBw->setText(bw >= 1000000 ? tr("%1 MHz").arg(bw / 1e6, 0, 'f', 2)
+                                            : tr("%1 kHz").arg(bw / 1000));
+        } else {
+            m_rbIfBw->setText(QStringLiteral("--"));
+        }
     }
 
     // Software AGC checkbox follows the settings (preset load, API change), not the chip.
