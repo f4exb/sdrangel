@@ -9,7 +9,14 @@ if(NOT SOAPYSDR_FOUND)
     set(${VERSION} "${CMAKE_MATCH_1}" PARENT_SCOPE)
   endfunction(_SOAPY_SDR_GET_ABI_VERSION)
 
-  pkg_search_module (SOAPYSDR SoapySDR>=0.4.0)
+  if (DEFINED SOAPYSDR_DIR)
+    # A staged SoapySDR.pc reports the install prefix instead of the staged path and
+    # its results are cache variables, which would hide the search below, so an
+    # explicit SOAPYSDR_DIR takes precedence over pkg-config.
+    set (SOAPYSDR_FOUND FALSE)
+  else (DEFINED SOAPYSDR_DIR)
+    pkg_search_module (SOAPYSDR SoapySDR>=0.4.0)
+  endif (DEFINED SOAPYSDR_DIR)
 
   if(NOT SOAPYSDR_FOUND OR (DEFINED SOAPYSDR_DIR))
 
