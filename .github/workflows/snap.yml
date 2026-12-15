@@ -19,9 +19,9 @@ jobs:
           - arch: amd64
             runner: ubuntu-latest
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -38,7 +38,7 @@ jobs:
         with:
           snapcraft-args: pack --build-for=${{ matrix.arch }}
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sdrangel-${{ steps.get_version.outputs.version }}-${{ matrix.arch }}.snap
           path: ${{ steps.build.outputs.snap }}
@@ -55,10 +55,10 @@ jobs:
     needs: build_snap
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*.snap
