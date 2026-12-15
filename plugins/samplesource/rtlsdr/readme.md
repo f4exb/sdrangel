@@ -108,6 +108,24 @@ This controls the tuner filter bandwidth and can be varied from 350 kHz to 8 MHz
 
 The slider sets RF gain in dB. The values are defined in the RTLSDR device and generally are: 0.0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7, 16.6, 19.7, 20.7, 22.9, 25.4, 28.0, 29.7, 32.8, 33.8, 36.4, 37.2, 38.6, 40.2, 42.1, 43.4, 43.9, 44.5, 48.0, 49.6
 
+In terms of the R820T/R828D register model this sets the LNA and mixer gain indices (manual mode) with the IF VGA fixed at code 8 (16.3 dB).
+
 <h3>14: Automatic Gain Control (AGC)</h3>
 
-The AGC checkbox can be used to switch on or off the RTL2838 AGC. This is independent of the gain setting as this AGC acts after the gain block.
+The AGC checkbox switches the tuner's two hardware AGC loops together: LNA AGC (R05[4]=0) and MIX AGC (R07[4]=1). It does not control the RTL2832U +18 dB digital gain or Software AGC, which are separate.
+
+<h2>Wide view</h2>
+
+A small **W** toggle at the end of the replay row shows or hides the Wide controls in the same window. Normal view is the stock panel above; Wide adds, below the stock controls:
+
+- Level readout of the device samples (peak, RMS in dBFS, clip percentage).
+- **RTL2832U +18 dB**: the fixed +18 dB digital gain after the FIR (page 0 0x19 bit 5). This is what the old AGC checkbox actually controlled; it is not an AGC loop.
+- **RF filter bypass**: R26[7:6] RFMUX. Checked bypasses the tracking filter, unchecked puts it in the signal path, for the current band.
+- **Software AGC**: measures the samples and drives the RTL2832U IF_AGC manual value (page 1 0x0C/0x0D) into the R820T VAGC pin, targeting -15 dBFS RMS and backing off on clipping.
+- **R82xx tuner fields**: LNA gain/AGC, MIX gain/AGC, VGA code/pin, AGC detector thresholds, total gain of the manual stages, and an auto-gain search button. Each control writes only its own register bits and shows the value read back from the chip.
+
+The window width is resizable so the sliders get room; height fits the visible controls and does not change while dragging the width.
+
+<h2>Build dependency</h2>
+
+The register controls and Software AGC use raw R820T/R828D and RTL2832U register access exported by librtlsdr: `rtlsdr_r82xx_read_reg`, `rtlsdr_r82xx_write_reg`, `rtlsdr_r82xx_read_block`, `rtlsdr_r82xx_write_reg_forced`, `rtlsdr_rtl2832_read_reg` and `rtlsdr_rtl2832_write_reg`. Build against a librtlsdr that provides these symbols.
