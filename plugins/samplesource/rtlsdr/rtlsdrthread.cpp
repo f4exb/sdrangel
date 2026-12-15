@@ -1580,7 +1580,10 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         deStop(true);
     }
 
-    if (rawOk && (chipTouched || force)) {
+    if (rawOk && (chipTouched || force
+        || settingsKeys.contains("rfBandwidth")
+        || settingsKeys.contains("centerFrequency")
+        || settingsKeys.contains("devSampleRate"))) {
         readChipRegisters();
     }
     if (rawOk) {
