@@ -98,6 +98,7 @@ private:
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;
     QWidget *m_regPanel = nullptr;
+    QWidget *m_normalSpacer = nullptr;
     QToolButton *m_wideToggle = nullptr;
     int m_appliedShowLevel = -1;
     // set when the user moves a register control; the chip readback stops adopting chip values

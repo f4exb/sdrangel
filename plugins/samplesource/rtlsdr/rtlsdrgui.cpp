@@ -1187,6 +1187,12 @@ void RTLSDRGui::setupRegisterPanel()
     m_regPanel = panel;
     root->addWidget(scroll);
     m_wideWidgets.append(scroll);
+
+    // Absorbs the unused height in Normal so the stock rows stay compact at the top while the
+    // window keeps the same width and height in both views (the W button never moves).
+    m_normalSpacer = new QWidget(host);
+    m_normalSpacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    root->addWidget(m_normalSpacer);
 }
 
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
@@ -1200,6 +1206,9 @@ void RTLSDRGui::applyShowControls()
     for (int i = 0; i < m_wideWidgets.size(); i++) {
         if (m_wideWidgets[i]) m_wideWidgets[i]->setVisible(showWide);
     }
+    if (m_normalSpacer) {
+        m_normalSpacer->setVisible(!showWide);
+    }
 
     if (level == m_appliedShowLevel) {
         return;
@@ -1209,23 +1218,18 @@ void RTLSDRGui::applyShowControls()
     QWidget *host = getContents();
     if (host)
     {
-        if (showWide)
+        if (showWide && m_regScroll)
         {
-            if (m_regScroll) {
-                m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-                m_regScroll->setMinimumHeight(140);
-                m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
-            }
-            host->setMinimumSize(400, 560);
-            host->setMaximumSize(420, 560);
+            m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+            m_regScroll->setMinimumHeight(140);
+            m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
         }
-        else
-        {
-            // Exact stock SDRangel RTL-SDR footprint
-            host->setMinimumSize(360, 240);
-            host->setMaximumSize(380, 240);
-            displayGains();
-        }
+
+        // One fixed footprint for both views: the window never changes width or height, so the
+        // W button stays at the same position whether Normal or Wide is selected.
+        host->setMinimumSize(360, 560);
+        host->setMaximumSize(360, 560);
+        displayGains();
         sizeToContents();
     }
 }
