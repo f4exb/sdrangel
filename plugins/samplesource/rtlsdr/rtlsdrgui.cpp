@@ -23,6 +23,7 @@
 #include <QDebug>
 #include <QGroupBox>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QSlider>
 #include <QCheckBox>
 #include <QLabel>
@@ -910,17 +911,6 @@ void RTLSDRGui::setupRegisterPanel()
 
     m_wideWidgets.clear();
 
-    // Wide-only rows: level readout and the truthful +18 dB control. Nothing
-    // here is in the stock layout: in Normal all of it is hidden and the original panel is
-    // exactly as SDRangel ships it; right-click the window to switch views.
-    QWidget *wideTop = new QWidget(host);
-    QGridLayout *wideTopGrid = new QGridLayout(wideTop);
-    wideTopGrid->setContentsMargins(0, 0, 0, 0);
-    wideTopGrid->setVerticalSpacing(2);
-    m_levelText = new QLabel(QStringLiteral("---"), wideTop);
-    m_levelText->setFont(QFont(QStringLiteral("Liberation Mono"), 10));
-    m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
-    wideTopGrid->addWidget(m_levelText, 0, 0);
     // View toggle at the end of the last (replay) row, after the save icon: off = Normal
     // (stock UI), on = Wide (all added controls). A tooltip explains it.
     m_wideToggle = new QToolButton(host);
@@ -940,21 +930,6 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
 
-    m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), wideTop);
-    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
-    // Share the level readout's row instead of sitting alone on a row of its own.
-    wideTopGrid->addWidget(m_cAgcExt, 0, 1, Qt::AlignRight | Qt::AlignVCenter);
-    wideTopGrid->setColumnStretch(0, 1);
-    wideTopGrid->setColumnStretch(1, 0);
-    connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
-        m_settings.m_agc = (state == Qt::Checked);
-        m_settingsKeys.append("agc");
-        sendSettings();
-    });
-    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
-    root->addWidget(wideTop);
-    m_wideWidgets << wideTop;
-
     // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
     // controls a listener actually touches; no box title, it would waste a whole line. ----
     QWidget *feBox = new QWidget(host);
@@ -966,12 +941,23 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->setColumnStretch(1, 1);
     feGrid->setColumnStretch(2, 0);
 
-    // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only
+    // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only. The
+    // RTL2832U +18 dB control shares this row.
     feGrid->addWidget(new QLabel(tr("RF filter bypass"), feBox), 0, 0);
-    m_cRfFilt = new QCheckBox(feBox);
+    QWidget *rfRow = new QWidget(feBox);
+    QHBoxLayout *rfRowLayout = new QHBoxLayout(rfRow);
+    rfRowLayout->setContentsMargins(0, 0, 0, 0);
+    rfRowLayout->setSpacing(6);
+    m_cRfFilt = new QCheckBox(rfRow);
     m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
     m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Write-only: shows what was written."));
-    feGrid->addWidget(m_cRfFilt, 0, 1);
+    rfRowLayout->addWidget(m_cRfFilt);
+    m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), rfRow);
+    m_cAgcExt->setChecked(m_settings.m_agc);
+    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
+    rfRowLayout->addWidget(m_cAgcExt);
+    rfRowLayout->addStretch(1);
+    feGrid->addWidget(rfRow, 0, 1);
     m_rbRfFilt = new QLabel(QStringLiteral("--"), feBox);
     m_rbRfFilt->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbRfFilt->setFixedWidth(84);
@@ -981,6 +967,12 @@ void RTLSDRGui::setupRegisterPanel()
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
         m_settingsKeys.append("rfFiltBypass"); sendSettings();
     });
+    connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_agc = (state == Qt::Checked);
+        m_settingsKeys.append("agc");
+        sendSettings();
+    });
+    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
 
     // Software AGC: the plugin's own loop measures the samples and drives the IF_AGC pin
     feGrid->addWidget(new QLabel(tr("Software AGC"), feBox), 1, 0);
@@ -1272,6 +1264,20 @@ void RTLSDRGui::setupRegisterPanel()
     m_regPanel = panel;
     root->addWidget(scroll);
     m_wideWidgets << scroll;
+
+    // Level readout: same font as the rest of the panel, on the line just above the stock
+    // bottom icon row (second to last line), with the full window width. It used to share the
+    // top row with a checkbox in a monospace font and was often too wide for its space.
+    QWidget *wideBottom = new QWidget(host);
+    QHBoxLayout *wideBottomLayout = new QHBoxLayout(wideBottom);
+    wideBottomLayout->setContentsMargins(2, 0, 2, 0);
+    wideBottomLayout->setSpacing(0);
+    m_levelText = new QLabel(QStringLiteral("---"), wideBottom);
+    m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
+    wideBottomLayout->addWidget(m_levelText);
+    wideBottomLayout->addStretch(1);
+    root->addWidget(wideBottom);
+    m_wideWidgets << wideBottom;
 }
 
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
