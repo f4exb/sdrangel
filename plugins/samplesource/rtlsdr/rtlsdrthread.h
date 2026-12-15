@@ -58,6 +58,10 @@ public:
     float latchedPeakDbfs() const { return m_latchedPeakDbfs.load(); }
     float latchedRmsDbfs() const { return m_latchedRmsDbfs.load(); }
     float latchedClipPercent() const { return m_latchedClipPercent.load(); }
+    // Level over the last complete 500 ms window, including every block in it.
+    float windowPeakDbfs() const { return m_windowPeakDbfs.load(); }
+    float windowRmsDbfs() const { return m_windowRmsDbfs.load(); }
+    float windowClipPercent() const { return m_windowClipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
     int firSumHalf() const { return m_firSumHalf.load(); }
     int appliedGain() const { return m_appliedGain.load(); }
@@ -129,6 +133,17 @@ private:
     float m_latchCurRmsDbfs{-120.0f};
     float m_latchCurClipPercent{0.0f};
     qint64 m_latchBytes{0};
+    // 500 ms window latched from every block. Published only when a window completes, so a
+    // channel polling this at a slower rate (for example the ADS-B slow auto gain) always
+    // receives a whole window and cannot miss a short pulse clip between live reads.
+    static const int kWindowMs = 500;
+    std::atomic<float> m_windowPeakDbfs{-120.0f};
+    std::atomic<float> m_windowRmsDbfs{-120.0f};
+    std::atomic<float> m_windowClipPercent{0.0f};
+    int m_windowBlockPeak{0};
+    double m_windowSumSq{0.0};
+    qint64 m_windowSamples{0};
+    qint64 m_windowClipped{0};
     std::atomic<int> m_appliedGain{0};
     // Live readback of the R82xx block, straight from the chip: reads always stream from
     // register 0, so one 16 byte transfer covers R00..R0F and every field below lives there.

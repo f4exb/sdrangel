@@ -728,6 +728,30 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
         m_latchedClipPercent.store(m_latchCurClipPercent);
     }
 
+    // 500 ms window over every block, published when the window completes. Peak takes the
+    // largest sample in the window, RMS is over the whole window and clip is the percentage of
+    // all window samples at a rail. A channel can poll this at any rate without missing a
+    // brief pulse: the completed window stays readable until the next one completes.
+    m_windowBlockPeak = std::max(m_windowBlockPeak, peak);
+    m_windowSumSq += sumSq;
+    m_windowSamples += len;
+    m_windowClipped += clipped;
+    const qint64 fastWindowBytes = 2LL * (qint64) rate * kWindowMs / 1000;
+    if (m_windowSamples >= fastWindowBytes)
+    {
+        const double winRms = m_windowSamples > 0 ? std::sqrt(m_windowSumSq / (double) m_windowSamples) : 0.0;
+        const float winPeakDb = m_windowBlockPeak > 0 ? 20.0f * std::log10((float) m_windowBlockPeak / 127.0f) : -120.0f;
+        const float winRmsDb = winRms > 0.0 ? 20.0f * std::log10((float) (winRms / 127.0)) : -120.0f;
+        const float winClipPct = 100.0f * (float) m_windowClipped / (float) m_windowSamples;
+        m_windowPeakDbfs.store(winPeakDb);
+        m_windowRmsDbfs.store(winRmsDb);
+        m_windowClipPercent.store(winClipPct);
+        m_windowBlockPeak = 0;
+        m_windowSumSq = 0.0;
+        m_windowSamples = 0;
+        m_windowClipped = 0;
+    }
+
     if (m_swAgcActive.load())
     {
         m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.8f * m_swAgcRmsSmooth + 0.2f * rmsDb;

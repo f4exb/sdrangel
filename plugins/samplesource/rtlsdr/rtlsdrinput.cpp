@@ -774,6 +774,21 @@ float RTLSDRInput::getLatchedClipPercent() const
     return m_rtlSDRThread ? m_rtlSDRThread->latchedClipPercent() : 0.0f;
 }
 
+float RTLSDRInput::getWindowPeakDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowPeakDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getWindowRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowRmsDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getWindowClipPercent() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowClipPercent() : 0.0f;
+}
+
 int RTLSDRInput::getAppliedGain() const
 {
     return m_rtlSDRThread ? m_rtlSDRThread->appliedGain() : 0;
@@ -1110,6 +1125,10 @@ void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& respons
     response.getRtlSdrReport()->setRmsTenthsDbfs((qint32) std::lround(getRmsDbfs() * 10.0f));
     response.getRtlSdrReport()->setClipHundredths((qint32) std::lround(getClipPercent() * 100.0f));
     response.getRtlSdrReport()->setSnrTenthsDb((qint32) std::lround(getSnrDb() * 10.0f));
+    response.getRtlSdrReport()->setRawRegisterAccess(hasRawRegisterAccess() ? 1 : 0);
+    response.getRtlSdrReport()->setWindowPeakTenthsDbfs((qint32) std::lround(getWindowPeakDbfs() * 10.0f));
+    response.getRtlSdrReport()->setWindowRmsTenthsDbfs((qint32) std::lround(getWindowRmsDbfs() * 10.0f));
+    response.getRtlSdrReport()->setWindowClipHundredths((qint32) std::lround(getWindowClipPercent() * 100.0f));
     response.getRtlSdrReport()->setReg01(getReg01());
     response.getRtlSdrReport()->setReg02(getReg02());
     response.getRtlSdrReport()->setReg03(getReg03());

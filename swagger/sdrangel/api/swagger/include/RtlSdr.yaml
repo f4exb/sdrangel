@@ -209,6 +209,18 @@ RtlSdrReport:
     clipHundredths:
       type: integer
       description: "Percentage of samples at a rail in the last block, in hundredths of a percent."
+    rawRegisterAccess:
+      type: integer
+      description: "1 if the loaded librtlsdr provides raw R82xx/RTL2832U register access; 0 with stock librtlsdr, where the raw-register controls are unavailable."
+    windowPeakTenthsDbfs:
+      type: integer
+      description: "Peak level over the last complete 500 ms window, in tenths of a dBFS. Published when the window completes and held until the next one completes."
+    windowRmsTenthsDbfs:
+      type: integer
+      description: "RMS level over the last complete 500 ms window, in tenths of a dBFS."
+    windowClipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail over the last complete 500 ms window, in hundredths of a percent."
     snrTenthsDb:
       type: integer
       description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."

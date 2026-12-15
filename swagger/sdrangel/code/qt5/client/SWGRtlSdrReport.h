@@ -59,6 +59,18 @@ public:
     qint32 getClipHundredths();
     void setClipHundredths(qint32 clip_hundredths);
 
+    qint32 getRawRegisterAccess();
+    void setRawRegisterAccess(qint32 raw_register_access);
+
+    qint32 getWindowPeakTenthsDbfs();
+    void setWindowPeakTenthsDbfs(qint32 window_peak_tenths_dbfs);
+
+    qint32 getWindowRmsTenthsDbfs();
+    void setWindowRmsTenthsDbfs(qint32 window_rms_tenths_dbfs);
+
+    qint32 getWindowClipHundredths();
+    void setWindowClipHundredths(qint32 window_clip_hundredths);
+
     qint32 getSnrTenthsDb();
     void setSnrTenthsDb(qint32 snr_tenths_db);
 
@@ -127,6 +139,18 @@ private:
 
     qint32 clip_hundredths;
     bool m_clip_hundredths_isSet;
+
+    qint32 raw_register_access;
+    bool m_raw_register_access_isSet;
+
+    qint32 window_peak_tenths_dbfs;
+    bool m_window_peak_tenths_dbfs_isSet;
+
+    qint32 window_rms_tenths_dbfs;
+    bool m_window_rms_tenths_dbfs_isSet;
+
+    qint32 window_clip_hundredths;
+    bool m_window_clip_hundredths_isSet;
 
     qint32 snr_tenths_db;
     bool m_snr_tenths_db_isSet;

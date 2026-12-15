@@ -38,6 +38,14 @@ SWGRtlSdrReport::SWGRtlSdrReport() {
     m_rms_tenths_dbfs_isSet = false;
     clip_hundredths = 0;
     m_clip_hundredths_isSet = false;
+    raw_register_access = 0;
+    m_raw_register_access_isSet = false;
+    window_peak_tenths_dbfs = 0;
+    m_window_peak_tenths_dbfs_isSet = false;
+    window_rms_tenths_dbfs = 0;
+    m_window_rms_tenths_dbfs_isSet = false;
+    window_clip_hundredths = 0;
+    m_window_clip_hundredths_isSet = false;
     snr_tenths_db = 0;
     m_snr_tenths_db_isSet = false;
     reg01 = 0;
@@ -121,6 +129,10 @@ SWGRtlSdrReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&peak_tenths_dbfs, pJson["peakTenthsDbfs"], "qint32", "");
     ::SWGSDRangel::setValue(&rms_tenths_dbfs, pJson["rmsTenthsDbfs"], "qint32", "");
     ::SWGSDRangel::setValue(&clip_hundredths, pJson["clipHundredths"], "qint32", "");
+    ::SWGSDRangel::setValue(&raw_register_access, pJson["rawRegisterAccess"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_peak_tenths_dbfs, pJson["windowPeakTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_rms_tenths_dbfs, pJson["windowRmsTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_clip_hundredths, pJson["windowClipHundredths"], "qint32", "");
     ::SWGSDRangel::setValue(&snr_tenths_db, pJson["snrTenthsDb"], "qint32", "");
     ::SWGSDRangel::setValue(&reg01, pJson["reg01"], "qint32", "");
     ::SWGSDRangel::setValue(&reg02, pJson["reg02"], "qint32", "");
@@ -171,6 +183,18 @@ SWGRtlSdrReport::asJsonObject() {
     }
     if(m_clip_hundredths_isSet){
         obj->insert("clipHundredths", QJsonValue(clip_hundredths));
+    }
+    if(m_raw_register_access_isSet){
+        obj->insert("rawRegisterAccess", QJsonValue(raw_register_access));
+    }
+    if(m_window_peak_tenths_dbfs_isSet){
+        obj->insert("windowPeakTenthsDbfs", QJsonValue(window_peak_tenths_dbfs));
+    }
+    if(m_window_rms_tenths_dbfs_isSet){
+        obj->insert("windowRmsTenthsDbfs", QJsonValue(window_rms_tenths_dbfs));
+    }
+    if(m_window_clip_hundredths_isSet){
+        obj->insert("windowClipHundredths", QJsonValue(window_clip_hundredths));
     }
     if(m_snr_tenths_db_isSet){
         obj->insert("snrTenthsDb", QJsonValue(snr_tenths_db));
@@ -281,6 +305,46 @@ void
 SWGRtlSdrReport::setClipHundredths(qint32 clip_hundredths) {
     this->clip_hundredths = clip_hundredths;
     this->m_clip_hundredths_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getRawRegisterAccess() {
+    return raw_register_access;
+}
+void
+SWGRtlSdrReport::setRawRegisterAccess(qint32 raw_register_access) {
+    this->raw_register_access = raw_register_access;
+    this->m_raw_register_access_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowPeakTenthsDbfs() {
+    return window_peak_tenths_dbfs;
+}
+void
+SWGRtlSdrReport::setWindowPeakTenthsDbfs(qint32 window_peak_tenths_dbfs) {
+    this->window_peak_tenths_dbfs = window_peak_tenths_dbfs;
+    this->m_window_peak_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowRmsTenthsDbfs() {
+    return window_rms_tenths_dbfs;
+}
+void
+SWGRtlSdrReport::setWindowRmsTenthsDbfs(qint32 window_rms_tenths_dbfs) {
+    this->window_rms_tenths_dbfs = window_rms_tenths_dbfs;
+    this->m_window_rms_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowClipHundredths() {
+    return window_clip_hundredths;
+}
+void
+SWGRtlSdrReport::setWindowClipHundredths(qint32 window_clip_hundredths) {
+    this->window_clip_hundredths = window_clip_hundredths;
+    this->m_window_clip_hundredths_isSet = true;
 }
 
 qint32
@@ -491,6 +555,18 @@ SWGRtlSdrReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_clip_hundredths_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_raw_register_access_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_peak_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_rms_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_clip_hundredths_isSet){
             isObjectUpdated = true; break;
         }
         if(m_snr_tenths_db_isSet){
