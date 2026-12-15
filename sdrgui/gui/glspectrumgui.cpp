@@ -116,6 +116,19 @@ GLSpectrumGUI::GLSpectrumGUI(QWidget* parent) :
 
     connect(ui->mathAvgCount->lineEdit(), &QLineEdit::editingFinished, this, &GLSpectrumGUI::on_mathAvgCount_editingFinished);
 
+    // QComboBox only commits currentIndex on Enter/space/click. Apply highlighted changes
+    // immediately (and keep currentIndex in step) so arrowing or hovering through the open
+    // list updates the spectrum live.
+    auto connectLiveCombo = [this](QComboBox *combo) {
+        connect(combo, QOverload<int>::of(&QComboBox::highlighted), this, [combo](int index) {
+            if (combo->currentIndex() != index) {
+                combo->setCurrentIndex(index);
+            }
+        });
+    };
+    connectLiveCombo(ui->fftSize);
+    connectLiveCombo(ui->averaging);
+
     DialPopup::addPopupsToChildDials(this);
 
     displaySettings();
