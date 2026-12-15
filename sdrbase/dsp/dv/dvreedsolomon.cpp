@@ -207,6 +207,9 @@ int DVReedSolomon::decodeGeneric(const DVGaloisField& field, uint8_t *symbols, i
     for (int i = 0; i < nbSyndromes; i++)
     {
         for (int j = 0; (j <= nbErasures) && (i + j < nbSyndromes); j++) {
+            if (i + j + 1 > 2 * maxT) {
+                return -1;
+            }
             Xi[i + j + 1] ^= field.mul(S[i + 1], gamma[j]);
         }
     }
