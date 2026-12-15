@@ -960,8 +960,8 @@ void RTLSDRGui::setupRegisterPanel()
     m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), rfRow);
     m_cAgcExt->setChecked(m_settings.m_agc);
     m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
-    rfRowLayout->addWidget(m_cAgcExt);
     rfRowLayout->addStretch(1);
+    rfRowLayout->addWidget(m_cAgcExt);
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
