@@ -61,7 +61,9 @@ public:
     int deResultMix() const { return m_deResMix.load(); }
     int deResultLna() const { return m_deResLna.load(); }
     int deProgress() const { return m_deProgress.load(); }
-    int deTotal() const { return kDeSteps; }
+    int deTotal() const { return m_deTotal.load(); }
+    int deStage() const { return m_deStageA.load(); }
+    int deStageBest() const { return m_deStageBest.load(); }
     int deBestLna() const { return m_deBestLna.load(); }
     void clearDeResult() { m_deRan.store(false); }
     int reg01() const { return m_reg01.load(); }
@@ -126,7 +128,13 @@ private:
     std::atomic<int> m_deResMix{-1};
     std::atomic<int> m_deResLna{-1};
     std::atomic<int> m_deProgress{0};
+    std::atomic<int> m_deTotal{kDeSteps};
+    std::atomic<int> m_deStageA{0};
+    std::atomic<int> m_deStageBest{-1};
     std::atomic<int> m_deBestLna{-1};
+    int    m_deStage{0};        // 0 = LNA, 1 = VGA, 2 = mixer
+    int    m_deStageStart{0};
+    int    m_deStageEnd{kDeSteps - 1};
     int    m_deIdx{0};
     float  m_deAccum{0.0f};
     float  m_deMaxClip{0.0f};
@@ -148,6 +156,8 @@ private:
     void deStop(bool restore);
     void deTick();
     void deFinalize();
+    void deBeginStage(int stage);
+    void deApplyStageCandidate(int index);
     void deApplyCandidate(const int *v);
     void swAgcStart();
     void swAgcStop(bool vgaMode);

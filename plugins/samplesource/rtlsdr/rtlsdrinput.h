@@ -53,6 +53,8 @@ public:
     int deResultLna() const;
     int getDeProgress() const;
     int getDeTotal() const;
+    int getDeStage() const;
+    int getDeStageBest() const;
     int getDeBestLna() const;
     void clearDeResult();
     int getReg01() const;
