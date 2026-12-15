@@ -1274,15 +1274,32 @@ void RTLSDRGui::setupRegisterPanel()
     // bottom icon row (second to last line), with the full window width. It used to share the
     // top row with a checkbox in a monospace font and was often too wide for its space.
     QWidget *wideBottom = new QWidget(host);
-    QHBoxLayout *wideBottomLayout = new QHBoxLayout(wideBottom);
+    QVBoxLayout *wideBottomLayout = new QVBoxLayout(wideBottom);
     wideBottomLayout->setContentsMargins(2, 0, 2, 0);
-    wideBottomLayout->setSpacing(0);
+    wideBottomLayout->setSpacing(2);
+    m_rawNotice = new QLabel(
+        tr("librtlsdr has no raw register access: added controls disabled; stock Gain and AGC use the standard API."),
+        wideBottom);
+    m_rawNotice->setWordWrap(true);
+    m_rawNotice->setStyleSheet(QStringLiteral("QLabel { color: rgb(255,180,60); }"));
+    m_rawNotice->setVisible(false);
+    wideBottomLayout->addWidget(m_rawNotice);
     m_levelText = new QLabel(QStringLiteral("---"), wideBottom);
     m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
     wideBottomLayout->addWidget(m_levelText);
-    wideBottomLayout->addStretch(1);
     root->addWidget(wideBottom);
     m_wideWidgets << wideBottom;
+
+    // Stock librtlsdr lacks the raw R82xx/RTL2832U exports. The standard tuning path and the
+    // stock Normal gain/AGC controls still work through the driver API (see rtlsdrthread.cpp),
+    // but the added register controls would only be silent no-ops, so disable them clearly.
+    m_rawAccess = m_sampleSource && m_sampleSource->hasRawRegisterAccess();
+    if (!m_rawAccess) {
+        if (box) box->setEnabled(false);
+        if (m_cRfFilt) m_cRfFilt->setEnabled(false);
+        if (m_cSwAgc) m_cSwAgc->setEnabled(false);
+        if (m_rawNotice) m_rawNotice->setVisible(true);
+    }
 }
 
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
@@ -1600,6 +1617,10 @@ void RTLSDRGui::updateRegisterReadback()
 
 void RTLSDRGui::autoGainStart()
 {
+    if (!m_rawAccess) {
+        if (m_rbTotal) m_rbTotal->setText(tr("librtlsdr: no register access"));
+        return;
+    }
     // Call the device directly: this action is not a setting, and sending it through the
     // settings queue was where the request kept getting lost. A second press stops the run and
     // keeps the best candidate measured so far, instead of restarting it and losing progress.

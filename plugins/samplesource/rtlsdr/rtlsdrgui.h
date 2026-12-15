@@ -95,6 +95,8 @@ private:
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
     QLabel *m_levelText = nullptr;
+    QLabel *m_rawNotice = nullptr;
+    bool m_rawAccess = true;
     QCheckBox *m_cAgcExt = nullptr;
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;

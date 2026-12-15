@@ -32,6 +32,10 @@
 #include "rtlsdrsettings.h"
 #include "rtlsdrfields.h"
 
+// True when all raw R82xx/RTL2832U register access exports are present in the loaded
+// librtlsdr; false with a stock librtlsdr (the plugin then falls back to the standard API).
+bool rtlsdrRawRegisterAccessAvailable();
+
 #include "dsp/replaybuffer.h"
 #include "dsp/samplesinkfifo.h"
 #include "dsp/decimatorsu.h"
