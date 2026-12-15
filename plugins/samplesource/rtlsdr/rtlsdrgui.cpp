@@ -1414,7 +1414,12 @@ void RTLSDRGui::updateRegisterReadback()
             m_sVgaCode->setValue(idx);
             m_cVgaMode->setChecked(pin);
             m_settings.m_vgaCode = idx;
-            m_settings.m_vgaMode = pin;
+            // While Software AGC is on it forces the VGA pin mode on; do not adopt that
+            // forced state as the user's manual vgaMode setting, or turning Software AGC
+            // off would leave the pin on and override the manual VGA code.
+            if (!m_settings.m_swAgc) {
+                m_settings.m_vgaMode = pin;
+            }
         }
         if (followChip) m_lastR0c = r0c;
     }
@@ -1607,8 +1612,13 @@ void RTLSDRGui::autoGainStart()
         if (m_settings.m_swAgc) {
             m_settings.m_swAgc = false;
             if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+            // Software AGC forced the VGA pin on; return the VGA to code mode in the same
+            // update so swAgcStop does not re-enable the pin and race the sweep.
+            m_settings.m_vgaMode = false;
+            if (m_cVgaMode) { const QSignalBlocker b(m_cVgaMode); m_cVgaMode->setChecked(false); }
             m_settingsKeys.append("swAgc");
-            sendSettings();
+            m_settingsKeys.append("vgaMode");
+            updateHardware();
         }
         m_deRequested = true;
         m_autoClock.restart();
