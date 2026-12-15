@@ -51,6 +51,9 @@ public:
     int deResultVga() const;
     int deResultMix() const;
     int deResultLna() const;
+    int getDeProgress() const;
+    int getDeTotal() const;
+    int getDeBestLna() const;
     void clearDeResult();
     int getReg01() const;
     int getReg02() const;

@@ -130,6 +130,26 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	connect(&m_swAgcTimer, &QTimer::timeout, this, &RTLSDRGui::updateSwAgcReadback);
 	m_levelTimer.start(500);
 	m_swAgcTimer.start(100);
+	// Progress polling while the auto-gain sweep is running: fast enough to show each step.
+	m_autoTimer.setTimerType(Qt::PreciseTimer);
+	m_autoTimer.setInterval(50);
+	connect(&m_autoTimer, &QTimer::timeout, this, [this]() {
+		if (!m_sampleSource) {
+			m_autoTimer.stop();
+			return;
+		}
+		updateRegisterReadback();
+		if (!m_sampleSource->isDeRunning() && !m_deRequested) {
+			m_autoTimer.stop();
+		} else if (m_deRequested && !m_sampleSource->isDeRunning()
+		           && !m_sampleSource->deRan() && m_autoClock.elapsed() > 2000) {
+			// The sweep never started (device stopped or no thread): give up quietly.
+			m_deRequested = false;
+			if (m_autoButton) { m_autoButton->setText(tr("A")); }
+			m_autoTimer.stop();
+			updateRegisterReadback();
+		}
+	});
 	updateStatus();
 
 	displaySettings();
@@ -1190,7 +1210,7 @@ void RTLSDRGui::setupRegisterPanel()
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedWidth(24);
-    m_autoButton->setToolTip(tr("Auto gain: searches LNA, mixer and VGA for the best SNR. Press again to stop."));
+    m_autoButton->setToolTip(tr("Auto gain: scans LNA gain for the highest level below clipping. Press again to stop."));
     grid->addWidget(m_autoButton, row, 2);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
@@ -1420,12 +1440,20 @@ void RTLSDRGui::updateRegisterReadback()
         if (followChip) m_lastR0e = r0e;
     }
 
-    // A search in progress says so, on the button and on the total line, so a press is answered
-    // at once and the run is visible while it works.
-    if (m_deRequested && m_sampleSource->isDeRunning())
+    // A search in progress reports every step on the total line (the button shows it can be
+    // stopped by pressing again).
+    const bool deRunning = m_deRequested && m_sampleSource->isDeRunning();
+    if (deRunning)
     {
         if (m_autoButton) { m_autoButton->setText(tr("...")); }
-        if (m_rbTotal)   { m_rbTotal->setText(tr("searching %1 dB").arg(m_sampleSource->getSnrDb(), 0, 'f', 1)); }
+        if (m_rbTotal) {
+            const int done = m_sampleSource->getDeProgress();
+            const int total = m_sampleSource->getDeTotal();
+            const int best = m_sampleSource->getDeBestLna();
+            m_rbTotal->setText(best >= 0
+                ? tr("scan %1/%2 best L%3").arg(done).arg(total).arg(best)
+                : tr("scan %1/%2").arg(done).arg(total));
+        }
     }
 
     // When it ends, adopt the value the thread published - not whatever the registers happen to
@@ -1446,26 +1474,32 @@ void RTLSDRGui::updateRegisterReadback()
             m_settings.m_lnaGainMode = true;
             m_settings.m_mixGain = resMix;
             m_settings.m_mixGainMode = false;
-            m_settings.m_vgaCode = resVga;
-            m_settings.m_vgaMode = false;
 
             m_sLnaGain->setValue(resLna);
             m_sMixGain->setValue(resMix);
-            m_sVgaCode->setValue(resVga);
             m_cLnaMode->setChecked(false);
             m_cMixMode->setChecked(false);
-            m_cVgaMode->setChecked(false);
 
             m_settingsKeys.append("lnaGain");
             m_settingsKeys.append("lnaGainMode");
             m_settingsKeys.append("mixGain");
             m_settingsKeys.append("mixGainMode");
-            m_settingsKeys.append("vgaCode");
-            m_settingsKeys.append("vgaMode");
+
+            // Software AGC owns the VGA in pin mode; leave its controls alone if it is on.
+            if (!m_settings.m_swAgc) {
+                m_settings.m_vgaCode = resVga;
+                m_settings.m_vgaMode = false;
+                m_sVgaCode->setValue(resVga);
+                m_cVgaMode->setChecked(false);
+                m_settingsKeys.append("vgaCode");
+                m_settingsKeys.append("vgaMode");
+            }
+
             sendSettings();
 
             m_sampleSource->clearDeResult();
             m_deRequested = false;
+            m_autoTimer.stop();
 
             if (m_autoButton) { m_autoButton->setText(tr("A")); }
         }
@@ -1499,8 +1533,9 @@ void RTLSDRGui::updateRegisterReadback()
     }
 
     // Sum of the manual stages only; a stage on AGC or the VGA pin has an unreadable gain and is
-    // left out rather than guessed.
-    if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal) {
+    // left out rather than guessed. While the auto-gain scan is running the line is used for
+    // its progress report instead.
+    if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal && !deRunning) {
         if (lnaAgc || mixAgc || vgaPin) {
             m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
                 (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
@@ -1544,32 +1579,21 @@ void RTLSDRGui::updateRegisterReadback()
 
 void RTLSDRGui::autoGainStart()
 {
-    {
-        QFile f(QStringLiteral("C:/Users/donal/Documents/rtl-sdr/de.log"));
-        if (f.open(QIODevice::Append)) {
-            f.write("gui-probe: A clicked\n");
-            f.close();
-        }
-    }
-    m_deRequested = true;
-
-    if (m_rbTotal) {
-        m_rbTotal->setText(tr("DE pressed"));   // visible confirmation the click arrived
-    }
-
-    // call the device directly: this action is not a setting, and sending it through the
+    // Call the device directly: this action is not a setting, and sending it through the
     // settings queue was where the request kept getting lost. A second press stops the run and
-    // keeps the best set found so far, instead of restarting it and losing the progress.
+    // keeps the best candidate measured so far, instead of restarting it and losing progress.
     if (m_sampleSource->isDeRunning()) {
         m_sampleSource->requestDeStop();
         if (m_autoButton) { m_autoButton->setText(tr("A")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
     } else {
         m_deRequested = true;
+        m_autoClock.restart();
         m_sampleSource->requestDeStart();
-        // answer the press immediately: the search itself takes a few seconds
+        // answer the press immediately; the progress timer reports each candidate
         if (m_autoButton) { m_autoButton->setText(tr("...")); }
-        if (m_rbTotal)   { m_rbTotal->setText(tr("searching")); }
+        if (m_rbTotal)   { m_rbTotal->setText(tr("scan 0/%1").arg(m_sampleSource->getDeTotal())); }
+        m_autoTimer.start();
     }
 }
 

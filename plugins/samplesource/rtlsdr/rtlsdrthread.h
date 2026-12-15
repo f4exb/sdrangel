@@ -24,6 +24,8 @@
 #include <QThread>
 #include <QMutex>
 #include <QWaitCondition>
+#include <QTimer>
+#include <QElapsedTimer>
 #include <atomic>
 #include <rtl-sdr.h>
 
@@ -52,12 +54,15 @@ public:
     int appliedGain() const { return m_appliedGain.load(); }
     float snrDb() const { return m_snrDb.load(); }
     bool deRunning() const { return m_deRunning.load(); }
-    void requestDeStart() { m_deStartRequested.store(true); }
-    void requestDeStop() { m_deStopRequested.store(true); }
+    void requestDeStart();
+    void requestDeStop();
     bool deRan() const { return m_deRan.load(); }
     int deResultVga() const { return m_deResVga.load(); }
     int deResultMix() const { return m_deResMix.load(); }
     int deResultLna() const { return m_deResLna.load(); }
+    int deProgress() const { return m_deProgress.load(); }
+    int deTotal() const { return kDeSteps; }
+    int deBestLna() const { return m_deBestLna.load(); }
     void clearDeResult() { m_deRan.store(false); }
     int reg01() const { return m_reg01.load(); }
     int reg02() const { return m_reg02.load(); }
@@ -107,18 +112,12 @@ private:
     std::atomic<int> m_appliedGain{0};
     // Live readback of the R82xx block, straight from the chip: reads always stream from
     // register 0, so one 16 byte transfer covers R00..R0F and every field below lives there.
-    // Differential evolution of the three gain stages, run here and not in the GUI: the
-    // candidates are written straight to the registers and fitness is this thread's own SNR
-    // estimate, so a generation costs no message round trips at all.
-    static const int kDeNP = 8;
-    static const int kDeGens = 8;
-    int  m_dePop[3][kDeNP];     // [0]=VGA, [1]=mixer, [2]=LNA (last stage first)
-    float m_deFit[kDeNP];
-    int  m_deTrial[3][kDeNP];
-    float m_deTrialFit[kDeNP];
-    int  m_deGen{0};
-    int  m_deInd{0};
-    bool m_deMeasure{false};
+    // Auto gain: sweeps the LNA index 0..15 once with fixed mixer/VGA trims, driven by a timer
+    // in the thread that owns the device handle, where USB control transfers work. Candidate
+    // values are written straight to the registers; level/clip come from the callback atomics.
+    static const int kDeSteps = 16;
+    QTimer m_deTimer;
+    QElapsedTimer m_deClock;
     std::atomic<bool> m_deRunning{false};
     std::atomic<bool> m_deStopRequested{false};
     std::atomic<bool> m_deStartRequested{false};
@@ -126,23 +125,34 @@ private:
     std::atomic<int> m_deResVga{-1};
     std::atomic<int> m_deResMix{-1};
     std::atomic<int> m_deResLna{-1};
-    QElapsedTimer m_deClock;
-    int  m_deBest[3]{0, 0, 0};
-    // best set ever found at the current frequency, so a bad run cannot leave the
-    // receiver worse than a good run already did
-    qint64 m_deHistFreq{-1};
-    int    m_deHistGains[3]{-1, -1, -1};
-    float  m_deHistFit{-1000.0f};
-    float m_deBestFit{-1000.0f};
+    std::atomic<int> m_deProgress{0};
+    std::atomic<int> m_deBestLna{-1};
+    int    m_deIdx{0};
+    float  m_deAccum{0.0f};
+    float  m_deMaxClip{0.0f};
+    int    m_deSamples{0};
+    float  m_deScore[kDeSteps];
+    bool   m_deValid[kDeSteps];
+    int    m_deBest[3]{0, 0, 0};
+    int    m_deBestIndex{-1};
+    float  m_deBestFit{-1000.0f};
+    uint8_t m_deOrig05{0};
+    uint8_t m_deOrig07{0};
+    uint8_t m_deOrig0c{0};
+    uint8_t m_deBase05{0x90};
+    uint8_t m_deBase07{0x60};
+    uint8_t m_deBase0c{0x60};
+    bool   m_deOrigValid{false};
+    bool   m_deResumeSwAgc{false};
     void deStart();
     void deStop(bool restore);
+    void deTick();
+    void deFinalize();
+    void deApplyCandidate(const int *v);
     void swAgcStart();
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
     void swAgcStep(float rmsDb, float clipPct);
-    void deAdvance();
-    void deApplyCandidate(const int *v);
-    void deMakeTrials();
 
     // Device-side SNR: signal power in the FM channel against the noise floor in the outer
     // passband, computed from the raw baseband samples. No demodulator data is involved.

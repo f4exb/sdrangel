@@ -25,8 +25,6 @@
 
 #include "rtlsdrthread.h"
 
-#include <QRandomGenerator>
-#include <QFile>
 #include <algorithm>
 #include <QVector>
 #include "rtlsdrinput.h"
@@ -50,6 +48,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     }
     applySettings(settings, QStringList(), true);
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
+    m_deTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_deTimer, &QTimer::timeout, this, [this]() { deTick(); });
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -590,7 +590,6 @@ void RTLSDRThread::snrAccumulate(const quint8 *inBuf, qint32 len)
         if (m_snrFill >= kSnrN) {
             snrEstimate();
             m_snrFill = 0;
-            deAdvance();
         }
         m_snrRe[m_snrFill] = ((float) inBuf[i] - 127.4f) / 127.0f;
         m_snrIm[m_snrFill] = ((float) inBuf[i + 1] - 127.4f) / 127.0f;
@@ -654,264 +653,260 @@ void RTLSDRThread::snrEstimate()
 }
 
 
-// ---- differential evolution over the three gain stages -----------------------------------
-// Runs inside this thread, driven by sample blocks: no GUI traffic, no settings round trips,
-// registers written directly. Vector order is (VGA, mixer, LNA) - last stage first - and the
-// population starts at the bottom of the range with a small spread, so it crawls upward.
+// ---- auto gain -------------------------------------------------------------------------
+// A deterministic one-pass sweep of the LNA index 0..15, with the mixer and VGA held at fixed
+// low-noise trims. The LNA is the stage that sets the noise figure on the R820T (with an
+// external LNA in front it is the correction stage); the objective is the highest RMS level
+// that stays below the overload threshold, measured over a short settling window per step.
+// Running in the thread that owns the device handle means every register write is a real USB
+// control transfer: earlier runs issued them from the sample callback, where transfers fail.
 
+static const int kDeVgaTrim = 4;
+static const int kDeMixTrim = 3;
+static const qint64 kDeSettleMs = 15;   // let the new gain reach the samples
+static const qint64 kDeMeasureMs = 25;  // average the level over this window
+static const float kDeClipLimitPct = 0.05f; // overloaded above this percentage of railed samples
+static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
 
-// ---- DE logging -------------------------------------------------------------------------
-// One press of the button should be enough to see what the search did, so the steps go to a
-// file rather than being inferred from register reads.
-static void deLog(const QString &line)
-{
-    static bool truncated = false;
-    QFile f(QStringLiteral("C:/Users/donal/Documents/rtl-sdr/de.log"));
-
-    if (!truncated) {
-        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
-        truncated = true;
-    } else {
-        f.open(QIODevice::Append);
-    }
-
-    if (f.isOpen()) {
-        f.write((line + QStringLiteral("\n")).toUtf8());
-        f.close();
-    }
-}
-
+// One write per register, from the block cached at the start of the sweep: the old code did a
+// read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
+// a sweep take seconds.
 void RTLSDRThread::deApplyCandidate(const int *v)
 {
-    r82xx_write_field(m_dev, 0x0c, (uint8_t) (v[0] & 0x0f), 0x0f);   // VGA code
-    r82xx_write_field(m_dev, 0x0c, 0x00, 0x10);                      // VGA from code, not the pin
-    r82xx_write_field(m_dev, 0x07, (uint8_t) (v[1] & 0x0f), 0x0f);   // mixer index
-    r82xx_write_field(m_dev, 0x07, 0x00, 0x10);                      // mixer manual
-    r82xx_write_field(m_dev, 0x05, (uint8_t) (v[2] & 0x0f), 0x0f);   // LNA index
-    r82xx_write_field(m_dev, 0x05, 0x10, 0x10);                      // LNA manual
+    const uint8_t r05 = (uint8_t) ((m_deBase05 & ~0x1fu) | 0x10u | (v[2] & 0x0f)); // LNA manual
+    const uint8_t r07 = (uint8_t) ((m_deBase07 & ~0x1fu) | (v[1] & 0x0f));         // mixer manual
+    const uint8_t r0c = (uint8_t) ((m_deBase0c & ~0x1fu) | (v[0] & 0x0f));         // VGA code
+    r82xxWriteForced(m_dev, 0x05, r05);
+    r82xxWriteForced(m_dev, 0x07, r07);
+    r82xxWriteForced(m_dev, 0x0c, r0c);
+    m_reg05.store(r05);
+    m_reg07.store(r07);
+    m_reg0c.store(r0c);
+}
+
+void RTLSDRThread::requestDeStart()
+{
+    m_deStartRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_deStartRequested.exchange(false) && !m_deRunning.load()) {
+            deStart();
+        }
+    }, Qt::QueuedConnection);
+}
+
+void RTLSDRThread::requestDeStop()
+{
+    m_deStopRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_deStopRequested.exchange(false) && m_deRunning.load()) {
+            deStop(true);
+        }
+    }, Qt::QueuedConnection);
 }
 
 void RTLSDRThread::deStart()
 {
-    // One dimension only: the LNA is the stage that sets SNR on this tuner (rtl-sdr.com's
-    // description of the R820T gain stages), and mixer/VGA are held as low level trims. With an
-    // external LNA in front, the tuner's own gain is a correction, not the gain.
-    const int vgaTrim  = 4;
-    const int mixTrim  = 3;
-    const int hi[3]    = {15, 14, 15};
-
-    if (m_settings.m_centerFrequency != m_deHistFreq) {
-        m_deHistFreq = m_settings.m_centerFrequency;
-        m_deHistGains[0] = m_deHistGains[1] = m_deHistGains[2] = -1;
-        m_deHistFit = -1000.0f;
+    if (m_deRunning.load()) {
+        return;
     }
 
-    for (int i = 0; i < kDeNP; i++)
-    {
-        m_dePop[0][i] = vgaTrim;
-        m_dePop[1][i] = mixTrim;
-        // start low and spread: 0..3 is a few dB, so the population begins clean
-        m_dePop[2][i] = qBound(0, (int) QRandomGenerator::global()->bounded(4), hi[2]);
-        m_deFit[i] = -1000.0f;
+    uint8_t block[16];
+    m_deOrigValid = r82xxReadBlock(m_dev, block);
+    if (m_deOrigValid) {
+        m_deOrig05 = block[0x05];
+        m_deOrig07 = block[0x07];
+        m_deOrig0c = block[0x0c];
+        m_deBase05 = block[0x05];
+        m_deBase07 = block[0x07];
+        m_deBase0c = block[0x0c];
+    } else {
+        m_deBase05 = (uint8_t) (0x90 | (m_settings.m_lnaGain & 0x0f));
+        m_deBase07 = (uint8_t) (0x60 | (m_settings.m_mixGain & 0x0f));
+        m_deBase0c = (uint8_t) (0x60 | (m_settings.m_vgaCode & 0x0f));
     }
 
-    {
-        const int cur[3] = { m_deHistGains[0] >= 0 ? m_deHistGains[0] : vgaTrim,
-                             m_deHistGains[1] >= 0 ? m_deHistGains[1] : mixTrim,
-                             m_deHistGains[2] >= 0 ? m_deHistGains[2]
-                                                   : (m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : 2) };
-        m_dePop[0][0] = cur[0];
-        m_dePop[1][0] = cur[1];
-        m_dePop[2][0] = cur[2];
-        m_deBest[0] = cur[0];
-        m_deBest[1] = cur[1];
-        m_deBest[2] = cur[2];
+    // Software AGC drives the VGA from the VAGC pin and would cancel every LNA step during
+    // the sweep; pause it for the duration of the scan and resume it afterwards.
+    m_deResumeSwAgc = m_swAgcActive.load();
+    if (m_deResumeSwAgc) {
+        swAgcStop(m_settings.m_vgaMode);
     }
 
-    m_deGen = 0;
-    m_deInd = 0;
-    m_deMeasure = false;
+    for (int i = 0; i < kDeSteps; i++) {
+        m_deScore[i] = -1000.0f;
+        m_deValid[i] = false;
+    }
+
+    const int curLna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f)
+                                           : (m_settings.m_lnaGain & 0x0f);
+    m_deBest[0] = kDeVgaTrim;
+    m_deBest[1] = kDeMixTrim;
+    m_deBest[2] = qBound(0, curLna, kDeSteps - 1);
+    m_deBestIndex = -1;
     m_deBestFit = -1000.0f;
+    m_deBestLna.store(-1);
+    m_deProgress.store(0);
+    m_deIdx = 0;
+    m_deAccum = 0.0f;
+    m_deMaxClip = 0.0f;
+    m_deSamples = 0;
     m_deStopRequested.store(false);
+    m_deRan.store(false);
     m_deRunning.store(true);
-    m_deClock.start();
 
-    deLog(QStringLiteral("deStart pop(LNA):"));
-    {
-        QString l;
-        for (int i = 0; i < kDeNP; i++) {
-            l += QStringLiteral(" %1").arg(m_dePop[2][i]);
-        }
-        deLog(l);
-    }
-
-    const int v[3] = { m_dePop[0][0], m_dePop[1][0], m_dePop[2][0] };
+    const int v[3] = { kDeVgaTrim, kDeMixTrim, 0 };
     deApplyCandidate(v);
     m_deClock.restart();
-    m_deMeasure = true;
+    m_deTimer.start(10);
 }
 
-void RTLSDRThread::deStop(bool restore)
+void RTLSDRThread::deTick()
 {
-    deLog(QStringLiteral("deStop gen %1 best %2 (%3,%4,%5)")
-          .arg(m_deGen).arg((double) m_deBestFit, 0, 'f', 1)
-          .arg(m_deBest[0]).arg(m_deBest[1]).arg(m_deBest[2]));
-    m_deRunning.store(false);
-    m_deStopRequested.store(false);
-
-    if (restore && m_deBestFit > -1000.0f)
-    {
-        if (m_deBestFit > m_deHistFit) {          // a new best at this frequency
-            m_deHistFit = m_deBestFit;
-            for (int k = 0; k < 3; k++) {
-                m_deHistGains[k] = m_deBest[k];
-            }
-            deApplyCandidate(m_deBest);
-            m_deResVga.store(m_deBest[0]);
-            m_deResMix.store(m_deBest[1]);
-            m_deResLna.store(m_deBest[2]);
-        } else {
-            // this run did worse than one already recorded: put the better set back
-            deApplyCandidate(m_deHistGains);
-            m_deResVga.store(m_deHistGains[0]);
-            m_deResMix.store(m_deHistGains[1]);
-            m_deResLna.store(m_deHistGains[2]);
-        }
-        m_deRan.store(true);
-    }
-
-    readChipRegisters();
-}
-
-void RTLSDRThread::deMakeTrials()
-{
-    const int hi[3] = {15, 14, 15};
-    const float F = 1.0f, CR = 0.7f;
-
-    for (int i = 0; i < kDeNP; i++)
-    {
-        int a, b, c;
-        do { a = (int) QRandomGenerator::global()->bounded(kDeNP); } while (a == i);
-        do { b = (int) QRandomGenerator::global()->bounded(kDeNP); } while (b == i || b == a);
-        do { c = (int) QRandomGenerator::global()->bounded(kDeNP); } while (c == i || c == a || c == b);
-
-        // VGA and mixer are fixed trims; only the LNA is searched
-        m_deTrial[0][i] = m_dePop[0][i];
-        m_deTrial[1][i] = m_dePop[1][i];
-
-        int v;
-        if (((int) QRandomGenerator::global()->bounded(100) < 70)) {
-            v = qRound((float) m_dePop[2][a] + F * ((float) m_dePop[2][b] - (float) m_dePop[2][c]));
-        } else {
-            v = m_dePop[2][i];
-        }
-        m_deTrial[2][i] = qBound(0, v, hi[2]);
-    }
-}
-
-// Called once per fresh SNR estimate. Two steps per evaluation: apply, then read fitness.
-void RTLSDRThread::deAdvance()
-{
-    // a start asked for from outside is honoured here, in this thread's own context
-    if (m_deStartRequested.exchange(false)) {
-        deStart();
-        return;
-    }
-
     if (!m_deRunning.load()) {
+        m_deTimer.stop();
         return;
     }
-
-    if (m_deStopRequested.load()) {
+    if (m_deStopRequested.exchange(false)) {
         deStop(true);
         return;
     }
 
-    const qint64 settleMs = 90;   // the window that gave repeatable readings in testing
-
-    if (m_deClock.elapsed() < settleMs) {
+    const qint64 elapsed = m_deClock.elapsed();
+    if (elapsed < kDeSettleMs) {
         return;
     }
 
-    if (m_deMeasure)
-    {
-        // Fitness: the level reaching the demodulator, disqualified outright by clipping.
-        // SNR was tried and is the wrong objective for this hardware: with an external LNA the
-        // tuner barely changes the noise figure, so SNR has no real gradient and the search
-        // walks down to zero gain. Level has a true monotone gradient and is what the demod
-        // actually needs, with overload as the ceiling.
-        float fitness = m_rmsDbfs.load();
-        const float clip = m_clipPercent.load();
+    m_deAccum += m_rmsDbfs.load();
+    const float clip = m_clipPercent.load();
+    if (clip > m_deMaxClip) {
+        m_deMaxClip = clip;
+    }
+    m_deSamples++;
 
-        if (clip > 0.2f) {
-            fitness = fitness - 100.0f;
-        }
-
-        if (!(m_deGen == 0)) {
-            m_deTrialFit[m_deInd] = fitness;
-        } else {
-            m_deFit[m_deInd] = fitness;
-        }
-
-        if (fitness > m_deBestFit)
-        {
-            m_deBestFit = fitness;
-            if (m_deGen == 0) {
-                m_deBest[0] = m_dePop[0][m_deInd];
-                m_deBest[1] = m_dePop[1][m_deInd];
-                m_deBest[2] = m_dePop[2][m_deInd];
-            } else {
-                m_deBest[0] = m_deTrial[0][m_deInd];
-                m_deBest[1] = m_deTrial[1][m_deInd];
-                m_deBest[2] = m_deTrial[2][m_deInd];
-            }
-        }
-
-        m_deMeasure = false;
-        m_deInd++;
-
-        if (m_deInd >= kDeNP)
-        {
-            m_deInd = 0;
-
-            if (m_deGen == 0) {
-                m_deGen = 1;
-                deMakeTrials();
-            } else {
-                for (int i = 0; i < kDeNP; i++) {
-                    if (m_deTrialFit[i] > m_deFit[i]) {
-                        m_deFit[i] = m_deTrialFit[i];
-                        for (int k = 0; k < 3; k++) {
-                            m_dePop[k][i] = m_deTrial[k][i];
-                        }
-                    }
-                }
-
-                m_deGen++;
-
-                if (m_deGen > kDeGens) {
-                    deStop(true);
-                    return;
-                }
-
-                deMakeTrials();
-            }
-        }
-
-        readChipRegisters();
+    if (elapsed < kDeSettleMs + kDeMeasureMs) {
+        return;
     }
 
-    deLog(QStringLiteral("gen %1 ind %2 measure=%3 snr=%4")
-          .arg(m_deGen).arg(m_deInd).arg(m_deMeasure ? 1 : 0).arg((double) m_snrDb.load(), 0, 'f', 1));
+    const float avgRms = m_deSamples > 0 ? m_deAccum / (float) m_deSamples : -120.0f;
+    const bool valid = m_deMaxClip <= kDeClipLimitPct;
+    const int i = m_deIdx;
 
-    // apply the candidate for the current index
-    int v[3];
-    for (int k = 0; k < 3; k++) {
-        v[k] = (m_deGen == 0) ? m_dePop[k][m_deInd] : m_deTrial[k][m_deInd];
+    m_deScore[i] = avgRms;
+    m_deValid[i] = valid;
+    qDebug("RTLSDRThread::deTick LNA %d rms %.2f clip %.3f valid %d",
+           i, avgRms, m_deMaxClip, valid ? 1 : 0);
+
+    if (valid && avgRms > m_deBestFit) {
+        m_deBestFit = avgRms;
+        m_deBestIndex = i;
+        m_deBest[0] = kDeVgaTrim;
+        m_deBest[1] = kDeMixTrim;
+        m_deBest[2] = i;
+        m_deBestLna.store(i);
     }
+
+    m_deProgress.store(i + 1);
+    m_deIdx = i + 1;
+
+    if (m_deIdx >= kDeSteps) {
+        deFinalize();
+        return;
+    }
+
+    m_deAccum = 0.0f;
+    m_deMaxClip = 0.0f;
+    m_deSamples = 0;
+    const int v[3] = { kDeVgaTrim, kDeMixTrim, m_deIdx };
     deApplyCandidate(v);
     m_deClock.restart();
-    m_deMeasure = true;
+}
+
+void RTLSDRThread::deFinalize()
+{
+    // If adjacent steps give the same measured level, prefer the lower gain: more headroom
+    // and no dithering between them from one run to the next.
+    float best = -1000.0f;
+    for (int i = 0; i < kDeSteps; i++) {
+        if (m_deValid[i] && m_deScore[i] > best) {
+            best = m_deScore[i];
+        }
+    }
+
+    if (best > -1000.0f) {
+        for (int i = 0; i < kDeSteps; i++) {
+            if (m_deValid[i] && m_deScore[i] >= best - kDeTieDb) {
+                m_deBestIndex = i;
+                m_deBest[0] = kDeVgaTrim;
+                m_deBest[1] = kDeMixTrim;
+                m_deBest[2] = i;
+                m_deBestFit = m_deScore[i];
+                m_deBestLna.store(i);
+                break;
+            }
+        }
+    } else {
+        // Everything clipped (very strong input): use the lowest LNA gain.
+        m_deBestIndex = 0;
+        m_deBest[0] = kDeVgaTrim;
+        m_deBest[1] = kDeMixTrim;
+        m_deBest[2] = 0;
+        m_deBestFit = m_deScore[0];
+        m_deBestLna.store(0);
+    }
+
+    m_deProgress.store(kDeSteps);
+    qDebug("RTLSDRThread::deFinalize best LNA %d rms %.2f",
+           m_deBestIndex, (double) m_deBestFit);
+    deStop(true);
+}
+
+void RTLSDRThread::deStop(bool restore)
+{
+    m_deTimer.stop();
+    const bool wasRunning = m_deRunning.exchange(false);
+    m_deStopRequested.store(false);
+
+    if (restore) {
+        if (m_deBestIndex >= 0) {
+            deApplyCandidate(m_deBest);
+            m_deResVga.store(m_deBest[0]);
+            m_deResMix.store(m_deBest[1]);
+            m_deResLna.store(m_deBest[2]);
+        } else if (m_deOrigValid) {
+            // Stopped before any step was measured: put the original registers back.
+            r82xxWriteForced(m_dev, 0x05, m_deOrig05);
+            r82xxWriteForced(m_dev, 0x07, m_deOrig07);
+            r82xxWriteForced(m_dev, 0x0c, m_deOrig0c);
+            m_deResVga.store(m_deOrig0c & 0x0f);
+            m_deResMix.store(m_deOrig07 & 0x0f);
+            m_deResLna.store(m_deOrig05 & 0x0f);
+        } else {
+            deApplyCandidate(m_deBest);
+            m_deResVga.store(m_deBest[0]);
+            m_deResMix.store(m_deBest[1]);
+            m_deResLna.store(m_deBest[2]);
+        }
+
+        if (m_deResumeSwAgc) {
+            m_deResumeSwAgc = false;
+            swAgcStart();
+        }
+        readChipRegisters();
+        if (wasRunning || m_deProgress.load() > 0) {
+            m_deRan.store(true);
+        }
+    } else {
+        if (m_deOrigValid) {
+            r82xxWriteForced(m_dev, 0x05, m_deOrig05);
+            r82xxWriteForced(m_dev, 0x07, m_deOrig07);
+            r82xxWriteForced(m_dev, 0x0c, m_deOrig0c);
+        }
+        if (m_deResumeSwAgc) {
+            m_deResumeSwAgc = false;
+            swAgcStart();
+        }
+        readChipRegisters();
+    }
 }
 
 void RTLSDRThread::readChipRegisters()

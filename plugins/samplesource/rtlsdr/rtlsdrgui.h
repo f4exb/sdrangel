@@ -106,9 +106,10 @@ private:
     // slider or flip an AGC checkbox back under the user's hand
     QElapsedTimer m_regEditHold;
     bool m_regPanelSeeded = false;
-    // Differential evolution runs inside the device thread; the panel only starts and stops it
+    // Auto-gain sweep runs in the device thread; this timer only polls its progress
     QTimer m_autoTimer;
     QTimer m_swAgcTimer;
+    QElapsedTimer m_autoClock;
     bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
     // last register values seen, so a change made by something other than a slider can be
     // told apart from a value still travelling back from the user's own change
