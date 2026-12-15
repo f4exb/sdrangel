@@ -1269,6 +1269,7 @@ int RTLSDRInput::getDeTotal() const { return m_rtlSDRThread ? m_rtlSDRThread->de
 int RTLSDRInput::getDeStage() const { return m_rtlSDRThread ? m_rtlSDRThread->deStage() : 0; }
 int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread->deStageBest() : -1; }
 int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
+bool RTLSDRInput::hasRawRegisterAccess() const { return rtlsdrRawRegisterAccessAvailable(); }
 void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeResult(); }
 void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }
 void RTLSDRInput::requestDeStart(bool fixedVga) { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStart(fixedVga); }

@@ -513,6 +513,11 @@ struct R82xxRawApi
         rtl2832Write   = (Rtl2832WriteRegFn) resolve("rtlsdr_rtl2832_write_reg");
     }
 
+    bool available() const
+    {
+        return readBlock && writeRegForced && rtl2832Read && rtl2832Write;
+    }
+
     static void *resolve(const char *name)
     {
 #ifdef _WIN32
@@ -551,6 +556,11 @@ static R82xxRawApi &r82xxRawApi()
 {
     static R82xxRawApi api;
     return api;
+}
+
+bool rtlsdrRawRegisterAccessAvailable()
+{
+    return r82xxRawApi().available();
 }
 
 /*
@@ -858,7 +868,7 @@ void RTLSDRThread::requestDeStop()
 
 void RTLSDRThread::deStart(bool fixedVga)
 {
-    if (m_deRunning.load()) {
+    if (m_deRunning.load() || !r82xxRawApi().available()) {
         return;
     }
 
@@ -1184,6 +1194,9 @@ bool RTLSDRThread::swAgcApplyValue(int val)
 
 void RTLSDRThread::swAgcStart()
 {
+    if (!r82xxRawApi().available()) {
+        return;
+    }
     // The loop owns the IF VGA: R820T R0C[4]=1 (VGA from the VAGC pin) and IF_AGC_MAN=1.
     r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
     // Start from the last control value (kept across off/on), or 0 on first use, instead of the
@@ -1203,6 +1216,10 @@ void RTLSDRThread::swAgcStart()
 
 void RTLSDRThread::swAgcStop(bool vgaMode)
 {
+    if (!r82xxRawApi().available()) {
+        m_swAgcActive.store(false);
+        return;
+    }
     m_swAgcActive.store(false);
     uint8_t b0 = 0;
     if (rtl2832ReadReg(m_dev, 1, 0x0C, &b0)) {
@@ -1261,6 +1278,33 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force)
 {
     qDebug() << "RTLSDRThread::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
+
+    const bool rawOk = r82xxRawApi().available();
+
+    // Stock librtlsdr has no raw register access exports. Keep the standard tuning controls
+    // and the stock composite gain / tuner AGC working through the ordinary library API; the
+    // added raw-register controls are disabled in the GUI with a notice.
+    if (!rawOk)
+    {
+        const bool modeChanged = settingsKeys.contains("lnaGainMode")
+                              || settingsKeys.contains("mixGainMode") || force;
+        const bool gainChanged = settingsKeys.contains("gain")
+                              || settingsKeys.contains("lnaGain")
+                              || settingsKeys.contains("mixGain")
+                              || settingsKeys.contains("vgaCode") || force;
+        const int manual = settings.m_lnaGainMode ? 1 : 0;
+
+        if (modeChanged) {
+            if (rtlsdr_set_tuner_gain_mode(m_dev, manual) < 0) {
+                qWarning("RTLSDRThread::applySettings: could not set tuner gain mode %d", manual);
+            }
+        }
+        if (gainChanged || (modeChanged && manual)) {
+            if (rtlsdr_set_tuner_gain(m_dev, settings.m_gain) < 0) {
+                qWarning("RTLSDRThread::applySettings: could not set tuner gain %d", settings.m_gain);
+            }
+        }
+    }
 
     if ((settingsKeys.contains("agc") && (settings.m_agc != m_settings.m_agc)) || force)
     {
@@ -1406,8 +1450,8 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     // Only talk to the tuner when one of its fields actually changed: unrelated settings
     // (sample rate, corrections, ...) must not put an I2C round trip on the bus.
-    if (setLna || setLnaMode || setMix || setMixMode || setVga || setVgaMode
-        || setLth || setLtl || setMth || setMtl)
+    if (rawOk && (setLna || setLnaMode || setMix || setMixMode || setVga || setVgaMode
+        || setLth || setLtl || setMth || setMtl))
     {
         uint8_t block[16];
         if (r82xxReadBlock(m_dev, block)) {
@@ -1452,7 +1496,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // 0 = off, 1 = on). R25 is above the readable block (R0..R0F), so it is written as a
     // whole byte with the bits the driver itself leaves: 0x6c (polyfil 0x60 | 0x0c) plus
     // bit 7 when checked. Write-only: nothing can read it back.
-    if (settingsKeys.contains("rfFiltPwr") || force) {
+    if (rawOk && (settingsKeys.contains("rfFiltPwr") || force)) {
         r82xxWriteForced(m_dev, 0x19,
             (uint8_t) (0x6c | (settings.m_rfFiltPwr ? 0x80 : 0x00)));
         chipTouched = true;
@@ -1462,6 +1506,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // 310-588 MHz, 00 above). The driver rewrites R26 for the band on every retune and for UHF
     // its default is already bypass, so the requested state is written explicitly every time
     // from the current frequency: checked sets bit 6, unchecked clears it (no retune needed).
+    if (rawOk)
     {
         const qint64 deviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
                 settings.m_centerFrequency,
@@ -1481,7 +1526,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // RTL2832U AGC fields: one field, one masked write on the demodulator registers.
     // The settings string holds the keys the user changed; only those that differ from the
     // previous settings (or all of them on a forced apply) are written.
-    if (settingsKeys.contains("rtlAgc") || force) {
+    if (rawOk && (settingsKeys.contains("rtlAgc") || force)) {
         const QMap<QString, int> oldMap = parseFieldString(m_settings.m_rtlAgc);
         const QMap<QString, int> newMap = parseFieldString(settings.m_rtlAgc);
 
@@ -1499,7 +1544,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         }
     }
 
-    if (settingsKeys.contains("swAgc") || force) {
+    if (rawOk && (settingsKeys.contains("swAgc") || force)) {
         if (settings.m_swAgc) swAgcStart();
         else swAgcStop(settings.m_vgaMode);
     }
@@ -1510,10 +1555,12 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         deStop(true);
     }
 
-    if (chipTouched || force) {
+    if (rawOk && (chipTouched || force)) {
         readChipRegisters();
     }
-    readRtl2832AgcRegisters();
+    if (rawOk) {
+        readRtl2832AgcRegisters();
+    }
 
     if ((settingsKeys.contains("biasTee") && (settings.m_biasTee != m_settings.m_biasTee)) || force)
     {
