@@ -30,6 +30,8 @@ SWGRtlSdrSettings::SWGRtlSdrSettings(QString* json) {
 SWGRtlSdrSettings::SWGRtlSdrSettings() {
     title = nullptr;
     m_title_isSet = false;
+    rtl_agc = nullptr;
+    m_rtlAgc_isSet = false;
     dev_sample_rate = 0;
     m_dev_sample_rate_isSet = false;
     low_sample_rate = 0;
@@ -64,14 +66,38 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_rf_bandwidth_isSet = false;
     bias_tee = 0;
     m_bias_tee_isSet = false;
-    replay_offset = 0.0f;
-    m_replay_offset_isSet = false;
-    replay_length = 0.0f;
-    m_replay_length_isSet = false;
-    replay_step = 0.0f;
-    m_replay_step_isSet = false;
-    replay_loop = 0;
-    m_replay_loop_isSet = false;
+    lna_gain = 0;
+    m_lna_gain_isSet = false;
+    lna_gain_mode = 0;
+    m_lna_gain_mode_isSet = false;
+    mix_gain = 0;
+    m_mix_gain_isSet = false;
+    mix_gain_mode = 0;
+    m_mix_gain_mode_isSet = false;
+    vga_code = 0;
+    m_vga_code_isSet = false;
+    vga_mode = 0;
+    m_vga_mode_isSet = false;
+    mixVthLow = 0;
+    m_mixVthLow_isSet = false;
+    mixVthHigh = 0;
+    m_mixVthHigh_isSet = false;
+    lnaVthLow = 0;
+    m_lnaVthLow_isSet = false;
+    lnaVthHigh = 0;
+    m_lnaVthHigh_isSet = false;
+    rfFiltPwr = 0;
+    m_rfFiltPwr_isSet = false;
+    rfFiltBypass = 0;
+    m_rfFiltBypass_isSet = false;
+    swAgc = 0;
+    m_swAgc_isSet = false;
+    showControls = 1;
+    m_showControls_isSet = false;
+    lna_vth = 0;
+    m_lna_vth_isSet = false;
+    mix_vth = 0;
+    m_mix_vth_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = nullptr;
@@ -90,6 +116,8 @@ void
 SWGRtlSdrSettings::init() {
     title = new QString("");
     m_title_isSet = false;
+    rtl_agc = new QString("");
+    m_rtlAgc_isSet = false;
     dev_sample_rate = 0;
     m_dev_sample_rate_isSet = false;
     low_sample_rate = 0;
@@ -124,14 +152,38 @@ SWGRtlSdrSettings::init() {
     m_rf_bandwidth_isSet = false;
     bias_tee = 0;
     m_bias_tee_isSet = false;
-    replay_offset = 0.0f;
-    m_replay_offset_isSet = false;
-    replay_length = 0.0f;
-    m_replay_length_isSet = false;
-    replay_step = 0.0f;
-    m_replay_step_isSet = false;
-    replay_loop = 0;
-    m_replay_loop_isSet = false;
+    lna_gain = 0;
+    m_lna_gain_isSet = false;
+    lna_gain_mode = 0;
+    m_lna_gain_mode_isSet = false;
+    mix_gain = 0;
+    m_mix_gain_isSet = false;
+    mix_gain_mode = 0;
+    m_mix_gain_mode_isSet = false;
+    vga_code = 0;
+    m_vga_code_isSet = false;
+    vga_mode = 0;
+    m_vga_mode_isSet = false;
+    mixVthLow = 0;
+    m_mixVthLow_isSet = false;
+    mixVthHigh = 0;
+    m_mixVthHigh_isSet = false;
+    lnaVthLow = 0;
+    m_lnaVthLow_isSet = false;
+    lnaVthHigh = 0;
+    m_lnaVthHigh_isSet = false;
+    rfFiltPwr = 0;
+    m_rfFiltPwr_isSet = false;
+    rfFiltBypass = 0;
+    m_rfFiltBypass_isSet = false;
+    swAgc = 0;
+    m_swAgc_isSet = false;
+    showControls = 1;
+    m_showControls_isSet = false;
+    lna_vth = 0;
+    m_lna_vth_isSet = false;
+    mix_vth = 0;
+    m_mix_vth_isSet = false;
     use_reverse_api = 0;
     m_use_reverse_api_isSet = false;
     reverse_api_address = new QString("");
@@ -147,10 +199,9 @@ SWGRtlSdrSettings::cleanup() {
     if(title != nullptr) { 
         delete title;
     }
-
-
-
-
+    if(rtl_agc != nullptr) {
+        delete rtl_agc;
+    }
 
 
 
@@ -188,6 +239,7 @@ SWGRtlSdrSettings::fromJson(QString &json) {
 void
 SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&title, pJson["title"], "QString", "QString");
+    ::SWGSDRangel::setValue(&rtl_agc, pJson["rtlAgc"], "QString", "QString");
     
     ::SWGSDRangel::setValue(&dev_sample_rate, pJson["devSampleRate"], "qint32", "");
     
@@ -222,14 +274,22 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&rf_bandwidth, pJson["rfBandwidth"], "qint32", "");
     
     ::SWGSDRangel::setValue(&bias_tee, pJson["biasTee"], "qint32", "");
-    
-    ::SWGSDRangel::setValue(&replay_offset, pJson["replayOffset"], "float", "");
-    
-    ::SWGSDRangel::setValue(&replay_length, pJson["replayLength"], "float", "");
-    
-    ::SWGSDRangel::setValue(&replay_step, pJson["replayStep"], "float", "");
-    
-    ::SWGSDRangel::setValue(&replay_loop, pJson["replayLoop"], "qint32", "");
+    ::SWGSDRangel::setValue(&lna_gain, pJson["lnaGain"], "qint32", "");
+    ::SWGSDRangel::setValue(&lna_gain_mode, pJson["lnaGainMode"], "qint32", "");
+    ::SWGSDRangel::setValue(&mix_gain, pJson["mixGain"], "qint32", "");
+    ::SWGSDRangel::setValue(&mix_gain_mode, pJson["mixGainMode"], "qint32", "");
+    ::SWGSDRangel::setValue(&vga_code, pJson["vgaCode"], "qint32", "");
+    ::SWGSDRangel::setValue(&vga_mode, pJson["vgaMode"], "qint32", "");
+    ::SWGSDRangel::setValue(&mixVthLow, pJson["mixVthLow"], "qint32", "");
+    ::SWGSDRangel::setValue(&mixVthHigh, pJson["mixVthHigh"], "qint32", "");
+    ::SWGSDRangel::setValue(&lnaVthLow, pJson["lnaVthLow"], "qint32", "");
+    ::SWGSDRangel::setValue(&lnaVthHigh, pJson["lnaVthHigh"], "qint32", "");
+    ::SWGSDRangel::setValue(&rfFiltPwr, pJson["rfFiltPwr"], "qint32", "");
+    ::SWGSDRangel::setValue(&rfFiltBypass, pJson["rfFiltBypass"], "qint32", "");
+    ::SWGSDRangel::setValue(&swAgc, pJson["swAgc"], "qint32", "");
+    ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
+    ::SWGSDRangel::setValue(&lna_vth, pJson["lnaVth"], "qint32", "");
+    ::SWGSDRangel::setValue(&mix_vth, pJson["mixVth"], "qint32", "");
     
     ::SWGSDRangel::setValue(&use_reverse_api, pJson["useReverseAPI"], "qint32", "");
     
@@ -257,6 +317,9 @@ SWGRtlSdrSettings::asJsonObject() {
     QJsonObject* obj = new QJsonObject();
     if(title != nullptr && *title != QString("")){
         toJsonValue(QString("title"), title, obj, QString("QString"));
+    }
+    if(rtl_agc != nullptr && *rtl_agc != QString("")){
+        toJsonValue(QString("rtlAgc"), rtl_agc, obj, QString("QString"));
     }
     if(m_dev_sample_rate_isSet){
         obj->insert("devSampleRate", QJsonValue(dev_sample_rate));
@@ -309,17 +372,53 @@ SWGRtlSdrSettings::asJsonObject() {
     if(m_bias_tee_isSet){
         obj->insert("biasTee", QJsonValue(bias_tee));
     }
-    if(m_replay_offset_isSet){
-        obj->insert("replayOffset", QJsonValue(replay_offset));
+    if(m_lna_gain_isSet){
+        obj->insert("lnaGain", QJsonValue(lna_gain));
     }
-    if(m_replay_length_isSet){
-        obj->insert("replayLength", QJsonValue(replay_length));
+    if(m_lna_gain_mode_isSet){
+        obj->insert("lnaGainMode", QJsonValue(lna_gain_mode));
     }
-    if(m_replay_step_isSet){
-        obj->insert("replayStep", QJsonValue(replay_step));
+    if(m_mix_gain_isSet){
+        obj->insert("mixGain", QJsonValue(mix_gain));
     }
-    if(m_replay_loop_isSet){
-        obj->insert("replayLoop", QJsonValue(replay_loop));
+    if(m_mix_gain_mode_isSet){
+        obj->insert("mixGainMode", QJsonValue(mix_gain_mode));
+    }
+    if(m_vga_code_isSet){
+        obj->insert("vgaCode", QJsonValue(vga_code));
+    }
+    if(m_vga_mode_isSet){
+        obj->insert("vgaMode", QJsonValue(vga_mode));
+    }
+    if(m_mixVthLow_isSet){
+        obj->insert("mixVthLow", QJsonValue(mixVthLow));
+    }
+    if(m_mixVthHigh_isSet){
+        obj->insert("mixVthHigh", QJsonValue(mixVthHigh));
+    }
+    if(m_lnaVthLow_isSet){
+        obj->insert("lnaVthLow", QJsonValue(lnaVthLow));
+    }
+    if(m_lnaVthHigh_isSet){
+        obj->insert("lnaVthHigh", QJsonValue(lnaVthHigh));
+    }
+    if(m_rfFiltPwr_isSet){
+        obj->insert("rfFiltPwr", QJsonValue(rfFiltPwr));
+    }
+    if(m_rfFiltBypass_isSet){
+        obj->insert("rfFiltBypass", QJsonValue(rfFiltBypass));
+    }
+    if(m_swAgc_isSet){
+        obj->insert("swAgc", QJsonValue(swAgc));
+    }
+    if(m_showControls_isSet){
+        obj->insert("showControls", QJsonValue(showControls));
+    }
+    if(m_lna_vth_isSet){
+        obj->insert("lnaVth", QJsonValue(lna_vth));
+    }
+    if(m_mix_vth_isSet){
+        obj->insert("mixVth", QJsonValue(mix_vth));
     }
     if(m_use_reverse_api_isSet){
         obj->insert("useReverseAPI", QJsonValue(use_reverse_api));
@@ -345,6 +444,16 @@ void
 SWGRtlSdrSettings::setTitle(QString* title) {
     this->title = title;
     this->m_title_isSet = true;
+}
+
+QString*
+SWGRtlSdrSettings::getRtlAgc() {
+    return rtl_agc;
+}
+void
+SWGRtlSdrSettings::setRtlAgc(QString* rtl_agc) {
+    this->rtl_agc = rtl_agc;
+    this->m_rtlAgc_isSet = true;
 }
 
 qint32
@@ -517,44 +626,164 @@ SWGRtlSdrSettings::setBiasTee(qint32 bias_tee) {
     this->m_bias_tee_isSet = true;
 }
 
-float
-SWGRtlSdrSettings::getReplayOffset() {
-    return replay_offset;
+qint32
+SWGRtlSdrSettings::getLnaGain() {
+    return lna_gain;
 }
 void
-SWGRtlSdrSettings::setReplayOffset(float replay_offset) {
-    this->replay_offset = replay_offset;
-    this->m_replay_offset_isSet = true;
-}
-
-float
-SWGRtlSdrSettings::getReplayLength() {
-    return replay_length;
-}
-void
-SWGRtlSdrSettings::setReplayLength(float replay_length) {
-    this->replay_length = replay_length;
-    this->m_replay_length_isSet = true;
-}
-
-float
-SWGRtlSdrSettings::getReplayStep() {
-    return replay_step;
-}
-void
-SWGRtlSdrSettings::setReplayStep(float replay_step) {
-    this->replay_step = replay_step;
-    this->m_replay_step_isSet = true;
+SWGRtlSdrSettings::setLnaGain(qint32 lna_gain) {
+    this->lna_gain = lna_gain;
+    this->m_lna_gain_isSet = true;
 }
 
 qint32
-SWGRtlSdrSettings::getReplayLoop() {
-    return replay_loop;
+SWGRtlSdrSettings::getLnaGainMode() {
+    return lna_gain_mode;
 }
 void
-SWGRtlSdrSettings::setReplayLoop(qint32 replay_loop) {
-    this->replay_loop = replay_loop;
-    this->m_replay_loop_isSet = true;
+SWGRtlSdrSettings::setLnaGainMode(qint32 lna_gain_mode) {
+    this->lna_gain_mode = lna_gain_mode;
+    this->m_lna_gain_mode_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getMixGain() {
+    return mix_gain;
+}
+void
+SWGRtlSdrSettings::setMixGain(qint32 mix_gain) {
+    this->mix_gain = mix_gain;
+    this->m_mix_gain_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getMixGainMode() {
+    return mix_gain_mode;
+}
+void
+SWGRtlSdrSettings::setMixGainMode(qint32 mix_gain_mode) {
+    this->mix_gain_mode = mix_gain_mode;
+    this->m_mix_gain_mode_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getVgaCode() {
+    return vga_code;
+}
+void
+SWGRtlSdrSettings::setVgaCode(qint32 vga_code) {
+    this->vga_code = vga_code;
+    this->m_vga_code_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getVgaMode() {
+    return vga_mode;
+}
+void
+SWGRtlSdrSettings::setVgaMode(qint32 vga_mode) {
+    this->vga_mode = vga_mode;
+    this->m_vga_mode_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getMixVthLow() {
+    return mixVthLow;
+}
+void
+SWGRtlSdrSettings::setMixVthLow(qint32 mixVthLow) {
+    this->mixVthLow = mixVthLow;
+    this->m_mixVthLow_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getMixVthHigh() {
+    return mixVthHigh;
+}
+void
+SWGRtlSdrSettings::setMixVthHigh(qint32 mixVthHigh) {
+    this->mixVthHigh = mixVthHigh;
+    this->m_mixVthHigh_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getLnaVthLow() {
+    return lnaVthLow;
+}
+void
+SWGRtlSdrSettings::setLnaVthLow(qint32 lnaVthLow) {
+    this->lnaVthLow = lnaVthLow;
+    this->m_lnaVthLow_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getLnaVthHigh() {
+    return lnaVthHigh;
+}
+void
+SWGRtlSdrSettings::setLnaVthHigh(qint32 lnaVthHigh) {
+    this->lnaVthHigh = lnaVthHigh;
+    this->m_lnaVthHigh_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getRfFiltPwr() {
+    return rfFiltPwr;
+}
+void
+SWGRtlSdrSettings::setRfFiltPwr(qint32 rfFiltPwr) {
+    this->rfFiltPwr = rfFiltPwr;
+    this->m_rfFiltPwr_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getRfFiltBypass() {
+    return rfFiltBypass;
+}
+void
+SWGRtlSdrSettings::setRfFiltBypass(qint32 rfFiltBypass) {
+    this->rfFiltBypass = rfFiltBypass;
+    this->m_rfFiltBypass_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getSwAgc() {
+    return swAgc;
+}
+void
+SWGRtlSdrSettings::setSwAgc(qint32 swAgc) {
+    this->swAgc = swAgc;
+    this->m_swAgc_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getShowControls() {
+    return showControls;
+}
+void
+SWGRtlSdrSettings::setShowControls(qint32 showControls) {
+    this->showControls = showControls;
+    this->m_showControls_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getLnaVth() {
+    return lna_vth;
+}
+void
+SWGRtlSdrSettings::setLnaVth(qint32 lna_vth) {
+    this->lna_vth = lna_vth;
+    this->m_lna_vth_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getMixVth() {
+    return mix_vth;
+}
+void
+SWGRtlSdrSettings::setMixVth(qint32 mix_vth) {
+    this->mix_vth = mix_vth;
+    this->m_mix_vth_isSet = true;
 }
 
 qint32
@@ -603,6 +832,9 @@ SWGRtlSdrSettings::isSet(){
     bool isObjectUpdated = false;
     do{
         if(title && *title != QString("")){
+            isObjectUpdated = true; break;
+        }
+        if(rtl_agc && *rtl_agc != QString("")){
             isObjectUpdated = true; break;
         }
         if(m_dev_sample_rate_isSet){
@@ -656,16 +888,52 @@ SWGRtlSdrSettings::isSet(){
         if(m_bias_tee_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_replay_offset_isSet){
+        if(m_lna_gain_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_replay_length_isSet){
+        if(m_lna_gain_mode_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_replay_step_isSet){
+        if(m_mix_gain_isSet){
             isObjectUpdated = true; break;
         }
-        if(m_replay_loop_isSet){
+        if(m_mix_gain_mode_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_vga_code_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_vga_mode_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_mixVthLow_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_mixVthHigh_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_lnaVthLow_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_lnaVthHigh_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_rfFiltPwr_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_rfFiltBypass_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_swAgc_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_showControls_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_lna_vth_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_mix_vth_isSet){
             isObjectUpdated = true; break;
         }
         if(m_use_reverse_api_isSet){

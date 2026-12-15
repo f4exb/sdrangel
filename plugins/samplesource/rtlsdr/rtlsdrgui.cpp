@@ -4,7 +4,7 @@
 // Copyright (C) 2014-2015 John Greb <hexameron@spam.no>                         //
 // Copyright (C) 2015-2022 Edouard Griffiths, F4EXB <f4exb06@gmail.com>          //
 // Copyright (C) 2021-2023 Jon Beniston, M7RCE <jon@beniston.com>                //
-// Copyright (C) 2021 Kacper Michajłow <kasper93@gmail.com>                      //
+// Copyright (C) 2021 Kacper MichajÅ‚ow <kasper93@gmail.com>                      //
 //                                                                               //
 // This program is free software; you can redistribute it and/or modify          //
 // it under the terms of the GNU General Public License as published by          //
@@ -21,6 +21,18 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <QGroupBox>
+#include <QGridLayout>
+#include <QSlider>
+#include <QCheckBox>
+#include <QLabel>
+#include <QScrollArea>
+#include <QVBoxLayout>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QFile>
 #include <QMessageBox>
 #include <QFileDialog>
 
@@ -38,6 +50,42 @@
 #include "gui/dialogpositioner.h"
 #include "dsp/dspcommands.h"
 
+// Gain of each index, in dB, from the tuner's own measured step tables (the same numbers the
+// driver uses). This is what makes a slider mean something: index 6 is a number of decibels,
+// not an arbitrary notch.
+static const float s_lnaGainDb[16] = {
+    0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
+    19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
+};
+static const float s_mixGainDb[16] = {
+    0.0f, 0.5f, 1.5f, 2.5f, 4.4f, 5.3f, 6.3f, 8.8f,
+    10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
+};
+static const float s_vgaGainDb[16] = {
+    -4.7f, -2.1f, 0.5f, 3.5f, 7.7f, 11.2f, 13.6f, 14.9f,
+    16.3f, 19.5f, 23.1f, 26.5f, 30.0f, 33.7f, 37.2f, 40.8f
+};
+
+// The stock SDRangel Gain slider values map one-to-one to an (LNA index, MIX index) pair by
+// the same interleaved step loop librtlsdr's r82xx_set_gain() uses, with the VGA fixed at
+// code 8 (16.3 dB). Index tables are the per-step increments in tenths of dB.
+static const int s_lnaGainSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
+static const int s_mixGainSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
+
+static void r82xxGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
+{
+    int total = 0, li = 0, mi = 0;
+    for (int i = 0; i < 15; i++)
+    {
+        if (total >= gainTenths) break;
+        total += s_lnaGainSteps[++li];
+        if (total >= gainTenths) break;
+        total += s_mixGainSteps[++mi];
+    }
+    *lnaIdx = li;
+    *mixIdx = mi;
+}
+
 RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	DeviceGUI(parent),
 	ui(new Ui::RTLSDRGui),
@@ -52,6 +100,18 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     m_sampleSource = (RTLSDRInput*) m_deviceUISet->m_deviceAPI->getSampleSource();
 
     ui->setupUi(getContents());
+    // Stock SDRangel pins the window size, but this panel has many sliders: the width is
+    // resizable (min 360) so the sliders get the room; height follows the visible controls.
+    {
+        QWidget *host = getContents();
+        QSizePolicy sp = host->sizePolicy();
+        sp.setHorizontalPolicy(QSizePolicy::Expanding);
+        sp.setVerticalPolicy(QSizePolicy::Fixed);
+        host->setSizePolicy(sp);
+        host->setMinimumSize(360, 240);
+        host->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    }
+    setupRegisterPanel();
     sizeToContents();
     getContents()->setStyleSheet("#RTLSDRGui { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/rtlsdr/readme.md";
@@ -66,6 +126,10 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     connect(this, SIGNAL(customContextMenuRequested(const QPoint &)), this, SLOT(openDeviceSettingsDialog(const QPoint &)));
 	connect(&m_updateTimer, SIGNAL(timeout()), this, SLOT(updateHardware()));
 	connect(deviceUISet->m_deviceAPI, &DeviceAPI::stateChanged, this, &RTLSDRGui::updateStatus);
+	connect(&m_levelTimer, &QTimer::timeout, this, &RTLSDRGui::updateLevel);
+	connect(&m_swAgcTimer, &QTimer::timeout, this, &RTLSDRGui::updateSwAgcReadback);
+	m_levelTimer.start(500);
+	m_swAgcTimer.start(100);
 	updateStatus();
 
 	displaySettings();
@@ -233,18 +297,23 @@ void RTLSDRGui::displayGains()
 {
     if (!m_gains.empty())
     {
-        int dist = abs(m_settings.m_gain - m_gains[0]);
+        // The stock readout is the tuner gain: LNA + MIX in dB (VGA is fixed at code 8 and not
+        // counted). Take the nearest value in the driver's list for the current LNA/MIX indices.
+        const int gainTenths = qRound((s_lnaGainDb[m_settings.m_lnaGain & 0x0f]
+                                     + s_mixGainDb[m_settings.m_mixGain & 0x0f]) * 10.0f);
+        int dist = abs(gainTenths - m_gains[0]);
         int pos = 0;
 
         for (uint i = 1; i < m_gains.size(); i++)
         {
-            if (abs(m_settings.m_gain - m_gains[i]) < dist)
+            if (abs(gainTenths - m_gains[i]) < dist)
             {
-                dist = abs(m_settings.m_gain - m_gains[i]);
+                dist = abs(gainTenths - m_gains[i]);
                 pos = i;
             }
         }
 
+        const QSignalBlocker b(ui->gain);
         ui->gainText->setText(tr("%1.%2").arg(m_gains[pos] / 10).arg(abs(m_gains[pos] % 10)));
         ui->gain->setMaximum((int) (m_gains.size() - 1));
         ui->gain->setEnabled(true);
@@ -329,7 +398,16 @@ void RTLSDRGui::displaySettings()
 	ui->decim->setCurrentIndex(m_settings.m_log2Decim);
 	ui->fcPos->setCurrentIndex((int) m_settings.m_fcPos);
 	ui->checkBox->setChecked(m_settings.m_noModMode);
-	ui->agc->setChecked(m_settings.m_agc);
+	// Stock Normal-view AGC checkbox reflects the tuner's hardware AGC loops: LNA AGC and
+	// MIX AGC both on. Software AGC is deliberately not touched by it.
+	{
+		const QSignalBlocker b(ui->agc);
+		ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode);
+	}
+	if (m_cAgcExt) {
+		const QSignalBlocker b(m_cAgcExt);
+		m_cAgcExt->setChecked(m_settings.m_agc);
+	}
 	ui->lowSampleRate->setChecked(m_settings.m_lowSampleRate);
 	ui->offsetTuning->setChecked(m_settings.m_offsetTuning);
 	ui->biasT->setChecked(m_settings.m_biasTee);
@@ -337,6 +415,11 @@ void RTLSDRGui::displaySettings()
     displayReplayOffset();
     displayReplayStep();
     ui->replayLoop->setChecked(m_settings.m_replayLoop);
+    if (m_wideToggle) {
+        const QSignalBlocker b(m_wideToggle);
+        m_wideToggle->setChecked(m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE);
+    }
+    applyShowControls();
 }
 
 void RTLSDRGui::sendSettings()
@@ -400,13 +483,29 @@ void RTLSDRGui::on_gain_valueChanged(int value)
 		return;
 	}
 
-	int gain = m_gains[value];
+	const int gain = m_gains[value];
+	int lnaIdx = 0, mixIdx = 0;
+	r82xxGainToIndices(gain, &lnaIdx, &mixIdx);
+
 	ui->gainText->setText(tr("%1.%2").arg(gain / 10).arg(abs(gain % 10)));
 	m_settings.m_gain = gain;
-    m_settingsKeys.append("gain");
-
+	m_settings.m_lnaGain = lnaIdx;
+	m_settings.m_lnaGainMode = true;    // manual
+	m_settings.m_mixGain = mixIdx;
+	m_settings.m_mixGainMode = false;   // manual
+	m_settings.m_vgaCode = 8;           // stock driver's fixed VGA code (16.3 dB)
+	m_settings.m_vgaMode = false;       // from the code
+	m_regEditHold.restart();
+	m_settingsKeys.append("gain");
+	m_settingsKeys.append("lnaGain");
+	m_settingsKeys.append("lnaGainMode");
+	m_settingsKeys.append("mixGain");
+	m_settingsKeys.append("mixGainMode");
+	m_settingsKeys.append("vgaCode");
+	m_settingsKeys.append("vgaMode");
 	sendSettings();
 }
+
 
 void RTLSDRGui::on_startStop_toggled(bool checked)
 {
@@ -481,6 +580,40 @@ void RTLSDRGui::updateStatus()
     }
 }
 
+void RTLSDRGui::updateLevel()
+{
+    updateRegisterReadback();
+
+    const int state = m_deviceUISet->m_deviceAPI->state();
+
+    // StReady is a running engine that has not yet been started from the API/UI; the samples
+    // are flowing in both cases, so both are worth showing a level for
+    if ((state != DeviceAPI::StRunning) && (state != DeviceAPI::StReady)) {
+        m_levelText->setText(tr("---"));
+        m_levelText->setStyleSheet(QString());
+        return;
+    }
+
+    const float peak = m_sampleSource->getPeakDbfs();
+    const float rms = m_sampleSource->getRmsDbfs();
+    const float clip = m_sampleSource->getClipPercent();
+    const bool overload = clip >= 0.1f;
+
+    // One line only: the panel is narrow, and the applied gain is not shown because it only
+    // echoes the slider (the RTL2832U 0x19 bit 5 checkbox is a fixed +18 dB digital gain,
+    // not an AGC and not a tuner gain stage)
+    m_levelText->setText(
+        tr("Pk %1  RMS %2  clip %3%")
+            .arg(peak, 0, 'f', 1)
+            .arg(rms, 0, 'f', 1)
+            .arg(clip, 0, 'f', 2)
+    );
+
+    m_levelText->setStyleSheet(overload
+        ? QStringLiteral("QLabel { color: rgb(255,90,90); font-weight: bold; }")
+        : QString());
+}
+
 void RTLSDRGui::blockApplySettings(bool block)
 {
     m_doApplySettings = !block;
@@ -490,7 +623,6 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 {
 	if (state == Qt::Checked)
 	{
-		ui->gain->setEnabled(false);
         ui->offsetTuning->setEnabled(false);
         m_settings.m_noModMode = true;
 	    updateFrequencyLimits();
@@ -499,12 +631,10 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 	}
 	else
 	{
-		ui->gain->setEnabled(true);
         ui->offsetTuning->setEnabled(true);
         m_settings.m_noModMode = false;
 	    updateFrequencyLimits();
-		ui->centerFrequency->setValue(434000);
-		ui->gain->setValue(0);
+		ui->centerFrequency->setValue(435000);
 		m_settings.m_centerFrequency = 435000 * 1000;
 	}
 
@@ -515,8 +645,22 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 
 void RTLSDRGui::on_agc_stateChanged(int state)
 {
-    m_settings.m_agc = (state == Qt::Checked);
-    m_settingsKeys.append("agc");
+    // The stock Normal-view "AGC" checkbox switches the tuner's own hardware AGC loops:
+    // LNA AGC (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and the +18 dB
+    // digital gain are independent and not touched here.
+    const bool on = (state == Qt::Checked);
+    m_settings.m_lnaGainMode = !on;   // bit 4 = 1 means manual
+    m_settings.m_mixGainMode = on;    // bit 4 = 1 means AGC
+    if (m_cLnaMode) {
+        const QSignalBlocker b(m_cLnaMode);
+        m_cLnaMode->setChecked(on);
+    }
+    if (m_cMixMode) {
+        const QSignalBlocker b(m_cMixMode);
+        m_cMixMode->setChecked(on);
+    }
+    m_settingsKeys.append("lnaGainMode");
+    m_settingsKeys.append("mixGainMode");
     sendSettings();
 }
 
@@ -529,7 +673,6 @@ void RTLSDRGui::on_sampleRate_changed(quint64 value)
     }
 
     displayFcTooltip();
-    displayReplayLength(); // The memory in the tooltip depends on the rate
     m_settingsKeys.append("devSampleRate");
     sendSettings();
 }
@@ -627,10 +770,6 @@ void RTLSDRGui::displayReplayLength()
     ui->replayOffset->setEnabled(replayEnabled);
     ui->replayOffsetText->setEnabled(replayEnabled);
     ui->replaySave->setEnabled(replayEnabled);
-    const QString toolTip = BasicDeviceSettingsDialog::replayToolTip("Replay time delay in seconds",
-        m_settings.m_replayLength, (qint64) m_settings.m_devSampleRate * 2);
-    ui->replayLabel->setToolTip(toolTip);
-    ui->replayOffset->setToolTip(toolTip);
 }
 
 void RTLSDRGui::displayReplayOffset()
@@ -735,3 +874,648 @@ void RTLSDRGui::makeUIConnections() const
     QObject::connect(ui->replaySave, &QToolButton::clicked, this, &RTLSDRGui::on_replaySave_clicked);
     QObject::connect(ui->replayLoop, &ButtonSwitch::toggled, this, &RTLSDRGui::on_replayLoop_toggled);
 }
+
+
+void RTLSDRGui::setupRegisterPanel()
+{
+    // The real UI lives on the child widget from setupUi(getContents()), not on this widget:
+    // adding the panel to this->layout() put it on top of everything, which is what made the
+    // device UI overlap.
+    QWidget *host = getContents();
+    QVBoxLayout *root = qobject_cast<QVBoxLayout *>(ui->verticalLayout);
+
+    if (!root) {
+        return;
+    }
+
+    m_wideWidgets.clear();
+
+    // Wide-only rows: level readout and the truthful +18 dB control. Nothing
+    // here is in the stock layout: in Normal all of it is hidden and the original panel is
+    // exactly as SDRangel ships it; right-click the window to switch views.
+    QWidget *wideTop = new QWidget(host);
+    QGridLayout *wideTopGrid = new QGridLayout(wideTop);
+    wideTopGrid->setContentsMargins(0, 0, 0, 0);
+    wideTopGrid->setVerticalSpacing(2);
+    m_levelText = new QLabel(QStringLiteral("---"), wideTop);
+    m_levelText->setFont(QFont(QStringLiteral("Liberation Mono"), 10));
+    m_levelText->setToolTip(tr("Level of the device samples: peak and RMS in dBFS, and full-scale samples."));
+    wideTopGrid->addWidget(m_levelText, 0, 0, 1, 2);
+    // View toggle at the end of the last (replay) row, after the save icon: off = Normal
+    // (stock UI), on = Wide (all added controls). A tooltip explains it.
+    m_wideToggle = new QToolButton(host);
+    m_wideToggle->setCheckable(true);
+    m_wideToggle->setFixedSize(22, 22);
+    m_wideToggle->setText(tr("W"));
+    m_wideToggle->setToolTip(tr("Wide controls: off = Normal (stock UI), on = Wide (added gain and AGC controls)"));
+    // Clear on/off look: same orange highlight the other active toggle buttons use.
+    m_wideToggle->setStyleSheet(
+        "QToolButton { background-color: rgb(64,64,64); color: rgb(210,210,210); border: 1px solid rgb(35,35,35); }"
+        "QToolButton:checked { background-color: rgb(255,150,50); color: black; border: 1px solid rgb(180,100,20); }");
+    ui->replayLayout->addWidget(m_wideToggle);
+    connect(m_wideToggle, &QToolButton::toggled, this, [this](bool on) {
+        m_settings.m_showControls = on ? RTLSDRSettings::SHOW_WIDE : RTLSDRSettings::SHOW_NORMAL;
+        m_settingsKeys.append("showControls");
+        applyShowControls();
+        sendSettings();
+    });
+
+    m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), wideTop);
+    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
+    wideTopGrid->addWidget(m_cAgcExt, 1, 1, Qt::AlignRight);
+    wideTopGrid->setColumnStretch(0, 1);
+    wideTopGrid->setColumnStretch(1, 0);
+    connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_agc = (state == Qt::Checked);
+        m_settingsKeys.append("agc");
+        sendSettings();
+    });
+    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
+    root->addWidget(wideTop);
+    m_wideWidgets << wideTop;
+
+    // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
+    // controls a listener actually touches; no box title, it would waste a whole line. ----
+    QWidget *feBox = new QWidget(host);
+    QGridLayout *feGrid = new QGridLayout(feBox);
+    feGrid->setContentsMargins(0, 0, 0, 0);
+    feGrid->setVerticalSpacing(2);
+    feGrid->setHorizontalSpacing(6);
+    feGrid->setColumnStretch(0, 0);
+    feGrid->setColumnStretch(1, 1);
+    feGrid->setColumnStretch(2, 0);
+
+    // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only
+    feGrid->addWidget(new QLabel(tr("RF filter bypass"), feBox), 0, 0);
+    m_cRfFilt = new QCheckBox(feBox);
+    m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
+    m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Write-only: shows what was written."));
+    feGrid->addWidget(m_cRfFilt, 0, 1);
+    m_rbRfFilt = new QLabel(QStringLiteral("--"), feBox);
+    m_rbRfFilt->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbRfFilt->setFixedWidth(84);
+    m_rbRfFilt->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    feGrid->addWidget(m_rbRfFilt, 0, 2);
+    connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_rfFiltBypass = (state == Qt::Checked);
+        m_settingsKeys.append("rfFiltBypass"); sendSettings();
+    });
+
+    // Software AGC: the plugin's own loop measures the samples and drives the IF_AGC pin
+    feGrid->addWidget(new QLabel(tr("Software AGC"), feBox), 1, 0);
+    m_cSwAgc = new QCheckBox(feBox);
+    m_cSwAgc->setChecked(m_settings.m_swAgc);
+    m_cSwAgc->setToolTip(tr("Plugin AGC: drives the IF_AGC pin to hold RMS at -15 dBFS; backs off on clipping."));
+    feGrid->addWidget(m_cSwAgc, 1, 1);
+    m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
+    m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbSwAgc->setFixedWidth(84);
+    m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_rbSwAgc->setToolTip(tr("Software AGC control position: 0% = minimum, 100% = maximum IF VGA gain."));
+    feGrid->addWidget(m_rbSwAgc, 1, 2);
+    connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_swAgc = (state == Qt::Checked);
+        m_settingsKeys.append("swAgc"); sendSettings();
+    });
+
+    root->addWidget(feBox);
+    m_wideWidgets << feBox;
+
+    // ---- Register panel: Standard shows the tuner controls that do something, All adds the
+    // detector thresholds and the DE search, Min hides the panel entirely. ----
+    QGroupBox *box = new QGroupBox(tr("R82xx tuner fields"), host);
+    QGridLayout *grid = new QGridLayout(box);
+    grid->setContentsMargins(6, 4, 6, 4);
+    grid->setVerticalSpacing(2);
+    grid->setHorizontalSpacing(6);
+    grid->setColumnStretch(0, 0);
+    grid->setColumnStretch(1, 1);
+    grid->setColumnStretch(2, 0);
+
+    int row = 0;
+    QVector<QWidget*> *bucket = nullptr;   // controls created next go into this visibility bucket
+
+    auto name = [&](const QString &text) {
+        QLabel *lbl = new QLabel(text, box);
+        grid->addWidget(lbl, row, 0);
+        if (bucket) bucket->append(lbl);
+    };
+
+    auto readback = [&](QLabel **rb) {
+        *rb = new QLabel(QStringLiteral("--"), box);
+        (*rb)->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+        (*rb)->setFixedWidth(84);            // constant, so the slider cannot change width as the text does
+        (*rb)->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        grid->addWidget(*rb, row, 2);
+        if (bucket) bucket->append(*rb);
+    };
+
+    auto slider = [&](QSlider **sl, int max, int value) {
+        *sl = new QSlider(Qt::Horizontal, box);
+        (*sl)->setRange(0, max);
+        (*sl)->setValue(value);
+        (*sl)->setMinimumWidth(140);
+        (*sl)->setSingleStep(1);
+        (*sl)->setPageStep(1);
+        grid->addWidget(*sl, row, 1);
+        if (bucket) bucket->append(*sl);
+    };
+
+    auto check = [&](QCheckBox **cb, bool on, const QString &tip) {
+        *cb = new QCheckBox(box);
+        (*cb)->setChecked(on);
+        (*cb)->setToolTip(tip);
+        grid->addWidget(*cb, row, 1);
+        if (bucket) bucket->append(*cb);
+    };
+
+    // R05[3:0] LNA_GAIN
+    bucket = nullptr;
+    name(tr("LNA gain"));
+    slider(&m_sLnaGain, 15, m_settings.m_lnaGain);
+    readback(&m_rbLnaGain);
+    row++;
+    connect(m_sLnaGain, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_lnaGain = v; m_regEditHold.restart(); m_settingsKeys.append("lnaGain"); sendSettings();
+    });
+
+    // R05[4] LNA_GAIN_MODE : 0 = LNA AGC, 1 = manual
+    name(tr("LNA AGC"));
+    check(&m_cLnaMode, !m_settings.m_lnaGainMode, tr("Checked = LNA AGC on (R05[4] = 0)"));
+    readback(&m_rbLnaMode);
+    row++;
+    connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
+        { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
+        m_regEditHold.restart(); m_settingsKeys.append("lnaGainMode"); sendSettings();
+    });
+
+    // R07[3:0] MIX_GAIN
+    name(tr("MIX gain"));
+    slider(&m_sMixGain, 15, m_settings.m_mixGain);
+    readback(&m_rbMixGain);
+    row++;
+    connect(m_sMixGain, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_mixGain = v; m_regEditHold.restart(); m_settingsKeys.append("mixGain"); sendSettings();
+    });
+
+    // R07[4] MIXGAIN_MODE : 1 = AGC
+    name(tr("MIX AGC"));
+    check(&m_cMixMode, m_settings.m_mixGainMode, tr("Checked = mixer AGC on (R07[4] = 1)"));
+    readback(&m_rbMixMode);
+    row++;
+    connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_mixGainMode = (state == Qt::Checked);
+        { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
+        m_regEditHold.restart(); m_settingsKeys.append("mixGainMode"); sendSettings();
+    });
+
+    // R0C[3:0] VGA_CODE
+    name(tr("VGA code"));
+    slider(&m_sVgaCode, 15, m_settings.m_vgaCode);
+    readback(&m_rbVgaCode);
+    row++;
+    connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_vgaCode = v; m_regEditHold.restart(); m_settingsKeys.append("vgaCode"); sendSettings();
+    });
+
+    // R0C[4] VGA_MODE : 1 = IF gain from the VAGC pin
+    name(tr("VGA pin"));
+    check(&m_cVgaMode, m_settings.m_vgaMode, tr("Checked = IF VGA driven by the VAGC pin (R0C[4] = 1)"));
+    readback(&m_rbVgaMode);
+    row++;
+    connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_vgaMode = (state == Qt::Checked);
+        m_regEditHold.restart(); m_settingsKeys.append("vgaMode"); sendSettings();
+    });
+
+    // All: detector thresholds, only meaningful while a chip AGC loop is enabled
+    bucket = nullptr;
+
+    // R0D[7:4] LNAVTH_H - its own field, its own slider
+    name(tr("LNA Vth hi"));
+    slider(&m_sLnaVthHigh, 15, m_settings.m_lnaVthHigh);
+    readback(&m_rbLnaVth);
+    row++;
+    connect(m_sLnaVthHigh, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_lnaVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthHigh"); sendSettings();
+    });
+
+    // R0D[3:0] LNAVTH_L
+    name(tr("LNA Vth lo"));
+    slider(&m_sLnaVthLow, 15, m_settings.m_lnaVthLow);
+    readback(&m_rbLnaVthLow);
+    row++;
+    connect(m_sLnaVthLow, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_lnaVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthLow"); sendSettings();
+    });
+
+    // R0E[7:4] MIXVTH_H
+    name(tr("MIX Vth hi"));
+    slider(&m_sMixVthHigh, 15, m_settings.m_mixVthHigh);
+    readback(&m_rbMixVth);
+    row++;
+    connect(m_sMixVthHigh, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_mixVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthHigh"); sendSettings();
+    });
+
+    // R0E[3:0] MIXVTH_L
+    name(tr("MIX Vth lo"));
+    slider(&m_sMixVthLow, 15, m_settings.m_mixVthLow);
+    readback(&m_rbMixVthLow);
+    row++;
+    connect(m_sMixVthLow, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_mixVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthLow"); sendSettings();
+    });
+
+    // The outcome of the three gain controls, so the sliders are not a puzzle
+    bucket = nullptr;
+    name(tr("Total gain"));
+    m_rbTotal = new QLabel(QStringLiteral("--"), box);
+    m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
+    grid->addWidget(m_rbTotal, row, 1);
+    bucket = nullptr;
+    m_autoButton = new QPushButton(tr("A"), box);
+    m_autoButton->setFixedWidth(24);
+    m_autoButton->setToolTip(tr("Auto gain: searches LNA, mixer and VGA for the best SNR. Press again to stop."));
+    grid->addWidget(m_autoButton, row, 2);
+    connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
+    row++;
+    bucket = nullptr;
+
+    // Short tooltips: what each register field is.
+    if (m_sLnaGain) {
+        m_sLnaGain->setToolTip(tr("LNA gain index (register 05 bits 3:0). With LNA AGC on the loop controls the gain."));
+    }
+    if (m_cLnaMode) {
+        m_cLnaMode->setToolTip(tr("LNA AGC (register 05 bit 4)."));
+    }
+    if (m_sMixGain) {
+        m_sMixGain->setToolTip(tr("Mixer gain index (register 07 bits 3:0). With MIX AGC on the loop controls the gain."));
+    }
+    if (m_cMixMode) {
+        m_cMixMode->setToolTip(tr("Mixer AGC (register 07 bit 4)."));
+    }
+    if (m_sVgaCode) {
+        m_sVgaCode->setToolTip(tr("IF VGA gain code (register 0C bits 3:0). Ignored while VGA pin is checked."));
+    }
+    if (m_cVgaMode) {
+        m_cVgaMode->setToolTip(tr("Drive the IF VGA from the VAGC pin (register 0C bit 4)."));
+    }
+    if (m_sLnaVthHigh) {
+        m_sLnaVthHigh->setToolTip(tr("LNA AGC detector threshold, high nibble (register 0D)."));
+    }
+    if (m_sLnaVthLow) {
+        m_sLnaVthLow->setToolTip(tr("LNA AGC detector threshold, low nibble (register 0D)."));
+    }
+    if (m_sMixVthHigh) {
+        m_sMixVthHigh->setToolTip(tr("Mixer AGC detector threshold, high nibble (register 0E)."));
+    }
+    if (m_sMixVthLow) {
+        m_sMixVthLow->setToolTip(tr("Mixer AGC detector threshold, low nibble (register 0E)."));
+    }
+    if (m_rbTotal) {
+        m_rbTotal->setToolTip(tr("Sum of the manual stages. A stage on AGC or the VGA pin has no readable gain and is left out."));
+    }
+
+    // The RTL2832U's own AAGC loop registers and state are API-only diagnostics: those loops
+    // are disabled and bypassed in SDR mode, so there is nothing about them a GUI control could
+    // honestly show. The tuner register panel sits in a scroll area so it keeps its natural row
+    // height and font size whatever the device window height is.
+    QScrollArea *scroll = new QScrollArea(host);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setMinimumHeight(140);
+    QWidget *panel = new QWidget(scroll);
+    QVBoxLayout *panelLayout = new QVBoxLayout(panel);
+    panelLayout->setContentsMargins(0, 0, 0, 0);
+    panelLayout->setSpacing(6);
+    panelLayout->addWidget(box);
+    panelLayout->addStretch(1);
+    scroll->setWidget(panel);
+    m_regScroll = scroll;
+    m_regPanel = panel;
+    root->addWidget(scroll);
+    m_wideWidgets << scroll;
+}
+
+// Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
+// checkbox, original window footprint). Wide keeps every stock control exactly as it is and
+// only adds the plugin's extra panels below them. Persisted as showControls (0/1).
+// Always size the window height to the controls that are visible at the current width.
+// Width is never touched here: the user's chosen width persists, so the W button keeps the
+// same x position, and because the added rows are below the replay row, same y as well.
+void RTLSDRGui::fitWindowHeight()
+{
+    QWidget *host = getContents();
+    if (!host) {
+        return;
+    }
+    QLayout *lay = host->layout();
+    if (!lay) {
+        return;
+    }
+
+    if (m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE && m_regScroll && m_regPanel)
+    {
+        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_regScroll->setMinimumHeight(0);
+        m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (QLayout *pl = m_regPanel->layout()) {
+            pl->activate();
+        }
+        const int ph = m_regPanel->sizeHint().height();
+        if (ph > 0) {
+            m_regScroll->setFixedHeight(ph);
+        }
+    }
+
+    lay->activate();
+    const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
+    host->setMinimumHeight(h);
+    host->setMaximumHeight(h);
+    // Height is set only when the view changes (never on width drags, never user-dragged).
+    // +24 px safety margin: QVBoxLayout sizeHint can trail the real rows by a few pixels.
+    const int targetH = h + getAdditionalHeight() + 24;
+    setFixedHeight(targetH);
+}
+
+void RTLSDRGui::applyShowControls()
+{
+    const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
+    const bool showWide = level == (int) RTLSDRSettings::SHOW_WIDE;
+
+    for (int i = 0; i < m_wideWidgets.size(); i++) {
+        if (m_wideWidgets[i]) m_wideWidgets[i]->setVisible(showWide);
+    }
+
+    if (level == m_appliedShowLevel) {
+        return;
+    }
+    m_appliedShowLevel = level;
+    fitWindowHeight();
+}
+
+
+// Software AGC gain readout, refreshed at 10 Hz (the loop steps about every 80 ms). The
+// control value is signed -8192..+8191; shown as a percentage of the IF VGA range so that
+// 0% = minimum gain, 100% = maximum gain. It rises between stations, falls on a station.
+void RTLSDRGui::updateSwAgcReadback()
+{
+    if (!m_rbSwAgc) return;
+    if (!m_settings.m_swAgc) {
+        m_rbSwAgc->setText(QStringLiteral("--"));
+        return;
+    }
+    const int v = m_sampleSource->getRtlAgcIfVal();
+    const int pct = qBound(0, ((v + 8192) * 100 + 8191) / 16383, 100);
+    m_rbSwAgc->setText(QStringLiteral("%1%").arg(pct));
+}
+
+void RTLSDRGui::updateRegisterReadback()
+{
+    const int r05 = m_sampleSource->getReg05();
+    const int r07 = m_sampleSource->getReg07();
+    const int r0c = m_sampleSource->getReg0c();
+    const int r0d = m_sampleSource->getReg0d();
+    const int r0e = m_sampleSource->getReg0e();
+
+    // While the user is moving a control, and briefly after, the readback must not adopt chip
+    // values into the controls: the chip can still hold an intermediate value from a message
+    // sent a moment ago, and following it would drag sliders back or flip an AGC checkbox.
+    // After the hold the chip is expected to match the controls; a mismatch then is a real
+    // external change (API edit, preset, search) and is adopted as before.
+    const bool followChip = !m_regEditHold.isValid() || (m_regEditHold.elapsed() >= 600);
+
+    // The controls follow the chip whenever it changes on its own - a search stepping through
+    // candidates, an API write, a loaded preset - and stay put when it changed because you moved
+    // them. Keying on "this register changed since the last refresh" is what makes that
+    // distinction: a value still travelling back from your own change is not a change, so nothing
+    // snaps back under your finger, and an outside change is adopted within one refresh.
+    if (r05 >= 0)
+    {
+        const int idx = r05 & 0x0f;
+        const bool agc = (r05 & 0x10) == 0;
+        if (followChip && r05 != m_lastR05 && (idx != m_sLnaGain->value() || agc != m_cLnaMode->isChecked()))
+        {
+            const QSignalBlocker b1(m_sLnaGain); const QSignalBlocker b2(m_cLnaMode);
+            m_sLnaGain->setValue(idx);
+            m_cLnaMode->setChecked(agc);
+            m_settings.m_lnaGain = idx;
+            m_settings.m_lnaGainMode = !agc;
+        }
+        if (followChip) m_lastR05 = r05;
+    }
+    if (r07 >= 0)
+    {
+        const int idx = r07 & 0x0f;
+        const bool agc = (r07 & 0x10) != 0;
+        if (followChip && r07 != m_lastR07 && (idx != m_sMixGain->value() || agc != m_cMixMode->isChecked()))
+        {
+            const QSignalBlocker b1(m_sMixGain); const QSignalBlocker b2(m_cMixMode);
+            m_sMixGain->setValue(idx);
+            m_cMixMode->setChecked(agc);
+            m_settings.m_mixGain = idx;
+            m_settings.m_mixGainMode = agc;
+        }
+        if (followChip) m_lastR07 = r07;
+    }
+    if (r0c >= 0)
+    {
+        const int idx = r0c & 0x0f;
+        const bool pin = (r0c & 0x10) != 0;
+        if (followChip && r0c != m_lastR0c && (idx != m_sVgaCode->value() || pin != m_cVgaMode->isChecked()))
+        {
+            const QSignalBlocker b1(m_sVgaCode); const QSignalBlocker b2(m_cVgaMode);
+            m_sVgaCode->setValue(idx);
+            m_cVgaMode->setChecked(pin);
+            m_settings.m_vgaCode = idx;
+            m_settings.m_vgaMode = pin;
+        }
+        if (followChip) m_lastR0c = r0c;
+    }
+    if (r0d >= 0)
+    {
+        if (followChip && r0d != m_lastR0d)
+        {
+            const QSignalBlocker b1(m_sLnaVthHigh); const QSignalBlocker b2(m_sLnaVthLow);
+            m_sLnaVthHigh->setValue((r0d >> 4) & 0x0f);
+            m_sLnaVthLow->setValue(r0d & 0x0f);
+        }
+        if (followChip) m_lastR0d = r0d;
+    }
+    // R26 is write-only: the label shows what was last written, not a reading.
+    if (m_cRfFilt)
+    {
+        const QSignalBlocker b1(m_cRfFilt);
+        m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
+        if (m_rbRfFilt) {
+            m_rbRfFilt->setText(m_settings.m_rfFiltBypass ? tr("bypass") : tr("in path"));
+        }
+    }
+    if (r0e >= 0)
+    {
+        if (followChip && r0e != m_lastR0e)
+        {
+            const QSignalBlocker b1(m_sMixVthHigh); const QSignalBlocker b2(m_sMixVthLow);
+            m_sMixVthHigh->setValue((r0e >> 4) & 0x0f);
+            m_sMixVthLow->setValue(r0e & 0x0f);
+        }
+        if (followChip) m_lastR0e = r0e;
+    }
+
+    // A search in progress says so, on the button and on the total line, so a press is answered
+    // at once and the run is visible while it works.
+    if (m_deRequested && m_sampleSource->isDeRunning())
+    {
+        if (m_autoButton) { m_autoButton->setText(tr("...")); }
+        if (m_rbTotal)   { m_rbTotal->setText(tr("searching %1 dB").arg(m_sampleSource->getSnrDb(), 0, 'f', 1)); }
+    }
+
+    // When it ends, adopt the value the thread published - not whatever the registers happen to
+    // hold - and send it through the settings path so the device's own copy matches the chip.
+    if (m_deRequested && !m_sampleSource->isDeRunning() && m_sampleSource->deRan())
+    {
+        const int resVga = m_sampleSource->deResultVga();
+        const int resMix = m_sampleSource->deResultMix();
+        const int resLna = m_sampleSource->deResultLna();
+
+        if (resVga >= 0 && resMix >= 0 && resLna >= 0)
+        {
+            const QSignalBlocker b1(m_sLnaGain);  const QSignalBlocker b2(m_sMixGain);
+            const QSignalBlocker b3(m_sVgaCode);  const QSignalBlocker b4(m_cLnaMode);
+            const QSignalBlocker b5(m_cMixMode);  const QSignalBlocker b6(m_cVgaMode);
+
+            m_settings.m_lnaGain = resLna;
+            m_settings.m_lnaGainMode = true;
+            m_settings.m_mixGain = resMix;
+            m_settings.m_mixGainMode = false;
+            m_settings.m_vgaCode = resVga;
+            m_settings.m_vgaMode = false;
+
+            m_sLnaGain->setValue(resLna);
+            m_sMixGain->setValue(resMix);
+            m_sVgaCode->setValue(resVga);
+            m_cLnaMode->setChecked(false);
+            m_cMixMode->setChecked(false);
+            m_cVgaMode->setChecked(false);
+
+            m_settingsKeys.append("lnaGain");
+            m_settingsKeys.append("lnaGainMode");
+            m_settingsKeys.append("mixGain");
+            m_settingsKeys.append("mixGainMode");
+            m_settingsKeys.append("vgaCode");
+            m_settingsKeys.append("vgaMode");
+            sendSettings();
+
+            m_sampleSource->clearDeResult();
+            m_deRequested = false;
+
+            if (m_autoButton) { m_autoButton->setText(tr("A")); }
+        }
+    }
+
+    // Text beside each control: the index and its real gain, straight from the registers
+    const bool lnaAgc = (r05 >= 0) && ((r05 & 0x10) == 0);
+    const bool mixAgc = (r07 >= 0) && ((r07 & 0x10) != 0);
+    const bool vgaPin = (r0c >= 0) && ((r0c & 0x10) != 0);
+
+    // The register index is the last value written to the gain field. When a stage is on its
+    // AGC loop or on the VGA pin the actual gain in use is not readable, so no dB figure is
+    // derived for it; only the manual stages show their gain.
+    if (r05 >= 0) {
+        const int idx = r05 & 0x0f;
+        m_rbLnaGain->setText(lnaAgc ? tr("%1  AGC").arg(idx)
+                                    : tr("%1  %2 dB").arg(idx).arg(s_lnaGainDb[idx], 0, 'f', 1));
+        m_rbLnaMode->setText(lnaAgc ? tr("loop running") : tr("manual"));
+    }
+    if (r07 >= 0) {
+        const int idx = r07 & 0x0f;
+        m_rbMixGain->setText(mixAgc ? tr("%1  AGC").arg(idx)
+                                    : tr("%1  %2 dB").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1));
+        m_rbMixMode->setText(mixAgc ? tr("loop running") : tr("manual"));
+    }
+    if (r0c >= 0) {
+        const int idx = r0c & 0x0f;
+        m_rbVgaCode->setText(vgaPin ? tr("%1  pin").arg(idx)
+                                    : tr("%1  %2 dB").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1));
+        m_rbVgaMode->setText(vgaPin ? tr("pin") : tr("code"));
+    }
+
+    // Sum of the manual stages only; a stage on AGC or the VGA pin has an unreadable gain and is
+    // left out rather than guessed.
+    if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal) {
+        if (lnaAgc || mixAgc || vgaPin) {
+            m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
+                (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
+                (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) +
+                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]), 0, 'f', 1));
+        } else {
+            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f] + s_vgaGainDb[r0c & 0x0f];
+            m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
+        }
+    }
+    if (r0d >= 0) {
+        m_rbLnaVth->setText(QString::number((r0d >> 4) & 0x0f));
+        m_rbLnaVthLow->setText(QString::number(r0d & 0x0f));
+    }
+    if (r0e >= 0) {
+        m_rbMixVth->setText(QString::number((r0e >> 4) & 0x0f));
+        m_rbMixVthLow->setText(QString::number(r0e & 0x0f));
+    }
+
+    // Software AGC checkbox follows the settings (preset load, API change), not the chip.
+    if (m_cSwAgc) {
+        const QSignalBlocker b(m_cSwAgc);
+        m_cSwAgc->setChecked(m_settings.m_swAgc);
+    }
+    // The stock Normal-view AGC checkbox reflects both tuner AGC loops being on.
+    if (ui->agc) {
+        const QSignalBlocker b(ui->agc);
+        ui->agc->setChecked(lnaAgc && mixAgc);
+    }
+
+    // Keep the stock Gain slider (Normal view) in step with the LNA/MIX fields (Wide view).
+    if (followChip) {
+        displayGains();
+    }
+}
+
+// ---- auto gain -------------------------------------------------------------------------
+// Raises one stage at a time until the ADC starts clipping, then leaves that stage one step
+// below the first clipping index. It measures what the panel measures (the clip counter), so
+// it needs no extra instrumentation, and it never touches a stage it is not testing.
+
+void RTLSDRGui::autoGainStart()
+{
+    {
+        QFile f(QStringLiteral("C:/Users/donal/Documents/rtl-sdr/de.log"));
+        if (f.open(QIODevice::Append)) {
+            f.write("gui-probe: A clicked\n");
+            f.close();
+        }
+    }
+    m_deRequested = true;
+
+    if (m_rbTotal) {
+        m_rbTotal->setText(tr("DE pressed"));   // visible confirmation the click arrived
+    }
+
+    // call the device directly: this action is not a setting, and sending it through the
+    // settings queue was where the request kept getting lost. A second press stops the run and
+    // keeps the best set found so far, instead of restarting it and losing the progress.
+    if (m_sampleSource->isDeRunning()) {
+        m_sampleSource->requestDeStop();
+        if (m_autoButton) { m_autoButton->setText(tr("A")); }
+        if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
+    } else {
+        m_deRequested = true;
+        m_sampleSource->requestDeStart();
+        // answer the press immediately: the search itself takes a few seconds
+        if (m_autoButton) { m_autoButton->setText(tr("...")); }
+        if (m_rbTotal)   { m_rbTotal->setText(tr("searching")); }
+    }
+}
+

@@ -1,4 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////////
+﻿///////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2012 maintech GmbH, Otto-Hahn-Str. 15, 97204 Hoechberg, Germany //
 // written by Christian Daniel                                                   //
 // Copyright (C) 2014 John Greb <hexameron@spam.no>                              //
@@ -31,6 +31,13 @@ struct RTLSDRSettings {
 		FC_POS_CENTER
 	} fcPos_t;
 
+	// Which controls the GUI shows: Normal is the stock SDRangel RTL-SDR panel; Wide adds the
+	// plugin's extra controls (level readout, Software AGC, tuner register fields).
+	typedef enum {
+		SHOW_NORMAL = 0,
+		SHOW_WIDE = 1
+	} showControls_t;
+
 	int m_devSampleRate;
 	bool m_lowSampleRate;
 	quint64 m_centerFrequency;
@@ -41,6 +48,23 @@ struct RTLSDRSettings {
 	bool m_dcBlock;
 	bool m_iqImbalance;
 	bool m_agc;
+	bool m_tunerAgc; //!< R820T tuner AGC (LNA and mixer) instead of manual tuner gain
+	// R82xx register fields, one control each. Nothing else writes these: the tuner gain
+	// path is not used from here, so a field changes only when its own control moves.
+	int m_lnaGain;       //!< R05[3:0] LNA_GAIN
+	bool m_lnaGainMode;  //!< R05[4]   LNA_GAIN_MODE, 1 = manual
+	int m_mixGain;       //!< R07[3:0] MIX_GAIN
+	bool m_mixGainMode;  //!< R07[4]   MIXGAIN_MODE, 1 = AGC
+	int m_vgaCode;       //!< R0C[3:0] VGA_CODE
+	bool m_vgaMode;      //!< R0C[4]   VGA_MODE, 1 = driven from the VAGC pin
+	int m_lnaVthHigh;    //!< R0D[7:4] LNA agc detector threshold, high
+	int m_lnaVthLow;     //!< R0D[3:0] LNA agc detector threshold, low
+	int m_mixVthHigh;    //!< R0E[7:4] mixer agc detector threshold, high
+	int m_mixVthLow;     //!< R0E[3:0] mixer agc detector threshold, low
+	bool m_rfFiltPwr;    //!< R25[7] PWD_RFFILT, RF tracking filter power (write-only)
+	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
+	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
+	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)
 	bool m_noModMode;
     bool m_transverterMode;
     bool m_iqOrder;
@@ -57,6 +81,7 @@ struct RTLSDRSettings {
     uint16_t m_reverseAPIPort;
     uint16_t m_reverseAPIDeviceIndex;
 	QString m_title;
+    QString m_rtlAgc;     //!< RTL2832U AGC fields: packed key=value;... string
 
 	RTLSDRSettings();
 	void resetToDefaults();

@@ -42,6 +42,36 @@ class QNetworkReply;
 class RTLSDRInput : public DeviceSampleSource {
     Q_OBJECT
 public:
+    // Live R82xx readback straight from the chip (one 16 byte block read covers R00..R0F)
+    float getSnrDb() const;
+    bool isDeRunning() const;
+    void requestDeStart();
+    void requestDeStop();
+    bool deRan() const;
+    int deResultVga() const;
+    int deResultMix() const;
+    int deResultLna() const;
+    void clearDeResult();
+    int getReg01() const;
+    int getReg02() const;
+    int getReg03() const;
+    int getReg04() const;
+    int getReg05() const;
+    int getReg07() const;
+    int getReg0c() const;
+    int getReg0d() const;
+    int getReg0e() const;
+    int getRtlAgcField(int index) const;
+    int getRtlAgcIfVal() const;
+    int getRtlAgcRfVal() const;
+    int getRtlAgcLock() const;
+    int getRtlAgcDagcVal() const;
+    int getP0_08() const;
+    int getP0_19() const;
+    int getP1_b1() const;
+    int getP1_0c() const;
+    int getP1_0e() const;
+
 	class MsgConfigureRTLSDR : public Message {
 		MESSAGE_CLASS_DECLARATION
 
@@ -159,6 +189,10 @@ public:
         SWGSDRangel::SWGDeviceSettings& response);
 
 	const std::vector<int>& getGains() const { return m_gains; }
+    float getPeakDbfs() const;
+    float getRmsDbfs() const;
+    float getClipPercent() const;
+    int getAppliedGain() const;
     rtlsdr_tuner getTunerType() const { return m_tunerType; }
     QString getTunerName() const;
 	void set_ds_mode(int on);

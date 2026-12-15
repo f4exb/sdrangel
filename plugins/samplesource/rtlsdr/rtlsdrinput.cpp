@@ -24,10 +24,10 @@
 #include <errno.h>
 
 #include <QDebug>
+#include <cmath>
 #include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
-#include <QThread>
 #include <QTimer>
 
 #include "SWGDeviceSettings.h"
@@ -315,9 +315,6 @@ bool RTLSDRInput::start()
         if (!self) {
             return; // the source was deleted while the signal was queued
         }
-#ifndef __EMSCRIPTEN__
-        RTLSDRThread *worker = nullptr;
-#endif
         {
             // This handler runs in the source's thread while start() and stop()
             // run in the DSP engine thread. Take the same mutex as they do, so
@@ -326,9 +323,6 @@ bool RTLSDRInput::start()
             if (generation != m_workerGeneration) {
                 return; // worker was already replaced or stopped normally
             }
-#ifndef __EMSCRIPTEN__
-            worker = m_rtlSDRThread;
-#endif
             m_rtlSDRThread = nullptr;
             m_running = false; // allow a later start() to create a new worker
             // librtlsdr leaves its async transfers in an unusable state when
@@ -343,17 +337,6 @@ bool RTLSDRInput::start()
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
-#ifndef __EMSCRIPTEN__
-        if (worker)
-        {
-            worker->wait();
-            if (worker->thread() == QThread::currentThread()) {
-                delete worker;
-            } else {
-                worker->deleteLater();
-            }
-        }
-#endif
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
@@ -362,11 +345,9 @@ bool RTLSDRInput::start()
         // resume streaming instead of leaving the user to press Run each time.
         scheduleRestart();
     });
-#ifdef __EMSCRIPTEN__
     // connect deleteLater after the handler above so the handler runs first and
     // clears m_rtlSDRThread while the object is still alive
     connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
-#endif
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -475,22 +456,13 @@ void RTLSDRInput::checkDeviceResponsive()
         }
 
         errors = m_rtlSDRThread->ioErrorCount();
-        RTLSDRThread *worker = m_rtlSDRThread;
+        m_rtlSDRThread->stopWork();
         m_rtlSDRThread = nullptr;
         ++m_workerGeneration; // ignore the finished() signal from this stop
         m_running = false;
         m_deviceNeedsReopen = true;
         m_devLostElapsed.start();
         m_autoRestart = false; // do not probe a device that is not responding
-        worker->stopWork();
-#ifndef __EMSCRIPTEN__
-        worker->wait();
-        if (worker->thread() == QThread::currentThread()) {
-            delete worker;
-        } else {
-            worker->deleteLater();
-        }
-#endif
     }
 
     qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
@@ -557,25 +529,15 @@ void RTLSDRInput::stop()
 
 	if (m_rtlSDRThread)
 	{
-        RTLSDRThread *worker = m_rtlSDRThread;
-        m_rtlSDRThread = nullptr;
-
         // The read ended on a USB error before the queued finished() handler ran:
         // record it here, synchronously, so teardown does not close a dead handle.
-        if (worker->errorExit()) {
+        if (m_rtlSDRThread->errorExit()) {
             m_deviceNeedsReopen = true;
             m_devLostElapsed.start();
         }
 
-		worker->stopWork();
-#ifndef __EMSCRIPTEN__
-		worker->wait();
-		if (worker->thread() == QThread::currentThread()) {
-			delete worker;
-		} else {
-			worker->deleteLater();
-		}
-#endif
+		m_rtlSDRThread->stopWork();
+		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
 	++m_workerGeneration; // ignore the finished() signal from this normal stop
@@ -764,7 +726,7 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
+        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * (float) m_settings.m_devSampleRate)) * 2);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -779,6 +741,27 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     }
 
     return true;
+}
+
+
+float RTLSDRInput::getPeakDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->peakDbfs() : 0.0f;
+}
+
+float RTLSDRInput::getRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->rmsDbfs() : 0.0f;
+}
+
+float RTLSDRInput::getClipPercent() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->clipPercent() : 0.0f;
+}
+
+int RTLSDRInput::getAppliedGain() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->appliedGain() : 0;
 }
 
 QString RTLSDRInput::getTunerName() const
@@ -822,22 +805,13 @@ int RTLSDRInput::webapiSettingsPutPatch(
     // The GUI message and the API response must carry the same values the backend will use, or
     // the displayed sample rate disagrees with the one actually in effect.
     settings.normalise();
-    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
-    QStringList settingsKeys = deviceSettingsKeys;
 
-    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
-    {
-        if (!settingsKeys.contains(key)) {
-            settingsKeys.append(key);
-        }
-    }
-
-    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -904,17 +878,51 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("biasTee")) {
         settings.m_biasTee = response.getRtlSdrSettings()->getBiasTee() != 0;
     }
-    if (deviceSettingsKeys.contains("replayOffset")) {
-        settings.m_replayOffset = std::max(0.0f, response.getRtlSdrSettings()->getReplayOffset());
+    if (deviceSettingsKeys.contains("lnaGain")) {
+        settings.m_lnaGain = response.getRtlSdrSettings()->getLnaGain();
     }
-    if (deviceSettingsKeys.contains("replayLength")) {
-        settings.m_replayLength = response.getRtlSdrSettings()->getReplayLength();
+    if (deviceSettingsKeys.contains("lnaGainMode")) {
+        settings.m_lnaGainMode = response.getRtlSdrSettings()->getLnaGainMode() != 0;
     }
-    if (deviceSettingsKeys.contains("replayStep")) {
-        settings.m_replayStep = response.getRtlSdrSettings()->getReplayStep();
+    if (deviceSettingsKeys.contains("mixGain")) {
+        settings.m_mixGain = response.getRtlSdrSettings()->getMixGain();
     }
-    if (deviceSettingsKeys.contains("replayLoop")) {
-        settings.m_replayLoop = response.getRtlSdrSettings()->getReplayLoop() != 0;
+    if (deviceSettingsKeys.contains("mixGainMode")) {
+        settings.m_mixGainMode = response.getRtlSdrSettings()->getMixGainMode() != 0;
+    }
+    if (deviceSettingsKeys.contains("vgaCode")) {
+        settings.m_vgaCode = response.getRtlSdrSettings()->getVgaCode();
+    }
+    if (deviceSettingsKeys.contains("vgaMode")) {
+        settings.m_vgaMode = response.getRtlSdrSettings()->getVgaMode() != 0;
+    }
+    if (deviceSettingsKeys.contains("lnaVthHigh")) {
+        settings.m_lnaVthHigh = response.getRtlSdrSettings()->getLnaVthHigh();
+    }
+    if (deviceSettingsKeys.contains("lnaVthLow")) {
+        settings.m_lnaVthLow = response.getRtlSdrSettings()->getLnaVthLow();
+    }
+    if (deviceSettingsKeys.contains("mixVthHigh")) {
+        settings.m_mixVthHigh = response.getRtlSdrSettings()->getMixVthHigh();
+    }
+    if (deviceSettingsKeys.contains("mixVthLow")) {
+        settings.m_mixVthLow = response.getRtlSdrSettings()->getMixVthLow();
+    }
+    if (deviceSettingsKeys.contains("rfFiltPwr")) {
+        settings.m_rfFiltPwr = response.getRtlSdrSettings()->getRfFiltPwr() != 0;
+    }
+    if (deviceSettingsKeys.contains("rfFiltBypass")) {
+        settings.m_rfFiltBypass = response.getRtlSdrSettings()->getRfFiltBypass() != 0;
+    }
+    if (deviceSettingsKeys.contains("swAgc")) {
+        settings.m_swAgc = response.getRtlSdrSettings()->getSwAgc() != 0;
+    }
+    if (deviceSettingsKeys.contains("showControls")) {
+        settings.m_showControls = response.getRtlSdrSettings()->getShowControls();
+    }
+    if (deviceSettingsKeys.contains("rtlAgc")) {
+        QString *v = response.getRtlSdrSettings()->getRtlAgc();
+        settings.m_rtlAgc = v ? *v : QString();
     }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getRtlSdrSettings()->getUseReverseApi() != 0;
@@ -952,13 +960,24 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setNoModMode(settings.m_noModMode ? 1 : 0);
     response.getRtlSdrSettings()->setOffsetTuning(settings.m_offsetTuning ? 1 : 0);
     response.getRtlSdrSettings()->setBiasTee(settings.m_biasTee ? 1 : 0);
+    response.getRtlSdrSettings()->setLnaGain(settings.m_lnaGain);
+    response.getRtlSdrSettings()->setLnaGainMode(settings.m_lnaGainMode ? 1 : 0);
+    response.getRtlSdrSettings()->setMixGain(settings.m_mixGain);
+    response.getRtlSdrSettings()->setMixGainMode(settings.m_mixGainMode ? 1 : 0);
+    response.getRtlSdrSettings()->setVgaCode(settings.m_vgaCode);
+    response.getRtlSdrSettings()->setVgaMode(settings.m_vgaMode ? 1 : 0);
+    response.getRtlSdrSettings()->setLnaVthHigh(settings.m_lnaVthHigh);
+    response.getRtlSdrSettings()->setLnaVthLow(settings.m_lnaVthLow);
+    response.getRtlSdrSettings()->setMixVthHigh(settings.m_mixVthHigh);
+    response.getRtlSdrSettings()->setMixVthLow(settings.m_mixVthLow);
+    response.getRtlSdrSettings()->setRfFiltPwr(settings.m_rfFiltPwr ? 1 : 0);
+    response.getRtlSdrSettings()->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
+    response.getRtlSdrSettings()->setSwAgc(settings.m_swAgc ? 1 : 0);
+    response.getRtlSdrSettings()->setShowControls(settings.m_showControls);
+    response.getRtlSdrSettings()->setRtlAgc(new QString(settings.m_rtlAgc));
     response.getRtlSdrSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getRtlSdrSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getRtlSdrSettings()->setRfBandwidth(settings.m_rfBandwidth);
-    response.getRtlSdrSettings()->setReplayOffset(settings.m_replayOffset);
-    response.getRtlSdrSettings()->setReplayLength(settings.m_replayLength);
-    response.getRtlSdrSettings()->setReplayStep(settings.m_replayStep);
-    response.getRtlSdrSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
 
     response.getRtlSdrSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
@@ -1013,7 +1032,6 @@ int RTLSDRInput::webapiReportGet(
 
 void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response) const
 {
-    response.getRtlSdrReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
     response.getRtlSdrReport()->setGains(new QList<SWGSDRangel::SWGGain*>);
 
     for (auto it = getGains().begin(); it != getGains().end(); ++it)
@@ -1027,6 +1045,31 @@ void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& respons
     } else {
         response.getRtlSdrReport()->setTunerType(new QString(getTunerName()));
     }
+
+    // Live receiver state, so measurements can be taken without the GUI: the level readout the
+    // panel shows, plus what the R82xx registers actually hold right now.
+    response.getRtlSdrReport()->setPeakTenthsDbfs((qint32) std::lround(getPeakDbfs() * 10.0f));
+    response.getRtlSdrReport()->setRmsTenthsDbfs((qint32) std::lround(getRmsDbfs() * 10.0f));
+    response.getRtlSdrReport()->setClipHundredths((qint32) std::lround(getClipPercent() * 100.0f));
+    response.getRtlSdrReport()->setSnrTenthsDb((qint32) std::lround(getSnrDb() * 10.0f));
+    response.getRtlSdrReport()->setReg01(getReg01());
+    response.getRtlSdrReport()->setReg02(getReg02());
+    response.getRtlSdrReport()->setReg03(getReg03());
+    response.getRtlSdrReport()->setReg04(getReg04());
+    response.getRtlSdrReport()->setReg05(getReg05());
+    response.getRtlSdrReport()->setReg07(getReg07());
+    response.getRtlSdrReport()->setReg0C(getReg0c());
+    response.getRtlSdrReport()->setReg0D(getReg0d());
+    response.getRtlSdrReport()->setReg0E(getReg0e());
+    response.getRtlSdrReport()->setAgcIfVal(getRtlAgcIfVal());
+    response.getRtlSdrReport()->setAgcRfVal(getRtlAgcRfVal());
+    response.getRtlSdrReport()->setAagcLock(getRtlAgcLock());
+    response.getRtlSdrReport()->setDagcVal(getRtlAgcDagcVal());
+    response.getRtlSdrReport()->setP0_08(getP0_08());
+    response.getRtlSdrReport()->setP0_19(getP0_19());
+    response.getRtlSdrReport()->setP1_b1(getP1_b1());
+    response.getRtlSdrReport()->setP1_0c(getP1_0c());
+    response.getRtlSdrReport()->setP1_0e(getP1_0e());
 }
 
 void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RTLSDRSettings& settings, bool force)
@@ -1094,17 +1137,20 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     if (deviceSettingsKeys.contains("biasTee") || force) {
         swgRtlSdrSettings->setBiasTee(settings.m_biasTee ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayOffset") || force) {
-        swgRtlSdrSettings->setReplayOffset(settings.m_replayOffset);
+    if (deviceSettingsKeys.contains("rfFiltPwr") || force) {
+        swgRtlSdrSettings->setRfFiltPwr(settings.m_rfFiltPwr ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayLength") || force) {
-        swgRtlSdrSettings->setReplayLength(settings.m_replayLength);
+    if (deviceSettingsKeys.contains("rfFiltBypass") || force) {
+        swgRtlSdrSettings->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayStep") || force) {
-        swgRtlSdrSettings->setReplayStep(settings.m_replayStep);
+    if (deviceSettingsKeys.contains("swAgc") || force) {
+        swgRtlSdrSettings->setSwAgc(settings.m_swAgc ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayLoop") || force) {
-        swgRtlSdrSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
+    if (deviceSettingsKeys.contains("showControls") || force) {
+        swgRtlSdrSettings->setShowControls(settings.m_showControls);
+    }
+    if (deviceSettingsKeys.contains("rtlAgc") || force) {
+        swgRtlSdrSettings->setRtlAgc(new QString(settings.m_rtlAgc));
     }
 
     QString channelSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")
@@ -1176,3 +1222,32 @@ void RTLSDRInput::networkManagerFinished(QNetworkReply *reply) const
 
     reply->deleteLater();
 }
+
+bool RTLSDRInput::deRan() const { return m_rtlSDRThread ? m_rtlSDRThread->deRan() : false; }
+int RTLSDRInput::deResultVga() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultVga() : -1; }
+int RTLSDRInput::deResultMix() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultMix() : -1; }
+int RTLSDRInput::deResultLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultLna() : -1; }
+void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeResult(); }
+void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }
+void RTLSDRInput::requestDeStart() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStart(); }
+bool RTLSDRInput::isDeRunning() const { return m_rtlSDRThread ? m_rtlSDRThread->deRunning() : false; }
+float RTLSDRInput::getSnrDb() const { return m_rtlSDRThread ? m_rtlSDRThread->snrDb() : -1.0f; }
+int RTLSDRInput::getReg01() const { return m_rtlSDRThread ? m_rtlSDRThread->reg01() : -1; }
+int RTLSDRInput::getReg02() const { return m_rtlSDRThread ? m_rtlSDRThread->reg02() : -1; }
+int RTLSDRInput::getReg03() const { return m_rtlSDRThread ? m_rtlSDRThread->reg03() : -1; }
+int RTLSDRInput::getReg04() const { return m_rtlSDRThread ? m_rtlSDRThread->reg04() : -1; }
+int RTLSDRInput::getReg05() const { return m_rtlSDRThread ? m_rtlSDRThread->reg05() : -1; }
+int RTLSDRInput::getReg07() const { return m_rtlSDRThread ? m_rtlSDRThread->reg07() : -1; }
+int RTLSDRInput::getReg0c() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0c() : -1; }
+int RTLSDRInput::getReg0d() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0d() : -1; }
+int RTLSDRInput::getReg0e() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0e() : -1; }
+int RTLSDRInput::getRtlAgcField(int index) const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcField(index) : -1; }
+int RTLSDRInput::getRtlAgcIfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcIfVal() : -1; }
+int RTLSDRInput::getRtlAgcRfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcRfVal() : -1; }
+int RTLSDRInput::getRtlAgcLock() const { return m_rtlSDRThread ? m_rtlSDRThread->aagcLock() : -1; }
+int RTLSDRInput::getRtlAgcDagcVal() const { return m_rtlSDRThread ? m_rtlSDRThread->dagcVal() : -1; }
+int RTLSDRInput::getP0_08() const { return m_rtlSDRThread ? m_rtlSDRThread->p0_08() : -1; }
+int RTLSDRInput::getP0_19() const { return m_rtlSDRThread ? m_rtlSDRThread->p0_19() : -1; }
+int RTLSDRInput::getP1_b1() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_b1() : -1; }
+int RTLSDRInput::getP1_0c() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_0c() : -1; }
+int RTLSDRInput::getP1_0e() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_0e() : -1; }
