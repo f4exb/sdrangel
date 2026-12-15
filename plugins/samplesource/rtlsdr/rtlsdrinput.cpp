@@ -793,6 +793,25 @@ int RTLSDRInput::webapiSettingsGet(
     return 200;
 }
 
+// The stock Web API gain value (tenths of a dB) maps onto the R820T stages with the driver's
+// interleaved step loop, exactly like the Normal-view gain slider: LNA and mixer indices from
+// the gain table, VGA code fixed at 8 (50%), both LNA and mixer in manual mode.
+static void r82xxGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
+{
+    static const int lnaSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
+    static const int mixSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
+
+    int total = 0, li = 0, mi = 0;
+    for (int i = 0; i < 15; i++) {
+        if (total >= gainTenths) break;
+        total += lnaSteps[++li];
+        if (total >= gainTenths) break;
+        total += mixSteps[++mi];
+    }
+    *lnaIdx = li;
+    *mixIdx = mi;
+}
+
 int RTLSDRInput::webapiSettingsPutPatch(
                 bool force,
                 const QStringList& deviceSettingsKeys,
@@ -801,17 +820,35 @@ int RTLSDRInput::webapiSettingsPutPatch(
 {
     (void) errorMessage;
     RTLSDRSettings settings = m_settings;
+    QStringList keys = deviceSettingsKeys;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
+    // The stock `gain` key is the composite tuner gain used by MCP tune_gain and older API
+    // clients. Translate it into the explicit stage fields so it actually reaches the chip and
+    // the GUI/API response shows the resulting LNA, mixer and VGA values.
+    if (keys.contains("gain"))
+    {
+        int lnaIdx = 0, mixIdx = 0;
+        r82xxGainToIndices(settings.m_gain, &lnaIdx, &mixIdx);
+        if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
+        if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
+        if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
+        if (!keys.contains("mixGainMode")) settings.m_mixGainMode = false;
+        if (!keys.contains("vgaCode")) settings.m_vgaCode = 8;
+        if (!keys.contains("vgaMode")) settings.m_vgaMode = false;
+        for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode", "vgaCode", "vgaMode"}) {
+            if (!keys.contains(k)) keys.append(k);
+        }
+    }
     // The GUI message and the API response must carry the same values the backend will use, or
     // the displayed sample rate disagrees with the one actually in effect.
     settings.normalise();
 
-    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
+    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, keys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, deviceSettingsKeys, force);
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, keys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
