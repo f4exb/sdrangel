@@ -23,6 +23,9 @@
 #include <QDebug>
 #include <QGroupBox>
 #include <QFrame>
+#include <QAbstractItemView>
+#include <QHeaderView>
+#include <QTableWidget>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QSlider>
@@ -617,17 +620,24 @@ void RTLSDRGui::updateLevel()
     // StReady is a running engine that has not yet been started from the API/UI; the samples
     // are flowing in both cases, so both are worth showing a level for
     if ((state != DeviceAPI::StRunning) && (state != DeviceAPI::StReady)) {
-        if (m_levelPeakText) {
-            m_levelPeakText->setText(QStringLiteral("Pk -- dBFS"));
-            m_levelRmsText->setText(QStringLiteral("RMS -- dBFS"));
-            m_levelClipText->setText(QStringLiteral("clip --%"));
-            m_levelMaxPeakText->setText(QStringLiteral("Pk -- dBFS"));
-            m_levelMaxClipText->setText(QStringLiteral("clip --%"));
-            m_levelPeakText->setStyleSheet(QString());
-            m_levelRmsText->setStyleSheet(QString());
-            m_levelClipText->setStyleSheet(QString());
-            m_levelMaxPeakText->setStyleSheet(QString());
-            m_levelMaxClipText->setStyleSheet(QString());
+        if (m_levelTable) {
+            const QColor normalColor(225, 225, 225);
+            const QColor mutedColor(170, 170, 170);
+            auto resetCell = [&](int row, int col, const QString &text, const QColor &color) {
+                QTableWidgetItem *it = m_levelTable->item(row, col);
+                if (!it) return;
+                it->setText(text);
+                it->setForeground(QBrush(color));
+                QFont f = it->font();
+                f.setBold(false);
+                it->setFont(f);
+            };
+            resetCell(0, 1, QStringLiteral("--"), normalColor);
+            resetCell(0, 2, QStringLiteral("--"), normalColor);
+            resetCell(0, 3, QStringLiteral("--"), normalColor);
+            resetCell(1, 1, QStringLiteral("--"), normalColor);
+            resetCell(1, 2, QStringLiteral("\u2014"), mutedColor);
+            resetCell(1, 3, QStringLiteral("--"), normalColor);
         }
         return;
     }
@@ -637,21 +647,27 @@ void RTLSDRGui::updateLevel()
     const float clip = m_sampleSource->getClipPercent();
     const bool overload = clip >= 0.1f;
 
-    if (m_levelPeakText) {
-        const QString warnStyle = QStringLiteral("QLabel { color: rgb(255, 90, 90); font-weight: bold; }");
-        m_levelPeakText->setText(tr("Pk %1 dBFS").arg(peak, 0, 'f', 1));
-        m_levelRmsText->setText(tr("RMS %1 dBFS").arg(rms, 0, 'f', 1));
-        m_levelClipText->setText(tr("clip %1%").arg(clip, 0, 'f', 2));
-        m_levelPeakText->setStyleSheet(QString());
-        m_levelRmsText->setStyleSheet(QString());
-        m_levelClipText->setStyleSheet(overload ? warnStyle : QString());
+    if (m_levelTable) {
+        const QColor normalColor(225, 225, 225);
+        const QColor warnColor(255, 90, 90);
+        auto setCell = [&](int row, int col, const QString &text, bool warning) {
+            QTableWidgetItem *it = m_levelTable->item(row, col);
+            if (!it) return;
+            it->setText(text);
+            it->setForeground(QBrush(warning ? warnColor : normalColor));
+            QFont f = it->font();
+            f.setBold(warning);
+            it->setFont(f);
+        };
+
+        setCell(0, 1, QString::number(peak, 'f', 1), false);
+        setCell(0, 2, QString::number(rms, 'f', 1), false);
+        setCell(0, 3, QString::number(clip, 'f', 2), overload);
 
         const float latchedPeak = m_sampleSource->getLatchedPeakDbfs();
         const float latchedClip = m_sampleSource->getLatchedClipPercent();
-        m_levelMaxPeakText->setText(tr("Pk %1 dBFS").arg(latchedPeak, 0, 'f', 1));
-        m_levelMaxClipText->setText(tr("clip %1%").arg(latchedClip, 0, 'f', 2));
-        m_levelMaxPeakText->setStyleSheet(latchedPeak >= -0.5f ? warnStyle : QString());
-        m_levelMaxClipText->setStyleSheet(latchedClip > 0.0f ? warnStyle : QString());
+        setCell(1, 1, QString::number(latchedPeak, 'f', 1), latchedPeak >= -0.5f);
+        setCell(1, 3, QString::number(latchedClip, 'f', 2), latchedClip > 0.0f);
     }
 }
 
@@ -1024,6 +1040,8 @@ void RTLSDRGui::setupRegisterPanel()
     grid->setColumnStretch(0, 0);
     grid->setColumnStretch(1, 1);
     grid->setColumnStretch(2, 0);
+    grid->setColumnStretch(3, 0);
+    grid->setColumnStretch(4, 0);
 
     int row = 0;
     QVector<QWidget*> *bucket = nullptr;   // controls created next go into this visibility bucket
@@ -1039,84 +1057,73 @@ void RTLSDRGui::setupRegisterPanel()
         (*rb)->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
         (*rb)->setFixedWidth(84);            // constant, so the slider cannot change width as the text does
         (*rb)->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        grid->addWidget(*rb, row, 2);
+        grid->addWidget(*rb, row, 4);
         if (bucket) bucket->append(*rb);
     };
 
-    auto slider = [&](QSlider **sl, int max, int value) {
+    auto slider = [&](QSlider **sl, int max, int value, int colSpan = 1) {
         *sl = new QSlider(Qt::Horizontal, box);
         (*sl)->setRange(0, max);
         (*sl)->setValue(value);
-        (*sl)->setMinimumWidth(140);
+        (*sl)->setMinimumWidth(100);
         (*sl)->setSingleStep(1);
         (*sl)->setPageStep(1);
-        grid->addWidget(*sl, row, 1);
+        grid->addWidget(*sl, row, 1, 1, colSpan);
         if (bucket) bucket->append(*sl);
     };
 
-    auto check = [&](QCheckBox **cb, bool on, const QString &tip) {
+    auto check = [&](QCheckBox **cb, const QString &label, bool on, const QString &tip) {
+        QLabel *lbl = new QLabel(label, box);
+        grid->addWidget(lbl, row, 2, Qt::AlignLeft | Qt::AlignVCenter);
+        if (bucket) bucket->append(lbl);
         *cb = new QCheckBox(box);
         (*cb)->setChecked(on);
         (*cb)->setToolTip(tip);
-        grid->addWidget(*cb, row, 1);
+        grid->addWidget(*cb, row, 3, Qt::AlignLeft | Qt::AlignVCenter);
         if (bucket) bucket->append(*cb);
     };
 
-    // R05[3:0] LNA_GAIN
+    // One row per gain stage: gain slider, its AGC/pin mode checkbox and value readback.
+    // R05[3:0] LNA_GAIN, R05[4] LNA_GAIN_MODE (0 = AGC, 1 = manual)
     bucket = nullptr;
-    name(tr("LNA gain"));
+    name(tr("LNA"));
     slider(&m_sLnaGain, 15, m_settings.m_lnaGain);
+    check(&m_cLnaMode, tr("AGC"), !m_settings.m_lnaGainMode, tr("Checked = LNA AGC on (R05[4] = 0)"));
     readback(&m_rbLnaGain);
     row++;
     connect(m_sLnaGain, &QSlider::valueChanged, this, [this](int v) {
         m_settings.m_lnaGain = v; m_regEditHold.restart(); m_settingsKeys.append("lnaGain"); sendSettings();
     });
-
-    // R05[4] LNA_GAIN_MODE : 0 = LNA AGC, 1 = manual
-    name(tr("LNA AGC"));
-    check(&m_cLnaMode, !m_settings.m_lnaGainMode, tr("Checked = LNA AGC on (R05[4] = 0)"));
-    readback(&m_rbLnaMode);
-    row++;
     connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
         m_regEditHold.restart(); m_settingsKeys.append("lnaGainMode"); sendSettings();
     });
 
-    // R07[3:0] MIX_GAIN
-    name(tr("MIX gain"));
+    // R07[3:0] MIX_GAIN, R07[4] MIXGAIN_MODE (1 = AGC)
+    name(tr("MIX"));
     slider(&m_sMixGain, 15, m_settings.m_mixGain);
+    check(&m_cMixMode, tr("AGC"), m_settings.m_mixGainMode, tr("Checked = mixer AGC on (R07[4] = 1)"));
     readback(&m_rbMixGain);
     row++;
     connect(m_sMixGain, &QSlider::valueChanged, this, [this](int v) {
         m_settings.m_mixGain = v; m_regEditHold.restart(); m_settingsKeys.append("mixGain"); sendSettings();
     });
-
-    // R07[4] MIXGAIN_MODE : 1 = AGC
-    name(tr("MIX AGC"));
-    check(&m_cMixMode, m_settings.m_mixGainMode, tr("Checked = mixer AGC on (R07[4] = 1)"));
-    readback(&m_rbMixMode);
-    row++;
     connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_mixGainMode = (state == Qt::Checked);
         { const QSignalBlocker b(ui->agc); ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode); }
         m_regEditHold.restart(); m_settingsKeys.append("mixGainMode"); sendSettings();
     });
 
-    // R0C[3:0] VGA_CODE
-    name(tr("VGA code"));
+    // R0C[3:0] VGA_CODE, R0C[4] VGA_MODE (1 = IF gain from the VAGC pin)
+    name(tr("VGA"));
     slider(&m_sVgaCode, 15, m_settings.m_vgaCode);
+    check(&m_cVgaMode, tr("pin"), m_settings.m_vgaMode, tr("Checked = IF VGA driven by the VAGC pin (R0C[4] = 1)"));
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
         m_settings.m_vgaCode = v; m_regEditHold.restart(); m_settingsKeys.append("vgaCode"); sendSettings();
     });
-
-    // R0C[4] VGA_MODE : 1 = IF gain from the VAGC pin
-    name(tr("VGA pin"));
-    check(&m_cVgaMode, m_settings.m_vgaMode, tr("Checked = IF VGA driven by the VAGC pin (R0C[4] = 1)"));
-    readback(&m_rbVgaMode);
-    row++;
     connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_vgaMode = (state == Qt::Checked);
         m_regEditHold.restart(); m_settingsKeys.append("vgaMode"); sendSettings();
@@ -1130,7 +1137,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_rbIfBw->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbIfBw->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_rbIfBw->setToolTip(tr("Actual R820T IF low-pass + high-pass bandwidth decoded from registers 0x0A/0x0B. The RF bandwidth control is the requested value and the driver quantises it."));
-    grid->addWidget(m_rbIfBw, row, 1);
+    grid->addWidget(m_rbIfBw, row, 1, 1, 4);
     row++;
 
     // RTL2832U 32-tap IF FIR profiles (page 1 registers 0x1C..0x2F): default DAB/FM taps or
@@ -1143,13 +1150,13 @@ void RTLSDRGui::setupRegisterPanel()
     m_firCombo->addItem(tr("Wide flat 2.4 MS/s"));
     m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
     m_firCombo->setToolTip(tr("RTL2832U 32-tap IF FIR at 28.8 MHz (page 1 0x1C..0x2F). Default is the stock DAB/FM taps; Wide flat is flatter to ~1.05 MHz for 2.4 MS/s and about -50 dB at 2.4 MHz."));
-    grid->addWidget(m_firCombo, row, 1);
+    grid->addWidget(m_firCombo, row, 1, 1, 3);
     m_rbFir = new QLabel(QStringLiteral("--"), box);
     m_rbFir->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbFir->setFixedWidth(84);
     m_rbFir->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_rbFir->setToolTip(tr("Sum of the 16 half-taps read back from the chip: default 2119, Wide flat 2048."));
-    grid->addWidget(m_rbFir, row, 2);
+    grid->addWidget(m_rbFir, row, 4);
     row++;
     connect(m_firCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         const int profile = (idx == 1) ? 1 : 0;
@@ -1165,7 +1172,7 @@ void RTLSDRGui::setupRegisterPanel()
 
     // R0D[7:4] LNAVTH_H - its own field, its own slider
     name(tr("LNA Vth hi"));
-    slider(&m_sLnaVthHigh, 15, m_settings.m_lnaVthHigh);
+    slider(&m_sLnaVthHigh, 15, m_settings.m_lnaVthHigh, 3);
     readback(&m_rbLnaVth);
     row++;
     connect(m_sLnaVthHigh, &QSlider::valueChanged, this, [this](int v) {
@@ -1187,7 +1194,7 @@ void RTLSDRGui::setupRegisterPanel()
 
     // R0D[3:0] LNAVTH_L
     name(tr("LNA Vth lo"));
-    slider(&m_sLnaVthLow, 15, m_settings.m_lnaVthLow);
+    slider(&m_sLnaVthLow, 15, m_settings.m_lnaVthLow, 3);
     readback(&m_rbLnaVthLow);
     row++;
     connect(m_sLnaVthLow, &QSlider::valueChanged, this, [this](int v) {
@@ -1209,7 +1216,7 @@ void RTLSDRGui::setupRegisterPanel()
 
     // R0E[7:4] MIXVTH_H
     name(tr("MIX Vth hi"));
-    slider(&m_sMixVthHigh, 15, m_settings.m_mixVthHigh);
+    slider(&m_sMixVthHigh, 15, m_settings.m_mixVthHigh, 3);
     readback(&m_rbMixVth);
     row++;
     connect(m_sMixVthHigh, &QSlider::valueChanged, this, [this](int v) {
@@ -1231,7 +1238,7 @@ void RTLSDRGui::setupRegisterPanel()
 
     // R0E[3:0] MIXVTH_L
     name(tr("MIX Vth lo"));
-    slider(&m_sMixVthLow, 15, m_settings.m_mixVthLow);
+    slider(&m_sMixVthLow, 15, m_settings.m_mixVthLow, 3);
     readback(&m_rbMixVthLow);
     row++;
     connect(m_sMixVthLow, &QSlider::valueChanged, this, [this](int v) {
@@ -1256,12 +1263,12 @@ void RTLSDRGui::setupRegisterPanel()
     name(tr("Total gain"));
     m_rbTotal = new QLabel(QStringLiteral("--"), box);
     m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
-    grid->addWidget(m_rbTotal, row, 1);
+    grid->addWidget(m_rbTotal, row, 1, 1, 3);
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedWidth(24);
     m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. If Software AGC was on, VGA code is fixed at 50% (8) and Software AGC is restored afterwards. Press again to stop."));
-    grid->addWidget(m_autoButton, row, 2);
+    grid->addWidget(m_autoButton, row, 4, Qt::AlignRight);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
     bucket = nullptr;
@@ -1328,7 +1335,7 @@ void RTLSDRGui::setupRegisterPanel()
     // top row with a checkbox in a monospace font and was often too wide for its space.
     QWidget *wideBottom = new QWidget(host);
     QVBoxLayout *wideBottomLayout = new QVBoxLayout(wideBottom);
-    wideBottomLayout->setContentsMargins(2, 0, 2, 0);
+    wideBottomLayout->setContentsMargins(4, 0, 4, 0);
     wideBottomLayout->setSpacing(2);
     m_rawNotice = new QLabel(
         tr("librtlsdr has no raw register access: added controls disabled; stock Gain and AGC use the standard API."),
@@ -1337,49 +1344,67 @@ void RTLSDRGui::setupRegisterPanel()
     m_rawNotice->setStyleSheet(QStringLiteral("QLabel { color: rgb(255,180,60); }"));
     m_rawNotice->setVisible(false);
     wideBottomLayout->addWidget(m_rawNotice);
-    // Compact level card: live Pk/RMS/clip on the first row, 10 s worst values on the second.
-    // Captions are muted, numbers stay in the normal font, and only the offending value turns red.
-    QFrame *levelCard = new QFrame(wideBottom);
-    levelCard->setObjectName("rtlsdrLevelCard");
-    levelCard->setStyleSheet(
-        "QFrame#rtlsdrLevelCard { background-color: rgb(52, 52, 52);"
-        " border: 1px solid rgb(82, 82, 82); border-radius: 3px; }");
-    levelCard->setToolTip(tr("Level of the device samples in dBFS (0 dBFS = full scale). "
-                             "The second row latches the worst peak sample and highest block clip percentage "
-                             "over the current 10 s window, so a brief pulse clip is not missed between live updates."));
-    QGridLayout *levelGrid = new QGridLayout(levelCard);
-    levelGrid->setContentsMargins(6, 4, 6, 4);
-    levelGrid->setHorizontalSpacing(8);
-    levelGrid->setVerticalSpacing(2);
+    // Compact level table with a header row: one row for live values, one for the 10 s worst
+    // values. Units live in the column headers; only the offending value turns red.
+    m_levelTable = new QTableWidget(2, 4, wideBottom);
+    m_levelTable->setHorizontalHeaderLabels(QStringList{
+        tr("Window"), tr("Pk dBFS"), tr("RMS dBFS"), tr("Clip %")});
+    m_levelTable->verticalHeader()->setVisible(false);
+    m_levelTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_levelTable->setSelectionMode(QAbstractItemView::NoSelection);
+    m_levelTable->setFocusPolicy(Qt::NoFocus);
+    m_levelTable->setShowGrid(false);
+    m_levelTable->setAlternatingRowColors(false);
+    m_levelTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_levelTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_levelTable->setFrameShape(QFrame::NoFrame);
+    m_levelTable->setToolTip(tr("Level of the device samples in dBFS (0 dBFS = full scale). "
+                                "max 10 s latches the worst peak sample and highest block clip percentage "
+                                "over the current 10 s window, so a brief pulse clip is not missed between live updates."));
+    m_levelTable->horizontalHeader()->setHighlightSections(false);
+    m_levelTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+    m_levelTable->setColumnWidth(0, 72);
+    m_levelTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_levelTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    m_levelTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_levelTable->horizontalHeader()->setFixedHeight(21);
+    m_levelTable->verticalHeader()->setDefaultSectionSize(19);
+    m_levelTable->setFixedHeight(21 + 2 * 19 + 4);
+    m_levelTable->setStyleSheet(
+        "QTableWidget { background-color: rgb(52, 52, 52); color: rgb(225, 225, 225);"
+        " border: 1px solid rgb(82, 82, 82); gridline-color: rgb(68, 68, 68); }"
+        "QTableWidget::item { padding: 1px 8px; border: none; }"
+        "QHeaderView::section { background-color: rgb(58, 58, 58); color: rgb(185, 185, 185);"
+        " border: none; border-bottom: 1px solid rgb(92, 92, 92); padding: 1px 8px; font-weight: normal; }");
 
-    auto makeCaption = [&](const QString &text) {
-        QLabel *l = new QLabel(text, levelCard);
-        l->setStyleSheet(QStringLiteral("QLabel { color: rgb(170, 170, 170); }"));
-        return l;
+    const QColor normalColor(225, 225, 225);
+    const QColor mutedColor(170, 170, 170);
+    auto makeItem = [&](int row, int col, const QString &text, Qt::Alignment align, const QColor &color) {
+        QTableWidgetItem *it = new QTableWidgetItem(text);
+        it->setFlags(Qt::ItemIsEnabled);
+        it->setTextAlignment((int) align);
+        it->setForeground(QBrush(color));
+        m_levelTable->setItem(row, col, it);
     };
+    makeItem(0, 0, tr("live"), Qt::AlignLeft | Qt::AlignVCenter, mutedColor);
+    makeItem(0, 1, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
+    makeItem(0, 2, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
+    makeItem(0, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
+    makeItem(1, 0, tr("max 10 s"), Qt::AlignLeft | Qt::AlignVCenter, mutedColor);
+    makeItem(1, 1, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
+    makeItem(1, 2, QStringLiteral("\u2014"), Qt::AlignRight | Qt::AlignVCenter, mutedColor);
+    makeItem(1, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
 
-    m_levelNowText = makeCaption(tr("now"));
-    m_levelPeakText = new QLabel(QStringLiteral("Pk -- dBFS"), levelCard);
-    m_levelPeakText->setToolTip(tr("Peak sample level of the last block (dBFS; 0 dBFS = full scale)."));
-    m_levelRmsText = new QLabel(QStringLiteral("RMS -- dBFS"), levelCard);
-    m_levelRmsText->setToolTip(tr("RMS level of the last block (dBFS; 0 dBFS = full scale)."));
-    m_levelClipText = new QLabel(QStringLiteral("clip --%"), levelCard);
-    m_levelClipText->setToolTip(tr("Percentage of samples at full scale (0 or 255) in the last block."));
-    m_levelMaxText = makeCaption(tr("max 10 s"));
-    m_levelMaxPeakText = new QLabel(QStringLiteral("Pk -- dBFS"), levelCard);
-    m_levelMaxPeakText->setToolTip(tr("Worst peak sample level in the current 10 s window. Red when within 0.5 dB of full scale."));
-    m_levelMaxClipText = new QLabel(QStringLiteral("clip --%"), levelCard);
-    m_levelMaxClipText->setToolTip(tr("Highest clipped-sample percentage of any block in the current 10 s window. Red when any sample railed."));
+    if (QTableWidgetItem *h0 = m_levelTable->horizontalHeaderItem(0)) {
+        h0->setTextAlignment((int) (Qt::AlignLeft | Qt::AlignVCenter));
+    }
+    for (int c = 1; c < 4; c++) {
+        if (QTableWidgetItem *h = m_levelTable->horizontalHeaderItem(c)) {
+            h->setTextAlignment((int) (Qt::AlignRight | Qt::AlignVCenter));
+        }
+    }
 
-    levelGrid->addWidget(m_levelNowText, 0, 0);
-    levelGrid->addWidget(m_levelPeakText, 0, 1);
-    levelGrid->addWidget(m_levelRmsText, 0, 2);
-    levelGrid->addWidget(m_levelClipText, 0, 3);
-    levelGrid->addWidget(m_levelMaxText, 1, 0);
-    levelGrid->addWidget(m_levelMaxPeakText, 1, 1);
-    levelGrid->addWidget(m_levelMaxClipText, 1, 2, 1, 2);
-
-    wideBottomLayout->addWidget(levelCard);
+    wideBottomLayout->addWidget(m_levelTable);
     root->addWidget(wideBottom);
     m_wideWidgets << wideBottom;
 
@@ -1648,19 +1673,16 @@ void RTLSDRGui::updateRegisterReadback()
         const int idx = r05 & 0x0f;
         m_rbLnaGain->setText(lnaAgc ? tr("%1  AGC").arg(idx)
                                     : tr("%1  %2 dB").arg(idx).arg(s_lnaGainDb[idx], 0, 'f', 1));
-        m_rbLnaMode->setText(lnaAgc ? tr("loop running") : tr("manual"));
     }
     if (r07 >= 0) {
         const int idx = r07 & 0x0f;
         m_rbMixGain->setText(mixAgc ? tr("%1  AGC").arg(idx)
                                     : tr("%1  %2 dB").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1));
-        m_rbMixMode->setText(mixAgc ? tr("loop running") : tr("manual"));
     }
     if (r0c >= 0) {
         const int idx = r0c & 0x0f;
         m_rbVgaCode->setText(vgaPin ? tr("%1  pin").arg(idx)
                                     : tr("%1  %2 dB").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1));
-        m_rbVgaMode->setText(vgaPin ? tr("pin") : tr("code"));
     }
 
     // Sum of the manual stages only; a stage on AGC or the VGA pin has an unreadable gain and is

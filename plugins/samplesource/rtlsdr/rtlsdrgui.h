@@ -32,6 +32,7 @@
 #include <QLabel>
 class QComboBox;
 class QPushButton;
+class QTableWidget;
 class QScrollArea;
 class QToolButton;
 class QContextMenuEvent;
@@ -80,11 +81,8 @@ private:
     QCheckBox *m_cVgaMode = nullptr;
     QCheckBox *m_cRfFilt = nullptr;
     QLabel *m_rbLnaGain = nullptr;
-    QLabel *m_rbLnaMode = nullptr;
     QLabel *m_rbMixGain = nullptr;
-    QLabel *m_rbMixMode = nullptr;
     QLabel *m_rbVgaCode = nullptr;
-    QLabel *m_rbVgaMode = nullptr;
     QLabel *m_rbLnaVth = nullptr;
     QLabel *m_rbLnaVthLow = nullptr;
     QLabel *m_rbMixVth = nullptr;
@@ -98,13 +96,7 @@ private:
     QLabel *m_rbSwAgc = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
-    QLabel *m_levelNowText = nullptr;
-    QLabel *m_levelPeakText = nullptr;
-    QLabel *m_levelRmsText = nullptr;
-    QLabel *m_levelClipText = nullptr;
-    QLabel *m_levelMaxText = nullptr;
-    QLabel *m_levelMaxPeakText = nullptr;
-    QLabel *m_levelMaxClipText = nullptr;
+    QTableWidget *m_levelTable = nullptr;
     QLabel *m_rawNotice = nullptr;
     bool m_rawAccess = true;
     QCheckBox *m_cAgcExt = nullptr;
