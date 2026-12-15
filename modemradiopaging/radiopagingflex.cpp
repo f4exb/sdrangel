@@ -882,7 +882,9 @@ std::string RadioPagingFlex::capcodeDescription(const std::string& text)
     }
     if (c.m_letter)
     {
-        description += std::string(". ") + c.m_letter + ": " + phaseTypes[c.phaseType()] + " pager";
+        if (c.phaseType() >= 0) {
+            description += std::string(". ") + c.m_letter + ": " + phaseTypes[c.phaseType()] + " pager";
+        }
 
         if (c.phase() >= 0) {
             description += std::string(", phase ") + (char) ('A' + c.phase());
