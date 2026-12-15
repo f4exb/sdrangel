@@ -208,44 +208,20 @@ public:
 
     static QString decimalDegreesToDegreeMinutesAndSeconds(float decimal, int secondsFieldWidth=5)
     {
-        double v, d, m, s;
-        int neg;
-
-        v = decimal;
-        neg = v < 0.0f;
-        v = fabs(v);
-        d = floor(v);
-        v -= d;
-        v *= 60.0;
-        m = floor(v);
-        v -= m;
-        v *= 60.0;
-        s = v;
-        return QString("%1%2%3%4'%5\"").arg(neg ? "-" : "").arg((int)d).arg(QChar(0xb0)).arg((int)m, 2, 10, QChar('0')).arg(s, secondsFieldWidth, 'f', 2, QChar('0'));
+        // Round once to the displayed 0.01" so seconds and minutes carry instead of showing 60
+        qint64 hundredths = std::llround(std::fabs(decimal) * 360000.0);
+        int d = hundredths / 360000;
+        int m = (hundredths / 6000) % 60;
+        double s = (hundredths % 6000) / 100.0;
+        return QString("%1%2%3%4'%5\"").arg(decimal < 0.0f ? "-" : "").arg(d).arg(QChar(0xb0)).arg(m, 2, 10, QChar('0')).arg(s, secondsFieldWidth, 'f', 2, QChar('0'));
     }
 
     static QString decimalDegreesToDegreesAndMinutes(float decimal)
     {
-        double v, d, m;
-        int neg;
-
-        v = decimal;
-        neg = v < 0.0f;
-        v = fabs(v);
-        d = floor(v);
-        v -= d;
-        v *= 60.0;
-        m = round(v);
-        if (m == 60)
-        {
-            if (neg) {
-                d--;
-            } else {
-                d++;
-            }
-            m = 0;
-        }
-        return QString("%1%2%3%4'").arg(neg ? "-" : "").arg((int)d).arg(QChar(0xb0)).arg((int)m, 2, 10, QChar('0'));
+        qint64 minutes = std::llround(std::fabs(decimal) * 60.0);
+        int d = minutes / 60;
+        int m = minutes % 60;
+        return QString("%1%2%3%4'").arg(decimal < 0.0f ? "-" : "").arg(d).arg(QChar(0xb0)).arg(m, 2, 10, QChar('0'));
     }
 
     static QString decimalDegreesToDegrees(float decimal)
@@ -262,18 +238,13 @@ public:
 
     static QString decimalHoursToHoursMinutesAndSeconds(float decimal, int precision=2)
     {
-        double v, h, m, s;
-
-        v = decimal;
-        v = fabs(v);
-        h = floor(v);
-        v -= h;
-        v *= 60.0;
-        m = floor(v);
-        v -= m;
-        v *= 60.0;
-        s = v;
-        return QString("%1h%2m%3s").arg((int)h).arg((int)m, 2, 10, QChar('0')).arg(s, 2, 'f', precision, QChar('0'));
+        // Round once to the displayed precision so seconds and minutes carry instead of showing 60
+        qint64 scale = std::llround(std::pow(10.0, precision));
+        qint64 units = std::llround(std::fabs(decimal) * 3600.0 * scale);
+        int h = units / (3600 * scale);
+        int m = (units / (60 * scale)) % 60;
+        double s = (units % (60 * scale)) / (double) scale;
+        return QString("%1h%2m%3s").arg(h).arg(m, 2, 10, QChar('0')).arg(s, 2, 'f', precision, QChar('0'));
     }
 
     // Try to convert a string to latitude and longitude. Returns false if not recognised format.
