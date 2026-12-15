@@ -24,7 +24,14 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QLayout>
+#include <QScreen>
+#include <QAbstractScrollArea>
+#include <QMdiArea>
+#include <QShowEvent>
+#include <QWindow>
 #include <QSizeGrip>
+#include <QTimer>
 #include <QTextEdit>
 #include <QObjectCleanupHandler>
 #include <QDesktopServices>
@@ -32,6 +39,7 @@
 #include "mainwindow.h"
 #include "gui/workspaceselectiondialog.h"
 #include "gui/samplingdevicedialog.h"
+#include "gui/dialogpositioner.h"
 #include "device/deviceuiset.h"
 #include "device/deviceapi.h"
 #include "devicegui.h"
@@ -44,6 +52,7 @@ DeviceGUI::DeviceGUI(QWidget *parent) :
     m_workspaceIndex(0),
     m_contextMenuType(ContextMenuNone),
     m_resizer(this),
+    m_sizeUpdatePending(false),
     m_drag(false),
     m_currentDeviceIndex(-1),
     m_channelAddDialog(this)
@@ -279,6 +288,164 @@ void DeviceGUI::sizeToContents()
 
     // Adjust to minimum size needed for widgets
     adjustSize();
+
+    // If the window is already visible, the screen is known, so ensure it fits.
+    // Otherwise this is done in showEvent(), when the actual screen is known.
+    if (isVisible()) {
+        DialogPositioner::sizeToDesktop(this);
+    }
+}
+
+// Store the scroll area and its contents, so that the window's maximum height
+// can be kept up to date when the window is shown, resized, or moved.
+void DeviceGUI::setMaximumHeightToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents)
+{
+    if (m_scrollContents) {
+        m_scrollContents->removeEventFilter(this);
+    }
+
+    m_scrollArea = scrollArea;
+    m_scrollContents = scrollContents;
+
+    if (m_scrollContents) {
+        // Contents may be added/removed or change size
+        m_scrollContents->installEventFilter(this);
+    }
+
+    updateMaximumHeight();
+}
+
+// Set the window's maximum height so it can be resized vertically up to the
+// height required to display all the contents of a scroll area, but no further.
+void DeviceGUI::updateMaximumHeight()
+{
+    if (!m_scrollArea || !m_scrollContents) {
+        return;
+    }
+
+    QLayout *contentsLayout = getContents()->layout();
+
+    if (!contentsLayout) {
+        return;
+    }
+
+    // Height of the contents widget excluding the scroll area
+    int nonScrollHeight = std::max(0, contentsLayout->sizeHint().height() - m_scrollArea->sizeHint().height());
+
+    // Height required to display the scroll area contents in full
+    int optimalHeight = getAdditionalHeight()
+        + nonScrollHeight
+        + m_scrollContents->sizeHint().height()
+        + 2 * m_scrollArea->frameWidth();
+
+    int minHeight = minimumHeight();
+    int maxHeight = std::max(minHeight, optimalHeight);
+
+    QScreen *currentScreen = screen();
+    if (currentScreen) {
+        // Don't allow the window to grow beyond the desktop
+        maxHeight = std::min(maxHeight, std::max(minHeight, currentScreen->availableGeometry().height()));
+    }
+
+    if (maxHeight != maximumHeight()) {
+        setMaximumHeight(maxHeight);
+    }
+}
+
+// Update when the current screen or its available area / orientation changes
+void DeviceGUI::updateScreenGeometryConnection()
+{
+    QScreen *currentScreen = screen();
+
+    if (currentScreen != m_screen) {
+        if (m_screenGeometryConnection) {
+            QObject::disconnect(m_screenGeometryConnection);
+        }
+        if (m_screenOrientationConnection) {
+            QObject::disconnect(m_screenOrientationConnection);
+        }
+        m_screen = currentScreen;
+        if (m_screen) {
+            m_screenGeometryConnection = QObject::connect(
+                m_screen, &QScreen::availableGeometryChanged, this, &DeviceGUI::scheduleSizeUpdate);
+            m_screenOrientationConnection = QObject::connect(
+                m_screen, &QScreen::orientationChanged, this, &DeviceGUI::scheduleSizeUpdate);
+        }
+    }
+}
+
+// Defer recalculation until after the widget's layout has been activated,
+// so that size hints and the new screen geometry are up to date.
+void DeviceGUI::scheduleSizeUpdate()
+{
+    if (!m_sizeUpdatePending) {
+        m_sizeUpdatePending = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_sizeUpdatePending = false;
+            updateScreenGeometryConnection();
+            if (m_scrollArea) {
+                updateMaximumHeight();
+            } else {
+                DialogPositioner::sizeToDesktop(this);
+            }
+        });
+    }
+}
+
+void DeviceGUI::showEvent(QShowEvent *event)
+{
+    WorkspaceWindow::showEvent(event);
+
+    // Restrict size to the desktop of the screen the window is actually shown on.
+    // This is done here rather than in sizeToContents(), as the screen is not
+    // necessarily known at construction time (multi-monitor or Android rotation).
+    DialogPositioner::sizeToDesktop(this);
+
+    // Track screen and geometry changes for all device windows
+    updateScreenGeometryConnection();
+    if (!m_screenChangedConnection) {
+        MainWindow *mainWindow = MainWindow::getInstance();
+        QWindow *mainWindowHandle = mainWindow ? mainWindow->windowHandle() : nullptr;
+        if (mainWindowHandle) {
+            m_screenChangedConnection = QObject::connect(
+                mainWindowHandle, &QWindow::screenChanged, this, &DeviceGUI::scheduleSizeUpdate);
+        }
+    }
+
+    // The following is only needed for windows whose height is limited to their contents
+    if (!m_scrollArea) {
+        return;
+    }
+
+    // Watch the workspace (MDI area) for resize, as the main window may have
+    // been resized or the window may have moved to another workspace
+    QWidget *workspaceWidget = parentWidget();
+    while (workspaceWidget && !qobject_cast<QMdiArea*>(workspaceWidget)) {
+        workspaceWidget = workspaceWidget->parentWidget();
+    }
+    if (workspaceWidget != m_workspaceWidget) {
+        if (m_workspaceWidget) {
+            m_workspaceWidget->removeEventFilter(this);
+        }
+        m_workspaceWidget = workspaceWidget;
+        if (m_workspaceWidget) {
+            m_workspaceWidget->installEventFilter(this);
+        }
+    }
+
+    // The screen may have changed or been rotated while the window was hidden
+    updateMaximumHeight();
+}
+
+bool DeviceGUI::eventFilter(QObject *obj, QEvent *event)
+{
+    if ((obj == m_scrollContents) && ((event->type() == QEvent::LayoutRequest) || (event->type() == QEvent::Resize))) {
+        scheduleSizeUpdate();
+    } else if ((obj == m_workspaceWidget) && (event->type() == QEvent::Resize)) {
+        scheduleSizeUpdate();
+    }
+
+    return WorkspaceWindow::eventFilter(obj, event);
 }
 
 void DeviceGUI::setWorkspaceIndex(int index)
@@ -410,6 +577,8 @@ void DeviceGUI::shrinkWindow()
     qDebug("DeviceGUI::shrinkWindow");
     showNormal(); // In case it had been maximized
     adjustSize();
+    // Don't let the window grow beyond the desktop when shrinking it
+    DialogPositioner::sizeToDesktop(this);
 }
 
 void DeviceGUI::maximizeWindow()

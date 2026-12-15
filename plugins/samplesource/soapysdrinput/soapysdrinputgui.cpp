@@ -19,7 +19,6 @@
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QFileDialog>
-#include <QResizeEvent>
 
 #include "dsp/dspcommands.h"
 #include "device/deviceapi.h"
@@ -64,7 +63,6 @@ SoapySDRInputGui::SoapySDRInputGui(DeviceUISet *deviceUISet, QWidget* parent) :
     setAttribute(Qt::WA_DeleteOnClose, true);
     m_sampleSource = (SoapySDRInput*) m_deviceUISet->m_deviceAPI->getSampleSource();
     ui->setupUi(getContents());
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     getContents()->setStyleSheet("#SoapySDRInputGui { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/soapysdrinput/readme.md";
 
@@ -86,6 +84,8 @@ SoapySDRInputGui::SoapySDRInputGui(DeviceUISet *deviceUISet, QWidget* parent) :
     m_sampleSource->initTunableElementsSettings(m_settings);
     m_sampleSource->initStreamArgSettings(m_settings);
     m_sampleSource->initDeviceArgSettings(m_settings);
+    sizeToContents();
+    setMaximumHeightToContents(ui->scrollArea, ui->scrollAreaWidgetContents);
 
     if (m_sampleRateGUI) {
         connect(m_sampleRateGUI, SIGNAL(valueChanged(double)), this, SLOT(sampleRateChanged(double)));
@@ -451,12 +451,6 @@ bool SoapySDRInputGui::deserialize(const QByteArray& data)
         resetToDefaults();
         return false;
     }
-}
-
-void SoapySDRInputGui::resizeEvent(QResizeEvent* size)
-{
-    resize(360, height());
-    size->accept();
 }
 
 bool SoapySDRInputGui::handleMessage(const Message& message)
