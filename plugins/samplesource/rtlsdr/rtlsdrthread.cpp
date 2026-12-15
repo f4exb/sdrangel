@@ -1043,12 +1043,12 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // closed-loop gain above 1 and sat at a resonant point, oscillating). The step is capped
     // so each update moves at most about 3.5 dB.
     const float kp = 20.0f;
-    const int maxStep = 200;            // about 3.5 dB per step: fast acquisition, damped near target
+    const int maxStep = 500;            // about 8.8 dB per step: fast acquisition, damped near target
     int v = m_swAgcValue.load();
     int nv = v;
 
     if (clipPct > 0.02f) {
-        nv = v - maxStep;               // overloaded: back off one step
+        nv = v - 200;                   // overloaded: back off at once
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
