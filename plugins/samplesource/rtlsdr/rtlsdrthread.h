@@ -169,9 +169,12 @@ private:
     int    m_deStageStart{0};
     int    m_deStageEnd{kDeSteps - 1};
     int    m_deIdx{0};
-    float  m_deAccum{0.0f};
-    float  m_deMaxClip{0.0f};
-    int    m_deSamples{0};
+    // Worst sample/rail over the current sweep step, updated inside accumulateLevel for every
+    // block. Short ADS-B pulses are missed by sampling the instantaneous RMS at timer ticks;
+    // latching the peak over the whole dwell captures them.
+    std::atomic<float> m_dePeakHoldDbfs{-120.0f};
+    std::atomic<float> m_deClipHoldPercent{0.0f};
+    bool   m_deMeasuring{false};
     float  m_deScore[kDeSteps];
     bool   m_deValid[kDeSteps];
     int    m_deBest[3]{0, 0, 0};

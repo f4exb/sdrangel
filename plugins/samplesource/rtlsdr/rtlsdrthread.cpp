@@ -699,6 +699,13 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     m_rmsDbfs.store(rmsDb);
     m_clipPercent.store(clipPct);
 
+    // Latch the worst peak/clip across every block for the auto-gain sweep. ADS-B pulses can
+    // be shorter than the timer interval, so reading the instantaneous values misses them.
+    float heldPeak = m_dePeakHoldDbfs.load(std::memory_order_relaxed);
+    while (peakDb > heldPeak && !m_dePeakHoldDbfs.compare_exchange_weak(heldPeak, peakDb, std::memory_order_relaxed)) {}
+    float heldClip = m_deClipHoldPercent.load(std::memory_order_relaxed);
+    while (clipPct > heldClip && !m_deClipHoldPercent.compare_exchange_weak(heldClip, clipPct, std::memory_order_relaxed)) {}
+
     // Latched peak and clip over a 10 s window (device sample rate is complex samples/s,
     // 2 bytes per sample). Publish the running worst so the GUI fills immediately, and start
     // a fresh window every 10 s so a one-off pulse eventually clears.
@@ -839,17 +846,19 @@ void RTLSDRThread::snrEstimate()
 // so if the LNA ends at max and the level is still low, stage 1 raises the VGA (unless VGA is
 // fixed) and then stage 2 raises the mixer, keeping the LNA at its best index. When Software
 // AGC was on at the moment A was pressed, the VGA code is fixed at 50% (code 8) and never
-// changed by the sweep. Each stage measures averaged level and clipping per step and picks the
-// highest RMS that stays below the overload threshold.
+// changed by the sweep. Each step latches the peak and clip over all blocks in a 150 ms dwell
+// (catching short ADS-B pulses that an instantaneous RMS sample misses), rejects any clipped
+// or hot step (peak above -3 dBFS), and picks the highest peak that keeps headroom.
 
 static const int kDeVgaTrim = 4;
 static const int kDeVgaFixed50 = 8;     // 50% of the 0..15 VGA code range
 static const int kDeMixTrim = 3;
-static const qint64 kDeSettleMs = 15;   // let the new gain reach the samples
-static const qint64 kDeMeasureMs = 25;  // average the level over this window
-static const float kDeClipLimitPct = 0.05f; // overloaded above this percentage of railed samples
+static const qint64 kDeSettleMs = 20;   // let the new gain reach the samples
+static const qint64 kDeMeasureMs = 150; // dwell long enough to latch a short ADS-B pulse
+static const float kDeClipLimitPct = 0.0f;  // no railed samples tolerated
+static const float kDePeakHeadroomDb = -3.0f; // keep this much peak headroom below full scale
 static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
-static const float kDeWeakLevelDb = -20.0f; // LNA maxed and still below this: also raise VGA/mixer
+static const float kDeWeakLevelDb = -12.0f; // LNA maxed and peak still below this: raise VGA/mixer
 
 // One write per register, from the block cached at the start of the sweep: the old code did a
 // read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
@@ -869,6 +878,7 @@ void RTLSDRThread::deApplyCandidate(const int *v)
 
 void RTLSDRThread::deApplyStageCandidate(int index)
 {
+    m_deMeasuring = false;
     int v[3];
     if (m_deStage == 0) {
         v[0] = m_deVgaBase; v[1] = kDeMixTrim; v[2] = index;
@@ -913,9 +923,7 @@ void RTLSDRThread::deBeginStage(int stage)
     m_deTotal.store(m_deStageEnd - m_deStageStart + 1);
     m_deProgress.store(0);
     m_deIdx = m_deStageStart;
-    m_deAccum = 0.0f;
-    m_deMaxClip = 0.0f;
-    m_deSamples = 0;
+    m_deMeasuring = false;
     deApplyStageCandidate(m_deIdx);
     m_deClock.restart();
 }
@@ -1000,33 +1008,34 @@ void RTLSDRThread::deTick()
         return;
     }
 
-    const qint64 elapsed = m_deClock.elapsed();
-    if (elapsed < kDeSettleMs) {
+    if (!m_deMeasuring) {
+        if (m_deClock.elapsed() < kDeSettleMs) {
+            return;
+        }
+        // Start the dwell only after the new gain has settled, from a clean latch.
+        m_dePeakHoldDbfs.store(-120.0f);
+        m_deClipHoldPercent.store(0.0f);
+        m_deClock.restart();
+        m_deMeasuring = true;
         return;
     }
 
-    m_deAccum += m_rmsDbfs.load();
-    const float clip = m_clipPercent.load();
-    if (clip > m_deMaxClip) {
-        m_deMaxClip = clip;
-    }
-    m_deSamples++;
-
-    if (elapsed < kDeSettleMs + kDeMeasureMs) {
+    if (m_deClock.elapsed() < kDeMeasureMs) {
         return;
     }
 
-    const float avgRms = m_deSamples > 0 ? m_deAccum / (float) m_deSamples : -120.0f;
-    const bool valid = m_deMaxClip <= kDeClipLimitPct;
+    const float peakDb = m_dePeakHoldDbfs.load();
+    const float clip = m_deClipHoldPercent.load();
+    const bool valid = (clip <= kDeClipLimitPct) && (peakDb <= kDePeakHeadroomDb);
     const int i = m_deIdx;
 
-    m_deScore[i] = avgRms;
+    m_deScore[i] = peakDb;
     m_deValid[i] = valid;
-    qDebug("RTLSDRThread::deTick stage %d index %d rms %.2f clip %.3f valid %d",
-           m_deStage, i, avgRms, m_deMaxClip, valid ? 1 : 0);
+    qDebug("RTLSDRThread::deTick stage %d index %d peak %.2f clip %.3f valid %d",
+           m_deStage, i, peakDb, clip, valid ? 1 : 0);
 
-    if (valid && avgRms > m_deBestFit) {
-        m_deBestFit = avgRms;
+    if (valid && peakDb > m_deBestFit) {
+        m_deBestFit = peakDb;
         m_deStageBest.store(i);
         m_deBestIndex = i;
         if (m_deStage == 0) {
@@ -1047,9 +1056,6 @@ void RTLSDRThread::deTick()
         return;
     }
 
-    m_deAccum = 0.0f;
-    m_deMaxClip = 0.0f;
-    m_deSamples = 0;
     deApplyStageCandidate(m_deIdx);
     m_deClock.restart();
 }
@@ -1095,7 +1101,7 @@ void RTLSDRThread::deFinalize()
     }
     m_deStageBest.store(pick);
     m_deProgress.store(m_deStageEnd - m_deStageStart + 1);
-    qDebug("RTLSDRThread::deFinalize stage %d pick %d rms %.2f best (%d,%d,%d)",
+    qDebug("RTLSDRThread::deFinalize stage %d pick %d peak %.2f best (%d,%d,%d)",
            m_deStage, pick, (double) m_deBestFit,
            m_deBest[0], m_deBest[1], m_deBest[2]);
 
@@ -1129,6 +1135,7 @@ void RTLSDRThread::deFinalize()
 void RTLSDRThread::deStop(bool restore)
 {
     m_deTimer.stop();
+    m_deMeasuring = false;
     const bool wasRunning = m_deRunning.exchange(false);
     m_deStopRequested.store(false);
 
