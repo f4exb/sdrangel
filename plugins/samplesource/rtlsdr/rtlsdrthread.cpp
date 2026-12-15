@@ -1009,14 +1009,17 @@ void RTLSDRThread::swAgcStart()
 {
     // The loop owns the IF VGA: R820T R0C[4]=1 (VGA from the VAGC pin) and IF_AGC_MAN=1.
     r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
-    m_swAgcValue.store(-8192);          // start at the bottom, climb to the target
+    // Start from the last control value (kept across off/on), or 0 on first use, instead of the
+    // bottom of the range: starting at -8192 dropped the gain severely and took many seconds
+    // (with the damped loop) to climb back.
+    const int startVal = qBound(-8192, m_swAgcValue.load(), 8191);
     m_swAgcApplied.store(-99999);       // forces the first apply
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
     m_swAgcActive.store(true);
-    if (swAgcApplyValue(-8192)) {
-        m_swAgcApplied.store(-8192);
-        m_agcIfVal.store(-8192);
+    if (swAgcApplyValue(startVal)) {
+        m_swAgcApplied.store(startVal);
+        m_agcIfVal.store(startVal);
     }
     readChipRegisters();
 }
@@ -1038,9 +1041,9 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // The IF AGC value is roughly 57 counts per dB of VGA gain, so a proportional gain of 20
     // gives about 0.35 dB of correction per dB of error: a damped loop (the old 180 gave a
     // closed-loop gain above 1 and sat at a resonant point, oscillating). The step is capped
-    // so each update moves at most about 1.4 dB.
+    // so each update moves at most about 3.5 dB.
     const float kp = 20.0f;
-    const int maxStep = 80;
+    const int maxStep = 200;            // about 3.5 dB per step: fast acquisition, damped near target
     int v = m_swAgcValue.load();
     int nv = v;
 
