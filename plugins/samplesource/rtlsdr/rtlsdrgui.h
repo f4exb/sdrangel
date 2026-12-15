@@ -33,7 +33,6 @@
 class QPushButton;
 class QScrollArea;
 class QToolButton;
-class QEvent;
 class QContextMenuEvent;
 
 #include "util/messagequeue.h"
@@ -65,8 +64,6 @@ private:
     void setupRegisterPanel();
     void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
     void fitWindowHeight();
-    bool m_fitGuard = false;
-    int m_fitLastWidth = -1;
     void autoGainStart();      // starts differential evolution
     void updateRegisterReadback();
     void updateSwAgcReadback();
@@ -149,9 +146,6 @@ private:
     void blockApplySettings(bool block);
 	bool handleMessage(const Message& message);
     void makeUIConnections() const;
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
     void handleInputMessages();

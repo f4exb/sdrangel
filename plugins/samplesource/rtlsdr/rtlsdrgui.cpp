@@ -113,7 +113,6 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     }
     setupRegisterPanel();
     sizeToContents();
-    getContents()->installEventFilter(this);
     getContents()->setStyleSheet("#RTLSDRGui { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/rtlsdr/readme.md";
 	ui->centerFrequency->setColorMapper(ColorMapper(ColorMapper::GrayGold));
@@ -1210,9 +1209,6 @@ void RTLSDRGui::setupRegisterPanel()
 // same x position, and because the added rows are below the replay row, same y as well.
 void RTLSDRGui::fitWindowHeight()
 {
-    if (m_fitGuard) {
-        return;
-    }
     QWidget *host = getContents();
     if (!host) {
         return;
@@ -1221,8 +1217,6 @@ void RTLSDRGui::fitWindowHeight()
     if (!lay) {
         return;
     }
-    m_fitGuard = true;
-    m_fitLastWidth = host->width();
 
     if (m_settings.m_showControls == RTLSDRSettings::SHOW_WIDE && m_regScroll && m_regPanel)
     {
@@ -1242,12 +1236,10 @@ void RTLSDRGui::fitWindowHeight()
     const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
     host->setMinimumHeight(h);
     host->setMaximumHeight(h);
+    // Height is set only when the view changes (never on width drags, never user-dragged).
     // +24 px safety margin: QVBoxLayout sizeHint can trail the real rows by a few pixels.
     const int targetH = h + getAdditionalHeight() + 24;
-    if (height() != targetH) {
-        resize(width(), targetH);
-    }
-    m_fitGuard = false;
+    setFixedHeight(targetH);
 }
 
 void RTLSDRGui::applyShowControls()
@@ -1266,19 +1258,6 @@ void RTLSDRGui::applyShowControls()
     fitWindowHeight();
 }
 
-bool RTLSDRGui::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == getContents() && event->type() == QEvent::Resize)
-    {
-        const int w = getContents()->width();
-        if (w != m_fitLastWidth)
-        {
-            m_fitLastWidth = w;
-            QTimer::singleShot(0, this, [this]() { fitWindowHeight(); });
-        }
-    }
-    return DeviceGUI::eventFilter(watched, event);
-}
 
 // Software AGC gain readout, refreshed at 10 Hz (the loop steps about every 80 ms). The
 // control value is signed -8192..+8191; shown as a percentage of the IF VGA range so that
