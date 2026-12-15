@@ -29,6 +29,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QFile>
@@ -112,6 +113,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     }
     setupRegisterPanel();
     sizeToContents();
+    getContents()->installEventFilter(this);
     getContents()->setStyleSheet("#RTLSDRGui { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/rtlsdr/readme.md";
 	ui->centerFrequency->setColorMapper(ColorMapper(ColorMapper::GrayGold));
@@ -1200,6 +1202,79 @@ void RTLSDRGui::setupRegisterPanel()
     m_wideWidgets << scroll;
 }
 
+// Keep the window height exactly matched to the visible controls at the current width. Runs
+// whenever the view changes or the user drags the window width, so nothing is ever clipped.
+void RTLSDRGui::fitWindowHeight()
+{
+    if (m_fitGuard) {
+        return;
+    }
+    QWidget *host = getContents();
+    if (!host) {
+        return;
+    }
+    QLayout *lay = host->layout();
+    if (!lay) {
+        return;
+    }
+    m_fitGuard = true;
+    const int level = qBound((int) RTLSDRSettings::SHOW_NORMAL, m_settings.m_showControls, (int) RTLSDRSettings::SHOW_WIDE);
+    if (level == (int) RTLSDRSettings::SHOW_WIDE && m_regScroll && m_regPanel)
+    {
+        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_regScroll->setMinimumHeight(0);
+        m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
+        if (QLayout *pl = m_regPanel->layout()) {
+            pl->activate();
+        }
+        const int ph = m_regPanel->sizeHint().height();
+        if (ph > 0) {
+            m_regScroll->setFixedHeight(ph);
+        }
+    }
+
+    lay->activate();
+    int h = lay->heightForWidth(host->width());
+    if (h <= 0) {
+        h = lay->sizeHint().height();
+    }
+    h = qMax(h, lay->minimumSize().height());
+    host->setMinimumHeight(h);
+    host->setMaximumHeight(h);
+
+    if (m_frameExtraH <= 0)
+    {
+        const int keepW = width();
+        sizeToContents();
+        m_frameExtraH = height() - host->height();
+        if (m_frameExtraH <= 0) {
+            m_frameExtraH = getAdditionalHeight();
+        }
+        resize(keepW, height());
+    }
+    const int targetH = h + m_frameExtraH;
+    if (height() != targetH) {
+        resize(width(), targetH);
+    }
+    m_fitGuard = false;
+}
+
+bool RTLSDRGui::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == getContents() && event->type() == QEvent::Resize)
+    {
+        const int w = getContents()->width();
+        if (w != m_fitLastWidth)
+        {
+            m_fitLastWidth = w;
+            if (!m_fitGuard) {
+                QTimer::singleShot(0, this, [this]() { fitWindowHeight(); });
+            }
+        }
+    }
+    return DeviceGUI::eventFilter(watched, event);
+}
+
 // Normal shows the stock SDRangel RTL-SDR panel unchanged (original Gain slider row and AGC
 // checkbox, original window footprint). Wide keeps every stock control exactly as it is and
 // only adds the plugin's extra panels below them. Persisted as showControls (0/1).
@@ -1216,38 +1291,7 @@ void RTLSDRGui::applyShowControls()
         return;
     }
     m_appliedShowLevel = level;
-
-    if (showWide && m_regScroll && m_regPanel)
-    {
-        // Give the tuner panel its full content height so every control is visible at once.
-        m_regScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        m_regScroll->setMinimumHeight(0);
-        m_regScroll->setMaximumHeight(QWIDGETSIZE_MAX);
-        if (QLayout *pl = m_regPanel->layout()) {
-            pl->activate();
-        }
-        m_regScroll->setFixedHeight(m_regPanel->sizeHint().height());
-    }
-
-    // Fit the window height to the visible controls. Width is never touched: the user's chosen
-    // width persists across Normal/Wide, so the W button keeps the same x position, and because
-    // the added rows are below the replay row its y position stays the same too.
-    QWidget *host = getContents();
-    if (host)
-    {
-        if (QLayout *lay = host->layout())
-        {
-            lay->activate();
-            const int h = qMax(lay->sizeHint().height(), lay->minimumSize().height());
-            host->setMinimumHeight(h);
-            host->setMaximumHeight(h);
-            // Let DeviceGUI compute the exact window height (it knows its frame overhead),
-            // then restore the width so a width chosen by the user is never changed.
-            const int keepWidth = width();
-            sizeToContents();
-            resize(keepWidth, height());
-        }
-    }
+    fitWindowHeight();
 }
 
 // Software AGC gain readout, refreshed at 10 Hz (the loop steps about every 80 ms). The
