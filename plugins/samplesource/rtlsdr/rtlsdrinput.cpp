@@ -491,20 +491,18 @@ void RTLSDRInput::closeDevice()
 {
     if (m_dev != nullptr)
     {
-        // Close the handle unless the device is really gone. A stalled handle on a
-        // device that is still on the bus must be closed: otherwise it keeps
-        // claiming the device and no reopen can succeed. If the device has left,
-        // closing faults inside libusb_close(), so abandon the handle instead.
-        // rtlsdr_get_device_count() reports the device even while it is claimed,
-        // unlike the serial lookup.
-        if (!m_deviceNeedsReopen || (rtlsdr_get_device_count() > 0))
+        // A handle left behind by a failed async read (m_deviceNeedsReopen) is not safe
+        // to pass to rtlsdr_close(): libusb_close() faults with INVALID_POINTER_WRITE
+        // even when rtlsdr_get_device_count() reports the dongle back on the bus
+        // (crash dump 8820: libusb_1_0!libusb_close inside rtlsdr_close called from
+        // RTLSDRInput::start). Abandon the handle; openDevice() creates a fresh one.
+        if (!m_deviceNeedsReopen)
         {
             rtlsdr_close(m_dev);
         }
         else
         {
-            qWarning("RTLSDRInput::closeDevice: device absent for %lld ms, abandoning the handle",
-                (long long) m_devLostElapsed.elapsed());
+            qWarning("RTLSDRInput::closeDevice: handle from lost device, abandoning it instead of closing");
         }
 
         m_dev = nullptr;
