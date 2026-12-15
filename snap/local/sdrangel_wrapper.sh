@@ -568,7 +568,7 @@ export KDE_FORK_SLAVES=1
 #export KF5_LIBEXEC_DIR="$SNAP_DESKTOP_RUNTIME/usr/lib/$ARCH/libexec/kf5"
 
 # Add path to VLC plugins
-export VLC_PLUGIN_PATH="$SNAP_DESKTOP_RUNTIME/usr/lib/x86_64-linux-gnu/vlc/plugins"
+export VLC_PLUGIN_PATH="$SNAP_DESKTOP_RUNTIME/usr/lib/$ARCH/vlc/plugins"
 
 # Ensure QtChooser behaves.
 #export QTCHOOSER_NO_GLOBAL_DIR=1
@@ -629,8 +629,8 @@ if ! snapctl is-connected raw-usb ; then
     notify-send -u critical -a SDRangel "SDRangel does not have USB access." "To enable, run:\n\nsnap connect sdrangel:raw-usb"
 fi
 
-# Check we have SSE 4.2
-if ! cat /proc/cpuinfo | grep sse4_2 > /dev/null ; then
+# Check we have SSE 4.2 (x86 only)
+if [ "$SNAP_ARCH" = "amd64" ] && ! grep -q sse4_2 /proc/cpuinfo ; then
     notify-send -u critical -a SDRangel "SSE 4.2 support not detected in your CPU." "SDRangel may crash."
 fi
 
