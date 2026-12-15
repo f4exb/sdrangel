@@ -1290,8 +1290,9 @@ void RTLSDRGui::fitWindowHeight()
     host->setMinimumHeight(h);
     host->setMaximumHeight(h);
     // Height is set only when the view changes (never on width drags, never user-dragged).
-    // +24 px safety margin: QVBoxLayout sizeHint can trail the real rows by a few pixels.
-    const int targetH = h + getAdditionalHeight() + 24;
+    // Just the contents height plus the device window's own top/bottom bars (the bottom bar
+    // is the two-icon row). No extra margin: it only padded that last row above and below.
+    const int targetH = h + getAdditionalHeight();
     setFixedHeight(targetH);
 }
 
