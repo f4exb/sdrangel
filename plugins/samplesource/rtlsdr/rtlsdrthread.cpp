@@ -874,10 +874,11 @@ void RTLSDRThread::deStart()
         m_deBase0c = (uint8_t) (0x60 | (m_settings.m_vgaCode & 0x0f));
     }
 
-    // Software AGC drives the VGA from the VAGC pin and would cancel every gain step during
-    // the sweep; pause it for the duration of the scan and resume it afterwards.
-    m_deResumeSwAgc = m_swAgcActive.load();
-    if (m_deResumeSwAgc) {
+    // Software AGC drives the VGA from the VAGC pin and would cancel every gain step and
+    // override the VGA code found by the sweep. The GUI turns Software AGC off when starting
+    // auto gain; stop the loop here too in case the request raced the settings update, and do
+    // not resume it: leaving it on would re-enable the VGA pin and nullify the result.
+    if (m_swAgcActive.load()) {
         swAgcStop(m_settings.m_vgaMode);
     }
 
@@ -1060,10 +1061,6 @@ void RTLSDRThread::deStop(bool restore)
             m_deResLna.store(m_deBest[2]);
         }
 
-        if (m_deResumeSwAgc) {
-            m_deResumeSwAgc = false;
-            swAgcStart();
-        }
         readChipRegisters();
         if (wasRunning || m_deProgress.load() > 0) {
             m_deRan.store(true);
@@ -1073,10 +1070,6 @@ void RTLSDRThread::deStop(bool restore)
             r82xxWriteForced(m_dev, 0x05, m_deOrig05);
             r82xxWriteForced(m_dev, 0x07, m_deOrig07);
             r82xxWriteForced(m_dev, 0x0c, m_deOrig0c);
-        }
-        if (m_deResumeSwAgc) {
-            m_deResumeSwAgc = false;
-            swAgcStart();
         }
         readChipRegisters();
     }
