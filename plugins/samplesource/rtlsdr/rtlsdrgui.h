@@ -30,6 +30,7 @@
 #include <QSlider>
 #include <QCheckBox>
 #include <QLabel>
+class QComboBox;
 class QPushButton;
 class QScrollArea;
 class QToolButton;
@@ -89,6 +90,8 @@ private:
     QLabel *m_rbMixVth = nullptr;
     QLabel *m_rbMixVthLow = nullptr;
     QLabel *m_rbIfBw = nullptr;
+    QComboBox *m_firCombo = nullptr;
+    QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
     QLabel *m_rbRfFilt = nullptr;
     QCheckBox *m_cSwAgc = nullptr;

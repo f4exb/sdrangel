@@ -86,6 +86,14 @@ RtlSdrSettings:
       description: "GUI view: 0 Normal (stock RTL-SDR panel), 1 Wide (extra controls shown)."
       minimum: 0
       maximum: 1
+    firProfile:
+      type: integer
+      description: >
+        RTL2832U 32-tap IF FIR low-pass taps (page 1 registers 0x1C..0x2F, running at
+        28.8 MHz): 0 = stock DAB/FM default taps, 1 = wide flat profile for 2.4 MS/s (flatter
+        to ~1.05 MHz, deeper rejection beyond 2.2 MHz). Requires raw register access.
+      minimum: 0
+      maximum: 1
     noModMode:
       type: integer
       description: "No mod mode setting for Rtl sdr."

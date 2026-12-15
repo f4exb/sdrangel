@@ -957,6 +957,11 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("showControls")) {
         settings.m_showControls = response.getRtlSdrSettings()->getShowControls();
     }
+    if (deviceSettingsKeys.contains("firProfile")) {
+        settings.m_firProfile = response.getRtlSdrSettings()->getFirProfile();
+        if (settings.m_firProfile < 0) settings.m_firProfile = 0;
+        if (settings.m_firProfile > 1) settings.m_firProfile = 1;
+    }
     if (deviceSettingsKeys.contains("rtlAgc")) {
         QString *v = response.getRtlSdrSettings()->getRtlAgc();
         settings.m_rtlAgc = v ? *v : QString();
@@ -1011,6 +1016,7 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
     response.getRtlSdrSettings()->setSwAgc(settings.m_swAgc ? 1 : 0);
     response.getRtlSdrSettings()->setShowControls(settings.m_showControls);
+    response.getRtlSdrSettings()->setFirProfile(settings.m_firProfile);
     response.getRtlSdrSettings()->setRtlAgc(new QString(settings.m_rtlAgc));
     response.getRtlSdrSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getRtlSdrSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
@@ -1186,6 +1192,9 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     if (deviceSettingsKeys.contains("showControls") || force) {
         swgRtlSdrSettings->setShowControls(settings.m_showControls);
     }
+    if (deviceSettingsKeys.contains("firProfile") || force) {
+        swgRtlSdrSettings->setFirProfile(settings.m_firProfile);
+    }
     if (deviceSettingsKeys.contains("rtlAgc") || force) {
         swgRtlSdrSettings->setRtlAgc(new QString(settings.m_rtlAgc));
     }
@@ -1270,6 +1279,7 @@ int RTLSDRInput::getDeStage() const { return m_rtlSDRThread ? m_rtlSDRThread->de
 int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread->deStageBest() : -1; }
 int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
 int RTLSDRInput::getIfBandwidthHz() const { return m_rtlSDRThread ? m_rtlSDRThread->ifBandwidthHz() : -1; }
+int RTLSDRInput::getFirSumHalf() const { return m_rtlSDRThread ? m_rtlSDRThread->firSumHalf() : -1; }
 bool RTLSDRInput::hasRawRegisterAccess() const { return rtlsdrRawRegisterAccessAvailable(); }
 void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeResult(); }
 void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }

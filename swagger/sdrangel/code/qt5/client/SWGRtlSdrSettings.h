@@ -140,6 +140,9 @@ public:
     qint32 getShowControls();
     void setShowControls(qint32 showControls);
 
+    qint32 getFirProfile();
+    void setFirProfile(qint32 firProfile);
+
     qint32 getLnaVth();
     void setLnaVth(qint32 lna_vth);
 
@@ -260,6 +263,9 @@ private:
 
     qint32 showControls;
     bool m_showControls_isSet;
+
+    qint32 firProfile;
+    bool m_firProfile_isSet;
 
     qint32 lna_vth;
     bool m_lna_vth_isSet;

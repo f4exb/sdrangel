@@ -131,6 +131,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
 	m_swAgc = false;
 	m_showControls = SHOW_NORMAL;
+	m_firProfile = 0;
 	m_noModMode = false;
     m_transverterMode = false;
     m_iqOrder = true;
@@ -178,6 +179,7 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeBool(45, m_rfFiltBypass);
     s.writeBool(47, m_swAgc);
     s.writeS32(48, m_showControls);
+    s.writeS32(49, m_firProfile);
     s.writeBool(11, m_noModMode);
     s.writeBool(12, m_transverterMode);
     s.writeS64(13, m_transverterDeltaFrequency);
@@ -241,6 +243,9 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readS32(48, &m_showControls, SHOW_NORMAL);
         if (m_showControls > SHOW_WIDE) m_showControls = SHOW_WIDE;
         if (m_showControls < SHOW_NORMAL) m_showControls = SHOW_NORMAL;
+        d.readS32(49, &m_firProfile, 0);
+        if (m_firProfile < 0) m_firProfile = 0;
+        if (m_firProfile > 1) m_firProfile = 1;
         d.readBool(11, &m_noModMode, false);
         d.readBool(12, &m_transverterMode, false);
         d.readS64(13, &m_transverterDeltaFrequency, 0);
@@ -354,6 +359,9 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
     }
     if (settingsKeys.contains("showControls")) {
         m_showControls = settings.m_showControls;
+    }
+    if (settingsKeys.contains("firProfile")) {
+        m_firProfile = settings.m_firProfile;
     }
     if (settingsKeys.contains("noModMode")) {
         m_noModMode = settings.m_noModMode;
@@ -486,6 +494,9 @@ QString RTLSDRSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("showControls") || force) {
         ostr << " m_showControls: " << m_showControls;
+    }
+    if (settingsKeys.contains("firProfile") || force) {
+        ostr << " m_firProfile: " << m_firProfile;
     }
     if (settingsKeys.contains("replayOffset") || force) {
         ostr << " m_replayOffset: " << m_replayOffset;

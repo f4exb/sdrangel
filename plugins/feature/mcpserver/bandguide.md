@@ -297,8 +297,9 @@ with VGA code 8; the explicit fields `lnaGain`/`lnaGainMode`, `mixGain`/`mixGain
 0 = LNA AGC; `mixGainMode` 0 = manual mixer, 1 = mixer AGC; `vgaMode` 0 = VGA from code,
 1 = VGA from the VAGC pin). `agc` is the RTL2832U fixed +18 dB digital gain, not the tuner
 AGC. Software AGC (`swAgc` 1) drives the IF VGA through the VAGC pin and overrides `vgaCode`
-while on. `tune_gain` turns Software AGC, both hardware AGC loops and the +18 dB digital gain
-off for the sweep and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual,
+while on. `firProfile` selects the RTL2832U 32-tap IF FIR taps (0 = stock DAB/FM default, 1 = wide
+flat for 2.4 MS/s; requires raw register access). `tune_gain` turns Software AGC, both
+hardware AGC loops and the +18 dB digital gain off for the sweep and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual,
 VGA code 8, Software AGC off and +18 dB off on a device set they create, and leave one they
 found exactly as it was set. Too little gain shows as every channel at the floor; too much as
 a collapsing SNR on a strong signal, distortion, and spurious copies of strong stations

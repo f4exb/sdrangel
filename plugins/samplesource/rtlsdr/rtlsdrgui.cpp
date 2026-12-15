@@ -26,6 +26,7 @@
 #include <QHBoxLayout>
 #include <QSlider>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -1118,6 +1119,33 @@ void RTLSDRGui::setupRegisterPanel()
     grid->addWidget(m_rbIfBw, row, 1);
     row++;
 
+    // RTL2832U 32-tap IF FIR profiles (page 1 registers 0x1C..0x2F): default DAB/FM taps or
+    // a wide flat set for 2.4 MS/s. Readback is the sum of the 16 half-taps read from the chip
+    // (2119 for default, 2048 for wide flat).
+    bucket = nullptr;
+    name(tr("IF FIR"));
+    m_firCombo = new QComboBox(box);
+    m_firCombo->addItem(tr("Default DAB/FM"));
+    m_firCombo->addItem(tr("Wide flat 2.4 MS/s"));
+    m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
+    m_firCombo->setToolTip(tr("RTL2832U 32-tap IF FIR at 28.8 MHz (page 1 0x1C..0x2F). Default is the stock DAB/FM taps; Wide flat is flatter to ~1.05 MHz for 2.4 MS/s and about -50 dB at 2.4 MHz."));
+    grid->addWidget(m_firCombo, row, 1);
+    m_rbFir = new QLabel(QStringLiteral("--"), box);
+    m_rbFir->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbFir->setFixedWidth(84);
+    m_rbFir->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_rbFir->setToolTip(tr("Sum of the 16 half-taps read back from the chip: default 2119, Wide flat 2048."));
+    grid->addWidget(m_rbFir, row, 2);
+    row++;
+    connect(m_firCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        const int profile = (idx == 1) ? 1 : 0;
+        if (m_settings.m_firProfile != profile) {
+            m_settings.m_firProfile = profile;
+            m_settingsKeys.append("firProfile");
+            sendSettings();
+        }
+    });
+
     // All: detector thresholds, only meaningful while a chip AGC loop is enabled
     bucket = nullptr;
 
@@ -1611,6 +1639,14 @@ void RTLSDRGui::updateRegisterReadback()
         } else {
             m_rbIfBw->setText(QStringLiteral("--"));
         }
+    }
+    if (m_firCombo) {
+        const QSignalBlocker b(m_firCombo);
+        m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
+    }
+    if (m_rbFir) {
+        const int sum = m_sampleSource->getFirSumHalf();
+        m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
     }
 
     // Software AGC checkbox follows the settings (preset load, API change), not the chip.

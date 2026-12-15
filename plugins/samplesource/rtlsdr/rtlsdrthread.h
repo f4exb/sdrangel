@@ -56,6 +56,7 @@ public:
     float rmsDbfs() const { return m_rmsDbfs.load(); }
     float clipPercent() const { return m_clipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
+    int firSumHalf() const { return m_firSumHalf.load(); }
     int appliedGain() const { return m_appliedGain.load(); }
     float snrDb() const { return m_snrDb.load(); }
     bool deRunning() const { return m_deRunning.load(); }
@@ -192,6 +193,7 @@ private:
     std::atomic<int> m_reg0d{-1};
     std::atomic<int> m_reg0e{-1};
     std::atomic<int> m_ifBandwidthHz{-1}; //!< actual R820T IF filter bandwidth from R0A/R0B
+    std::atomic<int> m_firSumHalf{-1};    //!< sum of the 16 half-taps read back from page 1 0x1c..0x2f
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
     std::atomic<int> m_agcIfVal{-1};
     std::atomic<int> m_agcRfVal{-1};
@@ -210,6 +212,8 @@ private:
     int m_swAgcBlocks{0};
     void readChipRegisters();
     void readRtl2832AgcRegisters();
+    bool writeFirTaps(const int *taps);
+    void readFirTaps();
 
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, true> m_decimatorsIQ;
 	DecimatorsU<qint32, quint8, SDR_RX_SAMP_SZ, 8, 127, false> m_decimatorsQI;

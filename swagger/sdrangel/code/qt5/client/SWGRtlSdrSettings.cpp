@@ -94,6 +94,8 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_swAgc_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
+    firProfile = 0;
+    m_firProfile_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -180,6 +182,8 @@ SWGRtlSdrSettings::init() {
     m_swAgc_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
+    firProfile = 0;
+    m_firProfile_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -288,6 +292,7 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&rfFiltBypass, pJson["rfFiltBypass"], "qint32", "");
     ::SWGSDRangel::setValue(&swAgc, pJson["swAgc"], "qint32", "");
     ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
+    ::SWGSDRangel::setValue(&firProfile, pJson["firProfile"], "qint32", "");
     ::SWGSDRangel::setValue(&lna_vth, pJson["lnaVth"], "qint32", "");
     ::SWGSDRangel::setValue(&mix_vth, pJson["mixVth"], "qint32", "");
     
@@ -413,6 +418,9 @@ SWGRtlSdrSettings::asJsonObject() {
     }
     if(m_showControls_isSet){
         obj->insert("showControls", QJsonValue(showControls));
+    }
+    if(m_firProfile_isSet){
+        obj->insert("firProfile", QJsonValue(firProfile));
     }
     if(m_lna_vth_isSet){
         obj->insert("lnaVth", QJsonValue(lna_vth));
@@ -767,6 +775,16 @@ SWGRtlSdrSettings::setShowControls(qint32 showControls) {
 }
 
 qint32
+SWGRtlSdrSettings::getFirProfile() {
+    return firProfile;
+}
+void
+SWGRtlSdrSettings::setFirProfile(qint32 firProfile) {
+    this->firProfile = firProfile;
+    this->m_firProfile_isSet = true;
+}
+
+qint32
 SWGRtlSdrSettings::getLnaVth() {
     return lna_vth;
 }
@@ -928,6 +946,9 @@ SWGRtlSdrSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_showControls_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_firProfile_isSet){
             isObjectUpdated = true; break;
         }
         if(m_lna_vth_isSet){
