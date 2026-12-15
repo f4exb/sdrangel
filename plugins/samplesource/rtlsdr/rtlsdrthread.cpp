@@ -43,6 +43,18 @@
 
 #define FCD_BLOCKSIZE 16384
 
+// RTL2832U 32-tap symmetric baseband FIR (16 unique taps, outer to inner) running at 28.8 MHz.
+// Default is librtlsdr's DAB/FM set; Wide flat trades some stopband at 2 MHz for a flatter
+// passband to ~1.05 MHz and deeper rejection beyond 2.2 MHz (sum 2048, ±0.9 dB to 1.05 MHz).
+static const int kFirDefault[16] = {
+    -54, -36, -41, -40, -32, -14, 14, 53,
+    101, 156, 215, 273, 327, 372, 404, 421
+};
+static const int kFirWide[16] = {
+    -26, -40, -52, -59, -58, -46, -21, 18,
+    70, 134, 204, 276, 343, 400, 442, 463
+};
+
 RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* parent) :
 	QThread(parent),
 	m_running(false),
@@ -1197,6 +1209,67 @@ void RTLSDRThread::readRtl2832AgcRegisters()
     if (rtl2832ReadReg(m_dev, 1, 0x0E, &r)) m_p1_0e.store(r);
 }
 
+// RTL2832U page 1 registers 0x1C..0x2F: first 8 taps signed 8-bit, then four pairs of signed
+// 12-bit taps packed into 3 bytes each (big-endian nibbles), all mirrored by the hardware.
+bool RTLSDRThread::writeFirTaps(const int *taps)
+{
+    uint8_t buf[20];
+
+    for (int i = 0; i < 8; i++) {
+        if (taps[i] < -128 || taps[i] > 127) {
+            return false;
+        }
+        buf[i] = (uint8_t) (taps[i] & 0xff);
+    }
+    for (int i = 0; i < 8; i += 2) {
+        const int v0 = taps[8 + i];
+        const int v1 = taps[8 + i + 1];
+        if (v0 < -2048 || v0 > 2047 || v1 < -2048 || v1 > 2047) {
+            return false;
+        }
+        const int off = 8 + (i * 3) / 2;
+        buf[off]     = (uint8_t) ((v0 >> 4) & 0xff);
+        buf[off + 1] = (uint8_t) (((v0 << 4) & 0xf0) | ((v1 >> 8) & 0x0f));
+        buf[off + 2] = (uint8_t) (v1 & 0xff);
+    }
+
+    bool ok = true;
+    for (int i = 0; i < 20; i++) {
+        if (!rtl2832WriteReg(m_dev, 1, 0x1c + i, buf[i])) {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+void RTLSDRThread::readFirTaps()
+{
+    uint8_t buf[20];
+
+    for (int i = 0; i < 20; i++) {
+        if (!rtl2832ReadReg(m_dev, 1, 0x1c + i, &buf[i])) {
+            m_firSumHalf.store(-1);
+            return;
+        }
+    }
+
+    int sum = 0;
+    for (int i = 0; i < 8; i++) {
+        int v = buf[i];
+        if (v >= 128) v -= 256;
+        sum += v;
+    }
+    for (int i = 0; i < 8; i += 2) {
+        const int off = 8 + (i * 3) / 2;
+        int v0 = ((((int) buf[off] << 4) | (buf[off + 1] >> 4)) & 0xfff);
+        int v1 = ((((int) buf[off + 1] & 0x0f) << 8) | buf[off + 2]) & 0xfff;
+        if (v0 >= 2048) v0 -= 4096;
+        if (v1 >= 2048) v1 -= 4096;
+        sum += v0 + v1;
+    }
+    m_firSumHalf.store(sum);
+}
+
 // ---- software AGC ---------------------------------------------------------------------
 // The RTL2832U's own analog AGC loop rails in SDR mode (measured), but its IF_AGC pin can be
 // driven directly: IF_AGC_MAN (page 1 0x0C bit 6) + the 14-bit manual value (page 1 0x0C[5:0]
@@ -1567,6 +1640,14 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             const int bits = ((want & ((1 << sp.width) - 1)) << sp.shift) & 0xff;
             rtl2832WriteReg(m_dev, sp.page, sp.reg, (uint8_t) ((b & ~mask) | bits));
         }
+    }
+
+    if (rawOk && (settingsKeys.contains("firProfile") || force)) {
+        const int *taps = (settings.m_firProfile == 1) ? kFirWide : kFirDefault;
+        if (!writeFirTaps(taps)) {
+            qWarning("RTLSDRThread::applySettings: FIR tap write failed");
+        }
+        readFirTaps();
     }
 
     if (rawOk && (settingsKeys.contains("swAgc") || force)) {

@@ -65,6 +65,7 @@ struct RTLSDRSettings {
 	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
 	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)
+	int m_firProfile;    //!< RTL2832U IF FIR taps: 0 default DAB/FM, 1 wide flat (2.4 MS/s)
 	bool m_noModMode;
     bool m_transverterMode;
     bool m_iqOrder;
