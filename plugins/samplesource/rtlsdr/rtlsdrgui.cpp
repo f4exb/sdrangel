@@ -145,8 +145,11 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 		if (!m_sampleSource->isDeRunning() && !m_deRequested) {
 			m_autoTimer.stop();
 		} else if (m_deRequested && !m_sampleSource->isDeRunning()
-		           && !m_sampleSource->deRan() && m_autoClock.elapsed() > 2000) {
+		           && !m_sampleSource->deRan() && m_sampleSource->getDeProgress() == 0
+		           && m_autoClock.elapsed() > 2000) {
 			// The sweep never started (device stopped or no thread): give up quietly.
+			// Progress must still be zero: a sweep that has run takes longer than 2 s on weak
+			// signals, and deStop briefly clears running before setting deRan.
 			m_deRequested = false;
 			if (m_autoButton) { m_autoButton->setText(tr("A")); }
 			m_autoTimer.stop();
