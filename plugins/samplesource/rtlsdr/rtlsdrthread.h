@@ -56,6 +56,7 @@ public:
     float rmsDbfs() const { return m_rmsDbfs.load(); }
     float clipPercent() const { return m_clipPercent.load(); }
     float latchedPeakDbfs() const { return m_latchedPeakDbfs.load(); }
+    float latchedRmsDbfs() const { return m_latchedRmsDbfs.load(); }
     float latchedClipPercent() const { return m_latchedClipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
     int firSumHalf() const { return m_firSumHalf.load(); }
@@ -122,8 +123,10 @@ private:
     // Worst values over the current 10 s window. A one-pulse clip can sit between 500 ms GUI reads;
     // latching it catches it. Window length is 10 s of device samples, reset by the callback.
     std::atomic<float> m_latchedPeakDbfs{-120.0f};
+    std::atomic<float> m_latchedRmsDbfs{-120.0f};
     std::atomic<float> m_latchedClipPercent{0.0f};
     float m_latchCurPeakDbfs{-120.0f};
+    float m_latchCurRmsDbfs{-120.0f};
     float m_latchCurClipPercent{0.0f};
     qint64 m_latchBytes{0};
     std::atomic<int> m_appliedGain{0};

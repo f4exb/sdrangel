@@ -636,7 +636,7 @@ void RTLSDRGui::updateLevel()
             resetCell(0, 2, QStringLiteral("--"), normalColor);
             resetCell(0, 3, QStringLiteral("--"), normalColor);
             resetCell(1, 1, QStringLiteral("--"), normalColor);
-            resetCell(1, 2, QStringLiteral("\u2014"), mutedColor);
+            resetCell(1, 2, QStringLiteral("--"), normalColor);
             resetCell(1, 3, QStringLiteral("--"), normalColor);
         }
         return;
@@ -665,8 +665,10 @@ void RTLSDRGui::updateLevel()
         setCell(0, 3, QString::number(clip, 'f', 2), overload);
 
         const float latchedPeak = m_sampleSource->getLatchedPeakDbfs();
+        const float latchedRms = m_sampleSource->getLatchedRmsDbfs();
         const float latchedClip = m_sampleSource->getLatchedClipPercent();
         setCell(1, 1, QString::number(latchedPeak, 'f', 1), latchedPeak >= -0.5f);
+        setCell(1, 2, QString::number(latchedRms, 'f', 1), false);
         setCell(1, 3, QString::number(latchedClip, 'f', 2), latchedClip > 0.0f);
     }
 }
@@ -966,9 +968,14 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
 
+    QWidget *wideArea = new QWidget(host);
+    QVBoxLayout *wideAreaLayout = new QVBoxLayout(wideArea);
+    wideAreaLayout->setContentsMargins(0, 0, 0, 0);
+    wideAreaLayout->setSpacing(2);
+
     // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
     // controls a listener actually touches; no box title, it would waste a whole line. ----
-    QWidget *feBox = new QWidget(host);
+    QWidget *feBox = new QWidget(wideArea);
     QGridLayout *feGrid = new QGridLayout(feBox);
     feGrid->setContentsMargins(0, 0, 0, 0);
     feGrid->setVerticalSpacing(2);
@@ -1029,14 +1036,13 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("swAgc"); sendSettings();
     });
 
-    root->addWidget(feBox);
-    m_wideWidgets << feBox;
+    wideAreaLayout->addWidget(feBox);
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
     // detector thresholds and the DE search, Min hides the panel entirely. ----
-    QGroupBox *box = new QGroupBox(host);
+    QWidget *box = new QWidget(wideArea);
     QGridLayout *grid = new QGridLayout(box);
-    grid->setContentsMargins(6, 4, 6, 4);
+    grid->setContentsMargins(6, 0, 6, 0);
     grid->setVerticalSpacing(2);
     grid->setHorizontalSpacing(6);
     grid->setColumnStretch(0, 0);
@@ -1345,7 +1351,7 @@ void RTLSDRGui::setupRegisterPanel()
     // are disabled and bypassed in SDR mode, so there is nothing about them a GUI control could
     // honestly show. The tuner register panel sits in a scroll area so it keeps its natural row
     // height and font size whatever the device window height is.
-    QScrollArea *scroll = new QScrollArea(host);
+    QScrollArea *scroll = new QScrollArea(wideArea);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
@@ -1360,13 +1366,12 @@ void RTLSDRGui::setupRegisterPanel()
     scroll->setWidget(panel);
     m_regScroll = scroll;
     m_regPanel = panel;
-    root->addWidget(scroll);
-    m_wideWidgets << scroll;
+    wideAreaLayout->addWidget(scroll);
 
     // Level readout: same font as the rest of the panel, on the line just above the stock
     // bottom icon row (second to last line), with the full window width. It used to share the
     // top row with a checkbox in a monospace font and was often too wide for its space.
-    QWidget *wideBottom = new QWidget(host);
+    QWidget *wideBottom = new QWidget(wideArea);
     QVBoxLayout *wideBottomLayout = new QVBoxLayout(wideBottom);
     wideBottomLayout->setContentsMargins(4, 0, 4, 0);
     wideBottomLayout->setSpacing(2);
@@ -1392,7 +1397,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_levelTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_levelTable->setFrameShape(QFrame::NoFrame);
     m_levelTable->setToolTip(tr("Level of the device samples in dBFS (0 dBFS = full scale). "
-                                "max 10 s latches the worst peak sample and highest block clip percentage "
+                                "max 10 s latches the worst peak sample, highest block RMS and highest block clip percentage "
                                 "over the current 10 s window, so a brief pulse clip is not missed between live updates."));
     m_levelTable->horizontalHeader()->setHighlightSections(false);
     m_levelTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
@@ -1425,7 +1430,7 @@ void RTLSDRGui::setupRegisterPanel()
     makeItem(0, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
     makeItem(1, 0, tr("max 10 s"), Qt::AlignLeft | Qt::AlignVCenter, mutedColor);
     makeItem(1, 1, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
-    makeItem(1, 2, QStringLiteral("\u2014"), Qt::AlignRight | Qt::AlignVCenter, mutedColor);
+    makeItem(1, 2, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
     makeItem(1, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter, normalColor);
 
     if (QTableWidgetItem *h0 = m_levelTable->horizontalHeaderItem(0)) {
@@ -1438,8 +1443,9 @@ void RTLSDRGui::setupRegisterPanel()
     }
 
     wideBottomLayout->addWidget(m_levelTable);
-    root->addWidget(wideBottom);
-    m_wideWidgets << wideBottom;
+    wideAreaLayout->addWidget(wideBottom);
+    root->addWidget(wideArea);
+    m_wideWidgets << wideArea;
 
     // Stock librtlsdr lacks the raw R82xx/RTL2832U exports. The standard tuning path and the
     // stock Normal gain/AGC controls still work through the driver API (see rtlsdrthread.cpp),
