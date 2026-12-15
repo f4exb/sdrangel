@@ -98,8 +98,13 @@ private:
     QLabel *m_rbSwAgc = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
-    QLabel *m_levelText = nullptr;
-    QLabel *m_latchedText = nullptr;
+    QLabel *m_levelNowText = nullptr;
+    QLabel *m_levelPeakText = nullptr;
+    QLabel *m_levelRmsText = nullptr;
+    QLabel *m_levelClipText = nullptr;
+    QLabel *m_levelMaxText = nullptr;
+    QLabel *m_levelMaxPeakText = nullptr;
+    QLabel *m_levelMaxClipText = nullptr;
     QLabel *m_rawNotice = nullptr;
     bool m_rawAccess = true;
     QCheckBox *m_cAgcExt = nullptr;
