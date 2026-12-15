@@ -1211,13 +1211,13 @@ void RTLSDRGui::setupRegisterPanel()
             return *rb;
         };
 
-        hl->addWidget(cap(tr("hi")));
-        hl->addWidget(makeSlider(hiSlider, hiVal), 1);
-        hl->addWidget(makeRb(hiRb, hiVal));
-        hl->addSpacing(4);
         hl->addWidget(cap(tr("lo")));
         hl->addWidget(makeSlider(loSlider, loVal), 1);
         hl->addWidget(makeRb(loRb, loVal));
+        hl->addSpacing(4);
+        hl->addWidget(cap(tr("hi")));
+        hl->addWidget(makeSlider(hiSlider, hiVal), 1);
+        hl->addWidget(makeRb(hiRb, hiVal));
 
         grid->addWidget(rowWidget, row, 1, 1, 4);
         row++;
