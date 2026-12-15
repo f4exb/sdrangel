@@ -241,6 +241,7 @@ parts:
             - libfaad-dev
             - libflac-dev
             - zlib1g-dev
+            - libjitterentropy3-dev
             - libboost-all-dev
             - libasound2-dev
             - pulseaudio
