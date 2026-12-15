@@ -1233,7 +1233,8 @@ void RTLSDRGui::applyShowControls()
     // The device window is never resized or re-laid out: Wide is a separate window shown next
     // to it, so all stock controls and the W button stay exactly where they are.
     if (m_wideWindow && showWide && !m_wideWindow->isVisible()) {
-        m_wideWindow->move(geometry().right() + 8, geometry().top());
+        // Put it beside the device window in screen coordinates (geometry() is parent-relative).
+        m_wideWindow->move(mapToGlobal(QPoint(width() + 8, 0)));
     }
     if (m_wideWindow) {
         m_wideWindow->setVisible(showWide);
