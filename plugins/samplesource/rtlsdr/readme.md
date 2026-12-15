@@ -111,3 +111,14 @@ The slider sets RF gain in dB. The values are defined in the RTLSDR device and g
 <h3>14: Automatic Gain Control (AGC)</h3>
 
 The AGC checkbox can be used to switch on or off the RTL2838 AGC. This is independent of the gain setting as this AGC acts after the gain block.
+
+<h2>Wide view</h2>
+
+A small **W** toggle at the end of the replay row shows or hides the Wide controls in the same window. Normal view is the stock panel above; Wide adds, below the stock controls:
+
+- Level readout of the device samples (peak, RMS in dBFS, clip percentage).
+- **RTL2832U +18 dB**: the fixed +18 dB digital gain after the FIR (page 0 0x19 bit 5), not an AGC loop.
+- **RF filter bypass**: R26[7:6] RFMUX, written for the current band.
+- **Software AGC**: measures the samples and drives the RTL2832U IF_AGC manual value (page 1 0x0C/0x0D) into the R820T VAGC pin, targeting -15 dBFS RMS and backing off on clipping. The loop is damped (20 counts/dB, step cap 500 counts, 0.5 dB deadband) and is independent of the LNA/MIX AGC switches.
+- **R82xx tuner fields**: LNA gain/AGC, MIX gain/AGC, VGA code/pin, AGC detector thresholds, total gain of the manual stages, and an auto-gain button. Detector thresholds are kept within 4 bits and ordered high > low so the chip AGC loops have hysteresis.
+- **Auto gain (A)**: sweeps the LNA index 0..15 once with fixed low-noise mixer/VGA trims, averages level and clipping over each step, and picks the highest RMS level that stays below clipping. It takes about a second; the total-gain line shows live progress (`scan 7/16 best L5`). Press A again to stop and keep the best candidate measured so far. If Software AGC is on it is paused during the sweep and resumed afterwards.

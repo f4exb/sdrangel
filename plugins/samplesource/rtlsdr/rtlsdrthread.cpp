@@ -25,8 +25,6 @@
 
 #include "rtlsdrthread.h"
 
-#include <QRandomGenerator>
-#include <QFile>
 #include <algorithm>
 #include <QVector>
 #include "rtlsdrinput.h"
