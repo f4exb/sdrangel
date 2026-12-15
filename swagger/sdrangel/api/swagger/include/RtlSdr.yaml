@@ -1,0 +1,253 @@
+RtlSdrSettings:
+  description: RTLSDR
+  properties:
+    title:
+      type: string
+      description: "User-visible title."
+    devSampleRate:
+      type: integer
+      description: >
+        RTL-SDR device I/Q sample rate in samples per second before software
+        decimation. The baseband sample rate delivered to channels is
+        devSampleRate / 2^log2Decim.
+    lowSampleRate:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "Use the RTL-SDR low sample-rate range (1 enabled, 0 disabled)."
+    centerFrequency:
+      type: integer
+      format: int64
+      description: "Device center frequency in Hz."
+    gain:
+      type: integer
+      description: >
+        Composite tuner gain in tenths of a dB, so 496 means 49.6 dB. Only the discrete values
+        the tuner supports can be used; they are listed in the gains field of RtlSdrReport,
+        which must be read from the device report before setting this. Writing gain selects
+        the LNA and mixer indices with the driver's interleaved step table, sets both to manual
+        and fixes the VGA code at 8 (50%); it is the same mapping as the Normal-view gain
+        slider. For direct stage control use lnaGain, mixGain and vgaCode instead.
+    loPpmCorrection:
+      type: integer
+      description: "Local-oscillator correction in parts per million."
+    log2Decim:
+      type: integer
+      minimum: 0
+      maximum: 6
+      description: >
+        Base-2 exponent of the software decimation factor. The baseband sample
+        rate delivered to channels is devSampleRate / 2^log2Decim and must be
+        high enough for every channel's RF bandwidth. For example, broadcast FM
+        with 180 kHz RF bandwidth should use at least 240 kS/s (256 kS/s is
+        recommended); at 1.024 MS/s set log2Decim to 2, not 4.
+    fcPos:
+      type: integer
+      description: "Position of the decimated passband relative to the device center frequency."
+    dcBlock:
+      type: integer
+      description: "Enable DSP DC-offset correction (1 enabled, 0 disabled)."
+      minimum: 0
+      maximum: 1
+    iqImbalance:
+      type: integer
+      description: "Enable DSP I/Q imbalance correction (1 enabled, 0 disabled)."
+      minimum: 0
+      maximum: 1
+    agc:
+      type: integer
+      description: >
+        RTL2832U fixed +18 dB digital gain after the FIR (page 0 0x19 bit 5): 1 enabled,
+        0 disabled. This is not an AGC loop and not a tuner gain stage.
+      minimum: 0
+      maximum: 1
+    swAgc:
+      type: integer
+      description: >
+        Software AGC plugin loop: drives the RTL2832U IF_AGC manual value into the R820T VAGC
+        pin to hold RMS near -15 dBFS, backing off on clipping. While enabled it forces
+        vgaMode=1 (VGA from the pin), so the manual vgaCode is ignored.
+      minimum: 0
+      maximum: 1
+    rfFiltPwr:
+      type: integer
+      description: "RF tracking filter power (R820T register 0x19 bit 7, write-only): 1 on, 0 off."
+      minimum: 0
+      maximum: 1
+    rfFiltBypass:
+      type: integer
+      description: >
+        RF tracking filter bypass (R820T register 0x1A bits 7:6, write-only): 1 bypass the
+        tracking filter, 0 put it in the signal path, written explicitly for the current band.
+      minimum: 0
+      maximum: 1
+    showControls:
+      type: integer
+      description: "GUI view: 0 Normal (stock RTL-SDR panel), 1 Wide (extra controls shown)."
+      minimum: 0
+      maximum: 1
+    firProfile:
+      type: integer
+      description: >
+        RTL2832U 32-tap IF FIR low-pass taps (page 1 registers 0x1C..0x2F, running at
+        28.8 MHz): 0 = stock DAB/FM default taps, 1 = wide flat profile for 2.4 MS/s (flatter
+        to ~1.05 MHz, deeper rejection beyond 2.2 MHz). Requires raw register access.
+      minimum: 0
+      maximum: 1
+    noModMode:
+      type: integer
+      description: "No mod mode setting for Rtl sdr."
+    offsetTuning:
+      type: integer
+      description: "Enable tuner offset tuning (1 enabled, 0 disabled)."
+      minimum: 0
+      maximum: 1
+    transverterMode:
+      type: integer
+      description: "Enable transverter frequency translation (1 enabled, 0 disabled)."
+      minimum: 0
+      maximum: 1
+    transverterDeltaFrequency:
+      type: integer
+      format: int64
+      description: "Frequency translation applied in transverter mode in Hz."
+    iqOrder:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: >
+        IQ samples order
+          * 0 - Q then I (swapped)
+          * 1 - I then Q (straight)
+    rfBandwidth:
+      type: integer
+      description: "RF bandwidth in Hz."
+    biasTee:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: >
+        Bias tee
+          * 0 - inactive
+          * 1 - active
+    lnaGain:
+      type: integer
+      minimum: 0
+      maximum: 15
+      description: "LNA gain index, R82xx register 0x05 bits 3:0 (0..15)."
+    lnaGainMode:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "R82xx register 0x05 bit 4: 1 = manual LNA gain, 0 = LNA AGC."
+    mixGain:
+      type: integer
+      minimum: 0
+      maximum: 15
+      description: "Mixer gain index, R82xx register 0x07 bits 3:0 (0..14 useful; index 15 is 0.8 dB lower than 14)."
+    mixGainMode:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "R82xx register 0x07 bit 4: 1 = mixer AGC, 0 = manual mixer gain."
+    vgaCode:
+      type: integer
+      minimum: 0
+      maximum: 15
+      description: "IF VGA gain code, R82xx register 0x0C bits 3:0 (0..15; 8 is 50%, 16.3 dB)."
+    vgaMode:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "R82xx register 0x0C bit 4: 1 = IF gain from the VAGC pin, 0 = from vgaCode."
+    mixVthLow:
+      type: integer
+      description: "Mixer agc detector threshold low, R82xx register 0x0E bits 3:0 (0..15)."
+    mixVthHigh:
+      type: integer
+      description: "Mixer agc detector threshold high, R82xx register 0x0E bits 7:4 (0..15)."
+    lnaVthLow:
+      type: integer
+      description: "LNA agc detector threshold low, R82xx register 0x0D bits 3:0 (0..15)."
+    lnaVthHigh:
+      type: integer
+      description: "LNA agc detector threshold high, R82xx register 0x0D bits 7:4 (0..15)."
+    useReverseAPI:
+      description: Synchronize with reverse API (1 for yes, 0 for no)
+      type: integer
+      minimum: 0
+      maximum: 1
+    reverseAPIAddress:
+      type: string
+      description: "IPv4 address or host name of the reverse API peer."
+    reverseAPIPort:
+      type: integer
+      description: "TCP port of the reverse API peer."
+      minimum: 1
+      maximum: 65535
+    reverseAPIDeviceIndex:
+      type: integer
+      description: "Device-set index used by the reverse API peer."
+
+RtlSdrReport:
+  description: RTLSDR
+  properties:
+    gains:
+      type: array
+      description: "List of gains."
+      items:
+        $ref: "http://swgserver:8081/api/swagger/include/Structs.yaml#/Gain"
+    tunerType:
+      type: string
+      description: "Reported tuner type."
+    peakTenthsDbfs:
+      type: integer
+      description: "Peak level of the last block in tenths of a dBFS (10 = 1.0 dBFS)."
+    rmsTenthsDbfs:
+      type: integer
+      description: "RMS level of the last block in tenths of a dBFS."
+    clipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail in the last block, in hundredths of a percent."
+    rawRegisterAccess:
+      type: integer
+      description: "1 if the loaded librtlsdr provides raw R82xx/RTL2832U register access; 0 with stock librtlsdr, where the raw-register controls are unavailable."
+    windowPeakTenthsDbfs:
+      type: integer
+      description: "Peak level over the last complete 500 ms window, in tenths of a dBFS. Published when the window completes and held until the next one completes."
+    windowRmsTenthsDbfs:
+      type: integer
+      description: "RMS level over the last complete 500 ms window, in tenths of a dBFS."
+    windowClipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail over the last complete 500 ms window, in hundredths of a percent."
+    snrTenthsDb:
+      type: integer
+      description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."
+    reg01:
+      type: integer
+      description: "Live R82xx register 0x01 (status)."
+    reg02:
+      type: integer
+      description: "Live R82xx register 0x02: bit 6 VCO_LOCK, bits 6:0 VCO indicator (AGC/PLL state)."
+    reg03:
+      type: integer
+      description: "Live R82xx register 0x03: RF indicator - the gain the AGC has actually selected."
+    reg04:
+      type: integer
+      description: "Live R82xx register 0x04 (status / filter calibration result)."
+    reg05:
+      type: integer
+      description: "Live R82xx register 0x05 (LNA gain mode and index)."
+    reg07:
+      type: integer
+      description: "Live R82xx register 0x07 (mixer gain mode and index)."
+    reg0C:
+      type: integer
+      description: "Live R82xx register 0x0C (VGA mode and code)."
+    reg0D:
+      type: integer
+      description: "Live R82xx register 0x0D (LNA AGC detector thresholds)."
+    reg0E:
+      type: integer
+      description: "Live R82xx register 0x0E (mixer AGC detector thresholds)."
