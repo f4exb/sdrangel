@@ -1035,18 +1035,24 @@ void RTLSDRThread::swAgcStop(bool vgaMode)
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
     const float target = -15.0f;        // dBFS RMS target: several dB below the clipping point
+    // The IF AGC value is roughly 57 counts per dB of VGA gain, so a proportional gain of 20
+    // gives about 0.35 dB of correction per dB of error: a damped loop (the old 180 gave a
+    // closed-loop gain above 1 and sat at a resonant point, oscillating). The step is capped
+    // so each update moves at most about 1.4 dB.
+    const float kp = 20.0f;
+    const int maxStep = 80;
     int v = m_swAgcValue.load();
     int nv = v;
 
     if (clipPct > 0.02f) {
-        nv = v - 500;                   // overloaded: back off at once
+        nv = v - maxStep;               // overloaded: back off one step
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
-        if (err > 1.0f) {
-            nv = v + qMin(500, (int) (err * 180.0f));
-        } else if (err < -1.0f) {
-            nv = v + qMax(-500, (int) (err * 180.0f));
+        if (err > 0.5f) {
+            nv = v + qMin(maxStep, (int) (err * kp + 0.5f));
+        } else if (err < -0.5f) {
+            nv = v + qMax(-maxStep, (int) (err * kp - 0.5f));
         }
     }
 
