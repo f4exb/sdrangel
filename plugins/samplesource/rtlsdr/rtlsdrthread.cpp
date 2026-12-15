@@ -1271,16 +1271,12 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             (uint8_t) (0x6c | (settings.m_rfFiltPwr ? 0x80 : 0x00)));
         chipTouched = true;
     }
-    // R26 (0x1A) bits 7:6 RFMUX: 00 = tracking filter in circuit, 01 = bypass.
-    // The driver rewrites R26 for the band on every retune, so when bypass is on it
-    // is written again after the retune above. R26 is above the readable block, so
-    // the byte is written whole: 0x62 = bypass (0x40) | fixed bit 5 (0x20) |
-    // RFFILT low band (0x02), which is the driver's own value for 88-108 MHz.
-    if (settings.m_rfFiltBypass) {
-        r82xxWriteForced(m_dev, 0x1a, 0x62);
-        chipTouched = true;
-    } else if (settingsKeys.contains("rfFiltBypass") && !force) {
-        // switched back off: retune so the driver rewrites R26 for the current band
+    // R26 (0x1A) bits 7:6 RFMUX: 00 = tracking filter in circuit, 01 = bypass, bits 1:0 are
+    // the polymux selector the driver chooses per frequency band (02 below 310 MHz, 01 for
+    // 310-588 MHz, 00 above). The driver rewrites R26 for the band on every retune and for UHF
+    // its default is already bypass, so the requested state is written explicitly every time
+    // from the current frequency: checked sets bit 6, unchecked clears it (no retune needed).
+    {
         const qint64 deviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
                 settings.m_centerFrequency,
                 settings.m_transverterDeltaFrequency,
@@ -1289,7 +1285,10 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 settings.m_devSampleRate,
                 DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
                 settings.m_transverterMode);
-        rtlsdr_set_center_freq(m_dev, deviceCenterFrequency);
+        const qint64 mhz = deviceCenterFrequency / 1000000;
+        const uint8_t polymux = (mhz >= 588) ? 0x00 : ((mhz >= 310) ? 0x01 : 0x02);
+        const uint8_t r26 = (uint8_t) (0x20 | polymux | (settings.m_rfFiltBypass ? 0x40 : 0x00));
+        r82xxWriteForced(m_dev, 0x1a, r26);
         chipTouched = true;
     }
 
