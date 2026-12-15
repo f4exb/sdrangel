@@ -114,6 +114,7 @@ apps:
             VOCOSCODEC_MODEL_DIR: $SNAP/opt/install/sdrangel/share/vocoscodec/model
     sdrangelsrv:
         command: opt/install/sdrangel/bin/sdrangelsrv
+        extensions: [gpu]
         plugs:
             - network
             - network-bind
@@ -122,8 +123,9 @@ apps:
             - raw-usb
             - hardware-observe
             - removable-media
+            - avahi-control
         environment:
-            LD_LIBRARY_PATH: $LD_LIBRARY_PATH:$SNAP/opt/install/sdrangel/lib/sdrangel:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/openblas-pthread
+            LD_LIBRARY_PATH: $LD_LIBRARY_PATH:$SNAP/opt/install/sdrangel/lib/sdrangel:$SNAP/opt/install/sdrangel/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/blas:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/lapack:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/openblas-pthread:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio
             PIPEWIRE_CONFIG_DIR: $SNAP/usr/share/pipewire
             PIPEWIRE_MODULE_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pipewire-0.3
             SPA_PLUGIN_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/spa-0.2
