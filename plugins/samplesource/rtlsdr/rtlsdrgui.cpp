@@ -976,6 +976,8 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->setColumnStretch(0, 0);
     feGrid->setColumnStretch(1, 1);
     feGrid->setColumnStretch(2, 0);
+    feGrid->setRowMinimumHeight(0, 21);
+    feGrid->setRowMinimumHeight(1, 21);
 
     // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only. The
     // RTL2832U +18 dB control shares this row.
@@ -1032,7 +1034,7 @@ void RTLSDRGui::setupRegisterPanel()
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
     // detector thresholds and the DE search, Min hides the panel entirely. ----
-    QGroupBox *box = new QGroupBox(tr("R82xx tuner fields"), host);
+    QGroupBox *box = new QGroupBox(host);
     QGridLayout *grid = new QGridLayout(box);
     grid->setContentsMargins(6, 4, 6, 4);
     grid->setVerticalSpacing(2);
@@ -1149,6 +1151,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_firCombo->addItem(tr("Default DAB/FM"));
     m_firCombo->addItem(tr("Wide flat 2.4 MS/s"));
     m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
+    m_firCombo->setFixedHeight(21);
     m_firCombo->setToolTip(tr("RTL2832U 32-tap IF FIR at 28.8 MHz (page 1 0x1C..0x2F). Default is the stock DAB/FM taps; Wide flat is flatter to ~1.05 MHz for 2.4 MS/s and about -50 dB at 2.4 MHz."));
     grid->addWidget(m_firCombo, row, 1, 1, 3);
     m_rbFir = new QLabel(QStringLiteral("--"), box);
@@ -1167,14 +1170,55 @@ void RTLSDRGui::setupRegisterPanel()
         }
     });
 
-    // All: detector thresholds, only meaningful while a chip AGC loop is enabled
+    // Detector thresholds: hi and lo on one row per stage, each with its own slider and readback.
+    // R0D LNA threshold nibbles, R0E mixer threshold nibbles.
     bucket = nullptr;
 
-    // R0D[7:4] LNAVTH_H - its own field, its own slider
-    name(tr("LNA Vth hi"));
-    slider(&m_sLnaVthHigh, 15, m_settings.m_lnaVthHigh, 3);
-    readback(&m_rbLnaVth);
-    row++;
+    auto thresholdRow = [&](const QString &label, QSlider **hiSlider, int hiVal, QLabel **hiRb,
+                            QSlider **loSlider, int loVal, QLabel **loRb) {
+        QLabel *lbl = new QLabel(label, box);
+        grid->addWidget(lbl, row, 0);
+
+        QWidget *rowWidget = new QWidget(box);
+        QHBoxLayout *hl = new QHBoxLayout(rowWidget);
+        hl->setContentsMargins(0, 0, 0, 0);
+        hl->setSpacing(4);
+        auto cap = [&](const QString &t) {
+            QLabel *l = new QLabel(t, rowWidget);
+            l->setStyleSheet(QStringLiteral("QLabel { color: rgb(170, 170, 170); }"));
+            return l;
+        };
+        auto makeSlider = [&](QSlider **sl, int val) {
+            *sl = new QSlider(Qt::Horizontal, rowWidget);
+            (*sl)->setRange(0, 15);
+            (*sl)->setValue(val);
+            (*sl)->setMinimumWidth(40);
+            (*sl)->setSingleStep(1);
+            (*sl)->setPageStep(1);
+            return *sl;
+        };
+        auto makeRb = [&](QLabel **rb, int val) {
+            *rb = new QLabel(QString::number(val), rowWidget);
+            (*rb)->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+            (*rb)->setFixedWidth(18);
+            (*rb)->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            return *rb;
+        };
+
+        hl->addWidget(cap(tr("hi")));
+        hl->addWidget(makeSlider(hiSlider, hiVal), 1);
+        hl->addWidget(makeRb(hiRb, hiVal));
+        hl->addSpacing(4);
+        hl->addWidget(cap(tr("lo")));
+        hl->addWidget(makeSlider(loSlider, loVal), 1);
+        hl->addWidget(makeRb(loRb, loVal));
+
+        grid->addWidget(rowWidget, row, 1, 1, 4);
+        row++;
+    };
+
+    thresholdRow(tr("LNA Vth"), &m_sLnaVthHigh, m_settings.m_lnaVthHigh, &m_rbLnaVth,
+                 &m_sLnaVthLow, m_settings.m_lnaVthLow, &m_rbLnaVthLow);
     connect(m_sLnaVthHigh, &QSlider::valueChanged, this, [this](int v) {
         int hi = v;
         int lo = m_settings.m_lnaVthLow;
@@ -1191,12 +1235,6 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("lnaVthLow");
         sendSettings();
     });
-
-    // R0D[3:0] LNAVTH_L
-    name(tr("LNA Vth lo"));
-    slider(&m_sLnaVthLow, 15, m_settings.m_lnaVthLow, 3);
-    readback(&m_rbLnaVthLow);
-    row++;
     connect(m_sLnaVthLow, &QSlider::valueChanged, this, [this](int v) {
         int lo = v;
         int hi = m_settings.m_lnaVthHigh;
@@ -1214,11 +1252,8 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
 
-    // R0E[7:4] MIXVTH_H
-    name(tr("MIX Vth hi"));
-    slider(&m_sMixVthHigh, 15, m_settings.m_mixVthHigh, 3);
-    readback(&m_rbMixVth);
-    row++;
+    thresholdRow(tr("MIX Vth"), &m_sMixVthHigh, m_settings.m_mixVthHigh, &m_rbMixVth,
+                 &m_sMixVthLow, m_settings.m_mixVthLow, &m_rbMixVthLow);
     connect(m_sMixVthHigh, &QSlider::valueChanged, this, [this](int v) {
         int hi = v;
         int lo = m_settings.m_mixVthLow;
@@ -1235,12 +1270,6 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("mixVthLow");
         sendSettings();
     });
-
-    // R0E[3:0] MIXVTH_L
-    name(tr("MIX Vth lo"));
-    slider(&m_sMixVthLow, 15, m_settings.m_mixVthLow, 3);
-    readback(&m_rbMixVthLow);
-    row++;
     connect(m_sMixVthLow, &QSlider::valueChanged, this, [this](int v) {
         int lo = v;
         int hi = m_settings.m_mixVthHigh;
@@ -1266,12 +1295,16 @@ void RTLSDRGui::setupRegisterPanel()
     grid->addWidget(m_rbTotal, row, 1, 1, 3);
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
-    m_autoButton->setFixedWidth(24);
+    m_autoButton->setFixedSize(24, 21);
     m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. If Software AGC was on, VGA code is fixed at 50% (8) and Software AGC is restored afterwards. Press again to stop."));
     grid->addWidget(m_autoButton, row, 4, Qt::AlignRight);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
     bucket = nullptr;
+
+    for (int r = 0; r < row; r++) {
+        grid->setRowMinimumHeight(r, 21);
+    }
 
     // Short tooltips: what each register field is.
     if (m_sLnaGain) {
