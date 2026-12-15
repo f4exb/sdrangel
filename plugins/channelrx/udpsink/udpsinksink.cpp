@@ -15,6 +15,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QUdpSocket>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
@@ -284,7 +286,7 @@ void UDPSinkSink::audioReadyRead()
 {
 	while (m_audioSocket->hasPendingDatagrams())
 	{
-	    qint64 pendingDataSize = m_audioSocket->pendingDatagramSize();
+	    qint64 pendingDataSize = std::min<qint64>(m_audioSocket->pendingDatagramSize(), m_udpAudioPayloadSize);
 	    qint64 udpReadBytes = m_audioSocket->readDatagram(m_udpAudioBuf, pendingDataSize, 0, 0);
 		//qDebug("UDPSink::audioReadyRead: %lld", udpReadBytes);
 

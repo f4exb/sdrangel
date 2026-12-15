@@ -111,7 +111,7 @@ void UDPSourceUDPHandler::dataReadyRead()
 {
     while (m_dataSocket->hasPendingDatagrams() && m_dataConnected)
     {
-        qint64 pendingDataSize = m_dataSocket->pendingDatagramSize();
+        qint64 pendingDataSize = std::min<qint64>(m_dataSocket->pendingDatagramSize(), sizeof(m_udpDump) - m_udpDumpIndex);
         qint64 bytesRead = m_dataSocket->readDatagram(&m_udpDump[m_udpDumpIndex], pendingDataSize, &m_remoteAddress, &m_remotePort);
 
         if (bytesRead < 0)

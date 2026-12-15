@@ -131,9 +131,13 @@ void RemoteSourceWorker::dataReadyRead()
 
 	while (m_socket.hasPendingDatagrams())
 	{
-		qint64 pendingDataSize = m_socket.pendingDatagramSize();
+		qint64 pendingDataSize = std::min<qint64>(m_socket.pendingDatagramSize(), RemoteUdpSize - m_udpReadBytes);
         QHostAddress sender;
-		m_udpReadBytes += m_socket.readDatagram(&m_udpBuf[m_udpReadBytes], pendingDataSize, &sender, nullptr);
+		qint64 bytesRead = m_socket.readDatagram(&m_udpBuf[m_udpReadBytes], pendingDataSize, &sender, nullptr);
+
+		if (bytesRead > 0) {
+		    m_udpReadBytes += bytesRead;
+		}
 
 		if (m_udpReadBytes == RemoteUdpSize)
         {
