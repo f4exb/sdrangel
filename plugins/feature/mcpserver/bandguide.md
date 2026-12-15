@@ -104,9 +104,15 @@ After starting the device and selecting a programme, wait briefly and call
 
 To set an RTL-SDR's gain, read its supported values from `get_device_report`. Step `gain` with
 `set_device_settings` in the direction `gainStatus` says, waiting a few seconds after each
-change. Keep the setting with the lowest `mscBER`, which is usually near -25 dBFS input. Do not
-use the highest gain: the tuner compresses above about -15 dBFS and clips near -8 dBFS. If
-no gain gives a usable `mscBER`, investigate frequency, antenna and local interference.
+change. Writing `gain` selects manual LNA and mixer indices from the driver's interleaved gain
+table with the VGA code fixed at 8 (50%); Software AGC must be off (`swAgc` 0) for the gain
+to hold. For direct stage control use `lnaGain` (`lnaGainMode` 1 = manual, 0 = LNA AGC),
+`mixGain` (`mixGainMode` 0 = manual, 1 = mixer AGC), `vgaCode` (`vgaMode` 0 = from code,
+1 = from the VAGC pin) and `rfFiltBypass`. `agc` is the RTL2832U fixed +18 dB digital gain,
+not an AGC loop. Keep the setting with the lowest `mscBER`, which is usually near -25 dBFS
+input. Do not use the highest gain: the tuner compresses above about -15 dBFS and clips near
+-8 dBFS. If no gain gives a usable `mscBER`, investigate frequency, antenna and local
+interference.
 
 ### Checking DRM reception
 
@@ -285,13 +291,20 @@ false leaves the display as it was. A change of mode or a move within a
 band does not trigger it, as the gain suits the band and the antenna rather than the mode.
 
 RTL-SDR `gain` is in tenths of a decibel (402 is 40.2 dB) and only the values in
-`get_device_report`'s supported list take effect; `agc` hands control to the tuner, which is
-poor on weak signals. `listen` and `scan` set 40 dB with AGC off on a device set they create,
-and leave one they found exactly as it was set. Too little gain shows as every channel at
-the floor; too much as a collapsing SNR on a strong signal, distortion, and spurious copies
-of strong stations across the band. When a strong signal decodes badly, reduce gain by one
-supported step and read the report again, as the DAB section above describes; keep the
-setting that gives the best SNR rather than the highest level.
+`get_device_report`'s supported list take effect. It sets the LNA and mixer indices manual
+with VGA code 8; the explicit fields `lnaGain`/`lnaGainMode`, `mixGain`/`mixGainMode`,
+`vgaCode`/`vgaMode` and `swAgc` give per-stage control (`lnaGainMode` 1 = manual LNA,
+0 = LNA AGC; `mixGainMode` 0 = manual mixer, 1 = mixer AGC; `vgaMode` 0 = VGA from code,
+1 = VGA from the VAGC pin). `agc` is the RTL2832U fixed +18 dB digital gain, not the tuner
+AGC. Software AGC (`swAgc` 1) drives the IF VGA through the VAGC pin and overrides `vgaCode`
+while on. `tune_gain` turns Software AGC, both hardware AGC loops and the +18 dB digital gain
+off for the sweep and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual,
+VGA code 8, Software AGC off and +18 dB off on a device set they create, and leave one they
+found exactly as it was set. Too little gain shows as every channel at the floor; too much as
+a collapsing SNR on a strong signal, distortion, and spurious copies of strong stations
+across the band. When a strong signal decodes badly, reduce gain by one supported step and
+read the report again, as the DAB section above describes; keep the setting that gives the
+best SNR rather than the highest level.
 
 RDS is the first casualty of overload: a broadcast FM station can sound clean and still decode
 no RDS groups at all when the front end is compressed, and the report may then claim stereo
