@@ -15,6 +15,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QUdpSocket>
 #include <QDebug>
 #include <QTimer>
@@ -199,8 +201,12 @@ void RemoteInputUDPHandler::dataReadyRead()
 
 	while (m_dataSocket->hasPendingDatagrams() && m_dataConnected)
 	{
-		qint64 pendingDataSize = m_dataSocket->pendingDatagramSize();
-		m_udpReadBytes += m_dataSocket->readDatagram(&m_udpBuf[m_udpReadBytes], pendingDataSize, &m_remoteAddress, 0);
+		qint64 pendingDataSize = std::min<qint64>(m_dataSocket->pendingDatagramSize(), RemoteUdpSize - m_udpReadBytes);
+		qint64 bytesRead = m_dataSocket->readDatagram(&m_udpBuf[m_udpReadBytes], pendingDataSize, &m_remoteAddress, 0);
+
+		if (bytesRead > 0) {
+		    m_udpReadBytes += bytesRead;
+		}
 
 		if (m_udpReadBytes == RemoteUdpSize) {
 		    processData();
