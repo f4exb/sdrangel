@@ -764,6 +764,11 @@ float RTLSDRInput::getLatchedPeakDbfs() const
     return m_rtlSDRThread ? m_rtlSDRThread->latchedPeakDbfs() : -120.0f;
 }
 
+float RTLSDRInput::getLatchedRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->latchedRmsDbfs() : -120.0f;
+}
+
 float RTLSDRInput::getLatchedClipPercent() const
 {
     return m_rtlSDRThread ? m_rtlSDRThread->latchedClipPercent() : 0.0f;

@@ -705,6 +705,9 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     if (peakDb > m_latchCurPeakDbfs) {
         m_latchCurPeakDbfs = peakDb;
     }
+    if (rmsDb > m_latchCurRmsDbfs) {
+        m_latchCurRmsDbfs = rmsDb;
+    }
     if (clipPct > m_latchCurClipPercent) {
         m_latchCurClipPercent = clipPct;
     }
@@ -713,12 +716,15 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     const qint64 windowBytes = 20LL * (qint64) rate;
     if (m_latchBytes >= windowBytes) {
         m_latchedPeakDbfs.store(m_latchCurPeakDbfs);
+        m_latchedRmsDbfs.store(m_latchCurRmsDbfs);
         m_latchedClipPercent.store(m_latchCurClipPercent);
         m_latchCurPeakDbfs = -120.0f;
+        m_latchCurRmsDbfs = -120.0f;
         m_latchCurClipPercent = 0.0f;
         m_latchBytes = 0;
     } else {
         m_latchedPeakDbfs.store(m_latchCurPeakDbfs);
+        m_latchedRmsDbfs.store(m_latchCurRmsDbfs);
         m_latchedClipPercent.store(m_latchCurClipPercent);
     }
 

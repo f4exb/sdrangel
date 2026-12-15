@@ -201,6 +201,7 @@ public:
     float getRmsDbfs() const;
     float getClipPercent() const;
     float getLatchedPeakDbfs() const;
+    float getLatchedRmsDbfs() const;
     float getLatchedClipPercent() const;
     int getAppliedGain() const;
     rtlsdr_tuner getTunerType() const { return m_tunerType; }
