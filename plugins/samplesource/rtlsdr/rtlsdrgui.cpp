@@ -1098,7 +1098,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaVth);
     row++;
     connect(m_sLnaVthHigh, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_lnaVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthHigh"); sendSettings();
+        int hi = v;
+        int lo = m_settings.m_lnaVthLow;
+        if (hi <= lo) {
+            if (hi > 0) lo = hi - 1;
+            else { hi = 1; lo = 0; }
+        }
+        m_settings.m_lnaVthHigh = hi;
+        m_settings.m_lnaVthLow = lo;
+        { const QSignalBlocker b(m_sLnaVthHigh); m_sLnaVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sLnaVthLow); m_sLnaVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("lnaVthHigh");
+        m_settingsKeys.append("lnaVthLow");
+        sendSettings();
     });
 
     // R0D[3:0] LNAVTH_L
@@ -1107,7 +1120,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaVthLow);
     row++;
     connect(m_sLnaVthLow, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_lnaVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("lnaVthLow"); sendSettings();
+        int lo = v;
+        int hi = m_settings.m_lnaVthHigh;
+        if (lo >= hi) {
+            if (lo < 15) hi = lo + 1;
+            else { hi = 15; lo = 14; }
+        }
+        m_settings.m_lnaVthHigh = hi;
+        m_settings.m_lnaVthLow = lo;
+        { const QSignalBlocker b(m_sLnaVthHigh); m_sLnaVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sLnaVthLow); m_sLnaVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("lnaVthHigh");
+        m_settingsKeys.append("lnaVthLow");
+        sendSettings();
     });
 
     // R0E[7:4] MIXVTH_H
@@ -1116,7 +1142,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixVth);
     row++;
     connect(m_sMixVthHigh, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_mixVthHigh = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthHigh"); sendSettings();
+        int hi = v;
+        int lo = m_settings.m_mixVthLow;
+        if (hi <= lo) {
+            if (hi > 0) lo = hi - 1;
+            else { hi = 1; lo = 0; }
+        }
+        m_settings.m_mixVthHigh = hi;
+        m_settings.m_mixVthLow = lo;
+        { const QSignalBlocker b(m_sMixVthHigh); m_sMixVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sMixVthLow); m_sMixVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("mixVthHigh");
+        m_settingsKeys.append("mixVthLow");
+        sendSettings();
     });
 
     // R0E[3:0] MIXVTH_L
@@ -1125,7 +1164,20 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixVthLow);
     row++;
     connect(m_sMixVthLow, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_mixVthLow = v; m_regEditHold.restart(); m_settingsKeys.append("mixVthLow"); sendSettings();
+        int lo = v;
+        int hi = m_settings.m_mixVthHigh;
+        if (lo >= hi) {
+            if (lo < 15) hi = lo + 1;
+            else { hi = 15; lo = 14; }
+        }
+        m_settings.m_mixVthHigh = hi;
+        m_settings.m_mixVthLow = lo;
+        { const QSignalBlocker b(m_sMixVthHigh); m_sMixVthHigh->setValue(hi); }
+        { const QSignalBlocker b(m_sMixVthLow); m_sMixVthLow->setValue(lo); }
+        m_regEditHold.restart();
+        m_settingsKeys.append("mixVthHigh");
+        m_settingsKeys.append("mixVthLow");
+        sendSettings();
     });
 
     // The outcome of the three gain controls, so the sliders are not a puzzle

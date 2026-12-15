@@ -121,8 +121,8 @@ A small **W** toggle at the end of the replay row shows or hides the Wide contro
 - Level readout of the device samples (peak, RMS in dBFS, clip percentage).
 - **RTL2832U +18 dB**: the fixed +18 dB digital gain after the FIR (page 0 0x19 bit 5). This is what the old AGC checkbox actually controlled; it is not an AGC loop.
 - **RF filter bypass**: R26[7:6] RFMUX. Checked bypasses the tracking filter, unchecked puts it in the signal path, for the current band.
-- **Software AGC**: measures the samples and drives the RTL2832U IF_AGC manual value (page 1 0x0C/0x0D) into the R820T VAGC pin, targeting -15 dBFS RMS and backing off on clipping.
-- **R82xx tuner fields**: LNA gain/AGC, MIX gain/AGC, VGA code/pin, AGC detector thresholds, total gain of the manual stages, and an auto-gain search button. Each control writes only its own register bits and shows the value read back from the chip.
+- **Software AGC**: measures the samples and drives the RTL2832U IF_AGC manual value (page 1 0x0C/0x0D) into the R820T VAGC pin, targeting -15 dBFS RMS and backing off on clipping. The loop is proportionally damped (20 counts/dB, capped at 80 counts per update); it is independent of the LNA/MIX AGC switches.
+- **R82xx tuner fields**: LNA gain/AGC, MIX gain/AGC, VGA code/pin, AGC detector thresholds, total gain of the manual stages, and an auto-gain search button. Each control writes only its own register bits and shows the value read back from the chip. Detector thresholds are kept within 4 bits and ordered high > low so the chip AGC loops have hysteresis.
 
 The window width is resizable so the sliders get room; height fits the visible controls and does not change while dragging the width.
 

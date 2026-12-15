@@ -66,6 +66,31 @@ QList<QString> RTLSDRSettings::normalise()
 		changed.append("fcPos");
 	}
 
+	// AGC detector thresholds are 4-bit nibbles and hysteresis needs high > low. Values outside
+	// 0..15 (or a reversed pair) made the chip's own AGC loop hunt continuously.
+	{
+		int oldHi = m_lnaVthHigh, oldLo = m_lnaVthLow;
+		m_lnaVthHigh = qBound(0, m_lnaVthHigh, 15);
+		m_lnaVthLow = qBound(0, m_lnaVthLow, 15);
+		if (m_lnaVthHigh <= m_lnaVthLow) {
+			m_lnaVthHigh = qMin(15, m_lnaVthLow + 1);
+			if (m_lnaVthHigh <= m_lnaVthLow) m_lnaVthLow = m_lnaVthHigh - 1;
+		}
+		if (m_lnaVthHigh != oldHi) changed.append("lnaVthHigh");
+		if (m_lnaVthLow != oldLo) changed.append("lnaVthLow");
+	}
+	{
+		int oldHi = m_mixVthHigh, oldLo = m_mixVthLow;
+		m_mixVthHigh = qBound(0, m_mixVthHigh, 15);
+		m_mixVthLow = qBound(0, m_mixVthLow, 15);
+		if (m_mixVthHigh <= m_mixVthLow) {
+			m_mixVthHigh = qMin(15, m_mixVthLow + 1);
+			if (m_mixVthHigh <= m_mixVthLow) m_mixVthLow = m_mixVthHigh - 1;
+		}
+		if (m_mixVthHigh != oldHi) changed.append("mixVthHigh");
+		if (m_mixVthLow != oldLo) changed.append("mixVthLow");
+	}
+
 	if ((m_showControls < SHOW_NORMAL) || (m_showControls > SHOW_WIDE))
 	{
 		// Old three-view values (Std = 1, All = 2) both become Wide.
