@@ -1234,9 +1234,9 @@ void RTLSDRGui::fitWindowHeight()
     }
 
     lay->activate();
-    int h = lay->heightForWidth(host->width());
+    int h = lay->sizeHint().height();
     if (h <= 0) {
-        h = lay->sizeHint().height();
+        h = lay->minimumSize().height();
     }
     h = qMax(h, lay->minimumSize().height());
     host->setMinimumHeight(h);
