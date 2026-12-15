@@ -1602,4 +1602,3 @@ void RTLSDRGui::autoGainStart()
         m_autoTimer.start();
     }
 }
-
