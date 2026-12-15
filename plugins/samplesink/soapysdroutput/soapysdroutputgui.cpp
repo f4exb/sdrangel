@@ -82,8 +82,7 @@ SoapySDROutputGui::SoapySDROutputGui(DeviceUISet *deviceUISet, QWidget* parent) 
     m_sampleSink->initTunableElementsSettings(m_settings);
     m_sampleSink->initStreamArgSettings(m_settings);
     m_sampleSink->initDeviceArgSettings(m_settings);
-    sizeToContents();
-    setMaximumHeightToContents(ui->scrollArea, ui->scrollAreaWidgetContents);
+    sizeToContents(ui->scrollArea, ui->scrollAreaWidgetContents);
 
     if (m_sampleRateGUI) {
         connect(m_sampleRateGUI, SIGNAL(valueChanged(double)), this, SLOT(sampleRateChanged(double)));

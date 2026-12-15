@@ -77,7 +77,12 @@ public:
 
     QWidget *getContents() { return m_contents; }
     void sizeToContents();
-    void setMaximumHeightToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents);
+    //! Size the window to its contents, using scrollArea's contents to limit
+    //! the maximum window height. scrollContents defaults to QScrollArea's
+    //! widget() when scrollArea is a QScrollArea. Pass nullptr for both to
+    //! stop limiting the height.
+    //! See devicegui-sizing.md for a usage guide and examples.
+    void sizeToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents = nullptr);
     void setDeviceType(DeviceType type);
     DeviceType getDeviceType() const { return m_deviceType; }
     QColor getDeviceTypeColor() const;
@@ -106,6 +111,7 @@ protected:
     void setStatus(const QString &status) { m_statusLabel->setText(status); }
     void updateMaximumHeight();
     void scheduleSizeUpdate();
+    void updateWorkspaceConnection();
     void updateScreenGeometryConnection();
 
     DeviceUISet* m_deviceUISet;

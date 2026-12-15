@@ -27,6 +27,7 @@
 #include <QLayout>
 #include <QScreen>
 #include <QAbstractScrollArea>
+#include <QScrollArea>
 #include <QMdiArea>
 #include <QShowEvent>
 #include <QWindow>
@@ -289,6 +290,10 @@ void DeviceGUI::sizeToContents()
     // Adjust to minimum size needed for widgets
     adjustSize();
 
+    // If a scroll area was supplied, limit the height to the height needed to
+    // show all its contents, so the window scrolls instead.
+    updateMaximumHeight();
+
     // If the window is already visible, the screen is known, so ensure it fits.
     // Otherwise this is done in showEvent(), when the actual screen is known.
     if (isVisible()) {
@@ -296,23 +301,35 @@ void DeviceGUI::sizeToContents()
     }
 }
 
-// Store the scroll area and its contents, so that the window's maximum height
-// can be kept up to date when the window is shown, resized, or moved.
-void DeviceGUI::setMaximumHeightToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents)
+// Size the window to its contents, limiting the maximum height to the height
+// needed to display all of scrollArea's contents.
+void DeviceGUI::sizeToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents)
 {
-    if (m_scrollContents) {
-        m_scrollContents->removeEventFilter(this);
+    if (!scrollContents && scrollArea)
+    {
+        QScrollArea *qScrollArea = qobject_cast<QScrollArea*>(scrollArea);
+        if (qScrollArea) {
+            scrollContents = qScrollArea->widget();
+        }
     }
 
-    m_scrollArea = scrollArea;
-    m_scrollContents = scrollContents;
+    if ((scrollArea != m_scrollArea) || (scrollContents != m_scrollContents))
+    {
+        if (m_scrollContents) {
+            m_scrollContents->removeEventFilter(this);
+        }
 
-    if (m_scrollContents) {
-        // Contents may be added/removed or change size
-        m_scrollContents->installEventFilter(this);
+        m_scrollArea = scrollArea;
+        m_scrollContents = scrollContents;
+
+        if (m_scrollContents) {
+            // Contents may be added/removed or change size
+            m_scrollContents->installEventFilter(this);
+        }
     }
 
-    updateMaximumHeight();
+    updateWorkspaceConnection();
+    sizeToContents();
 }
 
 // Set the window's maximum height so it can be resized vertically up to the
@@ -392,6 +409,32 @@ void DeviceGUI::scheduleSizeUpdate()
     }
 }
 
+// Watch the workspace (MDI area) for resize, as the main window may have
+// been resized or the window may have moved to another workspace. This is
+// only needed while a scroll area is limiting the window height.
+void DeviceGUI::updateWorkspaceConnection()
+{
+    QWidget *workspaceWidget = nullptr;
+
+    if (m_scrollArea)
+    {
+        workspaceWidget = parentWidget();
+        while (workspaceWidget && !qobject_cast<QMdiArea*>(workspaceWidget)) {
+            workspaceWidget = workspaceWidget->parentWidget();
+        }
+    }
+
+    if (workspaceWidget != m_workspaceWidget) {
+        if (m_workspaceWidget) {
+            m_workspaceWidget->removeEventFilter(this);
+        }
+        m_workspaceWidget = workspaceWidget;
+        if (m_workspaceWidget) {
+            m_workspaceWidget->installEventFilter(this);
+        }
+    }
+}
+
 void DeviceGUI::showEvent(QShowEvent *event)
 {
     WorkspaceWindow::showEvent(event);
@@ -412,25 +455,11 @@ void DeviceGUI::showEvent(QShowEvent *event)
         }
     }
 
+    updateWorkspaceConnection();
+
     // The following is only needed for windows whose height is limited to their contents
     if (!m_scrollArea) {
         return;
-    }
-
-    // Watch the workspace (MDI area) for resize, as the main window may have
-    // been resized or the window may have moved to another workspace
-    QWidget *workspaceWidget = parentWidget();
-    while (workspaceWidget && !qobject_cast<QMdiArea*>(workspaceWidget)) {
-        workspaceWidget = workspaceWidget->parentWidget();
-    }
-    if (workspaceWidget != m_workspaceWidget) {
-        if (m_workspaceWidget) {
-            m_workspaceWidget->removeEventFilter(this);
-        }
-        m_workspaceWidget = workspaceWidget;
-        if (m_workspaceWidget) {
-            m_workspaceWidget->installEventFilter(this);
-        }
     }
 
     // The screen may have changed or been rotated while the window was hidden
@@ -441,7 +470,7 @@ bool DeviceGUI::eventFilter(QObject *obj, QEvent *event)
 {
     if ((obj == m_scrollContents) && ((event->type() == QEvent::LayoutRequest) || (event->type() == QEvent::Resize))) {
         scheduleSizeUpdate();
-    } else if ((obj == m_workspaceWidget) && (event->type() == QEvent::Resize)) {
+    } else if (m_scrollArea && (obj == m_workspaceWidget) && (event->type() == QEvent::Resize)) {
         scheduleSizeUpdate();
     }
 
