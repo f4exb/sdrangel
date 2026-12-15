@@ -1444,23 +1444,24 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         qDebug("RTLSDRThread::applySettings: log2decim set to %d", settings.m_log2Decim);
     }
 
-    if (   (settingsKeys.contains("centerFrequency") && (settings.m_centerFrequency != m_settings.m_centerFrequency))
+    const bool applyCenterFrequency = (settingsKeys.contains("centerFrequency") && (settings.m_centerFrequency != m_settings.m_centerFrequency))
         || (settingsKeys.contains("fcPos") && (settings.m_fcPos != m_settings.m_fcPos))
         || (settingsKeys.contains("log2Decim") && (settings.m_log2Decim != m_settings.m_log2Decim))
         || (settingsKeys.contains("devSampleRate") && (settings.m_devSampleRate != m_settings.m_devSampleRate))
         || (settingsKeys.contains("transverterMode") && (settings.m_transverterMode != m_settings.m_transverterMode))
-        || (settingsKeys.contains("transverterDeltaFrequency") && (settings.m_transverterDeltaFrequency != m_settings.m_transverterDeltaFrequency))
-        || force)
-    {
-        qint64 deviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
-                settings.m_centerFrequency,
-                settings.m_transverterDeltaFrequency,
-                settings.m_log2Decim,
-                (DeviceSampleSource::fcPos_t) settings.m_fcPos,
-                settings.m_devSampleRate,
-                DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
-                settings.m_transverterMode);
+        || (settingsKeys.contains("transverterDeltaFrequency") && (settings.m_transverterDeltaFrequency != m_settings.m_transverterDeltaFrequency));
+    const qint64 deviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
+            settings.m_centerFrequency,
+            settings.m_transverterDeltaFrequency,
+            settings.m_log2Decim,
+            (DeviceSampleSource::fcPos_t) settings.m_fcPos,
+            settings.m_devSampleRate,
+            DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+            settings.m_transverterMode);
+    bool retuned = false;
 
+    if (applyCenterFrequency || force)
+    {
         if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
             qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
             // Retry after PLL has settled
@@ -1472,6 +1473,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld)", deviceCenterFrequency);
         }
+        retuned = true;
     }
 
     if ((settingsKeys.contains("noModMode") && (settings.m_noModMode != m_settings.m_noModMode)) || force)
@@ -1486,14 +1488,30 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         }
     }
 
-    if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth)) || force)
+    // Always pass an rfBandwidth change to the driver, even if this object's copy already has
+    // the requested value (a previous update can be lost if the device was busy). The R820T
+    // bandwidth change also moves int_freq/IF DDC; retune after it so the RF centre stays on
+    // the tuned frequency.
+    if (settingsKeys.contains("rfBandwidth") || force)
     {
-        if (rtlsdr_set_tuner_bandwidth( m_dev, settings.m_rfBandwidth) != 0) {
+        if (rtlsdr_set_tuner_bandwidth(m_dev, settings.m_rfBandwidth) != 0) {
             qCritical("RTLSDRThread::applySettings: could not set RF bandwidth to %u", settings.m_rfBandwidth);
             m_ioErrors++;
         } else {
             qDebug() << "RTLSDRThread::applySettings: set RF bandwidth to " << settings.m_rfBandwidth;
         }
+        // Re-apply the centre frequency explicitly with the new tuner IF centre. r820t_set_bw
+        // does this internally, but doing it here as well guarantees DDC and PLL agree even if
+        // that internal retune did not complete.
+        if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
+            qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed", deviceCenterFrequency);
+            QThread::msleep(5);
+            if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
+                qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed", deviceCenterFrequency);
+                m_ioErrors++;
+            }
+        }
+        retuned = true;
     }
 
     // Offset tuning exists on some tuners only (E4000, FC0012/13, FC2580). The
@@ -1537,8 +1555,11 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     const bool setLnaMode = settingsKeys.contains("lnaGainMode") || force;
     const bool setMix = settingsKeys.contains("mixGain") || force;
     const bool setMixMode = settingsKeys.contains("mixGainMode") || force;
-    const bool setVga = settingsKeys.contains("vgaCode") || force;
-    const bool setVgaMode = settingsKeys.contains("vgaMode") || force;
+    // r82xx_set_freq() calls r82xx_set_vga_gain(), which overwrites R0C (VGA code and pin bit)
+    // with the driver's fixed code 8 on every tune. Restore the user's VGA fields after any
+    // retune so changing frequency or bandwidth does not silently reset this stage.
+    const bool setVga = settingsKeys.contains("vgaCode") || force || retuned;
+    const bool setVgaMode = settingsKeys.contains("vgaMode") || force || retuned;
     const bool setLth = settingsKeys.contains("lnaVthHigh") || force;
     const bool setLtl = settingsKeys.contains("lnaVthLow") || force;
     const bool setMth = settingsKeys.contains("mixVthHigh") || force;
@@ -1589,6 +1610,12 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 chipTouched = true;
             }
         }
+    }
+    // A retune also clears R0C[4] through the driver's fixed VGA write. When Software AGC owns
+    // the VGA through the VAGC pin, put that ownership back after restoring the user fields.
+    if (rawOk && retuned && settings.m_swAgc && m_swAgcActive.load()) {
+        r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
+        chipTouched = true;
     }
     // R25 (0x19) bit 7 = PWD_RFFILT, RF tracking filter power (R820T2 register description:
     // 0 = off, 1 = on). R25 is above the readable block (R0..R0F), so it is written as a
