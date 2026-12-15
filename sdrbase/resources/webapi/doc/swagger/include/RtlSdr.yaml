@@ -92,23 +92,36 @@ RtlSdrSettings:
         Bias tee
           * 0 - inactive
           * 1 - active
-    replayOffset:
-      type: number
-      format: float
-      description: "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
-    replayLength:
-      type: number
-      format: float
-      description: "Replay buffer length in seconds (0 disables replay and frees the buffer)."
-    replayStep:
-      type: number
-      format: float
-      description: "Replay forward/back step in seconds."
-    replayLoop:
+    lnaGain:
       type: integer
-      description: "Replay the buffer repeatedly without recording new data (1 loop, 0 normal)."
-      minimum: 0
-      maximum: 1
+      description: "LNA gain index, R82xx register 0x05 bits 3:0 (0..15)."
+    lnaGainMode:
+      type: integer
+      description: "R82xx register 0x05 bit 4: 1 = manual LNA gain, 0 = LNA AGC."
+    mixGain:
+      type: integer
+      description: "Mixer gain index, R82xx register 0x07 bits 3:0 (0..14 useful; 15 is lower)."
+    mixGainMode:
+      type: integer
+      description: "R82xx register 0x07 bit 4: 1 = mixer AGC, 0 = manual mixer gain."
+    vgaCode:
+      type: integer
+      description: "IF VGA gain code, R82xx register 0x0C bits 3:0 (0..15)."
+    vgaMode:
+      type: integer
+      description: "R82xx register 0x0C bit 4: 1 = IF gain from the VAGC pin, 0 = from vgaCode."
+    mixVthLow:
+      type: integer
+      description: "Mixer agc detector threshold low, R82xx register 0x0E bits 3:0 (0..15)."
+    mixVthHigh:
+      type: integer
+      description: "Mixer agc detector threshold high, R82xx register 0x0E bits 7:4 (0..15)."
+    lnaVthLow:
+      type: integer
+      description: "LNA agc detector threshold low, R82xx register 0x0D bits 3:0 (0..15)."
+    lnaVthHigh:
+      type: integer
+      description: "LNA agc detector threshold high, R82xx register 0x0D bits 7:4 (0..15)."
     useReverseAPI:
       description: Synchronize with reverse API (1 for yes, 0 for no)
       type: integer
@@ -137,7 +150,42 @@ RtlSdrReport:
     tunerType:
       type: string
       description: "Reported tuner type."
-    replayBufferBytes:
+    peakTenthsDbfs:
       type: integer
-      format: int64
-      description: "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
+      description: "Peak level of the last block in tenths of a dBFS (10 = 1.0 dBFS)."
+    rmsTenthsDbfs:
+      type: integer
+      description: "RMS level of the last block in tenths of a dBFS."
+    clipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail in the last block, in hundredths of a percent."
+    snrTenthsDb:
+      type: integer
+      description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."
+    reg01:
+      type: integer
+      description: "Live R82xx register 0x01 (status)."
+    reg02:
+      type: integer
+      description: "Live R82xx register 0x02: bit 6 VCO_LOCK, bits 6:0 VCO indicator (AGC/PLL state)."
+    reg03:
+      type: integer
+      description: "Live R82xx register 0x03: RF indicator - the gain the AGC has actually selected."
+    reg04:
+      type: integer
+      description: "Live R82xx register 0x04 (status / filter calibration result)."
+    reg05:
+      type: integer
+      description: "Live R82xx register 0x05 (LNA gain mode and index)."
+    reg07:
+      type: integer
+      description: "Live R82xx register 0x07 (mixer gain mode and index)."
+    reg0C:
+      type: integer
+      description: "Live R82xx register 0x0C (VGA mode and code)."
+    reg0D:
+      type: integer
+      description: "Live R82xx register 0x0D (LNA AGC detector thresholds)."
+    reg0E:
+      type: integer
+      description: "Live R82xx register 0x0E (mixer AGC detector thresholds)."
