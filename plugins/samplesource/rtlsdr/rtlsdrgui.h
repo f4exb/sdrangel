@@ -92,7 +92,6 @@ private:
     QComboBox *m_firCombo = nullptr;
     QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
-    QLabel *m_rbRfFilt = nullptr;
     QCheckBox *m_cSwAgc = nullptr;
     QLabel *m_rbSwAgc = nullptr;
     QSlider *m_sSwAgcTarget = nullptr;

@@ -1038,13 +1038,8 @@ void RTLSDRGui::setupRegisterPanel()
     rfRowLayout->setSpacing(4);
     m_cRfFilt = new QCheckBox(rfRow);
     m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
-    m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Write-only: shows what was written."));
+    m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Checked = bypass, unchecked = filter in path. Write-only: shows what was written."));
     rfRowLayout->addWidget(m_cRfFilt);
-    m_rbRfFilt = new QLabel(QStringLiteral("--"), rfRow);
-    m_rbRfFilt->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
-    m_rbRfFilt->setFixedWidth(48);
-    m_rbRfFilt->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    rfRowLayout->addWidget(m_rbRfFilt);
     // Software AGC switch: when on, its 14-bit output is routed to the VGA input; when off,
     // the VGA slider determines the VGA input. Output readout is always shown.
     rfRowLayout->addStretch(1);
@@ -1741,14 +1736,11 @@ void RTLSDRGui::updateRegisterReadback()
         }
         if (followChip) m_lastR0d = r0d;
     }
-    // R26 is write-only: the label shows what was last written, not a reading.
+    // R26 is write-only; the checkbox itself shows what was last written.
     if (m_cRfFilt)
     {
         const QSignalBlocker b1(m_cRfFilt);
         m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
-        if (m_rbRfFilt) {
-            m_rbRfFilt->setText(m_settings.m_rfFiltBypass ? tr("bypass") : tr("in path"));
-        }
     }
     if (r0e >= 0)
     {
@@ -1925,12 +1917,13 @@ void RTLSDRGui::updateRegisterReadback()
         m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
     }
 
-    // Software AGC switch and target follow the settings. DAGC disables the Software AGC
-    // switch (mutually exclusive); the 14-bit VGA word is left untouched and adjustable.
+    // SAGC switch and target follow the settings. The switch stays clickable while DAGC is
+    // on so clicking SAGC can turn DAGC off first; the 14-bit VGA word is left untouched and
+    // adjustable.
     if (m_cSwAgc) {
         const QSignalBlocker b(m_cSwAgc);
         m_cSwAgc->setChecked(m_settings.m_swAgc);
-        m_cSwAgc->setEnabled(!m_settings.m_agc);
+        m_cSwAgc->setEnabled(m_rawAccess);
     }
     if (m_sSwAgcTarget) {
         const QSignalBlocker b(m_sSwAgcTarget);
