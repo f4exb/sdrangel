@@ -325,29 +325,49 @@ void RTLSDRGui::updateFrequencyLimits()
     qDebug("RTLSDRGui::updateFrequencyLimits: delta: %lld min: %lld max: %lld", deltaFrequency, minLimit, maxLimit);
 }
 
+// 46 gain states, one stage step at a time in the order LNA -> MIX -> VGA. Every slider step
+// changes exactly one stage, reducing the gain granularity compared with changing all three
+// together. Stage indices differ by at most one and all reach 15 at position 45.
+static void r82xxStaircaseState(int pos, int *lna, int *mix, int *vga)
+{
+    pos = qBound(0, pos, 45);
+    const int base = pos / 3;
+    const int rem = pos % 3;
+    *lna = qMin(15, base + (rem >= 1 ? 1 : 0));
+    *mix = qMin(15, base + (rem >= 2 ? 1 : 0));
+    *vga = qMin(15, base);
+}
+
+static int r82xxNearestStaircasePos(int lna, int mix, int vga)
+{
+    int bestPos = 0;
+    int bestDist = 1000000;
+    for (int p = 0; p <= 45; p++) {
+        int l = 0, m = 0, v = 0;
+        r82xxStaircaseState(p, &l, &m, &v);
+        const int d = abs(l - lna) + abs(m - mix) + abs(v - vga);
+        if (d < bestDist) {
+            bestDist = d;
+            bestPos = p;
+        }
+    }
+    return bestPos;
+}
+
 void RTLSDRGui::displayGains()
 {
     if (!m_gains.empty())
     {
-        // The stock readout is the tuner gain: LNA + MIX in dB (VGA is fixed at code 8 and not
-        // counted). Take the nearest value in the driver's list for the current LNA/MIX indices.
-        const int gainTenths = qRound((s_lnaGainDb[m_settings.m_lnaGain & 0x0f]
-                                     + s_mixGainDb[m_settings.m_mixGain & 0x0f]) * 10.0f);
-        int dist = abs(gainTenths - m_gains[0]);
-        int pos = 0;
-
-        for (uint i = 1; i < m_gains.size(); i++)
-        {
-            if (abs(gainTenths - m_gains[i]) < dist)
-            {
-                dist = abs(gainTenths - m_gains[i]);
-                pos = i;
-            }
-        }
+        const int lna = m_settings.m_lnaGain & 0x0f;
+        const int mix = m_settings.m_mixGain & 0x0f;
+        const int vga = m_settings.m_vgaCode & 0x0f;
+        const int pos = r82xxNearestStaircasePos(lna, mix, vga);
+        const int gainTenths = qRound((s_lnaGainDb[lna] + s_mixGainDb[mix]
+                                     + s_vgaGainDb[vga]) * 10.0f);
 
         const QSignalBlocker b(ui->gain);
-        ui->gainText->setText(tr("%1.%2").arg(m_gains[pos] / 10).arg(abs(m_gains[pos] % 10)));
-        ui->gain->setMaximum((int) (m_gains.size() - 1));
+        ui->gainText->setText(tr("%1.%2").arg(gainTenths / 10).arg(abs(gainTenths % 10)));
+        ui->gain->setMaximum(45);
         ui->gain->setEnabled(true);
         ui->gain->setValue(pos);
     }
@@ -509,9 +529,10 @@ void RTLSDRGui::on_ppm_valueChanged(int value)
 	sendSettings();
 }
 
-void RTLSDRGui::setGainStagesTandem(int idx)
+void RTLSDRGui::applyGainStaircase(int pos)
 {
-    idx = qBound(0, idx, 15);
+    int lna = 0, mix = 0, vga = 0;
+    r82xxStaircaseState(pos, &lna, &mix, &vga);
     {
         const QSignalBlocker b1(m_sLnaGain);
         const QSignalBlocker b2(m_sMixGain);
@@ -520,21 +541,25 @@ void RTLSDRGui::setGainStagesTandem(int idx)
         const QSignalBlocker b5(m_cMixMode);
         const QSignalBlocker b6(m_cVgaMode);
         const QSignalBlocker b7(ui->agc);
-        if (m_sLnaGain) m_sLnaGain->setValue(idx);
-        if (m_sMixGain) m_sMixGain->setValue(idx);
-        if (m_sVgaCode) m_sVgaCode->setValue(idx);
+        if (m_sLnaGain) m_sLnaGain->setValue(lna);
+        if (m_sMixGain) m_sMixGain->setValue(mix);
+        if (m_sVgaCode) m_sVgaCode->setValue(vga);
         if (m_cLnaMode) m_cLnaMode->setChecked(false);
         if (m_cMixMode) m_cMixMode->setChecked(false);
         if (m_cVgaMode) m_cVgaMode->setChecked(false);
         if (ui->agc) ui->agc->setChecked(false);
     }
-    m_settings.m_lnaGain = idx;
+    const int totalTenths = qRound((s_lnaGainDb[lna] + s_mixGainDb[mix] + s_vgaGainDb[vga]) * 10.0f);
+    ui->gainText->setText(tr("%1.%2").arg(totalTenths / 10).arg(abs(totalTenths % 10)));
+    m_settings.m_gain = totalTenths;
+    m_settings.m_lnaGain = lna;
     m_settings.m_lnaGainMode = true;    // manual
-    m_settings.m_mixGain = idx;
+    m_settings.m_mixGain = mix;
     m_settings.m_mixGainMode = false;   // manual
-    m_settings.m_vgaCode = idx;
+    m_settings.m_vgaCode = vga;
     m_settings.m_vgaMode = false;       // VGA pin off
     m_regEditHold.restart();
+    m_settingsKeys.append("gain");
     m_settingsKeys.append("lnaGain");
     m_settingsKeys.append("lnaGainMode");
     m_settingsKeys.append("mixGain");
@@ -546,18 +571,10 @@ void RTLSDRGui::setGainStagesTandem(int idx)
 
 void RTLSDRGui::on_gain_valueChanged(int value)
 {
-	if (value < 0 || value >= (int)m_gains.size()) {
-		return;
-	}
-
-	const int gain = m_gains[value];
-	const int last = qMax(1, (int) m_gains.size() - 1);
-	const int stageIdx = qBound(0, qRound((double) value * 15.0 / (double) last), 15);
-
-	ui->gainText->setText(tr("%1.%2").arg(gain / 10).arg(abs(gain % 10)));
-	m_settings.m_gain = gain;
-	m_settingsKeys.append("gain");
-	setGainStagesTandem(stageIdx);
+    if (value < 0 || value > 45) {
+        return;
+    }
+    applyGainStaircase(value);
 }
 
 
@@ -1149,7 +1166,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaGain);
     row++;
     connect(m_sLnaGain, &QSlider::valueChanged, this, [this](int v) {
-        setGainStagesTandem(v);
+        m_settings.m_lnaGain = v; m_regEditHold.restart(); m_settingsKeys.append("lnaGain"); sendSettings();
     });
     connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
@@ -1164,7 +1181,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixGain);
     row++;
     connect(m_sMixGain, &QSlider::valueChanged, this, [this](int v) {
-        setGainStagesTandem(v);
+        m_settings.m_mixGain = v; m_regEditHold.restart(); m_settingsKeys.append("mixGain"); sendSettings();
     });
     connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_mixGainMode = (state == Qt::Checked);
@@ -1179,7 +1196,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
-        setGainStagesTandem(v);
+        m_settings.m_vgaCode = v; m_regEditHold.restart(); m_settingsKeys.append("vgaCode"); sendSettings();
     });
     connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_vgaMode = (state == Qt::Checked);
