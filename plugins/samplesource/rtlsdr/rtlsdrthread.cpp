@@ -843,15 +843,14 @@ void RTLSDRThread::snrEstimate()
 // Deterministic sweep of the gain stages, run in the thread that owns the device handle where
 // USB control transfers work. Stage 0 sweeps the LNA index 0..15 with fixed low-noise mixer/VGA
 // trims; on weak signals (e.g. ADS-B at 1090 MHz) that whole range can sit below the ADC floor,
-// so if the LNA ends at max and the level is still low, stage 1 raises the VGA (unless VGA is
-// fixed) and then stage 2 raises the mixer, keeping the LNA at its best index. When Software
-// AGC was on at the moment A was pressed, the VGA code is fixed at 50% (code 8) and never
-// changed by the sweep. Each step latches the peak and clip over all blocks in a 150 ms dwell
-// (catching short ADS-B pulses that an instantaneous RMS sample misses), rejects any clipped
-// or hot step (peak above -3 dBFS), and picks the highest peak that keeps headroom.
+// so if the LNA ends at max and the level is still low, stage 1 raises the VGA and then stage 2
+// raises the mixer, keeping the LNA at its best index. The same full sweep runs regardless of
+// whether Software AGC was on; the loop is paused for the sweep and restored afterwards.
+// Each step latches the peak and clip over all blocks in a 150 ms dwell (catching short ADS-B
+// pulses that an instantaneous RMS sample misses), rejects any clipped or hot step (peak above
+// -3 dBFS), and picks the highest peak that keeps headroom.
 
 static const int kDeVgaTrim = 4;
-static const int kDeVgaFixed50 = 8;     // 50% of the 0..15 VGA code range
 static const int kDeMixTrim = 3;
 static const qint64 kDeSettleMs = 20;   // let the new gain reach the samples
 static const qint64 kDeMeasureMs = 150; // dwell long enough to latch a short ADS-B pulse
@@ -928,12 +927,12 @@ void RTLSDRThread::deBeginStage(int stage)
     m_deClock.restart();
 }
 
-void RTLSDRThread::requestDeStart(bool fixedVga)
+void RTLSDRThread::requestDeStart()
 {
     m_deStartRequested.store(true);
-    QMetaObject::invokeMethod(this, [this, fixedVga]() {
+    QMetaObject::invokeMethod(this, [this]() {
         if (m_deStartRequested.exchange(false) && !m_deRunning.load()) {
-            deStart(fixedVga);
+            deStart();
         }
     }, Qt::QueuedConnection);
 }
@@ -948,14 +947,14 @@ void RTLSDRThread::requestDeStop()
     }, Qt::QueuedConnection);
 }
 
-void RTLSDRThread::deStart(bool fixedVga)
+void RTLSDRThread::deStart()
 {
     if (m_deRunning.load() || !r82xxRawApi().available()) {
         return;
     }
 
-    m_deFixedVga = fixedVga;
-    m_deVgaBase = fixedVga ? kDeVgaFixed50 : kDeVgaTrim;
+    m_deRestoreSwAgc = m_settings.m_swAgc;
+    m_deVgaBase = kDeVgaTrim;
 
     uint8_t block[16];
     m_deOrigValid = r82xxReadBlock(m_dev, block);
@@ -973,9 +972,9 @@ void RTLSDRThread::deStart(bool fixedVga)
     }
 
     // Software AGC drives the VGA from the VAGC pin and would cancel every gain step and
-    // override the VGA code found by the sweep. The GUI turns Software AGC off when starting
-    // auto gain; stop the loop here too in case the request raced the settings update, and do
-    // not resume it: leaving it on would re-enable the VGA pin and nullify the result.
+    // override the VGA code found by the sweep. Pause the loop for the sweep; deStop restores
+    // it afterward if it was enabled when A was pressed. The sweep itself is identical whether
+    // Software AGC was on or off, so its result does not depend on the loop state.
     if (m_swAgcActive.load()) {
         swAgcStop(m_settings.m_vgaMode);
     }
@@ -1119,9 +1118,7 @@ void RTLSDRThread::deFinalize()
             m_deBest[2] = kDeSteps - 1;
             m_deBestLna.store(m_deBest[2]);
         }
-        // When Software AGC was set initially, the VGA code is fixed at 50% and A must not
-        // change it: skip the VGA sweep and go straight to the mixer if still weak.
-        deBeginStage(m_deFixedVga ? 2 : 1);
+        deBeginStage(1);
         return;
     }
     if (m_deStage == 1 && m_deBest[0] == (kDeSteps - 1) && m_deBestFit < kDeWeakLevelDb) {
@@ -1160,9 +1157,9 @@ void RTLSDRThread::deStop(bool restore)
             m_deResLna.store(m_deBest[2]);
         }
 
-        // Software AGC was set initially (VGA code was fixed at 50% for the sweep): restore
-        // the Software AGC loop and its VGA pin mode now that the manual result is applied.
-        if (m_deFixedVga && m_settings.m_swAgc && !m_swAgcActive.load()) {
+        // Software AGC was enabled when A was pressed: restore the loop and its VGA pin mode
+        // now that the manual result is applied.
+        if (m_deRestoreSwAgc && m_settings.m_swAgc && !m_swAgcActive.load()) {
             swAgcStart();
         }
         readChipRegisters();
@@ -1175,7 +1172,7 @@ void RTLSDRThread::deStop(bool restore)
             r82xxWriteForced(m_dev, 0x07, m_deOrig07);
             r82xxWriteForced(m_dev, 0x0c, m_deOrig0c);
         }
-        if (m_deFixedVga && m_settings.m_swAgc && !m_swAgcActive.load()) {
+        if (m_deRestoreSwAgc && m_settings.m_swAgc && !m_swAgcActive.load()) {
             swAgcStart();
         }
         readChipRegisters();
@@ -1751,7 +1748,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         else swAgcStop(settings.m_vgaMode);
     }
     if (settingsKeys.contains("deStart")) {
-        deStart(false);
+        deStart();
     }
     if (settingsKeys.contains("deStop")) {
         deStop(true);

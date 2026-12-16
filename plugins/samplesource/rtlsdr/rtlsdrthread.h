@@ -67,7 +67,7 @@ public:
     int appliedGain() const { return m_appliedGain.load(); }
     float snrDb() const { return m_snrDb.load(); }
     bool deRunning() const { return m_deRunning.load(); }
-    void requestDeStart(bool fixedVga = false);
+    void requestDeStart();
     void requestDeStop();
     bool deRan() const { return m_deRan.load(); }
     int deResultVga() const { return m_deResVga.load(); }
@@ -187,9 +187,9 @@ private:
     uint8_t m_deBase07{0x60};
     uint8_t m_deBase0c{0x60};
     bool   m_deOrigValid{false};
-    bool   m_deFixedVga{false};  // Software AGC was on when A was pressed: VGA fixed at 50%
+    bool   m_deRestoreSwAgc{false}; // Software AGC was enabled when A was pressed: restore after sweep
     int    m_deVgaBase{4};
-    void deStart(bool fixedVga);
+    void deStart();
     void deStop(bool restore);
     void deTick();
     void deFinalize();

@@ -1804,23 +1804,13 @@ void RTLSDRGui::autoGainStart()
         if (m_autoButton) { m_autoButton->setText(tr("A")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
     } else {
-        // Auto gain sets manual LNA/MIX/VGA codes. Software AGC owns the VGA pin and would
-        // override the VGA code result (turning the pin back on), so it is switched off
-        // visibly before the sweep rather than silently left fighting the result.
-        // If Software AGC was set initially, the VGA code is fixed at 50% (code 8) for the
-        // sweep and the sweep is told not to change it. The thread pauses Software AGC during
-        // the sweep and restores it afterwards (its VGA pin comes back on); the user's
-        // Software AGC setting is therefore preserved, not switched off.
-        const bool fixedVga = m_settings.m_swAgc;
-        if (fixedVga) {
-            m_settings.m_vgaCode = 8;
-            if (m_sVgaCode) { const QSignalBlocker b(m_sVgaCode); m_sVgaCode->setValue(8); }
-            m_settings.m_vgaMode = false;
-            if (m_cVgaMode) { const QSignalBlocker b(m_cVgaMode); m_cVgaMode->setChecked(false); }
-        }
+        // Auto gain sets manual LNA/MIX/VGA codes. Software AGC owns the VGA pin, so the
+        // thread pauses the loop for the sweep (and restores it afterwards if it was on) and
+        // runs the same full LNA/VGA/MIX sweep regardless of the loop state. The user's
+        // Software AGC setting is preserved.
         m_deRequested = true;
         m_autoClock.restart();
-        m_sampleSource->requestDeStart(fixedVga);
+        m_sampleSource->requestDeStart();
         // answer the press immediately; the progress timer reports each candidate
         if (m_autoButton) { m_autoButton->setText(tr("...")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("LNA 0/%1").arg(m_sampleSource->getDeTotal())); }

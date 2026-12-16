@@ -45,7 +45,7 @@ public:
     // Live R82xx readback straight from the chip (one 16 byte block read covers R00..R0F)
     float getSnrDb() const;
     bool isDeRunning() const;
-    void requestDeStart(bool fixedVga = false);
+    void requestDeStart();
     void requestDeStop();
     bool deRan() const;
     int deResultVga() const;
