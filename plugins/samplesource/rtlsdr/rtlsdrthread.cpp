@@ -698,6 +698,7 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     m_peakDbfs.store(peakDb);
     m_rmsDbfs.store(rmsDb);
     m_clipPercent.store(clipPct);
+    m_deDwellBytes.fetch_add(len, std::memory_order_relaxed);
 
     // Latch the worst peak/clip across every block for the auto-gain sweep. ADS-B pulses can
     // be shorter than the timer interval, so reading the instantaneous values misses them.
@@ -856,6 +857,7 @@ static const int kDeVgaTrim = 8;        // stock driver fixed VGA code (16.3 dB)
 static const int kDeMixTrim = 3;        // low mixer trim while sweeping LNA
 static const qint64 kDeSettleMs = 20;   // let the new gain reach the samples
 static const qint64 kDeMeasureMs = 150; // dwell long enough to latch a short ADS-B pulse
+static const qint64 kDeMaxMeasureMs = 500; // extend if USB stalls left too few blocks
 static const float kDeClipLimitPct = 0.0f;  // no railed samples tolerated
 static const float kDePeakHeadroomDb = -3.0f; // keep this much peak headroom below full scale
 static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
@@ -868,17 +870,35 @@ static const float kDeContinueLevelDb = -4.0f;
 // One write per register, from the block cached at the start of the sweep: the old code did a
 // read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
 // a sweep take seconds.
-void RTLSDRThread::deApplyCandidate(const int *v)
+bool RTLSDRThread::deApplyCandidate(const int *v)
 {
     const uint8_t r05 = (uint8_t) ((m_deBase05 & ~0x1fu) | 0x10u | (v[2] & 0x0f)); // LNA manual
     const uint8_t r07 = (uint8_t) ((m_deBase07 & ~0x1fu) | (v[1] & 0x0f));         // mixer manual
     const uint8_t r0c = (uint8_t) ((m_deBase0c & ~0x1fu) | (v[0] & 0x0f));         // VGA code
-    r82xxWriteForced(m_dev, 0x05, r05);
-    r82xxWriteForced(m_dev, 0x07, r07);
-    r82xxWriteForced(m_dev, 0x0c, r0c);
-    m_reg05.store(r05);
-    m_reg07.store(r07);
-    m_reg0c.store(r0c);
+
+    // USB control transfers fail intermittently at high sample rates. Never measure a step
+    // whose gain write was lost or only partly applied: that was leaving the previous
+    // candidate's gain active and made the sweep pick random stages depending on what failed.
+    for (int attempt = 0; attempt < 5; attempt++) {
+        const bool wrote = r82xxWriteForced(m_dev, 0x05, r05)
+                        && r82xxWriteForced(m_dev, 0x07, r07)
+                        && r82xxWriteForced(m_dev, 0x0c, r0c);
+        uint8_t block[16];
+        if (wrote && r82xxReadBlock(m_dev, block)
+            && block[0x05] == r05 && block[0x07] == r07 && block[0x0c] == r0c) {
+            m_reg05.store(r05);
+            m_reg07.store(r07);
+            m_reg0c.store(r0c);
+            return true;
+        }
+        if (attempt < 4) {
+            QThread::msleep(2u << attempt);
+        }
+    }
+
+    qWarning("RTLSDRThread::deApplyCandidate: register write/readback failed (want %02x/%02x/%02x)",
+             r05, r07, r0c);
+    return false;
 }
 
 void RTLSDRThread::deApplyStageCandidate(int index)
@@ -892,7 +912,7 @@ void RTLSDRThread::deApplyStageCandidate(int index)
     } else {
         v[0] = index; v[1] = m_deBest[1]; v[2] = m_deBest[2];
     }
-    deApplyCandidate(v);
+    m_deApplyOk = deApplyCandidate(v);
 }
 
 void RTLSDRThread::deBeginStage(int stage)
@@ -1022,6 +1042,7 @@ void RTLSDRThread::deTick()
         // Start the dwell only after the new gain has settled, from a clean latch.
         m_dePeakHoldDbfs.store(-120.0f);
         m_deClipHoldPercent.store(0.0f);
+        m_deDwellBytes.store(0);
         m_deClock.restart();
         m_deMeasuring = true;
         return;
@@ -1031,9 +1052,16 @@ void RTLSDRThread::deTick()
         return;
     }
 
+    const qint64 dwellBytes = m_deDwellBytes.load(std::memory_order_relaxed);
+    const qint64 minBytes = qMax<qint64>(65536, (qint64) m_settings.m_devSampleRate / 8);
+    if (dwellBytes < minBytes && m_deClock.elapsed() < kDeMaxMeasureMs) {
+        return;
+    }
+
     const float peakDb = m_dePeakHoldDbfs.load();
     const float clip = m_deClipHoldPercent.load();
-    const bool valid = (clip <= kDeClipLimitPct) && (peakDb <= kDePeakHeadroomDb);
+    const bool valid = m_deApplyOk && (dwellBytes >= minBytes)
+                    && (clip <= kDeClipLimitPct) && (peakDb <= kDePeakHeadroomDb);
     const int i = m_deIdx;
 
     m_deScore[i] = peakDb;

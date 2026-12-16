@@ -20,6 +20,7 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
 #include <QDebug>
 #include <QGroupBox>
 #include <QFrame>
@@ -1028,9 +1029,9 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(m_cSwAgc, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
-    m_rbSwAgc->setFixedWidth(84);
+    m_rbSwAgc->setFixedWidth(150);
     m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_rbSwAgc->setToolTip(tr("Software AGC control position: 0% = minimum, 100% = maximum IF VGA gain."));
+    m_rbSwAgc->setToolTip(tr("Software AGC: control position (% of IF AGC range), raw signed 14-bit IF_AGC_MAN value, and the approximate equivalent manual VGA code and dB (from the R820T VAGC 0.6-2.5 V, +1 to +48 dB curve)."));
     feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_swAgc = (state == Qt::Checked);
@@ -1529,9 +1530,25 @@ void RTLSDRGui::updateSwAgcReadback()
         m_rbSwAgc->setText(QStringLiteral("--"));
         return;
     }
-    const int v = m_sampleSource->getRtlAgcIfVal();
+    const int v = qBound(-8192, m_sampleSource->getRtlAgcIfVal(), 8191);
     const int pct = qBound(0, ((v + 8192) * 100 + 8191) / 16383, 100);
-    m_rbSwAgc->setText(QStringLiteral("%1%").arg(pct));
+    // RTL2832U IF_AGC pin: signed 14-bit value maps across the 0..pull-high range (3.3 V).
+    // R820T datasheet 4.4 / Figure 4-2: IF VGA is +1 dB at 0.6 V to +48 dB at 2.5 V.
+    // Show the nearest manual VGA code and its driver-table dB so it can be matched by hand.
+    const float vAgc = 3.3f * (float) (v + 8192) / 16384.0f;
+    const float gainDb = vAgc <= 0.6f ? 1.0f
+                       : (vAgc >= 2.5f ? 48.0f : 1.0f + (vAgc - 0.6f) * (47.0f / 1.9f));
+    int code = 0;
+    float nearest = 1e9f;
+    for (int i = 0; i < 16; i++) {
+        const float d = std::abs(s_vgaGainDb[i] - gainDb);
+        if (d < nearest) {
+            nearest = d;
+            code = i;
+        }
+    }
+    m_rbSwAgc->setText(tr("%1% %2 ~%3 %4 dB").arg(pct).arg(v).arg(code)
+                          .arg(s_vgaGainDb[code], 0, 'f', 1));
 }
 
 void RTLSDRGui::updateRegisterReadback()
@@ -1547,7 +1564,10 @@ void RTLSDRGui::updateRegisterReadback()
     // sent a moment ago, and following it would drag sliders back or flip an AGC checkbox.
     // After the hold the chip is expected to match the controls; a mismatch then is a real
     // external change (API edit, preset, search) and is adopted as before.
-    const bool followChip = !m_regEditHold.isValid() || (m_regEditHold.elapsed() >= 600);
+    // While the auto-gain sweep is stepping through candidate gains, the chip registers hold
+    // intermediate test values. Do not let those transient registers drive the controls.
+    const bool deSweeping = m_deRequested || m_sampleSource->isDeRunning();
+    const bool followChip = !deSweeping && (!m_regEditHold.isValid() || (m_regEditHold.elapsed() >= 600));
 
     // The controls follow the chip whenever it changes on its own - a search stepping through
     // candidates, an API write, a loaded preset - and stay put when it changed because you moved
@@ -1692,6 +1712,7 @@ void RTLSDRGui::updateRegisterReadback()
                 if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(true); }
             }
 
+            m_regEditHold.restart();
             sendSettings();
 
             m_sampleSource->clearDeResult();

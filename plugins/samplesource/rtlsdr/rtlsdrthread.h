@@ -174,7 +174,9 @@ private:
     // latching the peak over the whole dwell captures them.
     std::atomic<float> m_dePeakHoldDbfs{-120.0f};
     std::atomic<float> m_deClipHoldPercent{0.0f};
+    std::atomic<qint64> m_deDwellBytes{0};
     bool   m_deMeasuring{false};
+    bool   m_deApplyOk{true};
     float  m_deScore[kDeSteps];
     bool   m_deValid[kDeSteps];
     int    m_deBest[3]{0, 0, 0};
@@ -195,7 +197,7 @@ private:
     void deFinalize();
     void deBeginStage(int stage);
     void deApplyStageCandidate(int index);
-    void deApplyCandidate(const int *v);
+    bool deApplyCandidate(const int *v);
     void swAgcStart();
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
