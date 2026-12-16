@@ -1070,9 +1070,9 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
     connect(m_cDagc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("en_dagc"), state == Qt::Checked ? 1 : 0);
+        m_regEditHold.restart();
         m_settingsKeys.append("rtlAgc");
         sendSettings();
-        updateRegisterReadback();
     });
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
@@ -1080,9 +1080,9 @@ void RTLSDRGui::setupRegisterPanel()
     });
     connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_agc = (state == Qt::Checked);
+        m_regEditHold.restart();
         m_settingsKeys.append("agc");
         sendSettings();
-        updateRegisterReadback();
     });
     ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
 
@@ -1912,8 +1912,9 @@ void RTLSDRGui::updateRegisterReadback()
         m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
     }
 
-    // DAGC switch reflects the chip's page 1 0x11 bit 0 (en_dagc) readback.
-    if (m_cDagc) {
+    // DAGC switch reflects the chip's page 1 0x11 bit 0 (en_dagc) readback once the user's
+    // change has had time to reach the chip; do not snap the checkbox back immediately.
+    if (m_cDagc && followChip) {
         for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
             if (QString::fromLatin1(kRtl2832AgcFields[f].key) == QLatin1String("en_dagc")) {
                 const int v = m_sampleSource->getRtlAgcField(f);
