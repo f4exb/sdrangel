@@ -1294,7 +1294,11 @@ void RTLSDRThread::readRtl2832AgcRegisters()
     if (rtl2832ReadReg(m_dev, 3, 0x59, &msb) && rtl2832ReadReg(m_dev, 3, 0x5A, &lsb)) {
         int v = (((int) msb << 8) | lsb) & 0x3fff;
         if (v & 0x2000) v -= 0x4000;
-        m_agcIfVal.store(v);
+        // In Software AGC manual mode the report must stay the manual value the loop drove,
+        // not the unrelated AAGC status register (which differs from the manual value).
+        if (!m_swAgcActive.load()) {
+            m_agcIfVal.store(v);
+        }
     }
     if (rtl2832ReadReg(m_dev, 3, 0x5B, &msb) && rtl2832ReadReg(m_dev, 3, 0x5C, &lsb)) {
         int v = (((int) msb << 8) | lsb) & 0x3fff;
@@ -1386,10 +1390,25 @@ bool RTLSDRThread::swAgcApplyValue(int val)
         return false;
     }
     const int raw = val & 0x3fff;
-    b0 = (uint8_t) ((b0 & 0x80) | 0x40 | ((raw >> 8) & 0x3F));
-    const bool okHi = rtl2832WriteReg(m_dev, 1, 0x0C, b0);
-    const bool okLo = rtl2832WriteReg(m_dev, 1, 0x0D, (uint8_t) (raw & 0xFF));
-    return okHi && okLo;
+    const uint8_t wantHi = (uint8_t) ((b0 & 0x80) | 0x40 | ((raw >> 8) & 0x3F));
+    const uint8_t wantLo = (uint8_t) (raw & 0xFF);
+    const bool okHi = rtl2832WriteReg(m_dev, 1, 0x0C, wantHi);
+    const bool okLo = rtl2832WriteReg(m_dev, 1, 0x0D, wantLo);
+
+    if (!okHi || !okLo) {
+        return false;
+    }
+
+    // Verify the manual value actually landed before publishing it as driven.
+    uint8_t gotHi = 0;
+    uint8_t gotLo = 0;
+    if (!rtl2832ReadReg(m_dev, 1, 0x0C, &gotHi) || !rtl2832ReadReg(m_dev, 1, 0x0D, &gotLo)) {
+        return false;
+    }
+
+    m_p1_0c.store((int) gotHi);
+
+    return ((gotHi & 0x7F) == (wantHi & 0x7F)) && (gotLo == wantLo);
 }
 
 void RTLSDRThread::swAgcStart()
@@ -1406,10 +1425,12 @@ void RTLSDRThread::swAgcStart()
     m_swAgcApplied.store(-99999);       // forces the first apply
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
+    m_swAgcDriven.store(-99999);
     m_swAgcActive.store(true);
     if (swAgcApplyValue(startVal)) {
         m_swAgcApplied.store(startVal);
         m_agcIfVal.store(startVal);
+        m_swAgcDriven.store(startVal);
     }
     readChipRegisters();
 }
@@ -1421,6 +1442,7 @@ void RTLSDRThread::swAgcStop(bool vgaMode)
         return;
     }
     m_swAgcActive.store(false);
+    m_swAgcDriven.store(-99999);
     uint8_t b0 = 0;
     if (rtl2832ReadReg(m_dev, 1, 0x0C, &b0)) {
         rtl2832WriteReg(m_dev, 1, 0x0C, (uint8_t) (b0 & ~0x40));   // IF_AGC_MAN off
@@ -1469,6 +1491,7 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
                 if (swAgcApplyValue(w)) {
                     m_swAgcApplied.store(w);
                     m_agcIfVal.store(w);   // signed 14-bit value the loop just commanded
+                    m_swAgcDriven.store(w); // verified against page 1 0x0C/0x0D readback
                 }
             }
         }, Qt::QueuedConnection);

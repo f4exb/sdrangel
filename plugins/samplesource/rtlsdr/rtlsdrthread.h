@@ -90,6 +90,9 @@ public:
     int reg0e() const { return m_reg0e.load(); }
     int rtlAgcField(int i) const { return (i >= 0 && i < kRtl2832AgcFieldCount) ? m_rtlAgcVal[i].load() : -1; }
     int rtlAgcIfVal() const { return m_agcIfVal.load(); }
+    // Last 14-bit manual value actually written and read back on RTL2832U page 1 0x0C/0x0D.
+    // -99999 means none has been verified yet / Software AGC is off.
+    int swAgcDriven() const { return m_swAgcDriven.load(); }
     int rtlAgcRfVal() const { return m_agcRfVal.load(); }
     int aagcLock() const { return m_aagcLock.load(); }
     int dagcVal() const { return m_dagcVal.load(); }
@@ -229,6 +232,7 @@ private:
     std::atomic<int> m_firSumHalf{-1};    //!< sum of the 16 half-taps read back from page 1 0x1c..0x2f
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
     std::atomic<int> m_agcIfVal{-1};
+    std::atomic<int> m_swAgcDriven{-99999};
     std::atomic<int> m_agcRfVal{-1};
     std::atomic<int> m_aagcLock{-1};
     std::atomic<int> m_dagcVal{-1};

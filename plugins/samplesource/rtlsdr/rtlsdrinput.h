@@ -71,6 +71,7 @@ public:
     int getReg0e() const;
     int getRtlAgcField(int index) const;
     int getRtlAgcIfVal() const;
+    int getSwAgcDriven() const;
     int getRtlAgcRfVal() const;
     int getRtlAgcLock() const;
     int getRtlAgcDagcVal() const;
