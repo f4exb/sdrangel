@@ -71,6 +71,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
     m_deTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_deTimer, &QTimer::timeout, this, [this]() { deTick(); });
+    connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
+    connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -95,6 +97,8 @@ void RTLSDRThread::startWork()
 void RTLSDRThread::stopWork()
 {
     m_deRunning.store(false);   // a run cannot continue without samples
+    m_centerTimer.stop();
+    adsbAgcStop();
 
     if (m_running)
     {
@@ -762,8 +766,10 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
 
     if (m_swAgcActive.load())
     {
-        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.8f * m_swAgcRmsSmooth + 0.2f * rmsDb;
-        if (++m_swAgcBlocks >= 16) {
+        // Faster loop: refresh every ~20 ms (4 blocks) with a short RMS filter and a gain
+        // measured from live steps (~150 counts per dB).
+        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.5f * m_swAgcRmsSmooth + 0.5f * rmsDb;
+        if (++m_swAgcBlocks >= 4) {
             m_swAgcBlocks = 0;
             swAgcStep(rmsDb, clipPct);
         }
@@ -1442,6 +1448,7 @@ void RTLSDRThread::swAgcStop(bool vgaMode)
         return;
     }
     m_swAgcActive.store(false);
+    m_centerTimer.stop();
     m_swAgcDriven.store(-99999);
     uint8_t b0 = 0;
     if (rtl2832ReadReg(m_dev, 1, 0x0C, &b0)) {
@@ -1454,17 +1461,16 @@ void RTLSDRThread::swAgcStop(bool vgaMode)
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
     const float target = -15.0f;        // dBFS RMS target: several dB below the clipping point
-    // The IF AGC value is roughly 57 counts per dB of VGA gain, so a proportional gain of 20
-    // gives about 0.35 dB of correction per dB of error: a damped loop (the old 180 gave a
-    // closed-loop gain above 1 and sat at a resonant point, oscillating). The step is capped
-    // so each update moves at most about 3.5 dB.
-    const float kp = 20.0f;
-    const int maxStep = 500;            // about 8.8 dB per step: fast acquisition, damped near target
+    // Live steps give about 150 counts per dB of VGA gain on this path; kp 50 is a damped
+    // correction (~0.33 dB per dB of error) that settles in a few 20 ms updates instead of
+    // the old 2-3 s. The step cap bounds acquisition from a rail.
+    const float kp = 50.0f;
+    const int maxStep = 800;            // about 5 dB per step: fast acquisition, damped near target
     int v = m_swAgcValue.load();
     int nv = v;
 
     if (clipPct > 0.02f) {
-        nv = v - 200;                   // overloaded: back off at once
+        nv = v - 500;                   // overloaded: back off at once
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
@@ -1495,6 +1501,176 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
                 }
             }
         }, Qt::QueuedConnection);
+    }
+}
+
+// ---- AGC mode helpers -----------------------------------------------------------------
+// Front-end composite slider table (same 29-step ladder as the stock Gain slider). The AGC
+// mode "Software AGC 50% VGA" walks this ladder while the VGA pin loop runs, so the VGA
+// settles at the middle of its 0..15 code range instead of sitting on a rail.
+static const float kCenterLnaDb[16] = {
+    0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
+    19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
+};
+static const float kCenterMixDb[16] = {
+    0.0f, 0.5f, 1.5f, 2.5f, 4.4f, 5.3f, 6.3f, 8.8f,
+    10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
+};
+static const int kCenterLnaSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
+static const int kCenterMixSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
+static const int kCenterGainMenu[29] = {
+    0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229,
+    254, 280, 297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496
+};
+
+static void centerGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
+{
+    int total = 0, li = 0, mi = 0;
+    for (int i = 0; i < 15; i++) {
+        if (total >= gainTenths) break;
+        total += kCenterLnaSteps[++li];
+        if (total >= gainTenths) break;
+        total += kCenterMixSteps[++mi];
+    }
+    *lnaIdx = li;
+    *mixIdx = mi;
+}
+
+int RTLSDRThread::frontEndSliderPos() const
+{
+    const int lna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : (m_settings.m_lnaGain & 0x0f);
+    const int mix = m_reg07.load() >= 0 ? (m_reg07.load() & 0x0f) : (m_settings.m_mixGain & 0x0f);
+    const float totalTenths = (kCenterLnaDb[lna] + kCenterMixDb[mix]) * 10.0f;
+    int pos = 0;
+    float best = 1e9f;
+    for (int i = 0; i < 29; i++) {
+        const float d = std::fabs((float) kCenterGainMenu[i] - totalTenths);
+        if (d < best) {
+            best = d;
+            pos = i;
+        }
+    }
+    return pos;
+}
+
+void RTLSDRThread::applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut)
+{
+    pos = qBound(0, pos, 28);
+    int lna = 0, mix = 0;
+    centerGainToIndices(kCenterGainMenu[pos], &lna, &mix);
+    if (lnaOut) *lnaOut = lna;
+    if (mixOut) *mixOut = mix;
+    if (dryRun) return;
+
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) return;
+    const uint8_t r05 = (uint8_t) ((block[0x05] & ~0x1fu) | 0x10u | (lna & 0x0f));
+    const uint8_t r07 = (uint8_t) ((block[0x07] & ~0x1fu) | (mix & 0x0f));
+    if (r82xxWriteForced(m_dev, 0x05, r05) && r82xxWriteForced(m_dev, 0x07, r07)) {
+        m_reg05.store(r05);
+        m_reg07.store(r07);
+    }
+}
+
+void RTLSDRThread::centerTick()
+{
+    if (m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER || !m_swAgcActive.load()) {
+        m_centerTimer.stop();
+        return;
+    }
+    const int driven = m_swAgcDriven.load();
+    if (driven < -8192) return;
+    // R820T VAGC code 7.5 (half of 0..15) is 15.6 dB, which is raw IF_AGC_MAN about -2300.
+    // The code/dB curve is not linear in the raw value; centring on the raw midpoint (0) is
+    // not the VGA code midpoint.
+    const int target = -2300;
+    const int band = 220;
+    const int pos = frontEndSliderPos();
+    if (driven > target + band) {
+        if (pos < 28) {
+            applyFrontEndSliderPos(pos + 1, false, nullptr, nullptr);
+            readChipRegisters();
+        }
+    } else if (driven < target - band) {
+        if (pos > 0) {
+            applyFrontEndSliderPos(pos - 1, false, nullptr, nullptr);
+            readChipRegisters();
+        }
+    }
+}
+
+void RTLSDRThread::adsbAgcWriteVga(int code)
+{
+    code = qBound(0, code, 15);
+    r82xx_write_field(m_dev, 0x0c, (uint8_t) (code & 0x0f), 0x0f);
+    readChipRegisters();
+}
+
+void RTLSDRThread::adsbAgcStart()
+{
+    if (m_adsbAgcRunning) return;
+    // ADS-B slow loop owns the manual VGA code: IF_AGC_MAN off and VGA pin off.
+    if (!m_swAgcActive.load()) {
+        uint8_t b = 0;
+        if (rtl2832ReadReg(m_dev, 1, 0x0C, &b)) {
+            rtl2832WriteReg(m_dev, 1, 0x0C, (uint8_t) (b & ~0x40));
+        }
+        r82xx_write_field(m_dev, 0x0c, 0x00, 0x10);
+        readChipRegisters();
+    }
+    m_adsbAgcRunning = true;
+    m_adsbAgcClock.restart();
+    m_adsbAgcSettleUntil = 1500;
+    m_adsbAgcUpHoldUntil = 0;
+    m_adsbAgcLowSince = -1;
+    const int reg0c = m_reg0c.load();
+    m_adsbAgcVga = qBound(0, reg0c >= 0 ? (reg0c & 0x0f) : (m_settings.m_vgaCode & 0x0f), 15);
+    m_adsbAgcTimer.start(500);
+}
+
+void RTLSDRThread::adsbAgcStop()
+{
+    m_adsbAgcTimer.stop();
+    m_adsbAgcRunning = false;
+    m_adsbAgcLowSince = -1;
+}
+
+void RTLSDRThread::adsbAgcTick()
+{
+    if (!m_adsbAgcRunning || m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_ADSB_SLOW) {
+        adsbAgcStop();
+        return;
+    }
+    if (m_swAgcActive.load()) {
+        adsbAgcStop();
+        return;
+    }
+    const float peak = m_windowPeakDbfs.load();
+    if (peak <= -110.0f) return;
+    const float rms = m_windowRmsDbfs.load();
+    const float clip = m_windowClipPercent.load();
+    const qint64 now = m_adsbAgcClock.elapsed();
+    if (now < m_adsbAgcSettleUntil) return;
+
+    if (clip > 0.0f || peak >= -3.0f) {
+        m_adsbAgcLowSince = -1;
+        if (m_adsbAgcVga > 0) {
+            adsbAgcWriteVga(--m_adsbAgcVga);
+            m_adsbAgcSettleUntil = now + 1500;
+            m_adsbAgcUpHoldUntil = now + 30000;
+        }
+        return;
+    }
+    const bool lowFloor = (rms <= -30.0f) && (peak <= -12.0f);
+    if (lowFloor) {
+        if (m_adsbAgcLowSince < 0) m_adsbAgcLowSince = now;
+        if ((now - m_adsbAgcLowSince) >= 12000 && now >= m_adsbAgcUpHoldUntil && m_adsbAgcVga < 15) {
+            adsbAgcWriteVga(++m_adsbAgcVga);
+            m_adsbAgcSettleUntil = now + 1500;
+            m_adsbAgcLowSince = now;
+        }
+    } else {
+        m_adsbAgcLowSince = -1;
     }
 }
 
@@ -1694,6 +1870,9 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     // Only talk to the tuner when one of its fields actually changed: unrelated settings
     // (sample rate, corrections, ...) must not put an I2C round trip on the bus.
+    const bool swAgcMode = (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE)
+                        || (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
+
     if (rawOk && (setLna || setLnaMode || setMix || setMixMode || setVga || setVgaMode
         || setLth || setLtl || setMth || setMtl))
     {
@@ -1717,6 +1896,9 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 uint8_t b = block[0x0c];
                 if (setVga) b = (uint8_t) ((b & ~0x0f) | (settings.m_vgaCode & 0x0f));
                 if (setVgaMode) b = (uint8_t) ((b & ~0x10) | (settings.m_vgaMode ? 0x10 : 0x00));
+                // Software AGC modes always own the VGA through the VAGC pin, even if a
+                // settings update carries the old manual vgaMode=false from the stock slider.
+                if (swAgcMode) b |= 0x10;
                 r82xxWriteForced(m_dev, 0x0c, b);
                 chipTouched = true;
             }
@@ -1736,9 +1918,10 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             }
         }
     }
-    // A retune also clears R0C[4] through the driver's fixed VGA write. When Software AGC owns
-    // the VGA through the VAGC pin, put that ownership back after restoring the user fields.
-    if (rawOk && retuned && settings.m_swAgc && m_swAgcActive.load()) {
+    // A retune also clears R0C[4] through the driver's fixed VGA write, and a settings apply
+    // that carries the old manual vgaMode=false can clear it too. While a Software AGC mode is
+    // selected, put its VAGC pin ownership back after restoring the user fields.
+    if (rawOk && swAgcMode && (m_swAgcActive.load() || settingsKeys.contains("agcMode") || force)) {
         r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
         chipTouched = true;
     }
@@ -1802,12 +1985,39 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         readFirTaps();
     }
 
-    if (rawOk && (settingsKeys.contains("swAgc") || force)) {
-        if (settings.m_swAgc) swAgcStart();
-        else swAgcStop(settings.m_vgaMode);
+    if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force)) {
+        const int mode = settings.m_agcMode;
+        const bool wantSw = swAgcMode;
+        if (wantSw) {
+            adsbAgcStop();
+            if (!m_swAgcActive.load()) swAgcStart();
+            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);   // loop owns the VAGC pin
+            if (mode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER) {
+                if (!m_centerTimer.isActive()) m_centerTimer.start(200);
+            } else {
+                m_centerTimer.stop();
+            }
+        } else {
+            if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);
+            m_centerTimer.stop();
+            if (mode == RTLSDRSettings::AGC_MODE_AUTO_SWEEP) {
+                adsbAgcStop();
+                if (m_running && !m_deRunning.load()
+                    && (settingsKeys.contains("agcMode") || settingsKeys.contains("deStart"))) {
+                    deStart();
+                }
+            } else if (mode == RTLSDRSettings::AGC_MODE_ADSB_SLOW) {
+                if (m_deRunning.load()) deStop(true);
+                adsbAgcStart();
+            } else {
+                adsbAgcStop();
+                if (m_deRunning.load()) deStop(true);
+            }
+        }
+        chipTouched = true;
     }
     if (settingsKeys.contains("deStart")) {
-        deStart();
+        if (!m_deRunning.load()) deStart();
     }
     if (settingsKeys.contains("deStop")) {
         deStop(true);

@@ -64,6 +64,16 @@ struct RTLSDRSettings {
 	bool m_rfFiltPwr;    //!< R25[7] PWD_RFFILT, RF tracking filter power (write-only)
 	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
+	// AGC algorithm selector. Each algorithm we have tested stays available, so a mode that
+	// works for one signal (FM, ADS-B, weak or strong) never removes another.
+	typedef enum {
+		AGC_MODE_OFF = 0,              //!< manual gain
+		AGC_MODE_SOFTWARE = 1,         //!< Software AGC: VGA pin loop to -15 dBFS RMS
+		AGC_MODE_SOFTWARE_CENTER = 2,  //!< Software AGC plus front-end centring at 50% VGA code
+		AGC_MODE_AUTO_SWEEP = 3,       //!< Auto gain sweep: highest peak below clipping
+		AGC_MODE_ADSB_SLOW = 4         //!< ADS-B slow VGA loop from 500 ms window levels
+	} agcMode_t;
+	int m_agcMode;       //!< AGC algorithm selector (agcMode_t)
 	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)
 	int m_firProfile;    //!< RTL2832U IF FIR taps: 0 default DAB/FM, 1 wide flat (2.4 MS/s)
 	bool m_noModMode;

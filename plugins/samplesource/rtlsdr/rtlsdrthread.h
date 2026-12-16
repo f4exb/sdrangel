@@ -205,6 +205,23 @@ private:
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
     void swAgcStep(float rmsDb, float clipPct);
+    // AGC mode selector helpers: front-end centring for Software AGC 50% and the slow ADS-B
+    // VGA loop. Timers run in the thread object's event loop, where USB transfers work.
+    void centerTick();
+    void adsbAgcStart();
+    void adsbAgcStop();
+    void adsbAgcTick();
+    void adsbAgcWriteVga(int code);
+    int  frontEndSliderPos() const;
+    void applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut);
+    QTimer m_centerTimer;
+    QTimer m_adsbAgcTimer;
+    QElapsedTimer m_adsbAgcClock;
+    bool m_adsbAgcRunning{false};
+    int m_adsbAgcVga{8};
+    qint64 m_adsbAgcSettleUntil{0};
+    qint64 m_adsbAgcUpHoldUntil{0};
+    qint64 m_adsbAgcLowSince{-1};
 
     // Device-side SNR: signal power in the FM channel against the noise floor in the outer
     // passband, computed from the raw baseband samples. No demodulator data is involved.
