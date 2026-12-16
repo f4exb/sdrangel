@@ -747,9 +747,9 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 
 void RTLSDRGui::on_agc_stateChanged(int state)
 {
-    // The stock Normal-view "AGC" checkbox switches the tuner's own hardware AGC loops:
-    // LNA AGC (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and RTL2832U DAGC
-    // are independent and not touched here.
+    // The LNAMIX AGC checkbox switches the tuner's own hardware AGC loops: LNA AGC
+    // (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and RTL2832U DAGC are
+    // independent and not touched here.
     const bool on = (state == Qt::Checked);
     m_settings.m_lnaGainMode = !on;   // bit 4 = 1 means manual
     m_settings.m_mixGainMode = on;    // bit 4 = 1 means AGC
@@ -1035,7 +1035,7 @@ void RTLSDRGui::setupRegisterPanel()
     QWidget *rfRow = new QWidget(feBox);
     QHBoxLayout *rfRowLayout = new QHBoxLayout(rfRow);
     rfRowLayout->setContentsMargins(0, 0, 0, 0);
-    rfRowLayout->setSpacing(4);
+    rfRowLayout->setSpacing(2);
     m_cRfFilt = new QCheckBox(rfRow);
     m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
     m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Checked = bypass, unchecked = filter in path. Write-only: shows what was written."));
@@ -1055,13 +1055,18 @@ void RTLSDRGui::setupRegisterPanel()
     m_rbSwAgc->setToolTip(tr("SAGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     rfRowLayout->addWidget(m_rbSwAgc);
     rfRowLayout->addStretch(1);
+    // Hardware AGC (LNA + MIX together) takes the DAGC checkbox's old slot on this row.
+    if (ui->gridLayout_gain) ui->gridLayout_gain->removeWidget(ui->agc);
+    ui->agc->setText(tr("LNAMIX AGC"));
+    rfRowLayout->addWidget(ui->agc);
+    feGrid->addWidget(rfRow, 0, 1, 1, 2);
+    // DAGC takes the original position of the hardware AGC checkbox in the Gain row.
     // Effective RTL2832U digital AGC: page 0 0x19 bit 5 via rtlsdr_set_agc_mode().
     // Its +18 dB weak-signal boost is DAGC action, not a fixed gain stage.
-    m_cAgcExt = new QCheckBox(tr("DAGC"), rfRow);
+    m_cAgcExt = new QCheckBox(tr("DAGC"));
     m_cAgcExt->setChecked(m_settings.m_agc);
     m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: Digital AGC (DAGC), after the ADC. It does not drive or alter the VGA input. On: digital loop boosts weak signals up to +18 dB and rescales samples. Off: raw sample level. The page 1 0x11 en_dagc bit had no observable effect and remains API-only."));
-    rfRowLayout->addWidget(m_cAgcExt);
-    feGrid->addWidget(rfRow, 0, 1, 1, 2);
+    if (ui->gridLayout_gain) ui->gridLayout_gain->addWidget(m_cAgcExt, 0, 3);
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
         m_settingsKeys.append("rfFiltBypass"); sendSettings();
