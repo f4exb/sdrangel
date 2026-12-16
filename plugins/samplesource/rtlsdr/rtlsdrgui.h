@@ -101,6 +101,7 @@ private:
     QLabel *m_rawNotice = nullptr;
     bool m_rawAccess = true;
     QCheckBox *m_cAgcExt = nullptr;
+    QCheckBox *m_cDagc = nullptr;
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;
     QWidget *m_regPanel = nullptr;
