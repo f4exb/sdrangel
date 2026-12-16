@@ -325,16 +325,17 @@ void RTLSDRGui::updateFrequencyLimits()
     qDebug("RTLSDRGui::updateFrequencyLimits: delta: %lld min: %lld max: %lld", deltaFrequency, minLimit, maxLimit);
 }
 
-// 46 gain states, one stage step at a time in the order LNA -> MIX -> VGA. Every slider step
-// changes exactly one stage, reducing the gain granularity compared with changing all three
-// together. Stage indices differ by at most one and all reach 15 at position 45.
+// 46 gain states, one stage step at a time, stages ordered by average gain per step from
+// smallest to largest: MIX (16.1 dB / 15 = 1.07 dB/step), LNA (33.5 / 15 = 2.23 dB/step),
+// VGA (40.8 / 15 = 2.72 dB/step). Every slider step changes exactly one stage, in the order
+// MIX -> LNA -> VGA; stage indices differ by at most one and all reach 15 at position 45.
 static void r82xxStaircaseState(int pos, int *lna, int *mix, int *vga)
 {
     pos = qBound(0, pos, 45);
     const int base = pos / 3;
     const int rem = pos % 3;
-    *lna = qMin(15, base + (rem >= 1 ? 1 : 0));
-    *mix = qMin(15, base + (rem >= 2 ? 1 : 0));
+    *mix = qMin(15, base + (rem >= 1 ? 1 : 0));
+    *lna = qMin(15, base + (rem >= 2 ? 1 : 0));
     *vga = qMin(15, base);
 }
 
