@@ -1912,9 +1912,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 uint8_t b = block[0x0c];
                 if (setVga) b = (uint8_t) ((b & ~0x0f) | (settings.m_vgaCode & 0x0f));
                 if (setVgaMode) b = (uint8_t) ((b & ~0x10) | (settings.m_vgaMode ? 0x10 : 0x00));
-                // Software AGC modes always own the VGA through the VAGC pin, even if a
-                // settings update carries the old manual vgaMode=false from the stock slider.
-                if (swAgcMode) b |= 0x10;
                 r82xxWriteForced(m_dev, 0x0c, b);
                 chipTouched = true;
             }
@@ -1937,7 +1934,8 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // A retune also clears R0C[4] through the driver's fixed VGA write, and a settings apply
     // that carries the old manual vgaMode=false can clear it too. While a Software AGC mode is
     // selected, put its VAGC pin ownership back after restoring the user fields.
-    if (rawOk && swAgcMode && (m_swAgcActive.load() || settingsKeys.contains("agcMode") || force)) {
+    if (rawOk && swAgcMode && retuned
+        && !settingsKeys.contains("vgaMode") && !settingsKeys.contains("gain")) {
         r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
         chipTouched = true;
     }

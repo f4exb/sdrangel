@@ -67,6 +67,7 @@ private:
     void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
     void fitWindowHeight();
     void autoGainStart();      // starts differential evolution
+    void setGainStagesTandem(int idx);
     void updateRegisterReadback();
     void updateSwAgcReadback();
     QSlider *m_sLnaGain = nullptr;

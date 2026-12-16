@@ -509,6 +509,41 @@ void RTLSDRGui::on_ppm_valueChanged(int value)
 	sendSettings();
 }
 
+void RTLSDRGui::setGainStagesTandem(int idx)
+{
+    idx = qBound(0, idx, 15);
+    {
+        const QSignalBlocker b1(m_sLnaGain);
+        const QSignalBlocker b2(m_sMixGain);
+        const QSignalBlocker b3(m_sVgaCode);
+        const QSignalBlocker b4(m_cLnaMode);
+        const QSignalBlocker b5(m_cMixMode);
+        const QSignalBlocker b6(m_cVgaMode);
+        const QSignalBlocker b7(ui->agc);
+        if (m_sLnaGain) m_sLnaGain->setValue(idx);
+        if (m_sMixGain) m_sMixGain->setValue(idx);
+        if (m_sVgaCode) m_sVgaCode->setValue(idx);
+        if (m_cLnaMode) m_cLnaMode->setChecked(false);
+        if (m_cMixMode) m_cMixMode->setChecked(false);
+        if (m_cVgaMode) m_cVgaMode->setChecked(false);
+        if (ui->agc) ui->agc->setChecked(false);
+    }
+    m_settings.m_lnaGain = idx;
+    m_settings.m_lnaGainMode = true;    // manual
+    m_settings.m_mixGain = idx;
+    m_settings.m_mixGainMode = false;   // manual
+    m_settings.m_vgaCode = idx;
+    m_settings.m_vgaMode = false;       // VGA pin off
+    m_regEditHold.restart();
+    m_settingsKeys.append("lnaGain");
+    m_settingsKeys.append("lnaGainMode");
+    m_settingsKeys.append("mixGain");
+    m_settingsKeys.append("mixGainMode");
+    m_settingsKeys.append("vgaCode");
+    m_settingsKeys.append("vgaMode");
+    sendSettings();
+}
+
 void RTLSDRGui::on_gain_valueChanged(int value)
 {
 	if (value < 0 || value >= (int)m_gains.size()) {
@@ -516,32 +551,13 @@ void RTLSDRGui::on_gain_valueChanged(int value)
 	}
 
 	const int gain = m_gains[value];
-	int lnaIdx = 0, mixIdx = 0;
-	r82xxGainToIndices(gain, &lnaIdx, &mixIdx);
+	const int last = qMax(1, (int) m_gains.size() - 1);
+	const int stageIdx = qBound(0, qRound((double) value * 15.0 / (double) last), 15);
 
 	ui->gainText->setText(tr("%1.%2").arg(gain / 10).arg(abs(gain % 10)));
 	m_settings.m_gain = gain;
-	m_settings.m_lnaGain = lnaIdx;
-	m_settings.m_lnaGainMode = true;    // manual
-	m_settings.m_mixGain = mixIdx;
-	m_settings.m_mixGainMode = false;   // manual
-	m_regEditHold.restart();
 	m_settingsKeys.append("gain");
-	m_settingsKeys.append("lnaGain");
-	m_settingsKeys.append("lnaGainMode");
-	m_settingsKeys.append("mixGain");
-	m_settingsKeys.append("mixGainMode");
-	// Software AGC owns the VGA through the VAGC pin: moving the main gain slider changes only
-	// the front-end (LNA/MIX) and must not release the pin or overwrite the VGA mode.
-	if (m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE
-	    && m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER)
-	{
-		m_settings.m_vgaCode = 8;           // stock driver's fixed VGA code (16.3 dB)
-		m_settings.m_vgaMode = false;       // from the code
-		m_settingsKeys.append("vgaCode");
-		m_settingsKeys.append("vgaMode");
-	}
-	sendSettings();
+	setGainStagesTandem(stageIdx);
 }
 
 
@@ -1133,7 +1149,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbLnaGain);
     row++;
     connect(m_sLnaGain, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_lnaGain = v; m_regEditHold.restart(); m_settingsKeys.append("lnaGain"); sendSettings();
+        setGainStagesTandem(v);
     });
     connect(m_cLnaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_lnaGainMode = (state != Qt::Checked);   // bit 4 = 1 means manual
@@ -1148,7 +1164,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbMixGain);
     row++;
     connect(m_sMixGain, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_mixGain = v; m_regEditHold.restart(); m_settingsKeys.append("mixGain"); sendSettings();
+        setGainStagesTandem(v);
     });
     connect(m_cMixMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_mixGainMode = (state == Qt::Checked);
@@ -1163,7 +1179,7 @@ void RTLSDRGui::setupRegisterPanel()
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_vgaCode = v; m_regEditHold.restart(); m_settingsKeys.append("vgaCode"); sendSettings();
+        setGainStagesTandem(v);
     });
     connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_vgaMode = (state == Qt::Checked);
