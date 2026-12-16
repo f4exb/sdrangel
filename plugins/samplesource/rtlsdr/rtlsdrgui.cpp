@@ -761,8 +761,8 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 void RTLSDRGui::on_agc_stateChanged(int state)
 {
     // The stock Normal-view "AGC" checkbox switches the tuner's own hardware AGC loops:
-    // LNA AGC (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and the +18 dB
-    // digital gain are independent and not touched here.
+    // LNA AGC (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and RTL2832U DAGC
+    // are independent and not touched here.
     const bool on = (state == Qt::Checked);
     m_settings.m_lnaGainMode = !on;   // bit 4 = 1 means manual
     m_settings.m_mixGainMode = on;    // bit 4 = 1 means AGC
@@ -1058,22 +1058,14 @@ void RTLSDRGui::setupRegisterPanel()
     m_rbRfFilt->setFixedWidth(48);
     m_rbRfFilt->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     rfRowLayout->addWidget(m_rbRfFilt);
-    m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), rfRow);
+    // Effective RTL2832U digital AGC: page 0 0x19 bit 5 via rtlsdr_set_agc_mode().
+    // Its +18 dB weak-signal boost is DAGC action, not a fixed gain stage.
+    m_cAgcExt = new QCheckBox(tr("DAGC"), rfRow);
     m_cAgcExt->setChecked(m_settings.m_agc);
-    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
-    m_cDagc = new QCheckBox(tr("DAGC"), rfRow);
-    m_cDagc->setChecked(true); // datasheet default en_dagc=1; readback updates from chip
-    m_cDagc->setToolTip(tr("RTL2832U page 1 0x11 bit 0: Digital AGC (DAGC) enable, datasheet default 1. When on, the chip rescales samples digitally after the ADC (gain readback dagc_val/16)."));
+    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: Digital AGC (DAGC). On: digital loop boosts weak signals up to +18 dB and rescales samples after the ADC. Off: raw sample level. The page 1 0x11 en_dagc bit had no observable effect and remains API-only."));
     rfRowLayout->addStretch(1);
     rfRowLayout->addWidget(m_cAgcExt);
-    rfRowLayout->addWidget(m_cDagc);
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
-    connect(m_cDagc, &QCheckBox::stateChanged, this, [this](int state) {
-        m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("en_dagc"), state == Qt::Checked ? 1 : 0);
-        m_regEditHold.restart();
-        m_settingsKeys.append("rtlAgc");
-        sendSettings();
-    });
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
         m_settingsKeys.append("rfFiltBypass"); sendSettings();
@@ -1084,7 +1076,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settingsKeys.append("agc");
         sendSettings();
     });
-    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
+    ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC (R05[4]=0) and MIX AGC (R07[4]=1) on/off together."));
 
     // AGC mode selector: every working algorithm stays available side by side. Selecting a
     // mode switches only the AGC algorithm; the manual gain controls and signal path are not
@@ -1436,7 +1428,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_sMixVthLow->setToolTip(tr("Mixer AGC detector threshold, low nibble (register 0E)."));
     }
     if (m_rbTotal) {
-        m_rbTotal->setToolTip(tr("LNA + mixer + VGA manual gains plus the RTL2832U +18 dB digital gain when enabled. A stage on AGC or the VGA pin has no readable gain and is left out."));
+        m_rbTotal->setToolTip(tr("LNA + mixer + VGA manual gains. DAGC is a digital loop after the ADC and is not counted as fixed gain. A stage on AGC or the VGA pin has no readable gain and is left out."));
     }
 
     // The RTL2832U's own AAGC loop registers and state are API-only diagnostics: those loops
@@ -1546,7 +1538,6 @@ void RTLSDRGui::setupRegisterPanel()
     if (!m_rawAccess) {
         if (box) box->setEnabled(false);
         if (m_cRfFilt) m_cRfFilt->setEnabled(false);
-        if (m_cDagc) m_cDagc->setEnabled(false);
         if (m_agcModeCombo) m_agcModeCombo->setEnabled(false);
         if (m_rawNotice) m_rawNotice->setVisible(true);
     }
@@ -1869,20 +1860,17 @@ void RTLSDRGui::updateRegisterReadback()
                                     : tr("%1 %2dB %3%").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1).arg(pct));
     }
 
-    // Sum of the readable stages: manual LNA/mixer/VGA plus the RTL2832U +18 dB digital gain
-    // when enabled. A stage on AGC or the VGA pin has an unreadable gain and is left out
-    // rather than guessed. While the auto-gain scan is running the line is used for its
-    // progress report instead.
+    // Sum of the readable analog stages only. DAGC is a digital loop after the ADC, not a
+    // fixed stage gain. A stage on AGC or the VGA pin has an unreadable gain and is left out.
     if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal && !deRunning) {
-        const float digitalDb = m_settings.m_agc ? 18.0f : 0.0f;
         if (lnaAgc || mixAgc || vgaPin) {
             m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
                 (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
                 (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) +
-                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]) + digitalDb, 0, 'f', 1));
+                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]), 0, 'f', 1));
         } else {
             const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f]
-                + s_vgaGainDb[r0c & 0x0f] + digitalDb;
+                + s_vgaGainDb[r0c & 0x0f];
             m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
         }
     }
@@ -1910,21 +1898,6 @@ void RTLSDRGui::updateRegisterReadback()
     if (m_rbFir) {
         const int sum = m_sampleSource->getFirSumHalf();
         m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
-    }
-
-    // DAGC switch reflects the chip's page 1 0x11 bit 0 (en_dagc) readback once the user's
-    // change has had time to reach the chip; do not snap the checkbox back immediately.
-    if (m_cDagc && followChip) {
-        for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
-            if (QString::fromLatin1(kRtl2832AgcFields[f].key) == QLatin1String("en_dagc")) {
-                const int v = m_sampleSource->getRtlAgcField(f);
-                if (v >= 0) {
-                    const QSignalBlocker b(m_cDagc);
-                    m_cDagc->setChecked(v != 0);
-                }
-                break;
-            }
-        }
     }
 
     // AGC mode selector follows the settings (preset load, API change), not the chip.
