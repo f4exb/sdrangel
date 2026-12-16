@@ -979,11 +979,12 @@ void RTLSDRThread::deStart()
     }
 
     // Software AGC drives the VGA from the VAGC pin and would cancel every gain step and
-    // override the VGA code found by the sweep. Pause the loop for the sweep; deStop restores
-    // it afterward if it was enabled when A was pressed. The sweep itself is identical whether
-    // Software AGC was on or off, so its result does not depend on the loop state.
+    // override the VGA code found by the sweep. Pause the loop for the sweep and explicitly
+    // release the pin (not the saved user mode); deStop restores Software AGC afterward if it
+    // was enabled when A was pressed. The sweep itself is identical whether Software AGC or the
+    // VGA pin was on before A, so its result does not depend on the prior pin/loop state.
     if (m_swAgcActive.load()) {
-        swAgcStop(m_settings.m_vgaMode);
+        swAgcStop(false);
     }
 
     const int curLna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f)
