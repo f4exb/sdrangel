@@ -1467,20 +1467,13 @@ void RTLSDRThread::swAgcStart()
     readChipRegisters();
 }
 
-void RTLSDRThread::swAgcStop(bool vgaMode)
+void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 {
-    if (!r82xxRawApi().available()) {
-        m_swAgcActive.store(false);
-        return;
-    }
     m_swAgcActive.store(false);
     m_centerTimer.stop();
     m_swAgcDriven.store(-99999);
-    uint8_t b0 = 0;
-    if (rtl2832ReadReg(m_dev, 1, 0x0C, &b0)) {
-        rtl2832WriteReg(m_dev, 1, 0x0C, (uint8_t) (b0 & ~0x40));   // IF_AGC_MAN off
-    }
-    r82xx_write_field(m_dev, 0x0c, vgaMode ? 0x10 : 0x00, 0x10);         // VGA back to configured mode
+    // Do not release the VGA pin or IF_AGC_MAN: when Software AGC is switched off, the
+    // manual VGA slider word still drives the 14-bit input. applySettings restores that word.
     readChipRegisters();
 }
 
@@ -1943,7 +1936,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             if (setVga || setVgaMode) {
                 uint8_t b = block[0x0c];
                 if (setVga) b = (uint8_t) ((b & ~0x0f) | (settings.m_vgaCode & 0x0f));
-                if (setVgaMode) b = (uint8_t) ((b & ~0x10) | 0x10); // VGA always from 14-bit VAGC pin
+                b |= 0x10; // VGA always from the 14-bit VAGC pin
                 r82xxWriteForced(m_dev, 0x0c, b);
                 chipTouched = true;
             }
@@ -2032,39 +2025,25 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     }
 
     if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force)) {
-        const int mode = settings.m_agcMode;
-        const bool wantSw = swAgcMode;
-        if (mode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
-            // Software AGC drives only the VGA pin; LNA and MIX hardware AGC loops are on.
-            m_centerTimer.stop();
-            adsbAgcStop();
-            r82xx_write_field(m_dev, 0x05, 0x00, 0x10); // LNA AGC (R05[4]=0)
-            r82xx_write_field(m_dev, 0x07, 0x10, 0x10); // MIX AGC (R07[4]=1)
+        m_centerTimer.stop();
+        adsbAgcStop();
+        if (settings.m_swAgc) {
+            // Software AGC ON: its 14-bit output drives the VGA input.
             if (!m_swAgcActive.load()) swAgcStart();
-            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10); // VGA from VAGC pin
-        } else if (wantSw) {
-            // Software AGC modes 1/2 drive the VGA pin directly; do not move the gain slider
-            // or change LNA/MIX switches.
-            m_centerTimer.stop();
-            adsbAgcStop();
-            if (!m_swAgcActive.load()) swAgcStart();
-            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10); // VGA from VAGC pin
+            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
         } else {
-            if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);
-            m_centerTimer.stop();
-            if (mode == RTLSDRSettings::AGC_MODE_AUTO_SWEEP) {
-                adsbAgcStop();
-                if (m_running && !m_deRunning.load()
-                    && (settingsKeys.contains("agcMode") || settingsKeys.contains("deStart"))) {
-                    deStart();
-                }
-            } else if (mode == RTLSDRSettings::AGC_MODE_ADSB_SLOW) {
-                if (m_deRunning.load()) deStop(true);
-                adsbAgcStart();
-            } else {
-                adsbAgcStop();
-                if (m_deRunning.load()) deStop(true);
+            // Software AGC OFF: VGA slider determines the 14-bit VGA input.
+            if (m_swAgcActive.load()) swAgcStop(true);
+            int word = 0;
+            const QMap<QString, int> m = parseFieldString(settings.m_rtlAgc);
+            if (m.contains(QStringLiteral("if_agc_man_hi")) && m.contains(QStringLiteral("if_agc_man_lo"))) {
+                int raw = ((m.value(QStringLiteral("if_agc_man_hi")) & 0x3f) << 8)
+                        | (m.value(QStringLiteral("if_agc_man_lo")) & 0xff);
+                if (raw & 0x2000) raw -= 0x4000;
+                word = raw;
             }
+            swAgcApplyValue(word);
+            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
         }
         chipTouched = true;
     }
