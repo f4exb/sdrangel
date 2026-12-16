@@ -325,28 +325,42 @@ void RTLSDRGui::updateFrequencyLimits()
     qDebug("RTLSDRGui::updateFrequencyLimits: delta: %lld min: %lld max: %lld", deltaFrequency, minLimit, maxLimit);
 }
 
-// 46 gain states, one stage step at a time, stages ordered by average gain per step from
-// smallest to largest: MIX (16.1 dB / 15 = 1.07 dB/step), LNA (33.5 / 15 = 2.23 dB/step),
-// VGA (40.8 / 15 = 2.72 dB/step). Every slider step changes exactly one stage, in the order
-// MIX -> LNA -> VGA; stage indices differ by at most one and all reach 15 at position 45.
+// 94 gain states from minimum (0,0,0 = -4.7 dB) to maximum (15,14,15 = 90.4 dB) chosen from
+// the calibrated LNA/MIX/VGA gain space so every slider step is as close to 1.0 dB as the
+// hardware levels allow (steps 0.7-1.3 dB, mostly 1.0 dB; no jumps). Each entry is
+// {LNA, MIX, VGA}; stage moves are at most 3 index units and may include a back-step on a
+// smaller-step stage while a larger-step stage advances.
+static const unsigned char kGainPath[][3] = {
+    {0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {1, 0, 1}, {2, 0, 1}, {1, 0, 2}, {2, 0, 2}, {0, 0, 3},
+    {1, 0, 3}, {2, 0, 3}, {3, 0, 2}, {4, 0, 1}, {5, 0, 1}, {6, 1, 0}, {6, 2, 0}, {6, 3, 0},
+    {7, 2, 0}, {7, 0, 1}, {6, 1, 2}, {6, 2, 2}, {6, 3, 2}, {6, 1, 3}, {6, 2, 3}, {6, 3, 3},
+    {7, 4, 2}, {8, 3, 2}, {8, 1, 3}, {8, 2, 3}, {8, 3, 3}, {9, 1, 3}, {9, 2, 3}, {11, 2, 2},
+    {12, 1, 2}, {12, 2, 2}, {12, 3, 2}, {12, 1, 3}, {12, 2, 3}, {12, 3, 3}, {14, 3, 2}, {14, 1, 3},
+    {13, 1, 4}, {13, 2, 4}, {11, 2, 5}, {12, 1, 5}, {12, 2, 5}, {12, 0, 6}, {13, 1, 6}, {12, 1, 7},
+    {12, 2, 7}, {11, 4, 7}, {11, 5, 7}, {11, 6, 7}, {12, 5, 7}, {12, 6, 7}, {13, 5, 8}, {13, 6, 8},
+    {13, 7, 7}, {14, 6, 7}, {13, 6, 9}, {13, 8, 8}, {13, 9, 8}, {14, 8, 7}, {14, 9, 7}, {13, 9, 9},
+    {13, 7, 10}, {12, 8, 10}, {12, 9, 10}, {12, 10, 10}, {11, 12, 10}, {13, 11, 10}, {11, 11, 11}, {11, 9, 12},
+    {12, 8, 12}, {12, 9, 12}, {12, 10, 12}, {11, 12, 12}, {13, 11, 12}, {14, 9, 12}, {13, 10, 13}, {11, 10, 14},
+    {12, 9, 14}, {12, 10, 14}, {11, 9, 15}, {12, 8, 15}, {12, 9, 15}, {12, 10, 15}, {11, 12, 15}, {13, 11, 15},
+    {15, 11, 14}, {15, 9, 15}, {14, 11, 15}, {14, 12, 15}, {14, 14, 15}, {15, 14, 15}
+};
+static const int kGainPathCount = 94;
+
 static void r82xxStaircaseState(int pos, int *lna, int *mix, int *vga)
 {
-    pos = qBound(0, pos, 45);
-    const int base = pos / 3;
-    const int rem = pos % 3;
-    *mix = qMin(15, base + (rem >= 1 ? 1 : 0));
-    *lna = qMin(15, base + (rem >= 2 ? 1 : 0));
-    *vga = qMin(15, base);
+    pos = qBound(0, pos, kGainPathCount - 1);
+    *lna = kGainPath[pos][0];
+    *mix = kGainPath[pos][1];
+    *vga = kGainPath[pos][2];
 }
 
 static int r82xxNearestStaircasePos(int lna, int mix, int vga)
 {
     int bestPos = 0;
     int bestDist = 1000000;
-    for (int p = 0; p <= 45; p++) {
-        int l = 0, m = 0, v = 0;
-        r82xxStaircaseState(p, &l, &m, &v);
-        const int d = abs(l - lna) + abs(m - mix) + abs(v - vga);
+    for (int p = 0; p < kGainPathCount; p++) {
+        const int d = abs(kGainPath[p][0] - lna) + abs(kGainPath[p][1] - mix)
+                    + abs(kGainPath[p][2] - vga);
         if (d < bestDist) {
             bestDist = d;
             bestPos = p;
@@ -368,7 +382,7 @@ void RTLSDRGui::displayGains()
 
         const QSignalBlocker b(ui->gain);
         ui->gainText->setText(tr("%1.%2").arg(gainTenths / 10).arg(abs(gainTenths % 10)));
-        ui->gain->setMaximum(45);
+        ui->gain->setMaximum(kGainPathCount - 1);
         ui->gain->setEnabled(true);
         ui->gain->setValue(pos);
     }
@@ -572,7 +586,7 @@ void RTLSDRGui::applyGainStaircase(int pos)
 
 void RTLSDRGui::on_gain_valueChanged(int value)
 {
-    if (value < 0 || value > 45) {
+    if (value < 0 || value >= kGainPathCount) {
         return;
     }
     applyGainStaircase(value);
