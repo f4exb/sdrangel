@@ -1665,7 +1665,16 @@ void RTLSDRGui::updateSwAgcReadback()
     // Software AGC output is always shown, engaged or not, so it can be compared with the
     // actual VGA-pin input value.
     {
-        const int output = m_sampleSource->getSwAgcOutput();
+        int output;
+        if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
+            || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER) {
+            // Active peak/headroom Software AGC moves the main gain slider; its output is the
+            // pin word that slider has commanded (the thread RMS pin-loop shadow is not this
+            // mode's algorithm).
+            output = pinWordFromSettings(m_settings.m_rtlAgc);
+        } else {
+            output = m_sampleSource->getSwAgcOutput();
+        }
         m_rbSwAgc->setText(output >= -8192
             ? tr("out %1 %2dB").arg(output).arg(r82xxIfAgcRawToGainDb(output), 0, 'f', 1)
             : tr("out --"));
