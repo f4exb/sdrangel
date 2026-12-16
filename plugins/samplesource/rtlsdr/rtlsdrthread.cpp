@@ -859,7 +859,11 @@ static const qint64 kDeMeasureMs = 150; // dwell long enough to latch a short AD
 static const float kDeClipLimitPct = 0.0f;  // no railed samples tolerated
 static const float kDePeakHeadroomDb = -3.0f; // keep this much peak headroom below full scale
 static const float kDeTieDb = 0.25f;    // adjacent steps this close: prefer the lower gain
-static const float kDeWeakLevelDb = -12.0f; // LNA maxed and peak still below this: raise VGA/mixer
+// Continue to the next stage while the best peak is still more than 1 dB below the headroom
+// target. The old -12 dBFS gate sat right on the measured baseline level, so a fraction of a
+// dB of pulse variation could skip the mixer sweep completely (MIX 3) on one run and run it
+// (MIX 10+) on the previous run.
+static const float kDeContinueLevelDb = -4.0f;
 
 // One write per register, from the block cached at the start of the sweep: the old code did a
 // read-modify-write for each of six fields (12 USB transfers) on every step, which alone made
@@ -1107,7 +1111,7 @@ void RTLSDRThread::deFinalize()
            m_deStage, pick, (double) m_deBestFit,
            m_deBest[0], m_deBest[1], m_deBest[2]);
 
-    if (m_deStage == 0 && m_deBestFit < kDeWeakLevelDb) {
+    if (m_deStage == 0 && m_deBestFit < kDeContinueLevelDb) {
         // If even the highest LNA step gave no measurable change, the whole sweep sat at the
         // ADC floor (ADS-B with the tracking filter in path at 1090 MHz): start from max LNA.
         float lo = 1000.0f, hi = -1000.0f;
@@ -1124,7 +1128,7 @@ void RTLSDRThread::deFinalize()
         deBeginStage(1);
         return;
     }
-    if (m_deStage == 1 && m_deBestFit < kDeWeakLevelDb) {
+    if (m_deStage == 1 && m_deBestFit < kDeContinueLevelDb) {
         deBeginStage(2);
         return;
     }
