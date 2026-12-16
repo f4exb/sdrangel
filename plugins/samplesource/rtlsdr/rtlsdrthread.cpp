@@ -2025,16 +2025,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         readFirTaps();
     }
 
-    // The VGA input is driven by the RTL2832U IF_AGC sigma-delta output. Ensure the on-board
-    // demodulator IF AGC/pin driver is switched in (page 1 0x04 bit 7 en_if_agc = 1);
-    // IF_AGC_MAN still selects manual vs loop value. Without this the pin can float.
-    if (rawOk) {
-        uint8_t b = 0;
-        if (rtl2832ReadReg(m_dev, 1, 0x04, &b) && ((b & 0x80) == 0)) {
-            rtl2832WriteReg(m_dev, 1, 0x04, (uint8_t) (b | 0x80));
-        }
-    }
-
     if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode")
                   || settingsKeys.contains("agc") || settingsKeys.contains("rtlAgc") || force)) {
         m_centerTimer.stop();
