@@ -56,6 +56,7 @@
 #include "gui/basicdevicesettingsdialog.h"
 #include "gui/dialogpositioner.h"
 #include "dsp/dspcommands.h"
+#include "rtlsdrfields.h"
 
 // Gain of each index, in dB, from the tuner's own measured step tables (the same numbers the
 // driver uses). This is what makes a slider mean something: index 6 is a number of decibels,
@@ -1060,9 +1061,19 @@ void RTLSDRGui::setupRegisterPanel()
     m_cAgcExt = new QCheckBox(tr("RTL2832U +18 dB"), rfRow);
     m_cAgcExt->setChecked(m_settings.m_agc);
     m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: a fixed +18 dB digital gain after the FIR. Not an AGC."));
+    m_cDagc = new QCheckBox(tr("DAGC"), rfRow);
+    m_cDagc->setChecked(true); // datasheet default en_dagc=1; readback updates from chip
+    m_cDagc->setToolTip(tr("RTL2832U page 1 0x11 bit 0: Digital AGC (DAGC) enable, datasheet default 1. When on, the chip rescales samples digitally after the ADC (gain readback dagc_val/16)."));
     rfRowLayout->addStretch(1);
     rfRowLayout->addWidget(m_cAgcExt);
+    rfRowLayout->addWidget(m_cDagc);
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
+    connect(m_cDagc, &QCheckBox::stateChanged, this, [this](int state) {
+        m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("en_dagc"), state == Qt::Checked ? 1 : 0);
+        m_settingsKeys.append("rtlAgc");
+        sendSettings();
+        updateRegisterReadback();
+    });
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_rfFiltBypass = (state == Qt::Checked);
         m_settingsKeys.append("rfFiltBypass"); sendSettings();
@@ -1535,6 +1546,7 @@ void RTLSDRGui::setupRegisterPanel()
     if (!m_rawAccess) {
         if (box) box->setEnabled(false);
         if (m_cRfFilt) m_cRfFilt->setEnabled(false);
+        if (m_cDagc) m_cDagc->setEnabled(false);
         if (m_agcModeCombo) m_agcModeCombo->setEnabled(false);
         if (m_rawNotice) m_rawNotice->setVisible(true);
     }
@@ -1898,6 +1910,20 @@ void RTLSDRGui::updateRegisterReadback()
     if (m_rbFir) {
         const int sum = m_sampleSource->getFirSumHalf();
         m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
+    }
+
+    // DAGC switch reflects the chip's page 1 0x11 bit 0 (en_dagc) readback.
+    if (m_cDagc) {
+        for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+            if (QString::fromLatin1(kRtl2832AgcFields[f].key) == QLatin1String("en_dagc")) {
+                const int v = m_sampleSource->getRtlAgcField(f);
+                if (v >= 0) {
+                    const QSignalBlocker b(m_cDagc);
+                    m_cDagc->setChecked(v != 0);
+                }
+                break;
+            }
+        }
     }
 
     // AGC mode selector follows the settings (preset load, API change), not the chip.
