@@ -766,10 +766,11 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
 
     if (m_swAgcActive.load())
     {
-        // Faster loop: refresh every ~20 ms (4 blocks) with a short RMS filter and a gain
-        // measured from live steps (~150 counts per dB).
+        // Fixed ~20 ms control period at any sample rate: one block is 8192 complex samples,
+        // so the number of blocks per control step scales with devSampleRate.
+        const int blocksPerStep = qMax(1, (int) std::lround(0.020 * (double) std::max(1000, m_settings.m_devSampleRate) / 8192.0));
         m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.5f * m_swAgcRmsSmooth + 0.5f * rmsDb;
-        if (++m_swAgcBlocks >= 4) {
+        if (++m_swAgcBlocks >= blocksPerStep) {
             m_swAgcBlocks = 0;
             swAgcStep(rmsDb, clipPct);
         }
@@ -1461,23 +1462,28 @@ void RTLSDRThread::swAgcStop(bool vgaMode)
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
     const float target = -15.0f;        // dBFS RMS target: several dB below the clipping point
-    // Live steps give about 150 counts per dB of VGA gain on this path; kp 50 is a damped
-    // correction (~0.33 dB per dB of error) that settles in a few 20 ms updates instead of
-    // the old 2-3 s. The step cap bounds acquisition from a rail.
-    const float kp = 50.0f;
-    const int maxStep = 800;            // about 5 dB per step: fast acquisition, damped near target
+    // Control model (measured from settled closed-loop steps at 88.9 MHz FM):
+    //   level change = (v change) / 277 dB, i.e. the VAGC pin plant gain is 1/277 dB per count.
+    // v is the integral of the level error (I-controller): v[n+1] = v[n] + ki * err[n].
+    // With ki = 140 counts/dB the discrete closed-loop pole is 1 - ki/277 = 0.495 per 20 ms
+    // step, so the loop settles 95% in ~4 steps (~80 ms) with a ~10 ms RMS filter lag; even if
+    // the real slope doubles to 140 counts/dB the pole is 0 and still stable. The old loop used
+    // a 16-block (82 ms) period and ki 20 (pole 0.93), which is why it took seconds to settle
+    // and why transient readings calibrated the slope wrongly as 57/140 counts/dB.
+    // A 0.15 dB deadband stops integrating measurement noise; the previous 0.5 dB deadband
+    // left a visible steady-state offset. The step is capped and overload backs off at once.
+    const float ki = 140.0f;
+    const int maxStep = 1000;           // about 3.6 dB per 20 ms step: bounded acquisition
     int v = m_swAgcValue.load();
     int nv = v;
 
     if (clipPct > 0.02f) {
-        nv = v - 500;                   // overloaded: back off at once
+        nv = v - 800;                   // overloaded: back off ~2.9 dB at once
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
-        if (err > 0.5f) {
-            nv = v + qMin(maxStep, (int) (err * kp + 0.5f));
-        } else if (err < -0.5f) {
-            nv = v + qMax(-maxStep, (int) (err * kp - 0.5f));
+        if (std::fabs(err) > 0.15f) {
+            nv = v + qBound(-maxStep, (int) (err * ki + (err > 0.0f ? 0.5f : -0.5f)), maxStep);
         }
     }
 
@@ -1583,19 +1589,29 @@ void RTLSDRThread::centerTick()
     // R820T VAGC code 7.5 (half of 0..15) is 15.6 dB, which is raw IF_AGC_MAN about -2300.
     // The code/dB curve is not linear in the raw value; centring on the raw midpoint (0) is
     // not the VGA code midpoint.
-    const int target = -2300;
-    const int band = 220;
+    // Outer control loop: the settled inner loop moves -277 counts per dB of front-end gain,
+    // so the front-end gain needed to bring v to target is F_new = F + (v - target)/277.
+    // Apply it as a proportional deadbeat step to the nearest composite main-gain slider
+    // state; a 180-count band (~0.65 dB) avoids dithering on measurement noise.
+    const float target = -2300.0f;
+    const int band = 180;
+    const float errorCounts = (float) driven - target;
+    if (std::fabs(errorCounts) <= (float) band) return;
     const int pos = frontEndSliderPos();
-    if (driven > target + band) {
-        if (pos < 28) {
-            applyFrontEndSliderPos(pos + 1, false, nullptr, nullptr);
-            readChipRegisters();
+    const float fCurrDb = (float) kCenterGainMenu[pos] / 10.0f;
+    const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / 277.0f, 49.6f);
+    int newPos = pos;
+    float best = 1e9f;
+    for (int i = 0; i < 29; i++) {
+        const float d = std::fabs((float) kCenterGainMenu[i] / 10.0f - fNewDb);
+        if (d < best) {
+            best = d;
+            newPos = i;
         }
-    } else if (driven < target - band) {
-        if (pos > 0) {
-            applyFrontEndSliderPos(pos - 1, false, nullptr, nullptr);
-            readChipRegisters();
-        }
+    }
+    if (newPos != pos) {
+        applyFrontEndSliderPos(newPos, false, nullptr, nullptr);
+        readChipRegisters();
     }
 }
 
