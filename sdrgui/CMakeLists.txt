@@ -121,6 +121,7 @@ set(sdrgui_SOURCES
     gui/valuedialz.cpp
     gui/websitebrowser.cpp
     gui/welcomedialog.cpp
+    gui/wheelguard.cpp
     gui/workspace.cpp
     gui/connectionoverlay.cpp
     gui/workspaceselectiondialog.cpp
@@ -283,6 +284,7 @@ set(sdrgui_HEADERS
     gui/valuedialz.h
     gui/websitebrowser.h
     gui/welcomedialog.h
+    gui/wheelguard.h
     gui/workspace.h
     gui/workspaceselectiondialog.h
     gui/workspacewindow.h
