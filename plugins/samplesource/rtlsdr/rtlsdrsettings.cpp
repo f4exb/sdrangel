@@ -243,12 +243,11 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readBool(45, &m_rfFiltBypass, false);
         d.readBool(47, &m_swAgc, false);
         d.readS32(50, &m_agcMode, -1);
-        if (m_agcMode != AGC_MODE_SOFTWARE_CENTER) {
-            // One automatic mode only: the A button's auto gain (Software AGC with front-end
-            // centring). Older configs with Software AGC checked become this same auto mode.
-            m_agcMode = m_swAgc ? AGC_MODE_SOFTWARE_CENTER : AGC_MODE_OFF;
+        if (m_agcMode < AGC_MODE_OFF || m_agcMode > AGC_MODE_ADSB_SLOW) {
+            // Older configs only stored the Software AGC checkbox.
+            m_agcMode = m_swAgc ? AGC_MODE_SOFTWARE : AGC_MODE_OFF;
         }
-        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE_CENTER);
+        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER);
         d.readS32(48, &m_showControls, SHOW_NORMAL);
         if (m_showControls > SHOW_WIDE) m_showControls = SHOW_WIDE;
         if (m_showControls < SHOW_NORMAL) m_showControls = SHOW_NORMAL;
@@ -364,12 +363,17 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
         m_rfFiltBypass = settings.m_rfFiltBypass;
     }
     if (settingsKeys.contains("agcMode")) {
-        m_agcMode = (settings.m_agcMode == AGC_MODE_SOFTWARE_CENTER)
-                  ? AGC_MODE_SOFTWARE_CENTER : AGC_MODE_OFF;
-        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE_CENTER);
+        m_agcMode = settings.m_agcMode;
+        if (m_agcMode < AGC_MODE_OFF) m_agcMode = AGC_MODE_OFF;
+        if (m_agcMode > AGC_MODE_ADSB_SLOW) m_agcMode = AGC_MODE_ADSB_SLOW;
+        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER);
     } else if (settingsKeys.contains("swAgc")) {
         m_swAgc = settings.m_swAgc;
-        m_agcMode = m_swAgc ? AGC_MODE_SOFTWARE_CENTER : AGC_MODE_OFF;
+        if (m_swAgc) {
+            if (m_agcMode != AGC_MODE_SOFTWARE_CENTER) m_agcMode = AGC_MODE_SOFTWARE;
+        } else if (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER) {
+            m_agcMode = AGC_MODE_OFF;
+        }
     }
     if (settingsKeys.contains("showControls")) {
         m_showControls = settings.m_showControls;
