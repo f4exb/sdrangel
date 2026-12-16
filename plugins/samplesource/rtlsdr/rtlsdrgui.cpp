@@ -1057,8 +1057,8 @@ void RTLSDRGui::setupRegisterPanel()
     m_agcModeCombo->setToolTip(tr(
         "AGC algorithm selector:\n"
         "Off - manual gain.\n"
-        "Software AGC -15 dB - plugin loop drives the IF_AGC/VAGC pin to hold RMS at -15 dBFS.\n"
-        "Software AGC 50% VGA - Software AGC loop plus automatic front-end adjustment so the VGA code settles near the 0..15 midpoint (7.5/8).\n"
+        "Software AGC - adjusts only the main gain slider to hold ADC peak headroom (-3 dBFS); no switches or pin modes changed.\n"
+        "Software AGC 50% VGA - same gain-slider-only action.\n"
         "Auto sweep (peak/headroom) - one-shot sweep of LNA, mixer and VGA for the highest level below clipping; A repeats it.\n"
         "ADS-B slow VGA - slow VGA-code loop: steps down on clipping or peak >= -3 dBFS, up only after 12 s of quiet, 30 s hold-off."));
     m_agcModeCombo->setFixedHeight(22);
@@ -1567,41 +1567,40 @@ void RTLSDRGui::applyShowControls()
 }
 
 
-// Software AGC gain readout, refreshed at 10 Hz (the loop steps about every 80 ms). The
-// control value is signed -8192..+8191; shown as a percentage of the IF VGA range so that
-// 0% = minimum gain, 100% = maximum gain. It rises between stations, falls on a station.
+// Software AGC: only moves the main gain slider. No pin, mode, switch, or register write of
+// its own; the slider's own action sets LNA/MIX/VGA in tandem and turns the VGA pin off.
+// Control uses ADC peak/clip headroom (target -3 dBFS peak, 0 clipped samples), not full-band
+// RMS. Attacks one slider step on overload/clip; releases one step on quiet with hysteresis.
 void RTLSDRGui::updateSwAgcReadback()
 {
     if (!m_rbSwAgc) return;
-    if (m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE
-        && m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER) {
+    const bool soft = (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
+                    || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
+    if (!soft) {
         m_rbSwAgc->setText(QStringLiteral("--"));
+        m_softAgcClock.invalidate();
         return;
     }
-    const int driven = m_sampleSource->getSwAgcDriven();
-    if (driven < -8192) {
-        m_rbSwAgc->setText(QStringLiteral("--"));
-        return;
-    }
-    const int v = qBound(-8192, driven, 8191);
-    const int pct = qBound(0, ((v + 8192) * 100 + 8191) / 16383, 100);
-    // RTL2832U IF_AGC pin: signed 14-bit value maps across the 0..pull-high range (3.3 V).
-    // R820T datasheet 4.4 / Figure 4-2: IF VGA is +1 dB at 0.6 V to +48 dB at 2.5 V.
-    // Show nearest manual VGA code, current loop gain in dB and loop control percent, in the
-    // same code/dB/% format as the manual LNA/MIX/VGA readbacks. The value is the verified command.
-    const float vAgc = 3.3f * (float) (v + 8192) / 16384.0f;
-    const float gainDb = vAgc <= 0.6f ? 1.0f
-                       : (vAgc >= 2.5f ? 48.0f : 1.0f + (vAgc - 0.6f) * (47.0f / 1.9f));
-    int code = 0;
-    float nearest = 1e9f;
-    for (int i = 0; i < 16; i++) {
-        const float d = std::abs(s_vgaGainDb[i] - gainDb);
-        if (d < nearest) {
-            nearest = d;
-            code = i;
+    if (!m_softAgcClock.isValid()) {
+        m_softAgcClock.start();
+    } else if (m_softAgcClock.elapsed() >= 500) {
+        m_softAgcClock.restart();
+        const float peak = m_sampleSource->getWindowPeakDbfs();
+        const float clip = m_sampleSource->getWindowClipPercent();
+        if (peak > -110.0f && ui->gain && ui->gain->maximum() > 0) {
+            const int cur = ui->gain->value();
+            int next = cur;
+            if (clip > 0.0f || peak > -2.0f) {
+                next = qMax(0, cur - 1);
+            } else if (peak < -4.0f && clip <= 0.0f) {
+                next = qMin(ui->gain->maximum(), cur + 1);
+            }
+            if (next != cur) {
+                ui->gain->setValue(next);   // same path as dragging the gain slider
+            }
         }
     }
-    m_rbSwAgc->setText(tr("%1 %2dB %3%").arg(code).arg(gainDb, 0, 'f', 1).arg(pct));
+    m_rbSwAgc->setText(tr("gain %1").arg(ui->gainText ? ui->gainText->text() : QString()));
 }
 
 void RTLSDRGui::updateRegisterReadback()

@@ -114,6 +114,7 @@ private:
     // Auto-gain sweep runs in the device thread; this timer only polls its progress
     QTimer m_autoTimer;
     QTimer m_swAgcTimer;
+    QElapsedTimer m_softAgcClock;
     QElapsedTimer m_autoClock;
     bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
     // last register values seen, so a change made by something other than a slider can be
