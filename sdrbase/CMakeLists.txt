@@ -157,8 +157,10 @@ set(sdrbase_SOURCES
     dsp/firfilter.cpp
     dsp/firfilterrrc.cpp
     dsp/fmpreemphasis.cpp
+    dsp/fmsubcarrier.cpp
     dsp/freqlockcomplex.cpp
     dsp/interpolator.cpp
+    dsp/lookaheadlimiter.cpp
     dsp/glscopesettings.cpp
     dsp/spectrumsettings.cpp
     dsp/goertzel.cpp
@@ -454,6 +456,7 @@ set(sdrbase_HEADERS
     dsp/firfilter.h
     dsp/firfilterrrc.h
     dsp/fmpreemphasis.h
+    dsp/fmsubcarrier.h
     dsp/freqlockcomplex.h
     dsp/gfft.h
     dsp/glscopesettings.h
@@ -465,6 +468,7 @@ set(sdrbase_HEADERS
     dsp/hbfilterchainconverter.h
     dsp/iirfilter.h
     dsp/interpolator.h
+    dsp/lookaheadlimiter.h
     dsp/hbfiltertraits.h
     dsp/inthalfbandfilter.h
     dsp/inthalfbandfilterdb.h

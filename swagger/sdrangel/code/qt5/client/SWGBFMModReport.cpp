@@ -34,6 +34,8 @@ SWGBFMModReport::SWGBFMModReport() {
     m_audio_sample_rate_isSet = false;
     channel_sample_rate = 0;
     m_channel_sample_rate_isSet = false;
+    sca_report = nullptr;
+    m_sca_report_isSet = false;
 }
 
 SWGBFMModReport::~SWGBFMModReport() {
@@ -48,6 +50,8 @@ SWGBFMModReport::init() {
     m_audio_sample_rate_isSet = false;
     channel_sample_rate = 0;
     m_channel_sample_rate_isSet = false;
+    sca_report = new QList<SWGBFMModSCAReport*>();
+    m_sca_report_isSet = false;
 }
 
 void
@@ -55,6 +59,13 @@ SWGBFMModReport::cleanup() {
 
 
 
+    if(sca_report != nullptr) { 
+        auto arr = sca_report;
+        for(auto o: *arr) { 
+            delete o;
+        }
+        delete sca_report;
+    }
 }
 
 SWGBFMModReport*
@@ -74,6 +85,8 @@ SWGBFMModReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&channel_sample_rate, pJson["channelSampleRate"], "qint32", "");
     
+    
+    ::SWGSDRangel::setValue(&sca_report, pJson["scaReport"], "QList", "SWGBFMModSCAReport");
 }
 
 QString
@@ -98,6 +111,9 @@ SWGBFMModReport::asJsonObject() {
     }
     if(m_channel_sample_rate_isSet){
         obj->insert("channelSampleRate", QJsonValue(channel_sample_rate));
+    }
+    if(sca_report && sca_report->size() > 0){
+        toJsonArray((QList<void*>*)sca_report, obj, "scaReport", "SWGBFMModSCAReport");
     }
 
     return obj;
@@ -133,6 +149,16 @@ SWGBFMModReport::setChannelSampleRate(qint32 channel_sample_rate) {
     this->m_channel_sample_rate_isSet = true;
 }
 
+QList<SWGBFMModSCAReport*>*
+SWGBFMModReport::getScaReport() {
+    return sca_report;
+}
+void
+SWGBFMModReport::setScaReport(QList<SWGBFMModSCAReport*>* sca_report) {
+    this->sca_report = sca_report;
+    this->m_sca_report_isSet = true;
+}
+
 
 bool
 SWGBFMModReport::isSet(){
@@ -145,6 +171,9 @@ SWGBFMModReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_channel_sample_rate_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(sca_report && (sca_report->size() > 0)){
             isObjectUpdated = true; break;
         }
     }while(false);

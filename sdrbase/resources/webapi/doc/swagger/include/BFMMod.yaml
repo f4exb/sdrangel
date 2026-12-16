@@ -8,7 +8,7 @@ BFMModSettings:
     rfBandwidth:
       type: number
       format: float
-      description: "RF bandwidth in Hz (150000 to 300000)."
+      description: "RF bandwidth in Hz (150000 to 360000)."
     afBandwidth:
       type: number
       format: float
@@ -70,6 +70,11 @@ BFMModSettings:
       type: string
       maxLength: 64
       description: "RDS RadioText, up to 64 characters."
+    sca:
+      description: "Two SCA subcarrier transmitters, at 67 kHz and 92 kHz by default. A PATCH may give fewer entries; they set the first transmitters."
+      type: array
+      items:
+        $ref: "/doc/swagger/include/BFMMod.yaml#/BFMModSCASettings"
     channelMute:
       type: integer
       description: "Mute the channel output (1 muted, 0 unmuted)."
@@ -152,3 +157,91 @@ BFMModReport:
     channelSampleRate:
       type: integer
       description: "Effective sample rate delivered to the channel in samples per second."
+    scaReport:
+      description: "State of the SCA subcarrier transmitters, in the order of the settings."
+      type: array
+      items:
+        $ref: "/doc/swagger/include/BFMMod.yaml#/BFMModSCAReport"
+
+BFMModSCASettings:
+  description: "Settings of an SCA subcarrier transmitter. The subcarrier is a narrow FM channel in the multiplex; its mono audio comes from its own audio input device, a test tone or a file."
+  properties:
+    enabled:
+      type: integer
+      description: "1 to send the subcarrier, 0 not to (default)."
+      minimum: 0
+      maximum: 1
+    frequency:
+      type: number
+      format: float
+      description: "Subcarrier frequency in Hz. Stations use 67000 and 92000."
+      minimum: 20000
+      maximum: 99000
+    deviation:
+      type: number
+      format: float
+      description: "Rated deviation of the subcarrier in Hz, reached by a full scale audio input. Stations use 6000 at 67 kHz (4000 when they also send RDS) and 5000 at 92 kHz."
+      minimum: 1000
+      maximum: 15000
+    injection:
+      type: number
+      format: float
+      description: "Injection in percent: the share of the FM deviation the subcarrier takes from the programme. Stations use 10."
+      minimum: 0.5
+      maximum: 30
+    audioBandwidth:
+      type: number
+      format: float
+      description: "Audio bandwidth in Hz. Stations use 5000."
+      minimum: 1000
+      maximum: 10000
+    emphasis:
+      type: number
+      format: float
+      description: "Pre-emphasis time constant in microseconds, 0 for none (default). There is no standard."
+      minimum: 0
+      maximum: 300
+    source:
+      type: integer
+      description: "Source of the audio: 0 the audio input device (default), 1 the test tone, 2 the file."
+      minimum: 0
+      maximum: 2
+    play:
+      type: integer
+      description: "1 when the source plays (default), 0 when it is stopped. A stopped subcarrier stays on air without audio. A stopped file keeps its position."
+      minimum: 0
+      maximum: 1
+    audioDeviceName:
+      type: string
+      description: "Audio input device."
+    audioChannel:
+      type: integer
+      description: "Channel taken from the audio input device or the file: 0 left and right mixed (default), 1 left, 2 right."
+      minimum: 0
+      maximum: 2
+    toneFrequency:
+      type: number
+      format: float
+      description: "Frequency of the test tone in Hz, 1000 by default."
+      minimum: 100
+      maximum: 10000
+    toneLevel:
+      type: number
+      format: float
+      description: "Level of the test tone in dB relative to the rated deviation, -6 by default."
+      minimum: -60
+      maximum: 0
+    fileName:
+      type: string
+      description: "WAV or raw 32-bit float audio file, played in a loop at its own sample rate."
+
+BFMModSCAReport:
+  description: "State of an SCA subcarrier transmitter"
+  properties:
+    transmitting:
+      type: integer
+      description: "1 when the subcarrier is sent: it is enabled and fits the channel sample rate."
+    peak:
+      type: number
+      format: float
+      description: "Highest audio level sent during the last second, in units of the rated deviation."

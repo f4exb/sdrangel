@@ -22,7 +22,9 @@
 #include <QJsonObject>
 
 
+#include "SWGBFMDemodSCAReport.h"
 #include "SWGRDSReport.h"
+#include <QList>
 
 #include "SWGObject.h"
 #include "export.h"
@@ -63,6 +65,9 @@ public:
     SWGRDSReport* getRdsReport();
     void setRdsReport(SWGRDSReport* rds_report);
 
+    QList<SWGBFMDemodSCAReport*>* getScaReport();
+    void setScaReport(QList<SWGBFMDemodSCAReport*>* sca_report);
+
 
     virtual bool isSet() override;
 
@@ -87,6 +92,9 @@ private:
 
     SWGRDSReport* rds_report;
     bool m_rds_report_isSet;
+
+    QList<SWGBFMDemodSCAReport*>* sca_report;
+    bool m_sca_report_isSet;
 
 };
 

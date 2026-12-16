@@ -43,11 +43,46 @@ BFMDemodBaseband::BFMDemodBaseband() :
     DSPEngine::instance()->getAudioDeviceManager()->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue());
     m_sink.applyAudioSampleRate(DSPEngine::instance()->getAudioDeviceManager()->getOutputSampleRate());
     m_channelSampleRate = 0;
+
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++) {
+        m_scaDevice[i] = m_scaNoDevice;
+    }
+}
+
+// The audio FIFO of an SCA receiver is registered with its audio device only while the receiver is on
+void BFMDemodBaseband::applySCAAudio(int i, const BFMDemodSCASettings& settings)
+{
+    AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+    int deviceIndex = settings.m_subcarrier.m_enabled ? audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName) : m_scaNoDevice;
+
+    if (deviceIndex == m_scaDevice[i]) {
+        return;
+    }
+
+    if (m_scaDevice[i] != m_scaNoDevice) {
+        audioDeviceManager->removeAudioSink(m_sink.getSCAAudioFifo(i));
+    }
+
+    m_scaDevice[i] = deviceIndex;
+
+    if (deviceIndex != m_scaNoDevice)
+    {
+        audioDeviceManager->addAudioSink(m_sink.getSCAAudioFifo(i), getInputMessageQueue(), deviceIndex);
+        m_sink.applySCAAudioSampleRate(i, audioDeviceManager->getOutputSampleRate(deviceIndex));
+    }
 }
 
 BFMDemodBaseband::~BFMDemodBaseband()
 {
     DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink.getAudioFifo());
+
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        if (m_scaDevice[i] != m_scaNoDevice) {
+            DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink.getSCAAudioFifo(i));
+        }
+    }
+
     delete m_channelizer;
 }
 
@@ -181,6 +216,19 @@ bool BFMDemodBaseband::handleMessage(const Message& cmd)
             m_sink.applyAudioSampleRate(audioSampleRate);
         }
 
+        for (int i = 0; (i < BFMDemodSettings::m_nbSCA) && (cfg.getAudioType() == DSPConfigureAudio::AudioOutput); i++)
+        {
+            if (m_scaDevice[i] == m_scaNoDevice) {
+                continue;
+            }
+
+            int scaRate = audioDeviceManager->getOutputSampleRate(m_scaDevice[i]);
+
+            if ((scaRate > 0) && (scaRate != m_sink.getSCAAudioSampleRate(i))) {
+                m_sink.applySCAAudioSampleRate(i, scaRate);
+            }
+        }
+
         return true;
     }
     else
@@ -191,10 +239,22 @@ bool BFMDemodBaseband::handleMessage(const Message& cmd)
 
 void BFMDemodBaseband::applySettings(const QStringList& settingsKeys, const BFMDemodSettings& settings, bool force)
 {
+    // The channel rate depends on the RF bandwidth and on the SCA subcarriers that are on
+    BFMDemodSettings next = m_settings;
+
+    if (force) {
+        next = settings;
+    } else {
+        next.applySettings(settingsKeys, settings);
+    }
+
+    const bool channelRateChanged = next.requiredChannelRate() != m_settings.requiredChannelRate();
+
     if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
-     || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
+     || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset))
+     || channelRateChanged || force)
     {
-        m_channelizer->setChannelization(BFMDemodSettings::requiredBW(settings.m_rfBandwidth), settings.m_inputFrequencyOffset);
+        m_channelizer->setChannelization(next.requiredChannelRate(), next.m_inputFrequencyOffset);
         m_sink.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
 
         if (m_channelSampleRate != m_channelizer->getChannelSampleRate())
@@ -220,9 +280,17 @@ void BFMDemodBaseband::applySettings(const QStringList& settingsKeys, const BFMD
 
     m_sink.applySettings(settingsKeys, settings, force);
 
-    // demodulator rate depends on the RF bandwidth
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        if (settingsKeys.contains(BFMDemodSettings::scaKey(i)) || force) {
+            applySCAAudio(i, settings.m_sca[i]); // After the sink, which then learns the device's sample rate
+        }
+    }
+
+    // The demodulator rate depends on the RF bandwidth and the channel rate
     if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
-     || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
+     || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset))
+     || channelRateChanged || force)
     {
         reportDemodSampleRate();
     }

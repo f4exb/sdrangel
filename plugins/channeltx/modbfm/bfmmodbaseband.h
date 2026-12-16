@@ -95,6 +95,8 @@ public:
     int getChannelSampleRate() const;
     void setInputFileReader(AudioFileReader *audioFileReader) { m_source.setInputFileReader(audioFileReader); }
     AudioFifo *getAudioFifo() { return m_source.getAudioFifo(); }
+    bool getSCATransmitting(int i) const { return m_source.getSCATransmitting(i); }
+    double getSCAPeak(int i) const { return m_source.getSCAPeak(i); }
     void setChannel(ChannelAPI *channel);
 
 signals:
@@ -118,6 +120,10 @@ private:
     void processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd);
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const BFMModSettings& settings, bool force = false);
+
+    static constexpr int m_scaNoDevice = -2;   //!< Not registered (-1 is the default device)
+    int m_scaDevice[BFMModSettings::m_nbSCA]; //!< Input device each SCA FIFO is registered with
+    void applySCAAudio(int i, const BFMModSCASettings& settings);
 
 private slots:
     void handleInputMessages();

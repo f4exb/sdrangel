@@ -42,6 +42,8 @@ SWGBFMDemodReport::SWGBFMDemodReport() {
     m_pilot_power_db_isSet = false;
     rds_report = nullptr;
     m_rds_report_isSet = false;
+    sca_report = nullptr;
+    m_sca_report_isSet = false;
 }
 
 SWGBFMDemodReport::~SWGBFMDemodReport() {
@@ -64,6 +66,8 @@ SWGBFMDemodReport::init() {
     m_pilot_power_db_isSet = false;
     rds_report = new SWGRDSReport();
     m_rds_report_isSet = false;
+    sca_report = new QList<SWGBFMDemodSCAReport*>();
+    m_sca_report_isSet = false;
 }
 
 void
@@ -76,6 +80,13 @@ SWGBFMDemodReport::cleanup() {
 
     if(rds_report != nullptr) { 
         delete rds_report;
+    }
+    if(sca_report != nullptr) { 
+        auto arr = sca_report;
+        for(auto o: *arr) { 
+            delete o;
+        }
+        delete sca_report;
     }
 }
 
@@ -104,6 +115,8 @@ SWGBFMDemodReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&rds_report, pJson["rdsReport"], "SWGRDSReport", "SWGRDSReport");
     
+    
+    ::SWGSDRangel::setValue(&sca_report, pJson["scaReport"], "QList", "SWGBFMDemodSCAReport");
 }
 
 QString
@@ -140,6 +153,9 @@ SWGBFMDemodReport::asJsonObject() {
     }
     if((rds_report != nullptr) && (rds_report->isSet())){
         toJsonValue(QString("rdsReport"), rds_report, obj, QString("SWGRDSReport"));
+    }
+    if(sca_report && sca_report->size() > 0){
+        toJsonArray((QList<void*>*)sca_report, obj, "scaReport", "SWGBFMDemodSCAReport");
     }
 
     return obj;
@@ -215,6 +231,16 @@ SWGBFMDemodReport::setRdsReport(SWGRDSReport* rds_report) {
     this->m_rds_report_isSet = true;
 }
 
+QList<SWGBFMDemodSCAReport*>*
+SWGBFMDemodReport::getScaReport() {
+    return sca_report;
+}
+void
+SWGBFMDemodReport::setScaReport(QList<SWGBFMDemodSCAReport*>* sca_report) {
+    this->sca_report = sca_report;
+    this->m_sca_report_isSet = true;
+}
+
 
 bool
 SWGBFMDemodReport::isSet(){
@@ -239,6 +265,9 @@ SWGBFMDemodReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(rds_report && rds_report->isSet()){
+            isObjectUpdated = true; break;
+        }
+        if(sca_report && (sca_report->size() > 0)){
             isObjectUpdated = true; break;
         }
     }while(false);

@@ -32,6 +32,9 @@
 class PluginAPI;
 class DeviceUISet;
 class BasebandSampleSource;
+class ButtonSwitch;
+class BFMModSCADialog;
+class QLabel;
 
 namespace Ui {
     class BFMModGUI;
@@ -75,6 +78,21 @@ private:
     bool m_doApplySettings;
 
     BFMMod* m_bfmMod;
+    ButtonSwitch *m_scaButton[BFMModSettings::m_nbSCA];
+    ButtonSwitch *m_scaMic[BFMModSettings::m_nbSCA];
+    ButtonSwitch *m_scaFile[BFMModSettings::m_nbSCA];
+    ButtonSwitch *m_scaTone[BFMModSettings::m_nbSCA];
+    QLabel *m_scaWhat[BFMModSettings::m_nbSCA]; //!< Shows the source
+    BFMModSCADialog *m_scaDialog; //!< The open options dialog, or null
+    int m_scaDialogIndex;         //!< Transmitter of the open options dialog
+    int m_scaState[BFMModSettings::m_nbSCA]; //!< Switch state shown: -1 not yet shown, 0 off, 1 sent, 2 cannot be sent, 3 device stopped
+    void scaOptions(int i, const QPoint& p);
+    void selectSCAInput(int i, BFMModSCASettings::Source source, bool checked);
+    void scaAudioSelect(int i, const QPoint& p);
+    void scaFileSelect(int i);
+    void displaySCASource(int i);
+    void updateSCAButtons();
+    static QString scaLabel(float frequency);
     MovingAverageUtil<double, double, 20> m_channelPowerDbAvg;
 
     quint32 m_recordLength;

@@ -102,6 +102,11 @@ BFMDemodSettings:
       description: "Enable RDS decoding (1 enabled, 0 disabled)."
       minimum: 0
       maximum: 1
+    sca:
+      description: "Two SCA subcarrier receivers, at 67 kHz and 92 kHz by default. A PATCH may give fewer entries; they set the first receivers."
+      type: array
+      items:
+        $ref: "/doc/swagger/include/BFMDemod.yaml#/BFMDemodSCASettings"
     rgbColor:
       type: integer
       description: "Display color encoded as an RGB integer."
@@ -171,6 +176,76 @@ BFMDemodReport:
     rdsReport:
       $ref: "/doc/swagger/include/BFMDemod.yaml#/RDSReport"
       description: "RDS decoder status and decoded programme information."
+    scaReport:
+      description: "Measurements of the SCA subcarrier receivers, in the order of the settings."
+      type: array
+      items:
+        $ref: "/doc/swagger/include/BFMDemod.yaml#/BFMDemodSCAReport"
+
+BFMDemodSCASettings:
+  description: "Settings of an SCA subcarrier receiver. The subcarrier is a narrow FM channel in the multiplex; its mono audio goes to its own audio device."
+  properties:
+    enabled:
+      type: integer
+      description: "1 to decode the subcarrier, 0 not to (default)."
+      minimum: 0
+      maximum: 1
+    frequency:
+      type: number
+      format: float
+      description: "Subcarrier frequency in Hz. Stations use 67000 and 92000."
+      minimum: 20000
+      maximum: 99000
+    deviation:
+      type: number
+      format: float
+      description: "Rated deviation of the subcarrier in Hz, which gives audio at -6 dBFS. Stations use 6000 at 67 kHz (4000 when they also send RDS) and 5000 at 92 kHz."
+      minimum: 1000
+      maximum: 15000
+    audioBandwidth:
+      type: number
+      format: float
+      description: "Audio bandwidth in Hz. Stations use 5000."
+      minimum: 1000
+      maximum: 10000
+    emphasis:
+      type: number
+      format: float
+      description: "De-emphasis time constant in microseconds, 0 for none (default). There is no standard."
+      minimum: 0
+      maximum: 300
+    audioDeviceName:
+      type: string
+      description: "Audio output device."
+    audioChannel:
+      type: integer
+      description: "Audio channel the subcarrier goes to: 0 both (default), 1 left, 2 right."
+      minimum: 0
+      maximum: 2
+    audioMute:
+      type: integer
+      description: "1 to mute the audio of the subcarrier while it is still decoded and measured, 0 not to (default)."
+      minimum: 0
+      maximum: 1
+
+BFMDemodSCAReport:
+  description: "Measurements of an SCA subcarrier receiver"
+  properties:
+    decoding:
+      type: integer
+      description: "1 when the receiver runs: it is enabled and the subcarrier fits the channel sample rate."
+    injection:
+      type: number
+      format: float
+      description: "Injection of the subcarrier over the last second, in percent of a 75 kHz deviation."
+    frequencyOffset:
+      type: number
+      format: float
+      description: "Frequency error of the subcarrier over the last second, in Hz."
+    deviationRms:
+      type: number
+      format: float
+      description: "RMS deviation of the subcarrier over the last second, in Hz."
 
 RDSReport:
   description: RDS information

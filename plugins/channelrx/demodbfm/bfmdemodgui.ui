@@ -1946,6 +1946,36 @@
     </item>
    </layout>
   </widget>
+  <widget class="QWidget" name="scaContainer" native="true">
+   <property name="geometry">
+    <rect>
+     <x>10</x>
+     <y>460</y>
+     <width>360</width>
+     <height>60</height>
+    </rect>
+   </property>
+   <property name="windowTitle">
+    <string>SCA subcarriers</string>
+   </property>
+   <layout class="QVBoxLayout" name="scaLayout">
+    <property name="spacing">
+     <number>2</number>
+    </property>
+    <property name="leftMargin">
+     <number>2</number>
+    </property>
+    <property name="topMargin">
+     <number>2</number>
+    </property>
+    <property name="rightMargin">
+     <number>2</number>
+    </property>
+    <property name="bottomMargin">
+     <number>2</number>
+    </property>
+   </layout>
+  </widget>
  </widget>
  <customwidgets>
   <customwidget>

@@ -20,6 +20,7 @@
 #define INCLUDE_BFMDEMODSINK_H
 
 #include <vector>
+#include <memory>
 #include <algorithm>
 #include <cmath>
 
@@ -132,6 +133,16 @@ public:
     void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel(label); }
     void applyAudioSampleRate(int sampleRate);
     int getAudioSampleRate() const { return m_audioSampleRate; }
+
+    // SCA subcarrier receivers, each with its own audio FIFO and audio device
+    AudioFifo *getSCAAudioFifo(int i) { return &m_scaFifo[i]; }
+    void setSCAAudioFifoLabel(int i, const QString& label) { m_scaFifo[i].setLabel(label); }
+    void applySCAAudioSampleRate(int i, int sampleRate);
+    int getSCAAudioSampleRate(int i) const { return m_scaAudioRate[i]; }
+    bool getSCADecoding(int i) const { return m_scaRx[i].ready(); }
+    double getSCAInjection(int i) const { return m_scaRx[i].injectionPercent(); }
+    double getSCAOffset(int i) const { return m_scaRx[i].offsetHz(); }
+    double getSCADeviationRms(int i) const { return m_scaRx[i].deviationRmsHz(); }
     //! demodulator (and multiplex spectrum) sample rate
     int getDemodSampleRate() const { return m_channelSampleRate; }
 
@@ -161,6 +172,12 @@ private:
     int m_audioSampleRate;
     AudioFifo m_audioFifo;
     AudioBlockWriter m_audioWriter;
+    FMSubcarrierRx m_scaRx[BFMDemodSettings::m_nbSCA];
+    AudioFifo m_scaFifo[BFMDemodSettings::m_nbSCA];
+    std::vector<std::unique_ptr<AudioBlockWriter>> m_scaWriter;
+    int m_scaAudioRate[BFMDemodSettings::m_nbSCA];
+    bool m_scaOn = false; //!< At least one SCA receiver is running
+    void applySCA(int i); //!< Starts or restarts SCA receiver i from its settings and the sample rates, or stops it
 	SampleVector m_sampleBuffer;
 
 	NCO m_nco;
@@ -175,6 +192,11 @@ private:
 
 	Lowpass<Real> m_lowpass;
 	fftfilt* m_rfFilter;
+	// The SCA receivers need the whole FM signal, which is wider than the RF filter of the programme
+	fftfilt* m_scaRfFilter;
+	PhaseDiscriminators m_scaDiscri;
+	void createSCARFFilter();
+	void processSCA(const Complex& c);
 	static const int filtFftLen = 1024;
 
 	Real m_squelchLevel;

@@ -68,6 +68,8 @@ SWGBFMDemodSettings::SWGBFMDemodSettings() {
     m_show_pilot_isSet = false;
     rds_active = 0;
     m_rds_active_isSet = false;
+    sca = nullptr;
+    m_sca_isSet = false;
     rgb_color = 0;
     m_rgb_color_isSet = false;
     title = nullptr;
@@ -140,6 +142,8 @@ SWGBFMDemodSettings::init() {
     m_show_pilot_isSet = false;
     rds_active = 0;
     m_rds_active_isSet = false;
+    sca = new QList<SWGBFMDemodSCASettings*>();
+    m_sca_isSet = false;
     rgb_color = 0;
     m_rgb_color_isSet = false;
     title = new QString("");
@@ -179,6 +183,22 @@ SWGBFMDemodSettings::cleanup() {
 
 
 
+
+
+
+
+
+
+
+
+
+    if(sca != nullptr) { 
+        auto arr = sca;
+        for(auto o: *arr) { 
+            delete o;
+        }
+        delete sca;
+    }
 
     if(title != nullptr) { 
         delete title;
@@ -233,29 +253,31 @@ SWGBFMDemodSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&audio_stereo, pJson["audioStereo"], "qint32", "");
     
     ::SWGSDRangel::setValue(&lsb_stereo, pJson["lsbStereo"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&stereo_blend, pJson["stereoBlend"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&high_blend, pJson["highBlend"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&soft_mute, pJson["softMute"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&blend_stereo_cnr, pJson["blendStereoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_mono_cnr, pJson["blendMonoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&high_blend_mono_cnr, pJson["highBlendMonoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&soft_mute_cnr, pJson["softMuteCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_attack, pJson["blendAttack"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_release, pJson["blendRelease"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&show_pilot, pJson["showPilot"], "qint32", "");
     
     ::SWGSDRangel::setValue(&rds_active, pJson["rdsActive"], "qint32", "");
     
+    
+    ::SWGSDRangel::setValue(&sca, pJson["sca"], "QList", "SWGBFMDemodSCASettings");
     ::SWGSDRangel::setValue(&rgb_color, pJson["rgbColor"], "qint32", "");
     
     ::SWGSDRangel::setValue(&title, pJson["title"], "QString", "QString");
@@ -355,6 +377,9 @@ SWGBFMDemodSettings::asJsonObject() {
     }
     if(m_rds_active_isSet){
         obj->insert("rdsActive", QJsonValue(rds_active));
+    }
+    if(sca && sca->size() > 0){
+        toJsonArray((QList<void*>*)sca, obj, "sca", "SWGBFMDemodSCASettings");
     }
     if(m_rgb_color_isSet){
         obj->insert("rgbColor", QJsonValue(rgb_color));
@@ -596,6 +621,16 @@ SWGBFMDemodSettings::setRdsActive(qint32 rds_active) {
     this->m_rds_active_isSet = true;
 }
 
+QList<SWGBFMDemodSCASettings*>*
+SWGBFMDemodSettings::getSca() {
+    return sca;
+}
+void
+SWGBFMDemodSettings::setSca(QList<SWGBFMDemodSCASettings*>* sca) {
+    this->sca = sca;
+    this->m_sca_isSet = true;
+}
+
 qint32
 SWGBFMDemodSettings::getRgbColor() {
     return rgb_color;
@@ -779,6 +814,9 @@ SWGBFMDemodSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_rds_active_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(sca && (sca->size() > 0)){
             isObjectUpdated = true; break;
         }
         if(m_rgb_color_isSet){
