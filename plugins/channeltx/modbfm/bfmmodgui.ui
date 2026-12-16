@@ -1080,6 +1080,19 @@
           </item>
          </layout>
         </widget>
+        <widget class="QWidget" name="tabSCA">
+         <attribute name="title">
+          <string>SCA</string>
+         </attribute>
+         <attribute name="toolTip">
+          <string>SCA subcarriers</string>
+         </attribute>
+         <layout class="QVBoxLayout" name="scaLayout">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+         </layout>
+        </widget>
        </widget>
       </item>
      </layout>

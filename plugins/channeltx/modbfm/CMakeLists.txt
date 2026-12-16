@@ -5,7 +5,6 @@ set(modbfm_SOURCES
     bfmmodbaseband.cpp
     bfmmodsource.cpp
     rdsencoder.cpp
-    lookaheadlimiter.cpp
     bfmmodsettings.cpp
     bfmmodwebapiadapter.cpp
     bfmmodplugin.cpp
@@ -16,7 +15,6 @@ set(modbfm_HEADERS
     bfmmodbaseband.h
     bfmmodsource.h
     rdsencoder.h
-    lookaheadlimiter.h
     bfmmodsettings.h
     bfmmodwebapiadapter.h
     bfmmodplugin.h
@@ -30,8 +28,9 @@ if(NOT SERVER_MODE)
     list(APPEND modbfm_SOURCES
         bfmmodgui.cpp
         bfmmodgui.ui
+        bfmmodscadialog.cpp
     )
-    list(APPEND modbfm_HEADERS bfmmodgui.h)
+    list(APPEND modbfm_HEADERS bfmmodgui.h bfmmodscadialog.h)
     set(TARGET_NAME ${PLUGINS_PREFIX}modbfm)
     set(TARGET_LIB "Qt::Widgets")
     set(TARGET_LIB_GUI "sdrgui")

@@ -58,6 +58,8 @@ SWGBFMModSettings::SWGBFMModSettings() {
     m_rds_ps_isSet = false;
     rds_radio_text = nullptr;
     m_rds_radio_text_isSet = false;
+    sca = nullptr;
+    m_sca_isSet = false;
     channel_mute = 0;
     m_channel_mute_isSet = false;
     play_loop = 0;
@@ -134,6 +136,8 @@ SWGBFMModSettings::init() {
     m_rds_ps_isSet = false;
     rds_radio_text = new QString("");
     m_rds_radio_text_isSet = false;
+    sca = new QList<SWGBFMModSCASettings*>();
+    m_sca_isSet = false;
     channel_mute = 0;
     m_channel_mute_isSet = false;
     play_loop = 0;
@@ -194,6 +198,13 @@ SWGBFMModSettings::cleanup() {
     }
     if(rds_radio_text != nullptr) { 
         delete rds_radio_text;
+    }
+    if(sca != nullptr) { 
+        auto arr = sca;
+        for(auto o: *arr) { 
+            delete o;
+        }
+        delete sca;
     }
 
 
@@ -273,6 +284,8 @@ SWGBFMModSettings::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&rds_radio_text, pJson["rdsRadioText"], "QString", "QString");
     
+    
+    ::SWGSDRangel::setValue(&sca, pJson["sca"], "QList", "SWGBFMModSCASettings");
     ::SWGSDRangel::setValue(&channel_mute, pJson["channelMute"], "qint32", "");
     
     ::SWGSDRangel::setValue(&play_loop, pJson["playLoop"], "qint32", "");
@@ -371,6 +384,9 @@ SWGBFMModSettings::asJsonObject() {
     }
     if(rds_radio_text != nullptr && *rds_radio_text != QString("")){
         toJsonValue(QString("rdsRadioText"), rds_radio_text, obj, QString("QString"));
+    }
+    if(sca && sca->size() > 0){
+        toJsonArray((QList<void*>*)sca, obj, "sca", "SWGBFMModSCASettings");
     }
     if(m_channel_mute_isSet){
         obj->insert("channelMute", QJsonValue(channel_mute));
@@ -581,6 +597,16 @@ void
 SWGBFMModSettings::setRdsRadioText(QString* rds_radio_text) {
     this->rds_radio_text = rds_radio_text;
     this->m_rds_radio_text_isSet = true;
+}
+
+QList<SWGBFMModSCASettings*>*
+SWGBFMModSettings::getSca() {
+    return sca;
+}
+void
+SWGBFMModSettings::setSca(QList<SWGBFMModSCASettings*>* sca) {
+    this->sca = sca;
+    this->m_sca_isSet = true;
 }
 
 qint32
@@ -821,6 +847,9 @@ SWGBFMModSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(rds_radio_text && *rds_radio_text != QString("")){
+            isObjectUpdated = true; break;
+        }
+        if(sca && (sca->size() > 0)){
             isObjectUpdated = true; break;
         }
         if(m_channel_mute_isSet){

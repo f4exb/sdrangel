@@ -24,11 +24,59 @@
 
 #include "dsp/cwkeyersettings.h"
 #include "dsp/dsptypes.h"
+#include "dsp/fmsubcarrier.h"
 
 class Serializable;
 
+//! Settings of one SCA subcarrier transmitter and of the source of its mono audio
+struct BFMModSCASettings
+{
+    enum Source
+    {
+        SourceAudioDevice,
+        SourceTone,
+        SourceFile
+    };
+
+    enum AudioChannel
+    {
+        ChannelMono,  //!< Left and right mixed
+        ChannelLeft,
+        ChannelRight
+    };
+
+    FMSubcarrierSettings m_subcarrier;
+    Source m_source;
+    bool m_play;               //!< The source plays; when stopped the subcarrier carries silence
+    QString m_audioDeviceName; //!< Audio input device
+    AudioChannel m_audioChannel; //!< Channel taken from the audio device or the file
+    float m_toneFrequency;     //!< Test tone frequency (Hz)
+    float m_toneLevel;         //!< Level of the test tone (dB relative to the rated deviation)
+    QString m_fileName;        //!< WAV or raw float audio file, played in a loop
+
+    BFMModSCASettings() :
+        m_source(SourceAudioDevice),
+        m_play(true),
+        m_audioChannel(ChannelMono),
+        m_toneFrequency(1000.0f),
+        m_toneLevel(-6.0f)
+    {}
+    void resetToDefaults(float frequency);
+    //! Brings every value into its allowed range
+    void bound();
+    QByteArray serialize() const;
+    bool deserialize(const QByteArray& data, float defaultFrequency);
+};
+
 struct BFMModSettings
 {
+    static constexpr int m_nbSCA = 2; //!< Number of SCA subcarrier transmitters
+    BFMModSCASettings m_sca[m_nbSCA];
+    //! Settings key of SCA transmitter i: "sca1" or "sca2"
+    static QString scaKey(int i) { return QString("sca%1").arg(i + 1); }
+    //! Default frequency of SCA transmitter i: 67 kHz or 92 kHz
+    static float scaDefaultFrequency(int i);
+
     typedef enum
     {
         BFMModInputNone,

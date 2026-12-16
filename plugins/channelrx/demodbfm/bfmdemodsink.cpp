@@ -257,6 +257,7 @@ BFMDemodSink::BFMDemodSink() :
     m_m1Arg = 0;
 
     m_rfFilter = new fftfilt(-50000.0 / 384000.0, 50000.0 / 384000.0, filtFftLen);
+    m_scaRfFilter = new fftfilt(-150000.0 / 384000.0, 150000.0 / 384000.0, filtFftLen);
 
 	m_deemphasisFilterX.configure(m_settings.getDeEmphasisTimeConstant() * m_channelSampleRate);
 	m_deemphasisFilterY.configure(m_settings.getDeEmphasisTimeConstant() * m_channelSampleRate);
@@ -264,6 +265,12 @@ BFMDemodSink::BFMDemodSink() :
 
     m_demodBuffer.resize(1<<13);
     m_demodBufferFill = 0;
+
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        m_scaWriter.push_back(std::make_unique<AudioBlockWriter>(&m_scaFifo[i], 1.0));
+        m_scaAudioRate[i] = 48000;
+    }
 
 	initBlend();
 	applySettings(QStringList(), m_settings, true);
@@ -273,6 +280,7 @@ BFMDemodSink::BFMDemodSink() :
 BFMDemodSink::~BFMDemodSink()
 {
     delete m_rfFilter;
+    delete m_scaRfFilter;
 }
 
 void BFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end)
@@ -289,6 +297,10 @@ void BFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
 	{
 		Complex c(it->real() / SDR_RX_SCALEF, it->imag() / SDR_RX_SCALEF);
 		c *= m_nco.nextIQ();
+
+		if (m_scaOn) {
+			processSCA(c); // Before the decimation: the FM signal with subcarriers is wider than the programme
+		}
 
 		if ((m_decimator.getDecim() > 1) && !m_decimator.decimate(c, c)) {
 			continue; // half-band decimation to the demodulator's rate
@@ -333,6 +345,7 @@ void BFMDemodSink::feed(const SampleVector::const_iterator& begin, const SampleV
 			if (!m_settings.m_showPilot) {
 				m_sampleBuffer.push_back(Sample(demod * SDR_RX_SCALEF, 0.0));
 			}
+
 
 			// RDS also uses the pilot PLL's third harmonic. Keep the reference
 			// running when mono audio is selected so RDS is independent of the
@@ -507,6 +520,98 @@ void BFMDemodSink::applyAudioSampleRate(int sampleRate)
     }
 }
 
+// RF filter of the SCA path at the channel rate, as wide as the FM signal with the subcarriers that are on
+void BFMDemodSink::createSCARFFilter()
+{
+    if (m_inputSampleRate <= 0) {
+        return;
+    }
+
+    int halfBandwidth = m_settings.scaRFHalfBandwidth();
+    halfBandwidth = halfBandwidth > 0 ? halfBandwidth : 150000; // Not used while no subcarrier is on
+    double cut = std::min((double) halfBandwidth, 0.48 * m_inputSampleRate) / m_inputSampleRate;
+    m_scaRfFilter->create_filter(-cut, cut);
+    m_scaDiscri.setFMScaling(m_inputSampleRate / m_fmExcursion);
+}
+
+// Demodulates the FM signal for the SCA receivers on its own RF filter and discriminator. The channel squelch
+// does not apply.
+void BFMDemodSink::processSCA(const Complex& c)
+{
+    fftfilt::cmplx *rf;
+    int n = m_scaRfFilter->runFilt(c, &rf);
+
+    for (int j = 0; j < n; j++)
+    {
+        Real mpx = m_scaDiscri.phaseDiscriminator(rf[j]) * 5.0f; // Multiplex scaled so that 1.0 is 75 kHz
+
+        for (int k = 0; k < BFMDemodSettings::m_nbSCA; k++)
+        {
+            Real scaAudio;
+
+            if (m_scaRx[k].ready() && m_scaRx[k].process(mpx, &scaAudio))
+            {
+                // Muted audio is written as silence, so the audio device keeps its timing
+                qint16 s = m_settings.m_sca[k].m_audioMute ? 0 : (qint16) std::clamp(scaAudio * 32768.0f, -32768.0f, 32767.0f);
+
+                switch (m_settings.m_sca[k].m_audioChannel)
+                {
+                case BFMDemodSCASettings::ChannelLeft:
+                    m_scaWriter[k]->push(AudioSample{s, 0});
+                    break;
+                case BFMDemodSCASettings::ChannelRight:
+                    m_scaWriter[k]->push(AudioSample{0, s});
+                    break;
+                default:
+                    m_scaWriter[k]->push(AudioSample{s, s});
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void BFMDemodSink::applySCA(int i)
+{
+    const FMSubcarrierSettings& s = m_settings.m_sca[i].m_subcarrier;
+
+    if (s.m_enabled)
+    {
+        // The receiver runs only when the RF filter passes the FM signal with this subcarrier (Carson's rule)
+        const bool fits = 75000.0 + s.extent() <= 0.48 * m_inputSampleRate;
+
+        if (!fits || !m_scaRx[i].init(m_inputSampleRate, m_scaAudioRate[i], s))
+        {
+            m_scaRx[i].stop();
+            qWarning("BFMDemodSink::applySCA: SCA %d at %.0f Hz does not fit the channel rate %d or the audio rate %d",
+                i + 1, s.m_frequency, m_inputSampleRate, m_scaAudioRate[i]);
+        }
+    }
+    else
+    {
+        m_scaRx[i].stop();
+        m_scaWriter[i]->discard();
+        m_scaFifo[i].clear(); // Audio from before is not played when the receiver is switched on again
+    }
+
+    m_scaOn = false;
+
+    for (int k = 0; k < BFMDemodSettings::m_nbSCA; k++) {
+        m_scaOn = m_scaOn || m_scaRx[k].ready();
+    }
+}
+
+void BFMDemodSink::applySCAAudioSampleRate(int i, int sampleRate)
+{
+    if ((sampleRate <= 0) || (sampleRate == m_scaAudioRate[i])) {
+        return;
+    }
+
+    m_scaWriter[i]->setSampleRate(sampleRate);
+    m_scaAudioRate[i] = sampleRate;
+    applySCA(i);
+}
+
 void BFMDemodSink::applyChannelSettings(int channelSampleRate, int channelFrequencyOffset, bool force)
 {
     qDebug() << "BFMDemodSink::applyChannelSettings:"
@@ -527,6 +632,7 @@ void BFMDemodSink::applyChannelSettings(int channelSampleRate, int channelFreque
     }
 
     int demodSampleRate = channelSampleRate >> log2Decim;
+    const bool inputRateChanged = channelSampleRate != m_inputSampleRate;
     m_inputSampleRate = channelSampleRate;
 
     if ((1u << log2Decim) != m_decimator.getDecim()) {
@@ -563,6 +669,15 @@ void BFMDemodSink::applyChannelSettings(int channelSampleRate, int channelFreque
 
     m_channelSampleRate = channelSampleRate;
     m_channelFrequencyOffset = channelFrequencyOffset;
+
+    if (inputRateChanged || force) // The SCA receivers run at the channel rate
+    {
+        createSCARFFilter();
+
+        for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++) {
+            applySCA(i);
+        }
+    }
 }
 
 void BFMDemodSink::applySettings(const QStringList& settingsKeys, const BFMDemodSettings& settings, bool force)
@@ -609,6 +724,12 @@ void BFMDemodSink::applySettings(const QStringList& settingsKeys, const BFMDemod
     }
 
     bool rfBandwidthChanged = settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth);
+    int scaRFHalfBandwidth = m_settings.scaRFHalfBandwidth();
+    FMSubcarrierSettings oldSCA[BFMDemodSettings::m_nbSCA];
+
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++) {
+        oldSCA[i] = m_settings.m_sca[i].m_subcarrier;
+    }
 
     if (force) {
         m_settings = settings;
@@ -618,5 +739,24 @@ void BFMDemodSink::applySettings(const QStringList& settingsKeys, const BFMDemod
 
     if (rfBandwidthChanged || force) { // the decimation follows the RF bandwidth
         applyChannelSettings(m_inputSampleRate, m_channelFrequencyOffset, true);
+    }
+    else
+    {
+        if (scaRFHalfBandwidth != m_settings.scaRFHalfBandwidth()) {
+            createSCARFFilter();
+        }
+
+        // A receiver restarts only when what it decodes changes, not for its audio device, channel or mute
+        for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+        {
+            const FMSubcarrierSettings& o = oldSCA[i];
+            const FMSubcarrierSettings& n = m_settings.m_sca[i].m_subcarrier;
+            bool changed = (o.m_enabled != n.m_enabled) || (o.m_frequency != n.m_frequency) || (o.m_deviation != n.m_deviation)
+                || (o.m_audioBandwidth != n.m_audioBandwidth) || (o.m_emphasis != n.m_emphasis);
+
+            if (settingsKeys.contains(BFMDemodSettings::scaKey(i)) && changed) {
+                applySCA(i);
+            }
+        }
     }
 }

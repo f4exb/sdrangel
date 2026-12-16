@@ -35,7 +35,10 @@ class RDSParser;
 class SpectrumVis;
 class BFMDemod;
 class BFMDemodBlendDialog;
+class BFMDemodSCADialog;
 class BasebandSampleSink;
+class ButtonSwitch;
+class QLabel;
 
 namespace Ui {
 	class BFMDemodGUI;
@@ -87,6 +90,16 @@ private:
 
 	BFMDemod* m_bfmDemod;
 	BFMDemodBlendDialog* m_blendDialog; //!< while open
+	ButtonSwitch *m_scaButton[BFMDemodSettings::m_nbSCA];
+	ButtonSwitch *m_scaMute[BFMDemodSettings::m_nbSCA];
+	QLabel *m_scaInjection[BFMDemodSettings::m_nbSCA];
+	BFMDemodSCADialog *m_scaDialog; //!< The open options dialog, or null
+	int m_scaDialogIndex;           //!< Receiver of the open options dialog
+	int m_scaState[BFMDemodSettings::m_nbSCA]; //!< Switch state shown: -1 not yet shown, else the index used in updateSCAButtons
+	void scaOptions(int i, const QPoint& p);
+	void scaAudioSelect(int i, const QPoint& p);
+	void updateSCAButtons();
+	static QString scaLabel(float frequency);
 	int m_rate;
 	std::vector<unsigned int> m_g14ComboIndex;
 	MessageQueue m_inputMessageQueue;

@@ -22,9 +22,11 @@
 #include <QJsonObject>
 
 
+#include "SWGBFMDemodSCASettings.h"
 #include "SWGChannelMarker.h"
 #include "SWGGLSpectrum.h"
 #include "SWGRollupState.h"
+#include <QList>
 #include <QString>
 
 #include "SWGObject.h"
@@ -104,6 +106,9 @@ public:
 
     qint32 getRdsActive();
     void setRdsActive(qint32 rds_active);
+
+    QList<SWGBFMDemodSCASettings*>* getSca();
+    void setSca(QList<SWGBFMDemodSCASettings*>* sca);
 
     qint32 getRgbColor();
     void setRgbColor(qint32 rgb_color);
@@ -204,6 +209,9 @@ private:
 
     qint32 rds_active;
     bool m_rds_active_isSet;
+
+    QList<SWGBFMDemodSCASettings*>* sca;
+    bool m_sca_isSet;
 
     qint32 rgb_color;
     bool m_rgb_color_isSet;

@@ -15,6 +15,7 @@ The main three areas are:
   - **A**: radio settings
   - **B**: spectrum of FM demodulated signal. Please note that the annotations are custom and not generally available. Controls are similar to other spectrum displays including the main spectrum display.
   - **C**: RDS data. RDS decoding requires a transmitted 19 kHz pilot, but the audio output can remain in mono mode (A.3)
+  - **D**: SCA subcarriers, in a section that can be rolled up
 
 <h2>A: Radio settings</h2>
 
@@ -254,3 +255,31 @@ Station alternate frequencies list.
 <h3>C.28: Traffic Message Channel</h3>
 
 The "TMC" indicator lights up if a TMC message is received. Next is the location and content of the event reported in the message.
+
+<h2>D: SCA subcarriers</h2>
+
+SCA subcarriers are narrow FM channels in the multiplex, above the stereo and RDS bands. Some stations use them for a second programme, such as a reading service or background music. This section decodes two of them, one per row. It can be rolled up when it is not used.
+
+<h3>D.1: Subcarrier switch</h3>
+
+Shows the subcarrier frequency, 67k and 92k by default, and switches its receiver on or off. Receivers are off by default. While the channel runs, the switch is green when the receiver decodes and red when it cannot run because the device sample rate or the audio output sample rate is too low. The device sample rate must pass the FM signal with the subcarrier: about 370 kS/s for 92 kHz and 320 kS/s for 67 kHz. While the channel is stopped, it looks like the other buttons.
+
+The receivers take the FM signal before the filter of the main programme, so a narrow RF bandwidth does not cut the subcarriers. The FM signal with a subcarrier is wider than with the programme alone: by Carson's rule about 177 kHz on each side with 92 kHz at 5 kHz deviation, and 153 kHz with 67 kHz at 6 kHz. While a subcarrier is decoded, the channel sample rate is raised to fit it.
+
+<h3>D.2: Audio mute and output device</h3>
+
+Left click mutes or unmutes the subcarrier audio. Right click chooses the audio output device.
+
+<h3>D.3: Injection</h3>
+
+Share of the 75 kHz deviation taken by the subcarrier over the last second. Stations use about 10 %. Near 0 % means that no subcarrier is sent at this frequency.
+
+<h3>D.4: Options</h3>
+
+Opens the options of the subcarrier. The top line shows its measurements over the last second: the injection, the frequency error and the deviation.
+
+  - **Frequency**: stations use 67 kHz and 92 kHz. The range is 20 kHz to 99 kHz.
+  - **Deviation**: the rated deviation of the subcarrier, which gives audio at -6 dBFS. Stations use 6 kHz at 67 kHz (4 kHz when they also send RDS) and 5 kHz at 92 kHz.
+  - **Audio bandwidth**: stations use 5 kHz.
+  - **De-emphasis**: none by default. There is no standard; stations use none up to about 150 us.
+  - **Audio channel**: the subcarrier is mono and plays on both channels of the audio device or on the left or right one only. Two subcarriers can share one device, one on each channel.

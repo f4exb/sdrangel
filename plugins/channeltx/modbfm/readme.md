@@ -28,7 +28,7 @@ Toggles the channel's RF output on or off. Muting suppresses the complete signal
 
 <h3>4: RF bandwidth (RFBW)</h3>
 
-Sets the bandwidth of the channel filter applied after FM modulation. Available values are 150, 180, 200, 220, 240, 256, 280 and 300 kHz. The default is 256 kHz. Narrower settings can truncate the FM sidebands and reduce stereo separation, particularly with stereo and RDS enabled. The device sample rate must be at least the RF bandwidth; when it is lower, a warning is shown in the status bar at the bottom of the channel window.
+Sets the bandwidth of the channel filter applied after FM modulation. Available values are 150, 180, 200, 220, 240, 256, 280, 300 and 360 kHz. The default is 256 kHz. Narrower settings can truncate the FM sidebands and reduce stereo separation, particularly with stereo and RDS enabled. SCA subcarriers need more: by Carson's rule 354 kHz with a subcarrier at 92 kHz and 306 kHz at 67 kHz, so 360 kHz. The device sample rate must be at least the RF bandwidth; when it is lower, a warning is shown in the status bar at the bottom of the channel window.
 
 <h3>5: Frequency deviation (Dev)</h3>
 
@@ -226,3 +226,39 @@ The default is `SDRangel`. Press Enter or leave the field to apply the change.
 Sets a message of up to 64 characters, such as programme information or a track title. 
 The default is `SDRangel Broadcast FM`. Press Enter or leave the field to apply the change. 
 Receivers may take several RDS groups to display the complete message.
+
+<h2>SCA tab</h2>
+
+SCA subcarriers are narrow FM channels in the multiplex, above the stereo and RDS bands, each with its own mono audio. Some stations use them for a second programme, such as a reading service or background music. This tab sends two of them, one per row.
+
+<h3>44: Subcarrier switch</h3>
+
+Shows the subcarrier frequency, 67k and 92k by default, and switches its transmitter on or off. Transmitters are off by default. While the device runs, the switch is green while the subcarrier is sent and red when it cannot be sent because the RF bandwidth (4) or the sample rate of the audio input or the file is too low. While the device is stopped, it looks like the other buttons.
+
+<h3>45: Audio input</h3>
+
+Sends the audio of an input device. Right click chooses the device. The channel of the device is set in the options (48).
+
+<h3>46: Audio file play/pause</h3>
+
+Plays a WAV or raw file in a loop. Right click chooses the file. Pausing keeps the position in the file. The channel of the file is set in the options (48).
+
+<h3>47: Test tone</h3>
+
+Sends a test tone. Its frequency and level are set in the options (48).
+
+One source plays at a time, as with the source buttons of the programme. Switching the playing source off leaves the subcarrier on air without audio. The text after the buttons shows the source: the device or the file with its channel, or the tone frequency and level.
+
+<h3>48: Options</h3>
+
+Opens the options of the subcarrier:
+
+  - **Frequency**: stations use 67 kHz and 92 kHz. The range is 20 kHz to 99 kHz.
+  - **Deviation**: the rated deviation of the subcarrier, reached by a full scale audio input. Stations use 6 kHz at 67 kHz (4 kHz when they also send RDS, because a wider subcarrier overlaps RDS) and 5 kHz at 92 kHz.
+  - **Injection**: the share of the FM deviation the subcarrier takes from the programme while it is sent. Stations use 10 %.
+  - **Audio bandwidth**: stations use 5 kHz.
+  - **Pre-emphasis**: none by default. There is no standard.
+  - **Audio channel**: the left and right channels of the device or the file mixed, or the left or right one only. Two subcarriers can share one stereo device or file, one channel each.
+  - **Tone** and **Tone level**: frequency and level of the test tone. 0 dB gives the rated deviation.
+
+A look-ahead limiter keeps the audio at or below the rated deviation without clipping. The options warn when the RF bandwidth (4) is below what Carson's rule gives for the subcarriers that are on, because the FM signal with subcarriers is wider and would be cut. They also warn when the subcarrier overlaps RDS while RDS is on, and when it breaks 47 CFR 73.319: below 53 kHz with stereo, above 99 kHz, or injections adding up to more than 20 % with stereo, 30 % in mono, or 10 % above 75 kHz. Changing the injection or the tone, or switching between the audio input and the tone, keeps the subcarrier on air. Changing its frequency, deviation, audio bandwidth or pre-emphasis, choosing a file, or switching to or from the file restarts it with a short gap.

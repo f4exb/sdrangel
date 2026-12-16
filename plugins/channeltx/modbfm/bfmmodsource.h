@@ -20,6 +20,9 @@
 #ifndef INCLUDE_BFMMODSOURCE_H
 #define INCLUDE_BFMMODSOURCE_H
 
+#include <memory>
+#include <vector>
+
 #include <QObject>
 #include <QVector>
 
@@ -33,10 +36,11 @@
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
 #include "audio/audioinputreader.h"
+#include "audio/audiofilereader.h"
 
 #include "bfmmodsettings.h"
 #include "rdsencoder.h"
-#include "lookaheadlimiter.h"
+#include "dsp/lookaheadlimiter.h"
 
 class ChannelAPI;
 class AudioFileReader;
@@ -72,7 +76,28 @@ public:
     void applySettings(const QStringList& settingsKeys, const BFMModSettings& settings, bool force = false);
     void applyChannelSettings(int channelSampleRate, int channelFrequencyOffset, bool force = false);
 
+    // SCA subcarrier transmitters, each with its own audio input FIFO and input device
+    AudioFifo *getSCAAudioFifo(int i) { return &m_scaFifo[i]; }
+    void applySCAAudioSampleRate(int i, int sampleRate);
+    int getSCAAudioSampleRate(int i) const { return m_scaAudioRate[i]; }
+    bool getSCATransmitting(int i) const { return m_scaTx[i].ready(); }
+    double getSCAPeak(int i) const { return m_scaTx[i].peak(); }
+
 private:
+    FMSubcarrierTx m_scaTx[BFMModSettings::m_nbSCA];
+    AudioFifo m_scaFifo[BFMModSettings::m_nbSCA];
+    std::vector<std::unique_ptr<AudioInputReader>> m_scaReader;
+    int m_scaAudioRate[BFMModSettings::m_nbSCA];
+    double m_scaTonePhase[BFMModSettings::m_nbSCA];
+    double m_scaToneGain[BFMModSettings::m_nbSCA];
+    Real m_scaInjection = 0.0f; //!< Share of the multiplex taken by the subcarriers being sent (1.0 = the FM deviation)
+    void applySCA(int i); //!< Starts or restarts SCA transmitter i from its settings and the sample rates, or stops it
+    void updateSCAInjection();
+    Real scaMultiplex(); //!< Next multiplex sample of all subcarriers being sent (1.0 = the FM deviation)
+    Real scaAudio(int i);
+    AudioFileReader m_scaFile[BFMModSettings::m_nbSCA];
+    void openSCAFile(int i);
+
     int m_channelSampleRate;
     int m_channelFrequencyOffset;
     BFMModSettings m_settings;

@@ -16,12 +16,13 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#ifndef PLUGINS_CHANNELTX_MODBFM_LOOKAHEADLIMITER_H_
-#define PLUGINS_CHANNELTX_MODBFM_LOOKAHEADLIMITER_H_
+#ifndef SDRBASE_DSP_LOOKAHEADLIMITER_H_
+#define SDRBASE_DSP_LOOKAHEADLIMITER_H_
 
 #include <vector>
 
 #include "dsp/dsptypes.h"
+#include "export.h"
 
 /** Stereo-linked look-ahead peak limiter. The left channel is the real part
  * and the right channel the imaginary part. Neither output channel exceeds 1.
@@ -32,7 +33,7 @@
  * energy outside the bandwidth of the input. Input that never exceeds 1 is
  * passed through unchanged, apart from the delay.
  */
-class LookaheadLimiter
+class SDRBASE_API LookaheadLimiter
 {
 public:
     LookaheadLimiter();
@@ -64,4 +65,4 @@ private:
     float m_gain;
 };
 
-#endif // PLUGINS_CHANNELTX_MODBFM_LOOKAHEADLIMITER_H_
+#endif // SDRBASE_DSP_LOOKAHEADLIMITER_H_

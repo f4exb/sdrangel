@@ -22,6 +22,9 @@
 #include <QColor>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QToolButton>
 #include <QTime>
 #include <QDebug>
 
@@ -39,8 +42,10 @@
 #include "maincore.h"
 #include "util/rds.h"
 
+#include "gui/buttonswitch.h"
 #include "ui_bfmmodgui.h"
 #include "bfmmodgui.h"
+#include "bfmmodscadialog.h"
 
 BFMModGUI* BFMModGUI::create(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, BasebandSampleSource *channelTx)
 {
@@ -100,6 +105,11 @@ bool BFMModGUI::handleMessage(const Message& message)
         blockApplySettings(true);
         m_channelMarker.updateSettings(static_cast<const ChannelMarker*>(m_settings.m_channelMarker));
         displaySettings();
+
+        if (m_scaDialog) {
+            m_scaDialog->reload();
+        }
+
         blockApplySettings(false);
         return true;
     }
@@ -502,6 +512,65 @@ BFMModGUI::BFMModGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, BasebandSam
     CRightClickEnabler *feedbackRightClickEnabler = new CRightClickEnabler(ui->feedbackEnable);
     connect(feedbackRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(audioFeedbackSelect(const QPoint &)));
 
+    // SCA tab: one row per transmitter with its switch, its source buttons, the source and its options
+    m_scaDialog = nullptr;
+    m_scaDialogIndex = -1;
+
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        QHBoxLayout *row = new QHBoxLayout();
+        row->setSpacing(3);
+        m_scaButton[i] = new ButtonSwitch(ui->tabSCA);
+        m_scaButton[i]->setMinimumWidth(44);
+        m_scaState[i] = -1;
+        connect(m_scaButton[i], &ButtonSwitch::toggled, this, [this, i](bool checked) {
+            m_settings.m_sca[i].m_subcarrier.m_enabled = checked;
+            m_scaState[i] = -1;
+            applySettings(QStringList({BFMModSettings::scaKey(i)}));
+        });
+        row->addWidget(m_scaButton[i]);
+
+        // The source buttons work as the main input buttons: one source plays at a time, none for silence
+        m_scaMic[i] = new ButtonSwitch(ui->tabSCA);
+        m_scaMic[i]->setIcon(QIcon(":/microphone.png"));
+        m_scaMic[i]->setToolTip("Audio input. Right click to choose the audio input device.");
+        connect(m_scaMic[i], &ButtonSwitch::toggled, this, [this, i](bool checked) { selectSCAInput(i, BFMModSCASettings::SourceAudioDevice, checked); });
+        CRightClickEnabler *micRightClickEnabler = new CRightClickEnabler(m_scaMic[i]);
+        connect(micRightClickEnabler, &CRightClickEnabler::rightClick, this, [this, i](const QPoint& p) { scaAudioSelect(i, p); });
+        row->addWidget(m_scaMic[i]);
+
+        m_scaFile[i] = new ButtonSwitch(ui->tabSCA);
+        QIcon play;
+        play.addFile(":/play.png", QSize(), QIcon::Normal, QIcon::Off);
+        play.addFile(":/pause.png", QSize(), QIcon::Normal, QIcon::On);
+        m_scaFile[i]->setIcon(play);
+        m_scaFile[i]->setToolTip("File play/pause, in a loop. Right click to choose the file.");
+        connect(m_scaFile[i], &ButtonSwitch::toggled, this, [this, i](bool checked) { selectSCAInput(i, BFMModSCASettings::SourceFile, checked); });
+        CRightClickEnabler *fileRightClickEnabler = new CRightClickEnabler(m_scaFile[i]);
+        connect(fileRightClickEnabler, &CRightClickEnabler::rightClick, this, [this, i](const QPoint&) { scaFileSelect(i); });
+        row->addWidget(m_scaFile[i]);
+
+        m_scaTone[i] = new ButtonSwitch(ui->tabSCA);
+        m_scaTone[i]->setIcon(QIcon(":/carrier.png"));
+        m_scaTone[i]->setToolTip("Test tone. Its frequency and level are set in the options.");
+        connect(m_scaTone[i], &ButtonSwitch::toggled, this, [this, i](bool checked) { selectSCAInput(i, BFMModSCASettings::SourceTone, checked); });
+        row->addWidget(m_scaTone[i]);
+
+        m_scaWhat[i] = new QLabel(ui->tabSCA);
+        m_scaWhat[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_scaWhat[i]->setToolTip("Source of the subcarrier");
+        row->addWidget(m_scaWhat[i], 1);
+
+        QToolButton *options = new QToolButton(ui->tabSCA);
+        options->setIcon(QIcon(":/gear.png"));
+        options->setToolTip("Subcarrier frequency, deviation, injection, audio bandwidth, pre-emphasis, audio channel and test tone");
+        connect(options, &QToolButton::clicked, this, [this, i, options]() { scaOptions(i, options->mapToGlobal(QPoint(0, options->height()))); });
+        row->addWidget(options);
+        ui->scaLayout->addLayout(row);
+    }
+
+    ui->scaLayout->addStretch(1);
+
     ui->deltaFrequencyLabel->setText(QString("%1f").arg(QChar(0x94, 0x03)));
     ui->deltaFrequency->setColorMapper(ColorMapper(ColorMapper::GrayGold));
     ui->deltaFrequency->setValueRange(false, 8, -99999999, 99999999);
@@ -592,6 +661,15 @@ void BFMModGUI::displaySettings()
     ui->rdsPS->setText(m_settings.m_rdsPS);
     ui->rdsRadioText->setText(m_settings.m_rdsRadioText);
 
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        const BFMModSCASettings& sca = m_settings.m_sca[i];
+        m_scaButton[i]->setChecked(sca.m_subcarrier.m_enabled);
+        m_scaButton[i]->setText(scaLabel(sca.m_subcarrier.m_frequency));
+        displaySCASource(i);
+        m_scaState[i] = -1; // The next tick sets the colour and tooltip
+    }
+
     ui->toneFrequencyText->setText(QString("%1k").arg(m_settings.m_toneFrequency / 1000.0, 0, 'f', 2));
     ui->toneFrequency->setValue(m_settings.m_toneFrequency / 10.0);
 
@@ -621,6 +699,157 @@ void BFMModGUI::enterEvent(EnterEventType* event)
 {
 	m_channelMarker.setHighlighted(true);
     ChannelGUI::enterEvent(event);
+}
+
+void BFMModGUI::scaOptions(int i, const QPoint& p)
+{
+    BFMModSCADialog dialog(m_settings, i, this);
+    connect(&dialog, &BFMModSCADialog::settingsChanged, this, [this, i](const QStringList& keys) {
+        m_scaButton[i]->setText(scaLabel(m_settings.m_sca[i].m_subcarrier.m_frequency));
+        m_scaState[i] = -1;
+        displaySCASource(i);
+        applySettings(keys);
+    });
+    dialog.move(p);
+    new DialogPositioner(&dialog, false);
+    m_scaDialog = &dialog;
+    m_scaDialogIndex = i;
+    updateSCAButtons();
+    dialog.exec();
+    m_scaDialog = nullptr;
+    m_scaDialogIndex = -1;
+}
+
+// One source plays at a time; switching the playing source off leaves the subcarrier without audio
+void BFMModGUI::selectSCAInput(int i, BFMModSCASettings::Source source, bool checked)
+{
+    BFMModSCASettings& sca = m_settings.m_sca[i];
+
+    if (checked)
+    {
+        sca.m_source = source;
+        sca.m_play = true;
+    }
+    else if (sca.m_source == source)
+    {
+        sca.m_play = false;
+    }
+
+    displaySCASource(i);
+    applySettings(QStringList({BFMModSettings::scaKey(i)}));
+}
+
+// The source buttons and the text of the source of SCA transmitter i
+void BFMModGUI::displaySCASource(int i)
+{
+    const BFMModSCASettings& sca = m_settings.m_sca[i];
+    const std::pair<ButtonSwitch*, BFMModSCASettings::Source> buttons[] = {
+        {m_scaMic[i], BFMModSCASettings::SourceAudioDevice},
+        {m_scaFile[i], BFMModSCASettings::SourceFile},
+        {m_scaTone[i], BFMModSCASettings::SourceTone}
+    };
+
+    for (const auto& button : buttons)
+    {
+        button.first->blockSignals(true);
+        button.first->setChecked(sca.m_play && (sca.m_source == button.second));
+        button.first->blockSignals(false);
+    }
+
+    const char *channels[3] = {"mono", "left", "right"};
+    QString text;
+
+    switch (sca.m_source)
+    {
+    case BFMModSCASettings::SourceTone:
+        text = QString("%1 Hz, %2 dB").arg(sca.m_toneFrequency, 0, 'f', 0).arg(sca.m_toneLevel, 0, 'f', 1);
+        break;
+    case BFMModSCASettings::SourceFile:
+        text = sca.m_fileName.isEmpty() ? QString("No file") : QString("%1, %2").arg(QFileInfo(sca.m_fileName).fileName()).arg(channels[sca.m_audioChannel]);
+        break;
+    default:
+        text = QString("%1, %2").arg(sca.m_audioDeviceName).arg(channels[sca.m_audioChannel]);
+        break;
+    }
+
+    m_scaWhat[i]->setText(text);
+}
+
+void BFMModGUI::scaAudioSelect(int i, const QPoint& p)
+{
+    BFMModSCASettings& sca = m_settings.m_sca[i];
+    AudioSelectDialog audioSelect(DSPEngine::instance()->getAudioDeviceManager(), sca.m_audioDeviceName, true); // true for input
+    audioSelect.move(p);
+    new DialogPositioner(&audioSelect, false);
+    audioSelect.exec();
+
+    if (audioSelect.m_selected)
+    {
+        sca.m_audioDeviceName = audioSelect.m_audioDeviceName;
+        displaySCASource(i);
+        applySettings(QStringList({BFMModSettings::scaKey(i)}));
+    }
+}
+
+void BFMModGUI::scaFileSelect(int i)
+{
+    BFMModSCASettings& sca = m_settings.m_sca[i];
+    const QString directory = sca.m_fileName.isEmpty() ? QString(".") : QFileInfo(sca.m_fileName).absolutePath();
+    QString fileName = QFileDialog::getOpenFileName(this, tr("Open audio file"), directory,
+        tr("Audio files (*.wav *.raw)"), 0, QFileDialog::DontUseNativeDialog);
+
+    if (!fileName.isEmpty())
+    {
+        sca.m_fileName = fileName;
+        displaySCASource(i);
+        applySettings(QStringList({BFMModSettings::scaKey(i)}));
+    }
+}
+
+// Button text: the subcarrier frequency in kHz, with a decimal only when it is not a whole number
+QString BFMModGUI::scaLabel(float frequency)
+{
+    double kHz = frequency / 1000.0;
+    return QString("%1k").arg(kHz, 0, 'f', std::fabs(kHz - std::round(kHz)) < 0.05 ? 0 : 1);
+}
+
+// SCA switch colours: like the other buttons when off or while the device is stopped, green while sent, red when
+// the subcarrier cannot be sent
+void BFMModGUI::updateSCAButtons()
+{
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        const BFMModSCASettings& sca = m_settings.m_sca[i];
+        bool transmitting = m_bfmMod->getSCATransmitting(i);
+        bool running = m_bfmMod->isRunning();
+        int state = !sca.m_subcarrier.m_enabled ? 0 : !running ? 3 : transmitting ? 1 : 2;
+
+        if (state != m_scaState[i])
+        {
+            static const char *states[4] = {
+                "off",
+                "sent",
+                "cannot be sent: the RF bandwidth or the sample rate of the audio input or the file is too low",
+                "on, the device is stopped"
+            };
+
+            if (state == 1) {
+                m_scaButton[i]->setColor(QColor(Qt::darkGreen));
+            } else if (state == 2) {
+                m_scaButton[i]->setColor(QColor(Qt::red));
+            } else {
+                m_scaButton[i]->resetColor();
+            }
+
+            m_scaButton[i]->setToolTip(QString("SCA %1 at %2 kHz, %3 % injection: %4. Click to send the subcarrier or not.")
+                .arg(i + 1).arg(sca.m_subcarrier.m_frequency / 1000.0, 0, 'f', 1).arg(sca.m_subcarrier.m_injection, 0, 'f', 1).arg(states[state]));
+            m_scaState[i] = state;
+        }
+
+        if (m_scaDialog && (m_scaDialogIndex == i)) {
+            m_scaDialog->setStatus(running, transmitting, m_bfmMod->getSCAPeak(i));
+        }
+    }
 }
 
 void BFMModGUI::audioSelect(const QPoint& p)
@@ -658,6 +887,7 @@ void BFMModGUI::tick()
     double powDb = CalcDb::dbPower(m_bfmMod->getMagSq());
 	m_channelPowerDbAvg(powDb);
 	ui->channelPower->setText(tr("%1 dB").arg(m_channelPowerDbAvg.asDouble(), 0, 'f', 1));
+    updateSCAButtons();
 
     int audioSampleRate = m_bfmMod->getAudioSampleRate();
 

@@ -22,6 +22,8 @@
 #include <QJsonObject>
 
 
+#include "SWGBFMModSCAReport.h"
+#include <QList>
 
 #include "SWGObject.h"
 #include "export.h"
@@ -50,6 +52,9 @@ public:
     qint32 getChannelSampleRate();
     void setChannelSampleRate(qint32 channel_sample_rate);
 
+    QList<SWGBFMModSCAReport*>* getScaReport();
+    void setScaReport(QList<SWGBFMModSCAReport*>* sca_report);
+
 
     virtual bool isSet() override;
 
@@ -62,6 +67,9 @@ private:
 
     qint32 channel_sample_rate;
     bool m_channel_sample_rate_isSet;
+
+    QList<SWGBFMModSCAReport*>* sca_report;
+    bool m_sca_report_isSet;
 
 };
 

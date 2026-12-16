@@ -20,6 +20,7 @@
 #ifndef PLUGINS_CHANNELTX_MODBFM_BFMMOD_H_
 #define PLUGINS_CHANNELTX_MODBFM_BFMMOD_H_
 
+#include <atomic>
 #include <vector>
 #include <QNetworkRequest>
 
@@ -29,6 +30,10 @@
 #include "util/message.h"
 
 #include "bfmmodsettings.h"
+
+namespace SWGSDRangel {
+    class SWGBFMModSettings;
+}
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -216,6 +221,9 @@ public:
     void setLevelMeter(QObject *levelMeter);
     uint32_t getNumberOfDeviceStreams() const;
     int getAudioSampleRate() const;
+    bool isRunning() const { return m_running; }
+    bool getSCATransmitting(int i) const; //!< True while the device runs and SCA transmitter i sends
+    double getSCAPeak(int i) const; //!< Highest audio level sent in the last second, in units of the rated deviation
     int getFeedbackAudioSampleRate() const;
 
     static const char* const m_channelIdURI;
@@ -224,6 +232,7 @@ public:
 private:
     DeviceAPI* m_deviceAPI;
     QThread *m_thread;
+    std::atomic<bool> m_running{false};
     BFMModBaseband* m_basebandSource;
     BFMModSettings m_settings;
 
@@ -240,6 +249,7 @@ private:
     void openFileStream(const QString& fileName);
     void seekFileStream(int seekPercentage);
     void webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response);
+    static void webapiFormatSCASettings(SWGSDRangel::SWGBFMModSettings *swg, const BFMModSettings& settings);
     void webapiReverseSendSettings(const QList<QString>& channelSettingsKeys, const BFMModSettings& settings, bool force);
     void webapiReverseSendCWSettings(const CWKeyerSettings& settings);
     void sendChannelSettings(

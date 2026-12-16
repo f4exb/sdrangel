@@ -22,9 +22,11 @@
 #include <QJsonObject>
 
 
+#include "SWGBFMModSCASettings.h"
 #include "SWGCWKeyerSettings.h"
 #include "SWGChannelMarker.h"
 #include "SWGRollupState.h"
+#include <QList>
 #include <QString>
 
 #include "SWGObject.h"
@@ -89,6 +91,9 @@ public:
 
     QString* getRdsRadioText();
     void setRdsRadioText(QString* rds_radio_text);
+
+    QList<SWGBFMModSCASettings*>* getSca();
+    void setSca(QList<SWGBFMModSCASettings*>* sca);
 
     qint32 getChannelMute();
     void setChannelMute(qint32 channel_mute);
@@ -195,6 +200,9 @@ private:
 
     QString* rds_radio_text;
     bool m_rds_radio_text_isSet;
+
+    QList<SWGBFMModSCASettings*>* sca;
+    bool m_sca_isSet;
 
     qint32 channel_mute;
     bool m_channel_mute_isSet;

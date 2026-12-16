@@ -43,6 +43,7 @@ class ObjectPipe;
 
 namespace SWGSDRangel {
     class SWGRDSReport;
+    class SWGBFMDemodSettings;
 }
 
 class BFMDemod : public BasebandSampleSink, public ChannelAPI {
@@ -137,6 +138,25 @@ public:
 	Real getStereoBlend() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getStereoBlend(); }); }
 	Real getHighBlend() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getHighBlend(); }); }
 	Real getSoftMuteDB() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getSoftMuteDB(); }); }
+	//! Measurements of one SCA receiver
+	struct SCAStatus
+	{
+		bool running = false; //!< False while the channel is stopped; the other values are then not valid
+		bool decoding = false;
+		double injection = 0.0, offset = 0.0, deviationRms = 0.0;
+	};
+	SCAStatus getSCAStatus(int i) const
+	{
+		return fromSink(SCAStatus(), [i](const BFMDemodBaseband *sink) {
+			SCAStatus s;
+			s.running = true;
+			s.decoding = sink->getSCADecoding(i);
+			s.injection = sink->getSCAInjection(i);
+			s.offset = sink->getSCAOffset(i);
+			s.deviationRms = sink->getSCADeviationRms(i);
+			return s;
+		});
+	}
 
 	Real getDecoderQua() const { return fromSink(0.0f, [](const BFMDemodBaseband *sink) { return sink->getDecoderQua(); }); }
 	bool getDecoderSynced() const { return fromSink(false, [](const BFMDemodBaseband *sink) { return sink->getDecoderSynced(); }); }
@@ -230,6 +250,7 @@ private:
 
     void webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response);
     void webapiFormatRDSReport(SWGSDRangel::SWGRDSReport *report);
+    static void webapiFormatSCASettings(SWGSDRangel::SWGBFMDemodSettings *swg, const BFMDemodSettings& settings);
     void webapiReverseSendSettings(const QStringList& channelSettingsKeys, const BFMDemodSettings& settings, bool force);
     void sendChannelSettings(
         const QList<ObjectPipe*>& pipes,

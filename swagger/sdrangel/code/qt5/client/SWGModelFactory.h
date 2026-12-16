@@ -76,8 +76,12 @@
 #include "SWGAudioOutputDevice.h"
 #include "SWGAudioOutputSettings.h"
 #include "SWGBFMDemodReport.h"
+#include "SWGBFMDemodSCAReport.h"
+#include "SWGBFMDemodSCASettings.h"
 #include "SWGBFMDemodSettings.h"
 #include "SWGBFMModReport.h"
+#include "SWGBFMModSCAReport.h"
+#include "SWGBFMModSCASettings.h"
 #include "SWGBFMModSettings.h"
 #include "SWGBandwidth.h"
 #include "SWGBase64Blob.h"
@@ -817,6 +821,16 @@ namespace SWGSDRangel {
       obj->init();
       return obj;
     }
+    if(QString("SWGBFMDemodSCAReport").compare(type) == 0) {
+      SWGBFMDemodSCAReport *obj = new SWGBFMDemodSCAReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGBFMDemodSCASettings").compare(type) == 0) {
+      SWGBFMDemodSCASettings *obj = new SWGBFMDemodSCASettings();
+      obj->init();
+      return obj;
+    }
     if(QString("SWGBFMDemodSettings").compare(type) == 0) {
       SWGBFMDemodSettings *obj = new SWGBFMDemodSettings();
       obj->init();
@@ -824,6 +838,16 @@ namespace SWGSDRangel {
     }
     if(QString("SWGBFMModReport").compare(type) == 0) {
       SWGBFMModReport *obj = new SWGBFMModReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGBFMModSCAReport").compare(type) == 0) {
+      SWGBFMModSCAReport *obj = new SWGBFMModSCAReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGBFMModSCASettings").compare(type) == 0) {
+      SWGBFMModSCASettings *obj = new SWGBFMModSCASettings();
       obj->init();
       return obj;
     }

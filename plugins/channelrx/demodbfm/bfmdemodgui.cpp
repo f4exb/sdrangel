@@ -47,6 +47,8 @@
 #include "maincore.h"
 
 #include "bfmdemodblenddialog.h"
+#include "bfmdemodscadialog.h"
+#include "gui/buttonswitch.h"
 #include "bfmdemodreport.h"
 #include "bfmdemodsettings.h"
 #include "bfmdemod.h"
@@ -115,6 +117,11 @@ bool BFMDemodGUI::handleMessage(const Message& message)
 		ui->spectrumGUI->updateSettings();
 		m_channelMarker.updateSettings(static_cast<const ChannelMarker*>(m_settings.m_channelMarker));
         displaySettings();
+
+        if (m_scaDialog) {
+            m_scaDialog->reload();
+        }
+
         blockApplySettings(false);
         return true;
     }
@@ -418,6 +425,8 @@ BFMDemodGUI::BFMDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseban
 	m_squelchOpen(false),
     m_audioSampleRate(-1),
 	m_blendDialog(nullptr),
+	m_scaDialog(nullptr),
+	m_scaDialogIndex(-1),
 	m_rate(625000)
 {
 	setAttribute(Qt::WA_DeleteOnClose, true);
@@ -438,6 +447,50 @@ BFMDemodGUI::BFMDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseban
 
     CRightClickEnabler *stereoBlendRightClickEnabler = new CRightClickEnabler(ui->stereoBlend);
     connect(stereoBlendRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(blendOptions(const QPoint &)));
+
+    // SCA section: one row per receiver with its switch, its audio, its measurements and its options
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        QHBoxLayout *row = new QHBoxLayout();
+        row->setSpacing(3);
+        m_scaButton[i] = new ButtonSwitch(ui->scaContainer);
+        m_scaButton[i]->setMinimumWidth(44);
+        m_scaButton[i]->setToolTip("Decode the subcarrier or not");
+        m_scaState[i] = -1;
+        connect(m_scaButton[i], &ButtonSwitch::toggled, this, [this, i](bool checked) {
+            m_settings.m_sca[i].m_subcarrier.m_enabled = checked;
+            applySettings(QStringList({BFMDemodSettings::scaKey(i)}));
+        });
+        row->addWidget(m_scaButton[i]);
+
+        m_scaMute[i] = new ButtonSwitch(ui->scaContainer);
+        QIcon speaker;
+        speaker.addFile(":/sound_on.png", QSize(), QIcon::Normal, QIcon::Off);
+        speaker.addFile(":/sound_off.png", QSize(), QIcon::Normal, QIcon::On);
+        m_scaMute[i]->setIcon(speaker);
+        m_scaMute[i]->setToolTip("Left click: mute or not. Right click: audio output device.");
+        connect(m_scaMute[i], &ButtonSwitch::toggled, this, [this, i](bool checked) {
+            m_settings.m_sca[i].m_audioMute = checked;
+            applySettings(QStringList({BFMDemodSettings::scaKey(i)}));
+        });
+        CRightClickEnabler *muteRightClickEnabler = new CRightClickEnabler(m_scaMute[i]);
+        connect(muteRightClickEnabler, &CRightClickEnabler::rightClick, this, [this, i](const QPoint& p) { scaAudioSelect(i, p); });
+        row->addWidget(m_scaMute[i]);
+
+        m_scaInjection[i] = new QLabel(ui->scaContainer);
+        m_scaInjection[i]->setMinimumWidth(50);
+        m_scaInjection[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_scaInjection[i]->setToolTip("Injection of the subcarrier over the last second, in percent of a 75 kHz deviation");
+        row->addWidget(m_scaInjection[i]);
+        row->addStretch(1);
+
+        QToolButton *options = new QToolButton(ui->scaContainer);
+        options->setIcon(QIcon(":/gear.png"));
+        options->setToolTip("Subcarrier frequency, deviation, audio bandwidth, de-emphasis and audio channel");
+        connect(options, &QToolButton::clicked, this, [this, i, options]() { scaOptions(i, options->mapToGlobal(QPoint(0, options->height()))); });
+        row->addWidget(options);
+        ui->scaLayout->addLayout(row);
+    }
 
     connect(this, SIGNAL(customContextMenuRequested(const QPoint &)), this, SLOT(onMenuDialogCalled(const QPoint &)));
     connect(getInputMessageQueue(), SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
@@ -554,6 +607,15 @@ void BFMDemodGUI::displaySettings()
     ui->showPilot->setChecked(m_settings.m_showPilot);
     ui->rds->setChecked(m_settings.m_rdsActive);
 
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        const BFMDemodSCASettings& sca = m_settings.m_sca[i];
+        m_scaButton[i]->setChecked(sca.m_subcarrier.m_enabled);
+        m_scaButton[i]->setText(scaLabel(sca.m_subcarrier.m_frequency));
+        m_scaMute[i]->setChecked(sca.m_audioMute);
+        m_scaState[i] = -1; // The next tick sets the colour
+    }
+
     updateIndexLabel();
 
     getRollupContents()->restoreState(m_rollupState);
@@ -595,6 +657,88 @@ void BFMDemodGUI::updateBlendDialog()
     }
 }
 
+void BFMDemodGUI::scaOptions(int i, const QPoint& p)
+{
+    BFMDemodSCADialog dialog(m_settings, i, this);
+    connect(&dialog, &BFMDemodSCADialog::settingsChanged, this, [this, i](const QStringList& keys) {
+        m_scaButton[i]->setText(scaLabel(m_settings.m_sca[i].m_subcarrier.m_frequency));
+        m_scaState[i] = -1;
+        applySettings(keys);
+    });
+    dialog.move(p);
+    new DialogPositioner(&dialog, false);
+    m_scaDialog = &dialog;
+    m_scaDialogIndex = i;
+    updateSCAButtons();
+    dialog.exec();
+    m_scaDialog = nullptr;
+    m_scaDialogIndex = -1;
+}
+
+// Button text: the subcarrier frequency in kHz, with a decimal only when it is not a whole number
+QString BFMDemodGUI::scaLabel(float frequency)
+{
+    double kHz = frequency / 1000.0;
+    return QString("%1k").arg(kHz, 0, 'f', std::fabs(kHz - std::round(kHz)) < 0.05 ? 0 : 1);
+}
+
+void BFMDemodGUI::scaAudioSelect(int i, const QPoint& p)
+{
+    BFMDemodSCASettings& sca = m_settings.m_sca[i];
+    AudioSelectDialog audioSelect(DSPEngine::instance()->getAudioDeviceManager(), sca.m_audioDeviceName);
+    audioSelect.move(p);
+    new DialogPositioner(&audioSelect, false);
+    audioSelect.exec();
+
+    if (audioSelect.m_selected)
+    {
+        sca.m_audioDeviceName = audioSelect.m_audioDeviceName;
+        applySettings(QStringList({BFMDemodSettings::scaKey(i)}));
+    }
+}
+
+// SCA rows. While the channel is stopped the switches look like the other buttons. While it runs a switch is
+// green when the receiver decodes and red when it cannot run.
+void BFMDemodGUI::updateSCAButtons()
+{
+    for (int i = 0; i < BFMDemodSettings::m_nbSCA; i++)
+    {
+        BFMDemod::SCAStatus st = m_bfmDemod->getSCAStatus(i);
+        const FMSubcarrierSettings& sca = m_settings.m_sca[i].m_subcarrier;
+        int state = !sca.m_enabled ? 0 : !st.running ? 3 : !st.decoding ? 2 : 1;
+
+        if (state != m_scaState[i])
+        {
+            static const QColor colors[4] = {
+                QColor(), QColor(Qt::darkGreen), QColor(Qt::red), QColor()
+            };
+
+            static const char *states[4] = {
+                "off",
+                "decoding",
+                "cannot decode: the device sample rate or the audio output sample rate is too low",
+                "on, the channel is stopped"
+            };
+
+            if (colors[state].isValid()) {
+                m_scaButton[i]->setColor(colors[state]);
+            } else {
+                m_scaButton[i]->resetColor();
+            }
+
+            m_scaButton[i]->setToolTip(QString("SCA %1 at %2 kHz: %3. Click to decode the subcarrier or not.")
+                .arg(i + 1).arg(sca.m_frequency / 1000.0, 0, 'f', 1).arg(states[state]));
+            m_scaState[i] = state;
+        }
+
+        m_scaInjection[i]->setText(state == 1 ? QString("%1 %").arg(st.injection, 0, 'f', 1) : QString("-"));
+
+        if (m_scaDialog && (m_scaDialogIndex == i)) {
+            m_scaDialog->setStatus(st.running, st.decoding, st.injection, st.offset, st.deviationRms);
+        }
+    }
+}
+
 void BFMDemodGUI::audioSelect(const QPoint& p)
 {
     qDebug("BFMDemodGUI::audioSelect");
@@ -627,6 +771,7 @@ void BFMDemodGUI::tick()
 
 	Real pilotPowDb =  CalcDb::dbPower(m_bfmDemod->getPilotLevel());
     ui->pilotPower->setText(QString::number(pilotPowDb, 'f', 1));
+    updateSCAButtons();
 
     int audioSampleRate = m_bfmDemod->getAudioSampleRate();
     bool squelchOpen = m_bfmDemod->getSquelchOpen();

@@ -28,6 +28,10 @@
 #include "SWGChannelSettings.h"
 #include "SWGWorkspaceInfo.h"
 #include "SWGChannelReport.h"
+#include "SWGBFMModSettings.h"
+#include "SWGBFMModReport.h"
+#include "SWGBFMModSCASettings.h"
+#include "SWGBFMModSCAReport.h"
 
 #include "dsp/dspcommands.h"
 #include "device/deviceapi.h"
@@ -108,11 +112,13 @@ void BFMMod::start()
 	qDebug("BFMMod::start");
     m_basebandSource->reset();
     m_thread->start();
+    m_running = true;
 }
 
 void BFMMod::stop()
 {
     qDebug("BFMMod::stop");
+    m_running = false;
 	m_thread->exit();
 	m_thread->wait();
 }
@@ -392,12 +398,22 @@ int BFMMod::webapiSettingsPutPatch(
         }
     }
 
-    MsgConfigureBFMMod *msg = MsgConfigureBFMMod::create(channelSettingsKeys, settings, force);
+    // The API names SCA transmitter i "sca[i]" and the settings name it "sca1", "sca2"
+    QStringList keys = channelSettingsKeys;
+
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        if (channelSettingsKeys.contains(QString("sca[%1]").arg(i))) {
+            keys.append(BFMModSettings::scaKey(i));
+        }
+    }
+
+    MsgConfigureBFMMod *msg = MsgConfigureBFMMod::create(keys, settings, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureBFMMod *msgToGUI = MsgConfigureBFMMod::create(channelSettingsKeys, settings, force);
+        MsgConfigureBFMMod *msgToGUI = MsgConfigureBFMMod::create(keys, settings, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -465,6 +481,57 @@ void BFMMod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("rdsPS") && response.getBfmModSettings()->getRdsPs()) {
         settings.m_rdsPS = response.getBfmModSettings()->getRdsPs()->left(8);
     }
+    QList<SWGSDRangel::SWGBFMModSCASettings*> *scaList = response.getBfmModSettings()->getSca();
+
+    for (int i = 0; scaList && (i < std::min((int) scaList->size(), (int) BFMModSettings::m_nbSCA)); i++)
+    {
+        SWGSDRangel::SWGBFMModSCASettings *swg = scaList->at(i);
+        BFMModSCASettings& sca = settings.m_sca[i];
+        auto has = [&](const char *field) { return channelSettingsKeys.contains(QString("sca[%1].%2").arg(i).arg(field)); };
+
+        if (has("enabled")) {
+            sca.m_subcarrier.m_enabled = swg->getEnabled() != 0;
+        }
+        if (has("frequency")) {
+            sca.m_subcarrier.m_frequency = swg->getFrequency();
+        }
+        if (has("deviation")) {
+            sca.m_subcarrier.m_deviation = swg->getDeviation();
+        }
+        if (has("injection")) {
+            sca.m_subcarrier.m_injection = swg->getInjection();
+        }
+        if (has("audioBandwidth")) {
+            sca.m_subcarrier.m_audioBandwidth = swg->getAudioBandwidth();
+        }
+        if (has("emphasis")) {
+            sca.m_subcarrier.m_emphasis = swg->getEmphasis();
+        }
+        if (has("audioDeviceName") && swg->getAudioDeviceName()) {
+            sca.m_audioDeviceName = *swg->getAudioDeviceName();
+        }
+        if (has("audioChannel")) {
+            sca.m_audioChannel = (BFMModSCASettings::AudioChannel) std::clamp(swg->getAudioChannel(), 0, 2);
+        }
+        if (has("source")) {
+            sca.m_source = (BFMModSCASettings::Source) std::clamp(swg->getSource(), 0, 2);
+        }
+        if (has("play")) {
+            sca.m_play = swg->getPlay() != 0;
+        }
+        if (has("toneFrequency")) {
+            sca.m_toneFrequency = swg->getToneFrequency();
+        }
+        if (has("toneLevel")) {
+            sca.m_toneLevel = swg->getToneLevel();
+        }
+        if (has("fileName") && swg->getFileName()) {
+            sca.m_fileName = *swg->getFileName();
+        }
+
+        sca.bound();
+    }
+
     if (channelSettingsKeys.contains("rdsRadioText") && response.getBfmModSettings()->getRdsRadioText()) {
         settings.m_rdsRadioText = response.getBfmModSettings()->getRdsRadioText()->left(64);
     }
@@ -559,6 +626,7 @@ void BFMMod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& respon
     } else {
         response.getBfmModSettings()->setRdsRadioText(new QString(settings.m_rdsRadioText));
     }
+    webapiFormatSCASettings(response.getBfmModSettings(), settings);
 
     if (!response.getBfmModSettings()->getCwKeyer()) {
         response.getBfmModSettings()->setCwKeyer(new SWGSDRangel::SWGCWKeyerSettings);
@@ -632,6 +700,65 @@ void BFMMod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response)
     response.getBfmModReport()->setChannelPowerDb(CalcDb::dbPower(getMagSq()));
     response.getBfmModReport()->setAudioSampleRate(m_basebandSource->getAudioSampleRate());
     response.getBfmModReport()->setChannelSampleRate(m_basebandSource->getChannelSampleRate());
+    QList<SWGSDRangel::SWGBFMModSCAReport*> *scaReport = response.getBfmModReport()->getScaReport();
+
+    if (scaReport)
+    {
+        qDeleteAll(*scaReport);
+        scaReport->clear();
+    }
+    else
+    {
+        scaReport = new QList<SWGSDRangel::SWGBFMModSCAReport*>();
+        response.getBfmModReport()->setScaReport(scaReport);
+    }
+
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        SWGSDRangel::SWGBFMModSCAReport *r = new SWGSDRangel::SWGBFMModSCAReport();
+        r->init();
+        r->setTransmitting(getSCATransmitting(i) ? 1 : 0);
+        r->setPeak(m_basebandSource->getSCAPeak(i));
+        scaReport->append(r);
+    }
+}
+
+void BFMMod::webapiFormatSCASettings(SWGSDRangel::SWGBFMModSettings *swg, const BFMModSettings& settings)
+{
+    QList<SWGSDRangel::SWGBFMModSCASettings*> *list = swg->getSca();
+
+    if (list)
+    {
+        qDeleteAll(*list);
+        list->clear();
+    }
+    else
+    {
+        list = new QList<SWGSDRangel::SWGBFMModSCASettings*>();
+    }
+
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++)
+    {
+        const BFMModSCASettings& sca = settings.m_sca[i];
+        SWGSDRangel::SWGBFMModSCASettings *s = new SWGSDRangel::SWGBFMModSCASettings();
+        s->init();
+        s->setEnabled(sca.m_subcarrier.m_enabled ? 1 : 0);
+        s->setFrequency(sca.m_subcarrier.m_frequency);
+        s->setDeviation(sca.m_subcarrier.m_deviation);
+        s->setInjection(sca.m_subcarrier.m_injection);
+        s->setAudioBandwidth(sca.m_subcarrier.m_audioBandwidth);
+        s->setEmphasis(sca.m_subcarrier.m_emphasis);
+        *s->getAudioDeviceName() = sca.m_audioDeviceName;
+        s->setAudioChannel((int) sca.m_audioChannel);
+        s->setSource((int) sca.m_source);
+        s->setPlay(sca.m_play ? 1 : 0);
+        s->setToneFrequency(sca.m_toneFrequency);
+        s->setToneLevel(sca.m_toneLevel);
+        *s->getFileName() = sca.m_fileName;
+        list->append(s);
+    }
+
+    swg->setSca(list);
 }
 
 void BFMMod::webapiReverseSendSettings(const QList<QString>& channelSettingsKeys, const BFMModSettings& settings, bool force)
@@ -797,6 +924,16 @@ void BFMMod::webapiFormatChannelSettings(
     if (channelSettingsKeys.contains("rdsRadioText") || force) {
         swgBFMModSettings->setRdsRadioText(new QString(settings.m_rdsRadioText));
     }
+
+    bool scaChanged = force;
+
+    for (int i = 0; i < BFMModSettings::m_nbSCA; i++) {
+        scaChanged = scaChanged || channelSettingsKeys.contains(BFMModSettings::scaKey(i));
+    }
+
+    if (scaChanged) {
+        webapiFormatSCASettings(swgBFMModSettings, settings);
+    }
     if (channelSettingsKeys.contains("fmDeviation") || force) {
         swgBFMModSettings->setFmDeviation(settings.m_fmDeviation);
     }
@@ -890,6 +1027,16 @@ uint32_t BFMMod::getNumberOfDeviceStreams() const
 int BFMMod::getAudioSampleRate() const
 {
     return m_basebandSource->getAudioSampleRate();
+}
+
+bool BFMMod::getSCATransmitting(int i) const
+{
+    return m_running && m_basebandSource->getSCATransmitting(i);
+}
+
+double BFMMod::getSCAPeak(int i) const
+{
+    return m_basebandSource->getSCAPeak(i);
 }
 
 int BFMMod::getFeedbackAudioSampleRate() const

@@ -17,6 +17,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QColor>
 #include <QDebug>
 
@@ -28,13 +30,89 @@
 
 // Stereo with RDS needs about 256 kHz (Carson's rule with 75 kHz deviation and a
 // 53 kHz multiplex). Narrower settings truncate the FM sidebands, and below about
-// 150 kHz the channel sample rate is too low for the 57 kHz RDS subcarrier.
+// 150 kHz the channel sample rate is too low for the 57 kHz RDS subcarrier. SCA subcarriers up
+// to 99 kHz need up to 360 kHz.
 const int BFMModSettings::m_rfBW[] = {
-    150000, 180000, 200000, 220000, 240000, 256000, 280000, 300000
+    150000, 180000, 200000, 220000, 240000, 256000, 280000, 300000, 360000
 };
-const int BFMModSettings::m_nbRfBW = 8;
+const int BFMModSettings::m_nbRfBW = 9;
 const Real BFMModSettings::m_minAFBandwidth = 1000.0f;
 const Real BFMModSettings::m_maxAFBandwidth = 15000.0f;
+
+float BFMModSettings::scaDefaultFrequency(int i)
+{
+    return i == 0 ? 67000.0f : 92000.0f;
+}
+
+void BFMModSCASettings::resetToDefaults(float frequency)
+{
+    m_subcarrier.resetToDefaults(frequency);
+    m_source = SourceAudioDevice;
+    m_play = true;
+    m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
+    m_audioChannel = ChannelMono;
+    m_toneFrequency = 1000.0f;
+    m_toneLevel = -6.0f;
+    m_fileName.clear();
+}
+
+void BFMModSCASettings::bound()
+{
+    m_subcarrier.bound();
+    m_toneFrequency = std::clamp(m_toneFrequency, 100.0f, 10000.0f);
+    m_toneLevel = std::clamp(m_toneLevel, -60.0f, 0.0f);
+}
+
+QByteArray BFMModSCASettings::serialize() const
+{
+    SimpleSerializer s(1);
+    s.writeBool(1, m_subcarrier.m_enabled);
+    s.writeFloat(2, m_subcarrier.m_frequency);
+    s.writeFloat(3, m_subcarrier.m_deviation);
+    s.writeFloat(4, m_subcarrier.m_injection);
+    s.writeFloat(5, m_subcarrier.m_audioBandwidth);
+    s.writeFloat(6, m_subcarrier.m_emphasis);
+    s.writeString(7, m_audioDeviceName);
+    s.writeS32(8, (int) m_audioChannel);
+    s.writeFloat(9, m_toneFrequency);
+    s.writeFloat(10, m_toneLevel);
+    s.writeS32(11, (int) m_source);
+    s.writeBool(12, m_play);
+    s.writeString(13, m_fileName);
+    return s.final();
+}
+
+bool BFMModSCASettings::deserialize(const QByteArray& data, float defaultFrequency)
+{
+    SimpleDeserializer d(data);
+    resetToDefaults(defaultFrequency);
+
+    if (!d.isValid() || (d.getVersion() != 1)) {
+        return false;
+    }
+
+    FMSubcarrierSettings defaults;
+    defaults.resetToDefaults(defaultFrequency);
+    int channel;
+    int source;
+    d.readBool(1, &m_subcarrier.m_enabled, false);
+    d.readFloat(2, &m_subcarrier.m_frequency, defaults.m_frequency);
+    d.readFloat(3, &m_subcarrier.m_deviation, defaults.m_deviation);
+    d.readFloat(4, &m_subcarrier.m_injection, defaults.m_injection);
+    d.readFloat(5, &m_subcarrier.m_audioBandwidth, defaults.m_audioBandwidth);
+    d.readFloat(6, &m_subcarrier.m_emphasis, defaults.m_emphasis);
+    d.readString(7, &m_audioDeviceName, AudioDeviceManager::m_defaultDeviceName);
+    d.readS32(8, &channel, (int) ChannelMono);
+    m_audioChannel = (channel >= ChannelMono) && (channel <= ChannelRight) ? (AudioChannel) channel : ChannelMono;
+    d.readFloat(9, &m_toneFrequency, 1000.0f);
+    d.readFloat(10, &m_toneLevel, -6.0f);
+    d.readS32(11, &source, (int) SourceAudioDevice);
+    m_source = (source >= SourceAudioDevice) && (source <= SourceFile) ? (Source) source : SourceAudioDevice;
+    d.readBool(12, &m_play, true);
+    d.readString(13, &m_fileName, "");
+    bound();
+    return true;
+}
 
 BFMModSettings::BFMModSettings() :
     m_channelMarker(nullptr),
@@ -67,6 +145,11 @@ void BFMModSettings::resetToDefaults()
     m_rgbColor = QColor(0, 96, 255).rgb();
     m_title = "Broadcast FM Modulator";
     m_modAFInput = BFMModInputNone;
+
+    for (int i = 0; i < m_nbSCA; i++) {
+        m_sca[i].resetToDefaults(scaDefaultFrequency(i));
+    }
+
     m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
     m_feedbackAudioDeviceName = AudioDeviceManager::m_defaultDeviceName;
     m_feedbackVolumeFactor = 0.5f;
@@ -133,6 +216,10 @@ QByteArray BFMModSettings::serialize() const
     s.writeString(33, m_rdsPS);
     s.writeString(34, m_rdsRadioText);
     s.writeString(35, m_fileName);
+
+    for (int i = 0; i < m_nbSCA; i++) {
+        s.writeBlob(40 + i, m_sca[i].serialize());
+    }
 
     return s.final();
 }
@@ -237,6 +324,17 @@ bool BFMModSettings::deserialize(const QByteArray& data)
         m_rdsRadioText = m_rdsRadioText.left(64);
         d.readString(35, &m_fileName, "");
 
+        for (int i = 0; i < m_nbSCA; i++)
+        {
+            QByteArray scaBytes;
+
+            if (d.readBlob(40 + i, &scaBytes)) {
+                m_sca[i].deserialize(scaBytes, scaDefaultFrequency(i));
+            } else {
+                m_sca[i].resetToDefaults(scaDefaultFrequency(i));
+            }
+        }
+
         return true;
     }
     else
@@ -249,6 +347,13 @@ bool BFMModSettings::deserialize(const QByteArray& data)
 
 void BFMModSettings::applySettings(const QStringList& settingsKeys, const BFMModSettings& settings)
 {
+    for (int i = 0; i < m_nbSCA; i++)
+    {
+        if (settingsKeys.contains(scaKey(i))) {
+            m_sca[i] = settings.m_sca[i];
+        }
+    }
+
     if (settingsKeys.contains("inputFrequencyOffset")) {
         m_inputFrequencyOffset = settings.m_inputFrequencyOffset;
     }
@@ -401,6 +506,19 @@ QString BFMModSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("rdsPS") || force) {
         ostr << " m_rdsPS: " << m_rdsPS.toStdString();
+    }
+    for (int i = 0; i < m_nbSCA; i++)
+    {
+        if (settingsKeys.contains(scaKey(i)) || force)
+        {
+            const BFMModSCASettings& s = m_sca[i];
+            ostr << " " << scaKey(i).toStdString() << ": enabled " << s.m_subcarrier.m_enabled
+                << " frequency " << s.m_subcarrier.m_frequency << " deviation " << s.m_subcarrier.m_deviation
+                << " injection " << s.m_subcarrier.m_injection << " audioBandwidth " << s.m_subcarrier.m_audioBandwidth
+                << " emphasis " << s.m_subcarrier.m_emphasis << " device " << s.m_audioDeviceName.toStdString()
+                << " source " << s.m_source << " play " << s.m_play << " channel " << s.m_audioChannel
+                << " tone " << s.m_toneFrequency << " " << s.m_toneLevel << " file " << s.m_fileName.toStdString();
+        }
     }
     if (settingsKeys.contains("rdsRadioText") || force) {
         ostr << " m_rdsRadioText: " << m_rdsRadioText.toStdString();
