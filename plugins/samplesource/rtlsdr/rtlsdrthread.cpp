@@ -1479,7 +1479,7 @@ void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
-    const float target = -15.0f;        // dBFS RMS target: several dB below the clipping point
+    const float target = (float) m_swAgcTargetDb.load(); // adjustable dBFS RMS target
     // Control model (measured from settled closed-loop steps at 88.9 MHz FM):
     //   level change = (v change) / 277 dB, i.e. the VAGC pin plant gain is 1/277 dB per count.
     // v is the integral of the level error (I-controller): v[n+1] = v[n] + ki * err[n].
@@ -2079,6 +2079,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
+    m_swAgcTargetDb.store(qBound(-60, settings.m_swAgcTargetDb, 0));
 
     return true;
 }

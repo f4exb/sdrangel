@@ -130,6 +130,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_rfFiltPwr = true;   // R25 as the driver leaves it: bit 7 set, signal path on
 	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
 	m_swAgc = false;
+	m_swAgcTargetDb = -10;
 	m_agcMode = AGC_MODE_OFF;
 	m_showControls = SHOW_NORMAL;
 	m_firProfile = 0;
@@ -179,6 +180,7 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeBool(44, m_rfFiltPwr);
     s.writeBool(45, m_rfFiltBypass);
     s.writeBool(47, m_swAgc);
+    s.writeS32(51, m_swAgcTargetDb);
     s.writeS32(50, m_agcMode);
     s.writeS32(48, m_showControls);
     s.writeS32(49, m_firProfile);
@@ -242,6 +244,9 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readBool(44, &m_rfFiltPwr, true);
         d.readBool(45, &m_rfFiltBypass, false);
         d.readBool(47, &m_swAgc, false);
+        d.readS32(51, &m_swAgcTargetDb, -10);
+        if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
+        if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
         d.readS32(50, &m_agcMode, -1);
         if (m_agcMode < AGC_MODE_OFF || m_agcMode > AGC_MODE_SOFTWARE_PIN) {
             // Older configs only stored the Software AGC checkbox.
@@ -362,6 +367,11 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
     }
     if (settingsKeys.contains("rfFiltBypass")) {
         m_rfFiltBypass = settings.m_rfFiltBypass;
+    }
+    if (settingsKeys.contains("swAgcTarget")) {
+        m_swAgcTargetDb = settings.m_swAgcTargetDb;
+        if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
+        if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
     }
     if (settingsKeys.contains("agcMode")) {
         m_agcMode = settings.m_agcMode;
@@ -514,6 +524,9 @@ QString RTLSDRSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("swAgc") || force) {
         ostr << " m_swAgc: " << m_swAgc;
+    }
+    if (settingsKeys.contains("swAgcTarget") || force) {
+        ostr << " m_swAgcTargetDb: " << m_swAgcTargetDb;
     }
     if (settingsKeys.contains("agcMode") || force) {
         ostr << " m_agcMode: " << m_agcMode;

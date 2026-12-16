@@ -1096,6 +1096,27 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
 
+    // Adjustable Software AGC target level.
+    feGrid->addWidget(new QLabel(tr("SW AGC target"), feBox), 2, 0);
+    m_sSwAgcTarget = new QSlider(Qt::Horizontal, feBox);
+    m_sSwAgcTarget->setRange(-60, 0);
+    m_sSwAgcTarget->setValue(qBound(-60, m_settings.m_swAgcTargetDb, 0));
+    m_sSwAgcTarget->setSingleStep(1);
+    m_sSwAgcTarget->setPageStep(1);
+    m_sSwAgcTarget->setToolTip(tr("Software AGC RMS target in dBFS (default -10 dBFS)."));
+    feGrid->addWidget(m_sSwAgcTarget, 2, 1);
+    m_rbSwAgcTarget = new QLabel(tr("%1 dBFS").arg(m_settings.m_swAgcTargetDb), feBox);
+    m_rbSwAgcTarget->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbSwAgcTarget->setFixedWidth(104);
+    m_rbSwAgcTarget->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    feGrid->addWidget(m_rbSwAgcTarget, 2, 2);
+    connect(m_sSwAgcTarget, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_swAgcTargetDb = v;
+        if (m_rbSwAgcTarget) m_rbSwAgcTarget->setText(tr("%1 dBFS").arg(v));
+        m_settingsKeys.append("swAgcTarget");
+        sendSettings();
+    });
+
     wideAreaLayout->addWidget(feBox);
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
@@ -1875,10 +1896,17 @@ void RTLSDRGui::updateRegisterReadback()
         m_rbFir->setText(sum >= 0 ? tr("sum %1").arg(sum) : QStringLiteral("--"));
     }
 
-    // Software AGC switch follows the settings.
+    // Software AGC switch and target follow the settings.
     if (m_cSwAgc) {
         const QSignalBlocker b(m_cSwAgc);
         m_cSwAgc->setChecked(m_settings.m_swAgc);
+    }
+    if (m_sSwAgcTarget) {
+        const QSignalBlocker b(m_sSwAgcTarget);
+        m_sSwAgcTarget->setValue(qBound(-60, m_settings.m_swAgcTargetDb, 0));
+    }
+    if (m_rbSwAgcTarget) {
+        m_rbSwAgcTarget->setText(tr("%1 dBFS").arg(qBound(-60, m_settings.m_swAgcTargetDb, 0)));
     }
     if (m_autoButton) {
         m_autoButton->setEnabled(m_sampleSource->isDeRunning());
