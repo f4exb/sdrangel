@@ -1029,9 +1029,9 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(m_cSwAgc, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
-    m_rbSwAgc->setFixedWidth(84);
+    m_rbSwAgc->setFixedWidth(104);
     m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_rbSwAgc->setToolTip(tr("Software AGC loop: nearest manual VGA code (set the VGA slider to this) and current loop gain in dB, verified from the 14-bit IF_AGC_MAN value written and read back on page 1 0x0C/0x0D (R820T VAGC 0.6-2.5 V, +1 to +48 dB curve)."));
+    m_rbSwAgc->setToolTip(tr("Software AGC loop: nearest manual VGA code (set the VGA slider to this), current loop gain in dB (estimated from the verified 14-bit IF_AGC_MAN value written and read back on page 1 0x0C/0x0D), and the loop control position in percent."));
     feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_swAgc = (state == Qt::Checked);
@@ -1536,10 +1536,11 @@ void RTLSDRGui::updateSwAgcReadback()
         return;
     }
     const int v = qBound(-8192, driven, 8191);
+    const int pct = qBound(0, ((v + 8192) * 100 + 8191) / 16383, 100);
     // RTL2832U IF_AGC pin: signed 14-bit value maps across the 0..pull-high range (3.3 V).
     // R820T datasheet 4.4 / Figure 4-2: IF VGA is +1 dB at 0.6 V to +48 dB at 2.5 V.
-    // Show nearest manual VGA code and current loop gain in dB, in the same code/dB
-    // format as the manual LNA/MIX/VGA readbacks. The value is the verified written command.
+    // Show nearest manual VGA code, current loop gain in dB and loop control percent, in the
+    // same code/dB/% format as the manual LNA/MIX/VGA readbacks. The value is the verified command.
     const float vAgc = 3.3f * (float) (v + 8192) / 16384.0f;
     const float gainDb = vAgc <= 0.6f ? 1.0f
                        : (vAgc >= 2.5f ? 48.0f : 1.0f + (vAgc - 0.6f) * (47.0f / 1.9f));
@@ -1552,7 +1553,7 @@ void RTLSDRGui::updateSwAgcReadback()
             code = i;
         }
     }
-    m_rbSwAgc->setText(tr("%1  %2 dB").arg(code).arg(gainDb, 0, 'f', 1));
+    m_rbSwAgc->setText(tr("%1 %2dB %3%").arg(code).arg(gainDb, 0, 'f', 1).arg(pct));
 }
 
 void RTLSDRGui::updateRegisterReadback()
@@ -1737,18 +1738,21 @@ void RTLSDRGui::updateRegisterReadback()
     // derived for it; only the manual stages show their gain.
     if (r05 >= 0) {
         const int idx = r05 & 0x0f;
-        m_rbLnaGain->setText(lnaAgc ? tr("%1  AGC").arg(idx)
-                                    : tr("%1  %2 dB").arg(idx).arg(s_lnaGainDb[idx], 0, 'f', 1));
+        const int pct = (idx * 100 + 7) / 15;
+        m_rbLnaGain->setText(lnaAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
+                                    : tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb[idx], 0, 'f', 1).arg(pct));
     }
     if (r07 >= 0) {
         const int idx = r07 & 0x0f;
-        m_rbMixGain->setText(mixAgc ? tr("%1  AGC").arg(idx)
-                                    : tr("%1  %2 dB").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1));
+        const int pct = (idx * 100 + 7) / 15;
+        m_rbMixGain->setText(mixAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
+                                    : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1).arg(pct));
     }
     if (r0c >= 0) {
         const int idx = r0c & 0x0f;
-        m_rbVgaCode->setText(vgaPin ? tr("%1  pin").arg(idx)
-                                    : tr("%1  %2 dB").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1));
+        const int pct = (idx * 100 + 7) / 15;
+        m_rbVgaCode->setText(vgaPin ? tr("%1 pin %2%").arg(idx).arg(pct)
+                                    : tr("%1 %2dB %3%").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1).arg(pct));
     }
 
     // Sum of the readable stages: manual LNA/mixer/VGA plus the RTL2832U +18 dB digital gain
