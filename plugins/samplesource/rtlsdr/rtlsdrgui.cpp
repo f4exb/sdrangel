@@ -1060,21 +1060,25 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
         const bool on = (state == Qt::Checked);
         m_settings.m_agc = on;
-        // DAGC is a digital loop after the ADC; it does not drive or alter the VGA input.
-        // Software AGC and DAGC are mutually exclusive, so selecting DAGC switches Software
-        // AGC off and freezes its last 14-bit VGA output as the manual VGA word. The VGA
-        // slider itself is never rewritten and stays enabled in DAGC mode.
+        // DAGC is a digital loop after the ADC; it does not regulate the VGA input. Software
+        // AGC and DAGC are mutually exclusive, so selecting DAGC switches Software AGC off.
+        // The manual 14-bit VGA word is set to mid-scale once so the ADC does not clip; the
+        // 14-bit VGA slider stays enabled afterwards so the user can adjust it.
         if (on) {
-            const bool swWasOn = m_settings.m_swAgc;
             m_settings.m_swAgc = false;
             m_settings.m_agcMode = RTLSDRSettings::AGC_MODE_OFF;
-            if (swWasOn) {
-                const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), 8191)
-                                            : pinWordFromSettings(m_settings.m_rtlAgc);
-                m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
-                m_settingsKeys.append("rtlAgc");
-            }
+            // Set the manual 14-bit VGA word to its mid-scale value (0, about 23 dB) once
+            // when DAGC is selected, so a hot manual/SW-AGC VGA setting does not clip the
+            // ADC before the post-ADC DAGC loop. The slider remains a 14-bit control and
+            // stays enabled in DAGC mode so the user can adjust the word afterwards.
+            m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, 0);
             if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
+            if (m_sVgaCode) {
+                const QSignalBlocker b(m_sVgaCode);
+                m_sVgaCode->setRange(-8192, 8191);
+                m_sVgaCode->setValue(0);
+            }
+            m_settingsKeys.append("rtlAgc");
             m_settingsKeys.append("swAgc");
             m_settingsKeys.append("agcMode");
         }
