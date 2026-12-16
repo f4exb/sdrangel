@@ -765,7 +765,9 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
         m_windowClipped = 0;
     }
 
-    if (m_swAgcActive.load())
+    // Run the Software AGC calculation always so its intended VGA-pin output is visible for
+    // troubleshooting even when the loop is disengaged. swAgcStep only writes hardware while
+    // m_swAgcActive is true; otherwise m_swAgcValue is the shadow/intended output.
     {
         // Fixed ~20 ms control period at any sample rate: one block is 8192 complex samples,
         // so the number of blocks per control step scales with devSampleRate.

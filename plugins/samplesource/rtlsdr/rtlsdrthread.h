@@ -93,6 +93,8 @@ public:
     // Last 14-bit manual value actually written and read back on RTL2832U page 1 0x0C/0x0D.
     // -99999 means none has been verified yet / Software AGC is off.
     int swAgcDriven() const { return m_swAgcDriven.load(); }
+    // Software AGC loop output command before/independent of the verified pin readback.
+    int swAgcOutput() const { return m_swAgcValue.load(); }
     int rtlAgcRfVal() const { return m_agcRfVal.load(); }
     int aagcLock() const { return m_aagcLock.load(); }
     int dagcVal() const { return m_dagcVal.load(); }

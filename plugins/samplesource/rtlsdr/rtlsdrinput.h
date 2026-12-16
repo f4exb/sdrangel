@@ -72,6 +72,7 @@ public:
     int getRtlAgcField(int index) const;
     int getRtlAgcIfVal() const;
     int getSwAgcDriven() const;
+    int getSwAgcOutput() const;
     int getRtlAgcRfVal() const;
     int getRtlAgcLock() const;
     int getRtlAgcDagcVal() const;
