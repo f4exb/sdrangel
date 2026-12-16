@@ -1189,14 +1189,14 @@ void RTLSDRGui::setupRegisterPanel()
     };
 
     auto check = [&](QCheckBox **cb, const QString &label, bool on, const QString &tip) {
-        QLabel *lbl = new QLabel(label, box);
-        grid->addWidget(lbl, row, 2, Qt::AlignLeft | Qt::AlignVCenter);
-        if (bucket) bucket->append(lbl);
         *cb = new QCheckBox(box);
         (*cb)->setChecked(on);
         (*cb)->setToolTip(tip);
-        grid->addWidget(*cb, row, 3, Qt::AlignLeft | Qt::AlignVCenter);
+        grid->addWidget(*cb, row, 2, Qt::AlignLeft | Qt::AlignVCenter);
         if (bucket) bucket->append(*cb);
+        QLabel *lbl = new QLabel(label, box);
+        grid->addWidget(lbl, row, 3, Qt::AlignLeft | Qt::AlignVCenter);
+        if (bucket) bucket->append(lbl);
     };
 
     // One row per gain stage: gain slider, its AGC/pin mode checkbox and value readback.
