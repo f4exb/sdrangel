@@ -92,6 +92,7 @@ private:
     QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
     QLabel *m_rbRfFilt = nullptr;
+    QComboBox *m_agcModeCombo = nullptr;
     QLabel *m_rbSwAgc = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)

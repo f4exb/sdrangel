@@ -69,6 +69,15 @@ RtlSdrSettings:
         vgaMode=1 (VGA from the pin), so the manual vgaCode is ignored.
       minimum: 0
       maximum: 1
+    agcMode:
+      type: integer
+      description: >
+        AGC algorithm selector: 0 Off (manual), 1 Software AGC (-15 dBFS RMS on the VAGC pin),
+        2 Software AGC 50% VGA (front-end auto-centred so VGA code settles near 7.5/8),
+        3 Auto sweep (peak/headroom), 4 ADS-B slow VGA (window-level slow loop).
+        Keeps every tested algorithm available side by side.
+      minimum: 0
+      maximum: 4
     rfFiltPwr:
       type: integer
       description: "RF tracking filter power (R820T register 0x19 bit 7, write-only): 1 on, 0 off."

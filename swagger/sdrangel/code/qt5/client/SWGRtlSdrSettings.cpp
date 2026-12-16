@@ -96,6 +96,8 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_showControls_isSet = false;
     firProfile = 0;
     m_firProfile_isSet = false;
+    agcMode = 0;
+    m_agcMode_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -184,6 +186,8 @@ SWGRtlSdrSettings::init() {
     m_showControls_isSet = false;
     firProfile = 0;
     m_firProfile_isSet = false;
+    agcMode = 0;
+    m_agcMode_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -293,6 +297,7 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&swAgc, pJson["swAgc"], "qint32", "");
     ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
     ::SWGSDRangel::setValue(&firProfile, pJson["firProfile"], "qint32", "");
+    ::SWGSDRangel::setValue(&agcMode, pJson["agcMode"], "qint32", "");
     ::SWGSDRangel::setValue(&lna_vth, pJson["lnaVth"], "qint32", "");
     ::SWGSDRangel::setValue(&mix_vth, pJson["mixVth"], "qint32", "");
     
@@ -421,6 +426,9 @@ SWGRtlSdrSettings::asJsonObject() {
     }
     if(m_firProfile_isSet){
         obj->insert("firProfile", QJsonValue(firProfile));
+    }
+    if(m_agcMode_isSet){
+        obj->insert("agcMode", QJsonValue(agcMode));
     }
     if(m_lna_vth_isSet){
         obj->insert("lnaVth", QJsonValue(lna_vth));
@@ -785,6 +793,16 @@ SWGRtlSdrSettings::setFirProfile(qint32 firProfile) {
 }
 
 qint32
+SWGRtlSdrSettings::getAgcMode() {
+    return agcMode;
+}
+void
+SWGRtlSdrSettings::setAgcMode(qint32 agcMode) {
+    this->agcMode = agcMode;
+    this->m_agcMode_isSet = true;
+}
+
+qint32
 SWGRtlSdrSettings::getLnaVth() {
     return lna_vth;
 }
@@ -949,6 +967,9 @@ SWGRtlSdrSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_firProfile_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agcMode_isSet){
             isObjectUpdated = true; break;
         }
         if(m_lna_vth_isSet){
