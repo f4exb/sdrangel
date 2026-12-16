@@ -33,6 +33,7 @@
 #endif
 
 #include "rtlsdrthread.h"
+#include "rtlsdrvgain.h"
 
 #include <algorithm>
 #include <QVector>
@@ -1472,21 +1473,30 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // and why transient readings calibrated the slope wrongly as 57/140 counts/dB.
     // A 0.15 dB deadband stops integrating measurement noise; the previous 0.5 dB deadband
     // left a visible steady-state offset. The step is capped and overload backs off at once.
-    const float ki = 140.0f;
-    const int maxStep = 1000;           // about 3.6 dB per 20 ms step: bounded acquisition
+    // Gain-domain control using the datasheet VAGC spline instead of a fixed raw slope.
+    // Each control step asks for up to ~0.5 * error dB of VGA gain change (capped 3.5 dB),
+    // maps that target through the inverse spline to the 14-bit IF_AGC_MAN word, and limits
+    // the raw move to 1000 counts per 20 ms step. Clip backoff is ~2.9 dB.
+    const int maxRawStep = 1000;
     int v = m_swAgcValue.load();
-    int nv = v;
+    const float curGainDb = r82xxIfAgcRawToGainDb(v);
+    float wantGainDb = curGainDb;
 
     if (clipPct > 0.02f) {
-        nv = v - 800;                   // overloaded: back off ~2.9 dB at once
+        wantGainDb = curGainDb - 2.9f;
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
         if (std::fabs(err) > 0.15f) {
-            nv = v + qBound(-maxStep, (int) (err * ki + (err > 0.0f ? 0.5f : -0.5f)), maxStep);
+            wantGainDb = curGainDb + qBound(-3.5f, 0.5f * err, 3.5f);
         }
     }
 
+    int nv = v;
+    if (wantGainDb != curGainDb) {
+        nv = r82xxGainDbToIfAgcRaw(wantGainDb);
+        nv = qBound(qMax(-8192, v - maxRawStep), qMin(8191, v + maxRawStep), nv);
+    }
     nv = qBound(-8192, nv, 8191);
     if (nv != v) {
         m_swAgcValue.store(nv);
