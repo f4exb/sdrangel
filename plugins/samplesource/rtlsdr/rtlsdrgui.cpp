@@ -1055,10 +1055,10 @@ void RTLSDRGui::setupRegisterPanel()
     m_rbSwAgc->setToolTip(tr("SAGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     rfRowLayout->addWidget(m_rbSwAgc);
     rfRowLayout->addStretch(1);
-    // Hardware AGC (LNA + MIX together) takes the DAGC checkbox's old slot on this row.
+    // The combined LNA+MIX hardware AGC checkbox is removed: the separate LNA and MIX AGC
+    // checkboxes already control both loops.
     if (ui->gridLayout_gain) ui->gridLayout_gain->removeWidget(ui->agc);
-    ui->agc->setText(tr("LNAMIX AGC"));
-    rfRowLayout->addWidget(ui->agc);
+    ui->agc->hide();
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
     // DAGC takes the original position of the hardware AGC checkbox in the Gain row.
     // Effective RTL2832U digital AGC: page 0 0x19 bit 5 via rtlsdr_set_agc_mode().
