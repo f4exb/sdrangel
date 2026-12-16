@@ -2026,31 +2026,43 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     }
 
     if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode")
-                  || settingsKeys.contains("agc") || settingsKeys.contains("rtlAgc") || force)) {
+                  || settingsKeys.contains("rtlAgc") || force
+                  || (settingsKeys.contains("agc") && settings.m_agc))) {
         m_centerTimer.stop();
         adsbAgcStop();
         if (settings.m_swAgc && !settings.m_agc) {
             // Software AGC ON: its 14-bit output drives the VGA input.
             if (!m_swAgcActive.load()) swAgcStart();
             r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
+            chipTouched = true;
         } else {
-            // Software AGC OFF: VGA slider determines the 14-bit VGA input. When DAGC is on,
-            // VGA is parked at fixed mid-scale word 0.
-            if (m_swAgcActive.load()) swAgcStop(true);
-            int word = 0;
-            if (!settings.m_agc) {
-                const QMap<QString, int> m = parseFieldString(settings.m_rtlAgc);
-                if (m.contains(QStringLiteral("if_agc_man_hi")) && m.contains(QStringLiteral("if_agc_man_lo"))) {
-                    int raw = ((m.value(QStringLiteral("if_agc_man_hi")) & 0x3f) << 8)
-                            | (m.value(QStringLiteral("if_agc_man_lo")) & 0xff);
-                    if (raw & 0x2000) raw -= 0x4000;
-                    word = raw;
+            // Software AGC OFF: the 14-bit VGA word is manual/frozen.
+            const bool wasActive = m_swAgcActive.load();
+            const int frozenWord = m_swAgcDriven.load();
+            if (wasActive) swAgcStop(true);
+            // DAGC is digital and never drives or alters VGA. Only write the VGA word when
+            // Software AGC was just switched off (freeze its last output) or the manual VGA
+            // word/settings themselves changed; a bare DAGC toggle leaves VGA untouched.
+            const bool writeVga = settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode")
+                    || settingsKeys.contains("rtlAgc") || force || wasActive;
+            if (writeVga) {
+                int word = 0;
+                if (wasActive && frozenWord >= -8192) {
+                    word = frozenWord;
+                } else {
+                    const QMap<QString, int> m = parseFieldString(settings.m_rtlAgc);
+                    if (m.contains(QStringLiteral("if_agc_man_hi")) && m.contains(QStringLiteral("if_agc_man_lo"))) {
+                        int raw = ((m.value(QStringLiteral("if_agc_man_hi")) & 0x3f) << 8)
+                                | (m.value(QStringLiteral("if_agc_man_lo")) & 0xff);
+                        if (raw & 0x2000) raw -= 0x4000;
+                        word = raw;
+                    }
                 }
+                swAgcApplyValue(word);
+                r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
+                chipTouched = true;
             }
-            swAgcApplyValue(word);
-            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
         }
-        chipTouched = true;
     }
     if (settingsKeys.contains("deStart")) {
         if (!m_deRunning.load()) deStart();

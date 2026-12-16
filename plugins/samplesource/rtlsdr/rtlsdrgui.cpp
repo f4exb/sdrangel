@@ -1049,7 +1049,7 @@ void RTLSDRGui::setupRegisterPanel()
     // Its +18 dB weak-signal boost is DAGC action, not a fixed gain stage.
     m_cAgcExt = new QCheckBox(tr("DAGC"), rfRow);
     m_cAgcExt->setChecked(m_settings.m_agc);
-    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: Digital AGC (DAGC). On: digital loop boosts weak signals up to +18 dB and rescales samples after the ADC. Off: raw sample level. The page 1 0x11 en_dagc bit had no observable effect and remains API-only."));
+    m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: Digital AGC (DAGC), after the ADC. It does not drive or alter the VGA input. On: digital loop boosts weak signals up to +18 dB and rescales samples. Off: raw sample level. The page 1 0x11 en_dagc bit had no observable effect and remains API-only."));
     rfRowLayout->addStretch(1);
     rfRowLayout->addWidget(m_cAgcExt);
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
@@ -1060,23 +1060,23 @@ void RTLSDRGui::setupRegisterPanel()
     connect(m_cAgcExt, &QCheckBox::stateChanged, this, [this](int state) {
         const bool on = (state == Qt::Checked);
         m_settings.m_agc = on;
+        // DAGC is a digital loop after the ADC; it does not drive or alter the VGA input.
+        // Software AGC and DAGC are mutually exclusive, so selecting DAGC switches Software
+        // AGC off and freezes its last 14-bit VGA output as the manual VGA word. The VGA
+        // slider itself is never rewritten and stays enabled in DAGC mode.
         if (on) {
-            // DAGC handles digital level: switch Software AGC off and park the 14-bit VGA
-            // input at a fixed mid-scale word (0).
+            const bool swWasOn = m_settings.m_swAgc;
             m_settings.m_swAgc = false;
             m_settings.m_agcMode = RTLSDRSettings::AGC_MODE_OFF;
-            m_settings.m_vgaMode = true;
-            m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, 0);
-            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
-            if (m_sVgaCode) {
-                const QSignalBlocker b(m_sVgaCode);
-                m_sVgaCode->setRange(-8192, 8191);
-                m_sVgaCode->setValue(0);
+            if (swWasOn) {
+                const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), 8191)
+                                            : pinWordFromSettings(m_settings.m_rtlAgc);
+                m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
+                m_settingsKeys.append("rtlAgc");
             }
+            if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(false); }
             m_settingsKeys.append("swAgc");
             m_settingsKeys.append("agcMode");
-            m_settingsKeys.append("vgaMode");
-            m_settingsKeys.append("rtlAgc");
         }
         m_regEditHold.restart();
         m_settingsKeys.append("agc");
@@ -1853,9 +1853,7 @@ void RTLSDRGui::updateRegisterReadback()
             word = ((hi & 0x3f) << 8) | (lo & 0xff);
             if (word & 0x2000) word -= 0x4000;
         }
-        if (m_settings.m_agc) {
-            word = 0; // fixed mid-scale VGA input while DAGC is selected
-        } else if (m_settings.m_swAgc) {
+        if (m_settings.m_swAgc) {
             const int driven = m_sampleSource->getSwAgcDriven();
             if (driven >= -8192) word = driven;
         }
@@ -1866,7 +1864,9 @@ void RTLSDRGui::updateRegisterReadback()
         }
         m_rbVgaCode->setText(tr("%1 %2dB").arg(word).arg(r82xxIfAgcRawToGainDb(word), 0, 'f', 1));
         m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
-        m_sVgaCode->setEnabled(!m_settings.m_swAgc && !m_settings.m_agc);
+        // DAGC does not own the VGA input: the slider stays enabled in DAGC mode too. Only
+        // Software AGC, which drives the VGA pin, locks it out while active.
+        m_sVgaCode->setEnabled(!m_settings.m_swAgc);
     }
 
     // Sum of the readable analog stages only. DAGC is a digital loop after the ADC, not a
@@ -1918,7 +1918,7 @@ void RTLSDRGui::updateRegisterReadback()
     }
 
     // Software AGC switch and target follow the settings. DAGC disables the Software AGC
-    // switch because DAGC owns the digital level and VGA is parked at fixed mid-scale.
+    // switch (mutually exclusive); the 14-bit VGA word is left untouched and adjustable.
     if (m_cSwAgc) {
         const QSignalBlocker b(m_cSwAgc);
         m_cSwAgc->setChecked(m_settings.m_swAgc);
