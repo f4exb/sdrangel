@@ -1628,7 +1628,9 @@ void RTLSDRGui::updateSwAgcReadback()
 {
     if (!m_rbSwAgc) return;
     if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
-        m_rbSwAgc->setText(tr("VGA pin"));
+        const int driven = m_sampleSource->getSwAgcDriven();
+        m_rbSwAgc->setText(driven >= -8192 ? tr("raw %1").arg(driven) : QStringLiteral("--"));
+        m_rbSwAgc->setToolTip(tr("Verified signed 14-bit IF_AGC_MAN value written and read back on RTL2832U page 1 0x0C/0x0D, driving the R820T VAGC pin."));
         m_softAgcClock.invalidate();
         m_softAgcStepClock.invalidate();
         m_softAgcFilterInit = false;
