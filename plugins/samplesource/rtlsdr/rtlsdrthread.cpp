@@ -2043,11 +2043,12 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             if (!m_swAgcActive.load()) swAgcStart();
             r82xx_write_field(m_dev, 0x0c, 0x10, 0x10); // VGA from VAGC pin
         } else if (wantSw) {
-            // Software AGC is implemented in the GUI by moving the main gain slider. It must
-            // not touch the IF_AGC/VAGC pin, registers, or any mode switches itself.
-            if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);
+            // Software AGC modes 1/2 drive the VGA pin directly; do not move the gain slider
+            // or change LNA/MIX switches.
             m_centerTimer.stop();
             adsbAgcStop();
+            if (!m_swAgcActive.load()) swAgcStart();
+            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10); // VGA from VAGC pin
         } else {
             if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);
             m_centerTimer.stop();

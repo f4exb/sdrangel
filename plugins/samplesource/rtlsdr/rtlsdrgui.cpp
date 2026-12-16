@@ -1665,22 +1665,16 @@ void RTLSDRGui::updateSwAgcReadback()
     // Software AGC output is always shown, engaged or not, so it can be compared with the
     // actual VGA-pin input value.
     {
-        int output;
-        if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
-            || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER) {
-            // Active peak/headroom Software AGC moves the main gain slider; its output is the
-            // pin word that slider has commanded (the thread RMS pin-loop shadow is not this
-            // mode's algorithm).
-            output = pinWordFromSettings(m_settings.m_rtlAgc);
-        } else {
-            output = m_sampleSource->getSwAgcOutput();
-        }
+        const int output = m_sampleSource->getSwAgcOutput();
         m_rbSwAgc->setText(output >= -8192
             ? tr("out %1 %2dB").arg(output).arg(r82xxIfAgcRawToGainDb(output), 0, 'f', 1)
             : tr("out --"));
         m_rbSwAgc->setToolTip(tr("Software AGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     }
-    if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+    const bool pinAgc = (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
+                      || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER
+                      || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
+    if (pinAgc) {
         const int driven = m_sampleSource->getSwAgcDriven();
         if (driven >= -8192) {
             const float gainDb = r82xxIfAgcRawToGainDb(driven);
@@ -1691,58 +1685,10 @@ void RTLSDRGui::updateSwAgcReadback()
                 m_sVgaCode->setValue(driven);
             }
         }
-        m_softAgcClock.invalidate();
-        m_softAgcStepClock.invalidate();
-        m_softAgcFilterInit = false;
-        return;
     }
-    const bool soft = (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
-                    || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
-    if (!soft) {
-        m_softAgcClock.invalidate();
-        m_softAgcStepClock.invalidate();
-        m_softAgcFilterInit = false;
-        return;
-    }
-    const float peakRaw = m_sampleSource->getWindowPeakDbfs();
-    const float clip = m_sampleSource->getWindowClipPercent();
-    if (!m_softAgcClock.isValid()) {
-        // First-order low-pass on the measured peak level, cutoff 1/5 Hz (0.2 Hz):
-        // tau = 1/(2*pi*fc) = 0.7958 s, alpha = 1 - exp(-dt/tau) at the 100 ms timer rate.
-        // Clipping is still handled immediately from the unfiltered clip count.
-        m_softAgcClock.start();
-        m_softAgcStepClock.start();
-        m_softAgcFilterInit = (peakRaw > -110.0f);
-        if (m_softAgcFilterInit) m_softAgcLevelDb = peakRaw;
-    } else {
-        const qint64 dtMs = m_softAgcClock.restart();
-        if (peakRaw > -110.0f) {
-            if (!m_softAgcFilterInit) {
-                m_softAgcLevelDb = peakRaw;
-                m_softAgcFilterInit = true;
-            } else {
-                const float dt = (float) qMax<qint64>(1, dtMs) / 1000.0f;
-                const float tau = 1.0f / (2.0f * 3.14159265358979f * 0.2f);
-                const float alpha = 1.0f - std::exp(-dt / tau);
-                m_softAgcLevelDb += alpha * (peakRaw - m_softAgcLevelDb);
-            }
-        }
-    }
-    if (m_softAgcStepClock.isValid() && m_softAgcStepClock.elapsed() >= 500) {
-        m_softAgcStepClock.restart();
-        if (m_softAgcFilterInit && ui->gain && ui->gain->maximum() > 0) {
-            const int cur = ui->gain->value();
-            int next = cur;
-            if (clip > 0.0f || m_softAgcLevelDb > -0.5f) {
-                next = qMax(0, cur - 1);
-            } else if (m_softAgcLevelDb < -5.5f && clip <= 0.0f) {
-                next = qMin(ui->gain->maximum(), cur + 1);
-            }
-            if (next != cur) {
-                ui->gain->setValue(next);   // same path as dragging the gain slider
-            }
-        }
-    }
+    m_softAgcClock.invalidate();
+    m_softAgcStepClock.invalidate();
+    m_softAgcFilterInit = false;
 }
 
 void RTLSDRGui::updateRegisterReadback()
