@@ -1887,7 +1887,8 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // Only talk to the tuner when one of its fields actually changed: unrelated settings
     // (sample rate, corrections, ...) must not put an I2C round trip on the bus.
     const bool swAgcMode = (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE)
-                        || (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
+                        || (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER)
+                        || (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
 
     if (rawOk && (setLna || setLnaMode || setMix || setMixMode || setVga || setVgaMode
         || setLth || setLtl || setMth || setMtl))
@@ -2002,7 +2003,15 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force)) {
         const int mode = settings.m_agcMode;
         const bool wantSw = swAgcMode;
-        if (wantSw) {
+        if (mode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+            // Software AGC drives only the VGA pin; LNA and MIX hardware AGC loops are on.
+            m_centerTimer.stop();
+            adsbAgcStop();
+            r82xx_write_field(m_dev, 0x05, 0x00, 0x10); // LNA AGC (R05[4]=0)
+            r82xx_write_field(m_dev, 0x07, 0x10, 0x10); // MIX AGC (R07[4]=1)
+            if (!m_swAgcActive.load()) swAgcStart();
+            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10); // VGA from VAGC pin
+        } else if (wantSw) {
             // Software AGC is implemented in the GUI by moving the main gain slider. It must
             // not touch the IF_AGC/VAGC pin, registers, or any mode switches itself.
             if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);

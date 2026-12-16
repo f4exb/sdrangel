@@ -71,7 +71,8 @@ struct RTLSDRSettings {
 		AGC_MODE_SOFTWARE = 1,         //!< Software AGC: VGA pin loop to -15 dBFS RMS
 		AGC_MODE_SOFTWARE_CENTER = 2,  //!< Software AGC plus front-end centring at 50% VGA code
 		AGC_MODE_AUTO_SWEEP = 3,       //!< Auto gain sweep: highest peak below clipping
-		AGC_MODE_ADSB_SLOW = 4         //!< ADS-B slow VGA loop from 500 ms window levels
+		AGC_MODE_ADSB_SLOW = 4,        //!< ADS-B slow VGA loop from 500 ms window levels
+		AGC_MODE_SOFTWARE_PIN = 5      //!< Software AGC drives VGA pin only; LNA+MIX hardware AGCs on
 	} agcMode_t;
 	int m_agcMode;       //!< AGC algorithm selector (agcMode_t)
 	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)

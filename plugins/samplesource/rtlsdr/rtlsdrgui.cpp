@@ -1088,14 +1088,16 @@ void RTLSDRGui::setupRegisterPanel()
     m_agcModeCombo->addItem(tr("Software AGC 50% VGA"));            // 2
     m_agcModeCombo->addItem(tr("Auto sweep (peak/headroom)"));      // 3
     m_agcModeCombo->addItem(tr("ADS-B slow VGA"));                  // 4
-    m_agcModeCombo->setCurrentIndex(qBound(0, m_settings.m_agcMode, 4));
+    m_agcModeCombo->addItem(tr("Software AGC VGA pin (LNA+MIX AGC)")); // 5
+    m_agcModeCombo->setCurrentIndex(qBound(0, m_settings.m_agcMode, 5));
     m_agcModeCombo->setToolTip(tr(
         "AGC algorithm selector:\n"
         "Off - manual gain.\n"
         "Software AGC - adjusts only the main gain slider to hold ADC peak headroom (-3 dBFS); no switches or pin modes changed.\n"
         "Software AGC 50% VGA - same gain-slider-only action.\n"
         "Auto sweep (peak/headroom) - one-shot sweep of LNA, mixer and VGA for the highest level below clipping; A repeats it.\n"
-        "ADS-B slow VGA - slow VGA-code loop: steps down on clipping or peak >= -3 dBFS, up only after 12 s of quiet, 30 s hold-off."));
+        "ADS-B slow VGA - slow VGA-code loop: steps down on clipping or peak >= -3 dBFS, up only after 12 s of quiet, 30 s hold-off.\n"
+        "Software AGC VGA pin (LNA+MIX AGC) - LNA and MIX hardware AGC loops on; Software AGC drives only the R820T VGA pin."));
     m_agcModeCombo->setFixedHeight(22);
     feGrid->addWidget(m_agcModeCombo, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
@@ -1108,9 +1110,22 @@ void RTLSDRGui::setupRegisterPanel()
         if (idx < 0) return;
         m_settings.m_agcMode = idx;
         m_settings.m_swAgc = (idx == RTLSDRSettings::AGC_MODE_SOFTWARE
-                           || idx == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
+                           || idx == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER
+                           || idx == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
         m_settingsKeys.append("agcMode");
         m_settingsKeys.append("swAgc");
+        if (idx == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+            m_settings.m_lnaGainMode = false;   // LNA hardware AGC on
+            m_settings.m_mixGainMode = true;    // MIX hardware AGC on
+            m_settings.m_vgaMode = true;        // VGA from VAGC pin
+            m_settingsKeys.append("lnaGainMode");
+            m_settingsKeys.append("mixGainMode");
+            m_settingsKeys.append("vgaMode");
+            if (m_cLnaMode) { const QSignalBlocker b(m_cLnaMode); m_cLnaMode->setChecked(true); }
+            if (m_cMixMode) { const QSignalBlocker b(m_cMixMode); m_cMixMode->setChecked(true); }
+            if (m_cVgaMode) { const QSignalBlocker b(m_cVgaMode); m_cVgaMode->setChecked(true); }
+            if (ui->agc) { const QSignalBlocker b(ui->agc); ui->agc->setChecked(true); }
+        }
         if (idx == RTLSDRSettings::AGC_MODE_AUTO_SWEEP) {
             m_deRequested = true;
             m_autoClock.restart();
@@ -1612,6 +1627,13 @@ void RTLSDRGui::applyShowControls()
 void RTLSDRGui::updateSwAgcReadback()
 {
     if (!m_rbSwAgc) return;
+    if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+        m_rbSwAgc->setText(tr("VGA pin"));
+        m_softAgcClock.invalidate();
+        m_softAgcStepClock.invalidate();
+        m_softAgcFilterInit = false;
+        return;
+    }
     const bool soft = (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE
                     || m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
     if (!soft) {
@@ -1903,7 +1925,7 @@ void RTLSDRGui::updateRegisterReadback()
     // AGC mode selector follows the settings (preset load, API change), not the chip.
     if (m_agcModeCombo) {
         const QSignalBlocker b(m_agcModeCombo);
-        m_agcModeCombo->setCurrentIndex(qBound(0, m_settings.m_agcMode, 4));
+        m_agcModeCombo->setCurrentIndex(qBound(0, m_settings.m_agcMode, 5));
     }
     // The A button belongs to the Auto sweep mode; in the Software AGC modes the loop owns
     // the VGA and pressing A must not pause it.
