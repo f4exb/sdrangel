@@ -1029,9 +1029,9 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->addWidget(m_cSwAgc, 1, 1);
     m_rbSwAgc = new QLabel(QStringLiteral("--"), feBox);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
-    m_rbSwAgc->setFixedWidth(150);
+    m_rbSwAgc->setFixedWidth(84);
     m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_rbSwAgc->setToolTip(tr("Software AGC: control position (% of IF AGC range), raw signed 14-bit IF_AGC_MAN value, and the approximate equivalent manual VGA code and dB (from the R820T VAGC 0.6-2.5 V, +1 to +48 dB curve)."));
+    m_rbSwAgc->setToolTip(tr("Software AGC equivalent VGA code and gain in dB, same scale as the manual VGA slider. Estimated from the 14-bit IF_AGC_MAN value using the R820T VAGC 0.6-2.5 V, +1 to +48 dB curve."));
     feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         m_settings.m_swAgc = (state == Qt::Checked);
@@ -1531,10 +1531,10 @@ void RTLSDRGui::updateSwAgcReadback()
         return;
     }
     const int v = qBound(-8192, m_sampleSource->getRtlAgcIfVal(), 8191);
-    const int pct = qBound(0, ((v + 8192) * 100 + 8191) / 16383, 100);
     // RTL2832U IF_AGC pin: signed 14-bit value maps across the 0..pull-high range (3.3 V).
     // R820T datasheet 4.4 / Figure 4-2: IF VGA is +1 dB at 0.6 V to +48 dB at 2.5 V.
-    // Show the nearest manual VGA code and its driver-table dB so it can be matched by hand.
+    // Show the nearest manual VGA code and its driver-table dB so it can be matched by hand,
+    // in the same format as the manual LNA/MIX/VGA readbacks.
     const float vAgc = 3.3f * (float) (v + 8192) / 16384.0f;
     const float gainDb = vAgc <= 0.6f ? 1.0f
                        : (vAgc >= 2.5f ? 48.0f : 1.0f + (vAgc - 0.6f) * (47.0f / 1.9f));
@@ -1547,8 +1547,7 @@ void RTLSDRGui::updateSwAgcReadback()
             code = i;
         }
     }
-    m_rbSwAgc->setText(tr("%1% %2 ~%3 %4 dB").arg(pct).arg(v).arg(code)
-                          .arg(s_vgaGainDb[code], 0, 'f', 1));
+    m_rbSwAgc->setText(tr("%1  %2 dB").arg(code).arg(s_vgaGainDb[code], 0, 'f', 1));
 }
 
 void RTLSDRGui::updateRegisterReadback()
