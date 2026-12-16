@@ -138,7 +138,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	connect(&m_levelTimer, &QTimer::timeout, this, &RTLSDRGui::updateLevel);
 	connect(&m_swAgcTimer, &QTimer::timeout, this, &RTLSDRGui::updateSwAgcReadback);
 	m_levelTimer.start(500);
-	m_swAgcTimer.start(100);
+	m_swAgcTimer.start(50);
 	// Progress polling while the auto-gain sweep is running: fast enough to show each step.
 	m_autoTimer.setTimerType(Qt::PreciseTimer);
 	m_autoTimer.setInterval(50);
@@ -1585,9 +1585,12 @@ void RTLSDRGui::applyShowControls()
 
 
 // Software AGC: only moves the main gain slider. No pin, mode, switch, or register write of
-// its own; the slider's own action sets LNA/MIX/VGA in tandem and turns the VGA pin off.
-// Control uses ADC peak/clip headroom (target -3 dBFS peak, 0 clipped samples), not full-band
-// RMS. Attacks one slider step on overload/clip; releases one step on quiet with hysteresis.
+// its own; the slider's own action steps LNA/MIX/VGA one stage at a time and turns the VGA pin
+// off. Control uses ADC peak/clip headroom (nominal -3 dBFS peak, 0 clipped samples), not
+// full-band RMS. The measured peak passes through a 1/5 Hz (0.2 Hz) first-order low-pass
+// (tau = 1/(2*pi*0.2) = 0.7958 s) sampled at 20 Hz. The hold band is 5 dB wide (-5.5 to
+// -0.5 dBFS), wider than the largest single-stage step (~4.2 dB), so the discrete staircase
+// cannot limit-cycle across the band; clipping still acts immediately from the clip count.
 void RTLSDRGui::updateSwAgcReadback()
 {
     if (!m_rbSwAgc) return;
@@ -1629,9 +1632,9 @@ void RTLSDRGui::updateSwAgcReadback()
         if (m_softAgcFilterInit && ui->gain && ui->gain->maximum() > 0) {
             const int cur = ui->gain->value();
             int next = cur;
-            if (clip > 0.0f || m_softAgcLevelDb > -2.0f) {
+            if (clip > 0.0f || m_softAgcLevelDb > -0.5f) {
                 next = qMax(0, cur - 1);
-            } else if (m_softAgcLevelDb < -4.0f && clip <= 0.0f) {
+            } else if (m_softAgcLevelDb < -5.5f && clip <= 0.0f) {
                 next = qMin(ui->gain->maximum(), cur + 1);
             }
             if (next != cur) {
