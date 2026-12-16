@@ -1045,12 +1045,26 @@ void RTLSDRGui::setupRegisterPanel()
     m_rbRfFilt->setFixedWidth(48);
     m_rbRfFilt->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     rfRowLayout->addWidget(m_rbRfFilt);
+    // Software AGC switch: when on, its 14-bit output is routed to the VGA input; when off,
+    // the VGA slider determines the VGA input. Output readout is always shown.
+    rfRowLayout->addStretch(1);
+    m_cSwAgc = new QCheckBox(rfRow);
+    m_cSwAgc->setChecked(m_settings.m_swAgc);
+    m_cSwAgc->setToolTip(tr("SAGC switch. ON routes the Software AGC 14-bit output to the VGA input; OFF lets the VGA slider drive the VGA input."));
+    rfRowLayout->addWidget(m_cSwAgc);
+    rfRowLayout->addWidget(new QLabel(tr("SAGC"), rfRow));
+    m_rbSwAgc = new QLabel(QStringLiteral("out --"), rfRow);
+    m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbSwAgc->setFixedWidth(104);
+    m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_rbSwAgc->setToolTip(tr("SAGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
+    rfRowLayout->addWidget(m_rbSwAgc);
+    rfRowLayout->addStretch(1);
     // Effective RTL2832U digital AGC: page 0 0x19 bit 5 via rtlsdr_set_agc_mode().
     // Its +18 dB weak-signal boost is DAGC action, not a fixed gain stage.
     m_cAgcExt = new QCheckBox(tr("DAGC"), rfRow);
     m_cAgcExt->setChecked(m_settings.m_agc);
     m_cAgcExt->setToolTip(tr("RTL2832U page 0 0x19 bit 5: Digital AGC (DAGC), after the ADC. It does not drive or alter the VGA input. On: digital loop boosts weak signals up to +18 dB and rescales samples. Off: raw sample level. The page 1 0x11 en_dagc bit had no observable effect and remains API-only."));
-    rfRowLayout->addStretch(1);
     rfRowLayout->addWidget(m_cAgcExt);
     feGrid->addWidget(rfRow, 0, 1, 1, 2);
     connect(m_cRfFilt, &QCheckBox::stateChanged, this, [this](int state) {
@@ -1084,21 +1098,15 @@ void RTLSDRGui::setupRegisterPanel()
     });
     ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC (R05[4]=0) and MIX AGC (R07[4]=1) on/off together."));
 
-    // Software AGC switch: when on, its 14-bit output is routed to the VGA input; when off,
-    // the VGA slider determines the VGA input. Output readout is always shown.
-    feGrid->addWidget(new QLabel(tr("Software AGC"), feBox), 1, 0);
-    m_cSwAgc = new QCheckBox(feBox);
-    m_cSwAgc->setChecked(m_settings.m_swAgc);
-    m_cSwAgc->setToolTip(tr("Software AGC switch. ON routes the Software AGC 14-bit output to the VGA input; OFF lets the VGA slider drive the VGA input."));
-    feGrid->addWidget(m_cSwAgc, 1, 1);
-    m_rbSwAgc = new QLabel(QStringLiteral("out --"), feBox);
-    m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
-    m_rbSwAgc->setFixedWidth(104);
-    m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_rbSwAgc->setToolTip(tr("Software AGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
-    feGrid->addWidget(m_rbSwAgc, 1, 2);
     connect(m_cSwAgc, &QCheckBox::stateChanged, this, [this](int state) {
         const bool on = (state == Qt::Checked);
+        // Selecting SAGC first turns DAGC off so the +18 dB digital DAGC stage is not active
+        // when Software AGC drives the VGA input.
+        if (on) {
+            m_settings.m_agc = false;
+            if (m_cAgcExt) { const QSignalBlocker b(m_cAgcExt); m_cAgcExt->setChecked(false); }
+            m_settingsKeys.append("agc");
+        }
         m_settings.m_swAgc = on;
         m_settings.m_agcMode = on ? RTLSDRSettings::AGC_MODE_SOFTWARE_PIN : RTLSDRSettings::AGC_MODE_OFF;
         m_settings.m_vgaMode = true;
@@ -1116,19 +1124,19 @@ void RTLSDRGui::setupRegisterPanel()
     });
 
     // Adjustable Software AGC target level.
-    feGrid->addWidget(new QLabel(tr("SW AGC target"), feBox), 2, 0);
+    feGrid->addWidget(new QLabel(tr("SW AGC target"), feBox), 1, 0);
     m_sSwAgcTarget = new QSlider(Qt::Horizontal, feBox);
     m_sSwAgcTarget->setRange(-60, 0);
     m_sSwAgcTarget->setValue(qBound(-60, m_settings.m_swAgcTargetDb, 0));
     m_sSwAgcTarget->setSingleStep(1);
     m_sSwAgcTarget->setPageStep(1);
     m_sSwAgcTarget->setToolTip(tr("Software AGC RMS target in dBFS (default -10 dBFS)."));
-    feGrid->addWidget(m_sSwAgcTarget, 2, 1);
+    feGrid->addWidget(m_sSwAgcTarget, 1, 1);
     m_rbSwAgcTarget = new QLabel(tr("%1 dBFS").arg(m_settings.m_swAgcTargetDb), feBox);
     m_rbSwAgcTarget->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbSwAgcTarget->setFixedWidth(104);
     m_rbSwAgcTarget->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    feGrid->addWidget(m_rbSwAgcTarget, 2, 2);
+    feGrid->addWidget(m_rbSwAgcTarget, 1, 2);
     connect(m_sSwAgcTarget, &QSlider::valueChanged, this, [this](int v) {
         m_settings.m_swAgcTargetDb = v;
         if (m_rbSwAgcTarget) m_rbSwAgcTarget->setText(tr("%1 dBFS").arg(v));
