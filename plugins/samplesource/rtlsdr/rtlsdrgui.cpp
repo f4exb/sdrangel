@@ -1048,7 +1048,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_cSwAgc->setToolTip(tr("SAGC switch. ON routes the Software AGC 14-bit output to the VGA input; OFF lets the VGA slider drive the VGA input."));
     rfRowLayout->addWidget(m_cSwAgc);
     rfRowLayout->addWidget(new QLabel(tr("SAGC"), rfRow));
-    m_rbSwAgc = new QLabel(QStringLiteral("out --"), rfRow);
+    m_rbSwAgc = new QLabel(QStringLiteral("--"), rfRow);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbSwAgc->setFixedWidth(104);
     m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -1647,8 +1647,8 @@ void RTLSDRGui::updateSwAgcReadback()
     {
         const int output = m_sampleSource->getSwAgcOutput();
         m_rbSwAgc->setText(output >= -8192
-            ? tr("out %1 %2dB").arg(output).arg(r82xxIfAgcRawToGainDb(output), 0, 'f', 1)
-            : tr("out --"));
+            ? tr("%1 %2dB").arg(output).arg(r82xxIfAgcRawToGainDb(output), 0, 'f', 1)
+            : tr("--"));
         m_rbSwAgc->setToolTip(tr("Software AGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     }
     const bool pinAgc = m_settings.m_swAgc;
