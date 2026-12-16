@@ -734,7 +734,7 @@ parts:
         plugin: cmake
         source: https://github.com/pothosware/SoapyRemote.git
         source-type: git
-        source-commit: 40c3ef9053b63885b7444ce7e9ef00d2c7964c9d
+        source-commit: bd10a2e4a916bf66f0faa36dca7f043d4268138c
         after: [soapysdr]
         build-packages:
             - libavahi-client-dev
