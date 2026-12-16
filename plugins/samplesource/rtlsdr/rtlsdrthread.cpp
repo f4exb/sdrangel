@@ -843,15 +843,17 @@ void RTLSDRThread::snrEstimate()
 // Deterministic sweep of the gain stages, run in the thread that owns the device handle where
 // USB control transfers work. Stage 0 sweeps the LNA index 0..15 with fixed low-noise mixer/VGA
 // trims; on weak signals (e.g. ADS-B at 1090 MHz) that whole range can sit below the ADC floor,
-// so if the LNA ends at max and the level is still low, stage 1 raises the VGA and then stage 2
-// raises the mixer, keeping the LNA at its best index. The same full sweep runs regardless of
-// whether Software AGC was on; the loop is paused for the sweep and restored afterwards.
-// Each step latches the peak and clip over all blocks in a 150 ms dwell (catching short ADS-B
-// pulses that an instantaneous RMS sample misses), rejects any clipped or hot step (peak above
-// -3 dBFS), and picks the highest peak that keeps headroom.
+// so if the LNA ends at max and the level is still low, stage 1 raises the mixer and then stage
+// 2 raises the VGA, keeping the LNA at its best index. This follows the receiver gain order:
+// the LNA (lowest noise figure) gets gain first, the mixer conversion stage next, and the IF VGA
+// last, with VGA held at the stock driver's fixed code 8 (16.3 dB) while LNA and mixer are swept.
+// The same full sweep runs regardless of whether Software AGC was on; the loop is paused for the
+// sweep and restored afterwards. Each step latches the peak and clip over all blocks in a 150 ms
+// dwell (catching short ADS-B pulses that an instantaneous RMS sample misses), rejects any
+// clipped or hot step (peak above -3 dBFS), and picks the highest peak that keeps headroom.
 
-static const int kDeVgaTrim = 4;
-static const int kDeMixTrim = 3;
+static const int kDeVgaTrim = 8;        // stock driver fixed VGA code (16.3 dB)
+static const int kDeMixTrim = 3;        // low mixer trim while sweeping LNA
 static const qint64 kDeSettleMs = 20;   // let the new gain reach the samples
 static const qint64 kDeMeasureMs = 150; // dwell long enough to latch a short ADS-B pulse
 static const float kDeClipLimitPct = 0.0f;  // no railed samples tolerated
@@ -882,9 +884,9 @@ void RTLSDRThread::deApplyStageCandidate(int index)
     if (m_deStage == 0) {
         v[0] = m_deVgaBase; v[1] = kDeMixTrim; v[2] = index;
     } else if (m_deStage == 1) {
-        v[0] = index; v[1] = kDeMixTrim; v[2] = m_deBest[2];
+        v[0] = m_deVgaBase; v[1] = index; v[2] = m_deBest[2];
     } else {
-        v[0] = m_deBest[0]; v[1] = index; v[2] = m_deBest[2];
+        v[0] = index; v[1] = m_deBest[1]; v[2] = m_deBest[2];
     }
     deApplyCandidate(v);
 }
@@ -905,18 +907,19 @@ void RTLSDRThread::deBeginStage(int stage)
         m_deBest[1] = kDeMixTrim;
         m_deStageBest.store(-1);
     } else if (stage == 1) {
-        // keep the stage-0 best as the baseline candidate at the starting trim
-        m_deStageStart = kDeVgaTrim + 1;
-        m_deStageEnd = kDeSteps - 1;
-        m_deScore[kDeVgaTrim] = m_deBestFit;
-        m_deValid[kDeVgaTrim] = true;
-        m_deStageBest.store(kDeVgaTrim);
-    } else {
+        // mixer sweep: keep the stage-0 best as the baseline candidate at the starting trim
         m_deStageStart = kDeMixTrim + 1;
         m_deStageEnd = kDeSteps - 1;
         m_deScore[kDeMixTrim] = m_deBestFit;
         m_deValid[kDeMixTrim] = true;
         m_deStageBest.store(kDeMixTrim);
+    } else {
+        // VGA sweep: keep the stage-1 best as the baseline candidate at the fixed trim
+        m_deStageStart = kDeVgaTrim + 1;
+        m_deStageEnd = kDeSteps - 1;
+        m_deScore[kDeVgaTrim] = m_deBestFit;
+        m_deValid[kDeVgaTrim] = true;
+        m_deStageBest.store(kDeVgaTrim);
     }
 
     m_deTotal.store(m_deStageEnd - m_deStageStart + 1);
@@ -1041,9 +1044,9 @@ void RTLSDRThread::deTick()
             m_deBest[2] = i;
             m_deBestLna.store(i);
         } else if (m_deStage == 1) {
-            m_deBest[0] = i;
-        } else {
             m_deBest[1] = i;
+        } else {
+            m_deBest[0] = i;
         }
     }
 
@@ -1062,7 +1065,7 @@ void RTLSDRThread::deTick()
 void RTLSDRThread::deFinalize()
 {
     const int rangeStart = m_deStage == 0 ? 0
-                         : (m_deStage == 1 ? kDeVgaTrim : kDeMixTrim);
+                         : (m_deStage == 1 ? kDeMixTrim : kDeVgaTrim);
     float best = -1000.0f;
     for (int i = rangeStart; i <= m_deStageEnd; i++) {
         if (m_deValid[i] && m_deScore[i] > best) {
@@ -1092,10 +1095,10 @@ void RTLSDRThread::deFinalize()
         m_deBestLna.store(pick);
         m_deBestIndex = pick;
     } else if (m_deStage == 1) {
-        m_deBest[0] = pick;
+        m_deBest[1] = pick;
         m_deBestIndex = pick;
     } else {
-        m_deBest[1] = pick;
+        m_deBest[0] = pick;
         m_deBestIndex = pick;
     }
     m_deStageBest.store(pick);
@@ -1121,7 +1124,7 @@ void RTLSDRThread::deFinalize()
         deBeginStage(1);
         return;
     }
-    if (m_deStage == 1 && m_deBest[0] == (kDeSteps - 1) && m_deBestFit < kDeWeakLevelDb) {
+    if (m_deStage == 1 && m_deBestFit < kDeWeakLevelDb) {
         deBeginStage(2);
         return;
     }

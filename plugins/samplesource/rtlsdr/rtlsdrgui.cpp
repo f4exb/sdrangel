@@ -1303,7 +1303,7 @@ void RTLSDRGui::setupRegisterPanel()
     bucket = nullptr;
     m_autoButton = new QPushButton(tr("A"), box);
     m_autoButton->setFixedSize(24, 21);
-    m_autoButton->setToolTip(tr("Auto gain: scans gain stages for the highest level below clipping. If Software AGC was on, VGA code is fixed at 50% (8) and Software AGC is restored afterwards. Press again to stop."));
+    m_autoButton->setToolTip(tr("Auto gain: scans LNA, mixer then VGA for the highest level below clipping. Software AGC is paused during the sweep and restored afterwards if enabled. Press again to stop."));
     grid->addWidget(m_autoButton, row, 4, Qt::AlignRight);
     connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
     row++;
@@ -1642,7 +1642,7 @@ void RTLSDRGui::updateRegisterReadback()
             const int total = m_sampleSource->getDeTotal();
             const int stage = m_sampleSource->getDeStage();
             const int best = m_sampleSource->getDeStageBest();
-            const QString label = stage == 1 ? tr("VGA") : (stage == 2 ? tr("MIX") : tr("LNA"));
+            const QString label = stage == 1 ? tr("MIX") : (stage == 2 ? tr("VGA") : tr("LNA"));
             m_rbTotal->setText(best >= 0
                 ? tr("%1 %2/%3 best %4").arg(label).arg(done).arg(total).arg(best)
                 : tr("%1 %2/%3").arg(label).arg(done).arg(total));
@@ -1687,7 +1687,8 @@ void RTLSDRGui::updateRegisterReadback()
                 m_settingsKeys.append("vgaMode");
             } else {
                 // Software AGC was set initially and the thread restored it with its VGA pin
-                // back on. Keep it on; VGA code stays at 50% for when it is switched off.
+                // back on. Keep it on; the swept (or fixed trim) VGA code remains behind it for
+                // when Software AGC is switched off.
                 if (m_cSwAgc) { const QSignalBlocker b(m_cSwAgc); m_cSwAgc->setChecked(true); }
             }
 

@@ -165,7 +165,7 @@ private:
     std::atomic<int> m_deStageA{0};
     std::atomic<int> m_deStageBest{-1};
     std::atomic<int> m_deBestLna{-1};
-    int    m_deStage{0};        // 0 = LNA, 1 = VGA, 2 = mixer
+    int    m_deStage{0};        // 0 = LNA, 1 = mixer, 2 = VGA
     int    m_deStageStart{0};
     int    m_deStageEnd{kDeSteps - 1};
     int    m_deIdx{0};
@@ -188,7 +188,7 @@ private:
     uint8_t m_deBase0c{0x60};
     bool   m_deOrigValid{false};
     bool   m_deRestoreSwAgc{false}; // Software AGC was enabled when A was pressed: restore after sweep
-    int    m_deVgaBase{4};
+    int    m_deVgaBase{8};
     void deStart();
     void deStop(bool restore);
     void deTick();
