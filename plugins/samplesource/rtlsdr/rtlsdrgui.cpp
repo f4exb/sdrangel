@@ -357,48 +357,37 @@ void RTLSDRGui::updateFrequencyLimits()
     qDebug("RTLSDRGui::updateFrequencyLimits: delta: %lld min: %lld max: %lld", deltaFrequency, minLimit, maxLimit);
 }
 
-// 94 gain states from minimum (0,0,0 = -4.7 dB) to maximum (15,14,15 = 90.4 dB) chosen from
-// the calibrated LNA/MIX/VGA gain space so every slider step is as close to 1.0 dB as the
-// hardware levels allow (steps 0.7-1.3 dB, mostly 1.0 dB; no jumps). Each entry is
-// {LNA, MIX, VGA}; stage moves are at most 3 index units and may include a back-step on a
-// smaller-step stage while a larger-step stage advances.
-static const unsigned char kGainPath[][3] = {
-    {0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {1, 0, 1}, {2, 0, 1}, {1, 0, 2}, {2, 0, 2}, {0, 0, 3},
-    {1, 0, 3}, {2, 0, 3}, {3, 0, 2}, {4, 0, 1}, {5, 0, 1}, {6, 1, 0}, {6, 2, 0}, {6, 3, 0},
-    {7, 2, 0}, {7, 0, 1}, {6, 1, 2}, {6, 2, 2}, {6, 3, 2}, {6, 1, 3}, {6, 2, 3}, {6, 3, 3},
-    {7, 4, 2}, {8, 3, 2}, {8, 1, 3}, {8, 2, 3}, {8, 3, 3}, {9, 1, 3}, {9, 2, 3}, {11, 2, 2},
-    {12, 1, 2}, {12, 2, 2}, {12, 3, 2}, {12, 1, 3}, {12, 2, 3}, {12, 3, 3}, {14, 3, 2}, {14, 1, 3},
-    {13, 1, 4}, {13, 2, 4}, {11, 2, 5}, {12, 1, 5}, {12, 2, 5}, {12, 0, 6}, {13, 1, 6}, {12, 1, 7},
-    {12, 2, 7}, {11, 4, 7}, {11, 5, 7}, {11, 6, 7}, {12, 5, 7}, {12, 6, 7}, {13, 5, 8}, {13, 6, 8},
-    {13, 7, 7}, {14, 6, 7}, {13, 6, 9}, {13, 8, 8}, {13, 9, 8}, {14, 8, 7}, {14, 9, 7}, {13, 9, 9},
-    {13, 7, 10}, {12, 8, 10}, {12, 9, 10}, {12, 10, 10}, {11, 12, 10}, {13, 11, 10}, {11, 11, 11}, {11, 9, 12},
-    {12, 8, 12}, {12, 9, 12}, {12, 10, 12}, {11, 12, 12}, {13, 11, 12}, {14, 9, 12}, {13, 10, 13}, {11, 10, 14},
-    {12, 9, 14}, {12, 10, 14}, {11, 9, 15}, {12, 8, 15}, {12, 9, 15}, {12, 10, 15}, {11, 12, 15}, {13, 11, 15},
-    {15, 11, 14}, {15, 9, 15}, {14, 11, 15}, {14, 12, 15}, {14, 14, 15}, {15, 14, 15}
-};
-static const int kGainPathCount = 94;
+// Main gain slider: 98 exact 1 dB steps (1..98 dB). For each step choose the LNA/MIX coarse
+// pair whose remaining gain lands nearest the middle of the R820T VGA control range, then trim
+// that remaining gain with the 14-bit RTL2832U IF_AGC_MAN word driving the VGA pin using the
+// datasheet VAGC spline. This puts the VGA pin on and uses its full 16384-step resolution to
+// fill every in-between gain step exactly.
+static const int kGainSliderMax = 97; // 98 positions -> 1.00 .. 98.00 dB
 
-static void r82xxStaircaseState(int pos, int *lna, int *mix, int *vga)
+static void r82xxGainTargetToState(float targetDb, int *lna, int *mix, int *rawWord, float *actualDb)
 {
-    pos = qBound(0, pos, kGainPathCount - 1);
-    *lna = kGainPath[pos][0];
-    *mix = kGainPath[pos][1];
-    *vga = kGainPath[pos][2];
-}
-
-static int r82xxNearestStaircasePos(int lna, int mix, int vga)
-{
-    int bestPos = 0;
-    int bestDist = 1000000;
-    for (int p = 0; p < kGainPathCount; p++) {
-        const int d = abs(kGainPath[p][0] - lna) + abs(kGainPath[p][1] - mix)
-                    + abs(kGainPath[p][2] - vga);
-        if (d < bestDist) {
-            bestDist = d;
-            bestPos = p;
+    float bestCost = 1e9f;
+    int bl = 0, bm = 0, br = 0;
+    float ba = targetDb;
+    for (int l = 0; l < 16; l++) {
+        for (int m = 0; m < 16; m++) {
+            const float coarse = s_lnaGainDb[l] + s_mixGainDb[m];
+            const float need = targetDb - coarse;
+            if (need < 1.0f || need > 49.2f) continue;
+            const float cost = std::fabs(need - 25.0f) + 0.001f * (float) (l + m);
+            if (cost < bestCost) {
+                bestCost = cost;
+                bl = l;
+                bm = m;
+                br = r82xxGainDbToIfAgcRaw(need);
+                ba = coarse + r82xxIfAgcRawToGainDb(br);
+            }
         }
     }
-    return bestPos;
+    *lna = bl;
+    *mix = bm;
+    *rawWord = br;
+    *actualDb = ba;
 }
 
 void RTLSDRGui::displayGains()
@@ -407,14 +396,18 @@ void RTLSDRGui::displayGains()
     {
         const int lna = m_settings.m_lnaGain & 0x0f;
         const int mix = m_settings.m_mixGain & 0x0f;
-        const int vga = m_settings.m_vgaCode & 0x0f;
-        const int pos = r82xxNearestStaircasePos(lna, mix, vga);
-        const int gainTenths = qRound((s_lnaGainDb[lna] + s_mixGainDb[mix]
-                                     + s_vgaGainDb[vga]) * 10.0f);
+        float total = s_lnaGainDb[lna] + s_mixGainDb[mix];
+        if (m_settings.m_vgaMode) {
+            total += r82xxIfAgcRawToGainDb(pinWordFromSettings(m_settings.m_rtlAgc));
+        } else {
+            total += s_vgaGainDb[m_settings.m_vgaCode & 0x0f];
+        }
+        const int pos = qBound(0, (int) std::lround(total) - 1, kGainSliderMax);
+        const int gainTenths = qRound(total * 10.0f);
 
         const QSignalBlocker b(ui->gain);
         ui->gainText->setText(tr("%1.%2").arg(gainTenths / 10).arg(abs(gainTenths % 10)));
-        ui->gain->setMaximum(kGainPathCount - 1);
+        ui->gain->setMaximum(kGainSliderMax);
         ui->gain->setEnabled(true);
         ui->gain->setValue(pos);
     }
@@ -578,8 +571,10 @@ void RTLSDRGui::on_ppm_valueChanged(int value)
 
 void RTLSDRGui::applyGainStaircase(int pos)
 {
-    int lna = 0, mix = 0, vga = 0;
-    r82xxStaircaseState(pos, &lna, &mix, &vga);
+    const float targetDb = 1.0f + (float) qBound(0, pos, kGainSliderMax);
+    int lna = 0, mix = 0, rawWord = 0;
+    float actualDb = targetDb;
+    r82xxGainTargetToState(targetDb, &lna, &mix, &rawWord, &actualDb);
     {
         const QSignalBlocker b1(m_sLnaGain);
         const QSignalBlocker b2(m_sMixGain);
@@ -590,35 +585,38 @@ void RTLSDRGui::applyGainStaircase(int pos)
         const QSignalBlocker b7(ui->agc);
         if (m_sLnaGain) m_sLnaGain->setValue(lna);
         if (m_sMixGain) m_sMixGain->setValue(mix);
-        if (m_sVgaCode) m_sVgaCode->setValue(vga);
+        if (m_sVgaCode) {
+            m_sVgaCode->setRange(-8192, 8191);
+            m_sVgaCode->setValue(rawWord);
+        }
         if (m_cLnaMode) m_cLnaMode->setChecked(false);
         if (m_cMixMode) m_cMixMode->setChecked(false);
-        if (m_cVgaMode) m_cVgaMode->setChecked(false);
+        if (m_cVgaMode) m_cVgaMode->setChecked(true);
         if (ui->agc) ui->agc->setChecked(false);
     }
-    const int totalTenths = qRound((s_lnaGainDb[lna] + s_mixGainDb[mix] + s_vgaGainDb[vga]) * 10.0f);
+    const int totalTenths = qRound(actualDb * 10.0f);
     ui->gainText->setText(tr("%1.%2").arg(totalTenths / 10).arg(abs(totalTenths % 10)));
     m_settings.m_gain = totalTenths;
     m_settings.m_lnaGain = lna;
     m_settings.m_lnaGainMode = true;    // manual
     m_settings.m_mixGain = mix;
     m_settings.m_mixGainMode = false;   // manual
-    m_settings.m_vgaCode = vga;
-    m_settings.m_vgaMode = false;       // VGA pin off
+    m_settings.m_vgaMode = true;        // VGA from pin
+    m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, rawWord);
     m_regEditHold.restart();
     m_settingsKeys.append("gain");
     m_settingsKeys.append("lnaGain");
     m_settingsKeys.append("lnaGainMode");
     m_settingsKeys.append("mixGain");
     m_settingsKeys.append("mixGainMode");
-    m_settingsKeys.append("vgaCode");
     m_settingsKeys.append("vgaMode");
+    m_settingsKeys.append("rtlAgc");
     sendSettings();
 }
 
 void RTLSDRGui::on_gain_valueChanged(int value)
 {
-    if (value < 0 || value >= kGainPathCount) {
+    if (value < 0 || value > kGainSliderMax) {
         return;
     }
     applyGainStaircase(value);
@@ -1257,43 +1255,20 @@ void RTLSDRGui::setupRegisterPanel()
     // effective VGA gain control is the 14-bit RTL2832U IF_AGC_MAN_VAL word (page 1 0x0C/0x0D).
     name(tr("VGA"));
     slider(&m_sVgaCode, 15, m_settings.m_vgaCode);
-    if (m_settings.m_vgaMode) {
-        m_sVgaCode->setRange(-8192, 8191);
-        m_sVgaCode->setValue(pinWordFromSettings(m_settings.m_rtlAgc));
-    }
-    check(&m_cVgaMode, tr("pin"), m_settings.m_vgaMode, tr("Checked = IF VGA driven by the VAGC pin (R0C[4] = 1)"));
+    m_settings.m_vgaMode = true;
+    m_sVgaCode->setRange(-8192, 8191);
+    m_sVgaCode->setValue(pinWordFromSettings(m_settings.m_rtlAgc));
+    check(&m_cVgaMode, tr("pin"), true, tr("VGA is always driven from the 14-bit VAGC pin"));
+    if (m_cVgaMode) m_cVgaMode->setEnabled(false);
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
-        if (m_settings.m_vgaMode) {
-            m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, v);
-            m_regEditHold.restart();
-            m_settingsKeys.append("rtlAgc");
-            sendSettings();
-        } else {
-            m_settings.m_vgaCode = v;
-            m_regEditHold.restart();
-            m_settingsKeys.append("vgaCode");
-            sendSettings();
-        }
-    });
-    connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
-        const bool pin = (state == Qt::Checked);
-        {
-            const QSignalBlocker b(m_sVgaCode);
-            if (pin) {
-                const int word = pinWordFromSettings(m_settings.m_rtlAgc);
-                m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
-                m_sVgaCode->setRange(-8192, 8191);
-                m_sVgaCode->setValue(word);
-                m_settingsKeys.append("rtlAgc");
-            } else {
-                m_sVgaCode->setRange(0, 15);
-                m_sVgaCode->setValue(m_settings.m_vgaCode);
-            }
-        }
-        m_settings.m_vgaMode = pin;
-        m_regEditHold.restart(); m_settingsKeys.append("vgaMode"); sendSettings();
+        m_settings.m_vgaMode = true;
+        m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, v);
+        m_regEditHold.restart();
+        m_settingsKeys.append("vgaMode");
+        m_settingsKeys.append("rtlAgc");
+        sendSettings();
     });
 
     // Actual R820T IF filter bandwidth decoded from registers 0x0A/0x0B; the RF bandwidth
@@ -1814,22 +1789,12 @@ void RTLSDRGui::updateRegisterReadback()
     }
     if (r0c >= 0)
     {
-        const int idx = r0c & 0x0f;
-        const bool pin = (r0c & 0x10) != 0;
         if (followChip && r0c != m_lastR0c)
         {
             const QSignalBlocker b1(m_sVgaCode); const QSignalBlocker b2(m_cVgaMode);
-            if (pin != m_cVgaMode->isChecked()) {
-                m_cVgaMode->setChecked(pin);
-                if (!m_settings.m_swAgc) m_settings.m_vgaMode = pin;
-            }
-            if (pin) {
-                m_sVgaCode->setRange(-8192, 8191);
-            } else {
-                m_sVgaCode->setRange(0, 15);
-                m_sVgaCode->setValue(idx);
-                m_settings.m_vgaCode = idx;
-            }
+            m_cVgaMode->setChecked(true);
+            m_sVgaCode->setRange(-8192, 8191);
+            m_settings.m_vgaMode = true;
         }
         if (followChip) m_lastR0c = r0c;
     }
@@ -1954,48 +1919,48 @@ void RTLSDRGui::updateRegisterReadback()
                                     : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1).arg(pct));
     }
     if (r0c >= 0) {
-        if (vgaPin) {
-            int word = 0;
-            int hiIdx = rtlAgcFieldIndex("if_agc_man_hi");
-            int loIdx = rtlAgcFieldIndex("if_agc_man_lo");
-            const int hi = hiIdx >= 0 ? m_sampleSource->getRtlAgcField(hiIdx) : -1;
-            const int lo = loIdx >= 0 ? m_sampleSource->getRtlAgcField(loIdx) : -1;
-            if (hi >= 0 && lo >= 0) {
-                word = ((hi & 0x3f) << 8) | (lo & 0xff);
-                if (word & 0x2000) word -= 0x4000;
-            }
-            if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
-                const int driven = m_sampleSource->getSwAgcDriven();
-                if (driven >= -8192) word = driven;
-            }
-            if (followChip) {
-                const QSignalBlocker b(m_sVgaCode);
-                m_sVgaCode->setRange(-8192, 8191);
-                m_sVgaCode->setValue(word);
-            }
-            m_rbVgaCode->setText(tr("%1 %2dB").arg(word).arg(r82xxIfAgcRawToGainDb(word), 0, 'f', 1));
-            m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
-            m_sVgaCode->setEnabled(m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
-        } else {
-            const int idx = r0c & 0x0f;
-            const int pct = (idx * 100 + 7) / 15;
-            m_rbVgaCode->setText(tr("%1 %2dB %3%").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1).arg(pct));
-            m_sVgaCode->setToolTip(tr("IF VGA gain code (register 0C bits 3:0). Ignored while VGA pin is checked."));
-            m_sVgaCode->setEnabled(true);
+        int word = 0;
+        const int hiIdx = rtlAgcFieldIndex("if_agc_man_hi");
+        const int loIdx = rtlAgcFieldIndex("if_agc_man_lo");
+        const int hi = hiIdx >= 0 ? m_sampleSource->getRtlAgcField(hiIdx) : -1;
+        const int lo = loIdx >= 0 ? m_sampleSource->getRtlAgcField(loIdx) : -1;
+        if (hi >= 0 && lo >= 0) {
+            word = ((hi & 0x3f) << 8) | (lo & 0xff);
+            if (word & 0x2000) word -= 0x4000;
         }
+        if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+            const int driven = m_sampleSource->getSwAgcDriven();
+            if (driven >= -8192) word = driven;
+        }
+        if (followChip) {
+            const QSignalBlocker b(m_sVgaCode);
+            m_sVgaCode->setRange(-8192, 8191);
+            m_sVgaCode->setValue(word);
+        }
+        m_rbVgaCode->setText(tr("%1 %2dB").arg(word).arg(r82xxIfAgcRawToGainDb(word), 0, 'f', 1));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
+        m_sVgaCode->setEnabled(m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
     }
 
     // Sum of the readable analog stages only. DAGC is a digital loop after the ADC, not a
     // fixed stage gain. A stage on AGC or the VGA pin has an unreadable gain and is left out.
     if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal && !deRunning) {
-        if (lnaAgc || mixAgc || vgaPin) {
+        const int hiIdx = rtlAgcFieldIndex("if_agc_man_hi");
+        const int loIdx = rtlAgcFieldIndex("if_agc_man_lo");
+        const int hi = hiIdx >= 0 ? m_sampleSource->getRtlAgcField(hiIdx) : -1;
+        const int lo = loIdx >= 0 ? m_sampleSource->getRtlAgcField(loIdx) : -1;
+        int word = 0;
+        if (hi >= 0 && lo >= 0) {
+            word = ((hi & 0x3f) << 8) | (lo & 0xff);
+            if (word & 0x2000) word -= 0x4000;
+        }
+        const float vgaDb = r82xxIfAgcRawToGainDb(word);
+        if (lnaAgc || mixAgc) {
             m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
                 (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
-                (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) +
-                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]), 0, 'f', 1));
+                (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) + vgaDb, 0, 'f', 1));
         } else {
-            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f]
-                + s_vgaGainDb[r0c & 0x0f];
+            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f] + vgaDb;
             m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
         }
     }

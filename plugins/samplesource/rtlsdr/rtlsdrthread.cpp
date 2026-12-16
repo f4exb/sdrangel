@@ -1943,7 +1943,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             if (setVga || setVgaMode) {
                 uint8_t b = block[0x0c];
                 if (setVga) b = (uint8_t) ((b & ~0x0f) | (settings.m_vgaCode & 0x0f));
-                if (setVgaMode) b = (uint8_t) ((b & ~0x10) | (settings.m_vgaMode ? 0x10 : 0x00));
+                if (setVgaMode) b = (uint8_t) ((b & ~0x10) | 0x10); // VGA always from 14-bit VAGC pin
                 r82xxWriteForced(m_dev, 0x0c, b);
                 chipTouched = true;
             }
