@@ -69,7 +69,7 @@ struct RTLSDRSettings {
 	// works for one signal (FM, ADS-B, weak or strong) never removes another.
 	typedef enum {
 		AGC_MODE_OFF = 0,              //!< manual gain
-		AGC_MODE_SOFTWARE = 1,         //!< Software AGC: VGA pin loop to -15 dBFS RMS
+		AGC_MODE_SOFTWARE = 1,         //!< SAGC: VGA pin loop, adjustable RMS target (default -10 dBFS)
 		AGC_MODE_SOFTWARE_CENTER = 2,  //!< Software AGC plus front-end centring at 50% VGA code
 		AGC_MODE_AUTO_SWEEP = 3,       //!< Auto gain sweep: highest peak below clipping
 		AGC_MODE_ADSB_SLOW = 4,        //!< ADS-B slow VGA loop from 500 ms window levels

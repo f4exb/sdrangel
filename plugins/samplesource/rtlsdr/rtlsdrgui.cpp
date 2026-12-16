@@ -460,8 +460,8 @@ void RTLSDRGui::displaySettings()
 	ui->decim->setCurrentIndex(m_settings.m_log2Decim);
 	ui->fcPos->setCurrentIndex((int) m_settings.m_fcPos);
 	ui->checkBox->setChecked(m_settings.m_noModMode);
-	// Stock Normal-view AGC checkbox reflects the tuner's hardware AGC loops: LNA AGC and
-	// MIX AGC both on. Software AGC is deliberately not touched by it.
+	// Legacy combined hardware AGC checkbox state (hidden in the UI): reflects both tuner
+	// hardware AGC loops being on, LNA AGC and MIX AGC. SAGC and DAGC are not touched by it.
 	{
 		const QSignalBlocker b(ui->agc);
 		ui->agc->setChecked((!m_settings.m_lnaGainMode) && m_settings.m_mixGainMode);
@@ -747,8 +747,9 @@ void RTLSDRGui::on_checkBox_stateChanged(int state)
 
 void RTLSDRGui::on_agc_stateChanged(int state)
 {
-    // The LNAMIX AGC checkbox switches the tuner's own hardware AGC loops: LNA AGC
-    // (R05[4] = 0) and MIX AGC (R07[4] = 1) together. Software AGC and RTL2832U DAGC are
+    // Legacy combined hardware AGC handler (its checkbox is hidden; the separate LNA and MIX
+    // AGC checkboxes are the visible controls). It switches the tuner's own hardware AGC loops
+    // together: LNA AGC (R05[4] = 0) and MIX AGC (R07[4] = 1). SAGC and RTL2832U DAGC are
     // independent and not touched here.
     const bool on = (state == Qt::Checked);
     m_settings.m_lnaGainMode = !on;   // bit 4 = 1 means manual
@@ -1016,8 +1017,8 @@ void RTLSDRGui::setupRegisterPanel()
     wideAreaLayout->setContentsMargins(0, 0, 0, 0);
     wideAreaLayout->setSpacing(2);
 
-    // ---- Front end rows: shown at every level. RF filter bypass and Software AGC are the
-    // controls a listener actually touches; no box title, it would waste a whole line. ----
+    // ---- Front end rows: shown in the Wide view. RF filter bypass and SAGC are the controls a
+    // listener actually touches; no box title, it would waste a whole line. ----
     QWidget *feBox = new QWidget(wideArea);
     QGridLayout *feGrid = new QGridLayout(feBox);
     feGrid->setContentsMargins(0, 0, 0, 0);
@@ -1029,8 +1030,8 @@ void RTLSDRGui::setupRegisterPanel()
     feGrid->setRowMinimumHeight(0, 21);
     feGrid->setRowMinimumHeight(1, 21);
 
-    // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only. The
-    // RTL2832U +18 dB control shares this row.
+    // R26[7:6] RFMUX : tracking filter in circuit (00) or bypassed (01), write-only. SAGC
+    // shares this row; DAGC sits in the Gain row.
     feGrid->addWidget(new QLabel(tr("RF filter bypass"), feBox), 0, 0);
     QWidget *rfRow = new QWidget(feBox);
     QHBoxLayout *rfRowLayout = new QHBoxLayout(rfRow);
@@ -1040,19 +1041,19 @@ void RTLSDRGui::setupRegisterPanel()
     m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
     m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Checked = bypass, unchecked = filter in path. Write-only: shows what was written."));
     rfRowLayout->addWidget(m_cRfFilt);
-    // Software AGC switch: when on, its 14-bit output is routed to the VGA input; when off,
-    // the VGA slider determines the VGA input. Output readout is always shown.
+    // SAGC switch: when on, its 14-bit output is routed to the VGA input; when off, the VGA
+    // slider determines the VGA input. Output readout is always shown.
     rfRowLayout->addStretch(1);
     m_cSwAgc = new QCheckBox(rfRow);
     m_cSwAgc->setChecked(m_settings.m_swAgc);
-    m_cSwAgc->setToolTip(tr("SAGC switch. ON routes the Software AGC 14-bit output to the VGA input; OFF lets the VGA slider drive the VGA input."));
+    m_cSwAgc->setToolTip(tr("SAGC switch. ON routes the SAGC 14-bit output to the VGA input; OFF lets the VGA slider drive the VGA input."));
     rfRowLayout->addWidget(m_cSwAgc);
     rfRowLayout->addWidget(new QLabel(tr("SAGC"), rfRow));
     m_rbSwAgc = new QLabel(QStringLiteral("--"), rfRow);
     m_rbSwAgc->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbSwAgc->setFixedWidth(104);
     m_rbSwAgc->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_rbSwAgc->setToolTip(tr("SAGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
+    m_rbSwAgc->setToolTip(tr("SAGC output word; the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     rfRowLayout->addWidget(m_rbSwAgc);
     rfRowLayout->addStretch(1);
     // The combined LNA+MIX hardware AGC checkbox is removed: the separate LNA and MIX AGC
@@ -1130,7 +1131,7 @@ void RTLSDRGui::setupRegisterPanel()
     m_sSwAgcTarget->setValue(qBound(-60, m_settings.m_swAgcTargetDb, 0));
     m_sSwAgcTarget->setSingleStep(1);
     m_sSwAgcTarget->setPageStep(1);
-    m_sSwAgcTarget->setToolTip(tr("Software AGC RMS target in dBFS (default -10 dBFS)."));
+    m_sSwAgcTarget->setToolTip(tr("SAGC RMS target in dBFS (default -10 dBFS)."));
     feGrid->addWidget(m_sSwAgcTarget, 1, 1);
     m_rbSwAgcTarget = new QLabel(tr("%1 dBFS").arg(m_settings.m_swAgcTargetDb), feBox);
     m_rbSwAgcTarget->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
@@ -1561,9 +1562,10 @@ void RTLSDRGui::setupRegisterPanel()
     root->addWidget(wideArea);
     m_wideWidgets << wideArea;
 
-    // Stock librtlsdr lacks the raw R82xx/RTL2832U exports. The standard tuning path and the
-    // stock Normal gain/AGC controls still work through the driver API (see rtlsdrthread.cpp),
-    // but the added register controls would only be silent no-ops, so disable them clearly.
+    // Stock librtlsdr lacks the raw R82xx/RTL2832U exports. The standard tuning path, the Gain
+    // slider and the combined hardware AGC path still work through the driver API (see
+    // rtlsdrthread.cpp), but the added register controls would only be silent no-ops, so
+    // disable them clearly.
     m_rawAccess = m_sampleSource && m_sampleSource->hasRawRegisterAccess();
     if (!m_rawAccess) {
         if (box) box->setEnabled(false);
@@ -1632,24 +1634,23 @@ void RTLSDRGui::applyShowControls()
 }
 
 
-// Software AGC: only moves the main gain slider. No pin, mode, switch, or register write of
-// its own; the slider's own action steps LNA/MIX/VGA one stage at a time and turns the VGA pin
-// off. Control uses ADC peak/clip headroom (nominal -3 dBFS peak, 0 clipped samples), not
-// full-band RMS. The measured peak passes through a 1/5 Hz (0.2 Hz) first-order low-pass
-// (tau = 1/(2*pi*0.2) = 0.7958 s) sampled at 20 Hz. The hold band is 5 dB wide (-5.5 to
-// -0.5 dBFS), wider than the largest single-stage step (~4.2 dB), so the discrete staircase
-// cannot limit-cycle across the band; clipping still acts immediately from the clip count.
+// SAGC: the device thread measures sample RMS and clipping and drives the RTL2832U
+// IF_AGC_MAN 14-bit value (page 1 0x0C/0x0D) into the R820T VAGC pin. Its output state is
+// computed continuously; when the SAGC switch is on that output is routed to the VGA pin,
+// and when off the last word is frozen as the manual VGA setting. This slot only displays
+// the loop's command word and, while SAGC is on, the verified value driven into the pin; it
+// does not run the control loop.
 void RTLSDRGui::updateSwAgcReadback()
 {
     if (!m_rbSwAgc) return;
-    // Software AGC output is always shown, engaged or not, so it can be compared with the
-    // actual VGA-pin input value.
+    // SAGC output is always shown, engaged or not, so it can be compared with the actual
+    // VGA-pin input value.
     {
         const int output = m_sampleSource->getSwAgcOutput();
         m_rbSwAgc->setText(output >= -8192
             ? tr("%1 %2dB").arg(output).arg(r82xxIfAgcRawToGainDb(output), 0, 'f', 1)
             : tr("--"));
-        m_rbSwAgc->setToolTip(tr("Software AGC output word (out); the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
+        m_rbSwAgc->setToolTip(tr("SAGC output word; the VGA row shows the actual value driven into the RTL2832U IF_AGC_MAN input / VGA pin."));
     }
     const bool pinAgc = m_settings.m_swAgc;
     if (pinAgc) {
@@ -1940,7 +1941,7 @@ void RTLSDRGui::updateRegisterReadback()
     if (m_autoButton) {
         m_autoButton->setEnabled(m_sampleSource->isDeRunning());
     }
-    // The stock Normal-view AGC checkbox reflects both tuner AGC loops being on.
+    // The hidden combined hardware AGC checkbox state tracks both tuner AGC loops being on.
     if (ui->agc) {
         const QSignalBlocker b(ui->agc);
         ui->agc->setChecked(lnaAgc && mixAgc);
@@ -1971,10 +1972,10 @@ void RTLSDRGui::autoGainStart()
         if (m_autoButton) { m_autoButton->setText(tr("A")); }
         if (m_rbTotal)   { m_rbTotal->setText(tr("stopping")); }
     } else {
-        // Auto gain sets manual LNA/MIX/VGA codes. Software AGC owns the VGA pin, so the
-        // thread pauses the loop for the sweep (and restores it afterwards if it was on) and
-        // runs the same full LNA/VGA/MIX sweep regardless of the loop state. The user's
-        // Software AGC setting is preserved.
+        // Auto gain sets manual LNA/MIX/VGA codes. SAGC owns the VGA pin, so the thread pauses
+        // the loop for the sweep (and restores it afterwards if it was on) and runs the same
+        // full LNA/VGA/MIX sweep regardless of the loop state. The user's SAGC setting is
+        // preserved.
         m_deRequested = true;
         m_autoClock.restart();
         m_sampleSource->requestDeStart();
