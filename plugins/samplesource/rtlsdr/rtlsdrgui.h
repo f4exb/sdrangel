@@ -66,7 +66,7 @@ private:
     void setupRegisterPanel();
     void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
     void fitWindowHeight();
-    void autoGainStart();      // starts differential evolution
+    void autoGainStart();      // starts the one-shot gain sweep
     void applyGainStaircase(int pos);
     void updateRegisterReadback();
     void updateSwAgcReadback();
@@ -79,7 +79,6 @@ private:
     QSlider *m_sMixVthLow = nullptr;
     QCheckBox *m_cLnaMode = nullptr;
     QCheckBox *m_cMixMode = nullptr;
-    QCheckBox *m_cVgaMode = nullptr;
     QCheckBox *m_cRfFilt = nullptr;
     QLabel *m_rbLnaGain = nullptr;
     QLabel *m_rbMixGain = nullptr;

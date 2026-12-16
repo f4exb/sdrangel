@@ -1239,8 +1239,6 @@ void RTLSDRGui::setupRegisterPanel()
     m_settings.m_vgaMode = true;
     m_sVgaCode->setRange(-8192, 8191);
     m_sVgaCode->setValue(pinWordFromSettings(m_settings.m_rtlAgc));
-    check(&m_cVgaMode, tr("pin"), true, tr("VGA is always driven from the 14-bit VAGC pin"));
-    if (m_cVgaMode) m_cVgaMode->setEnabled(false);
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
@@ -1413,13 +1411,7 @@ void RTLSDRGui::setupRegisterPanel()
     name(tr("Total gain"));
     m_rbTotal = new QLabel(QStringLiteral("--"), box);
     m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
-    grid->addWidget(m_rbTotal, row, 1, 1, 3);
-    bucket = nullptr;
-    m_autoButton = new QPushButton(tr("A"), box);
-    m_autoButton->setFixedSize(24, 21);
-    m_autoButton->setToolTip(tr("Auto gain: scans LNA, mixer then VGA for the highest level below clipping. Software AGC is paused during the sweep and restored afterwards if enabled. Press again to stop."));
-    grid->addWidget(m_autoButton, row, 4, Qt::AlignRight);
-    connect(m_autoButton, &QPushButton::clicked, this, &RTLSDRGui::autoGainStart);
+    grid->addWidget(m_rbTotal, row, 1, 1, 4);
     row++;
     bucket = nullptr;
 
@@ -1441,10 +1433,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_cMixMode->setToolTip(tr("Mixer AGC (register 07 bit 4)."));
     }
     if (m_sVgaCode) {
-        m_sVgaCode->setToolTip(tr("IF VGA gain code (register 0C bits 3:0). Ignored while VGA pin is checked."));
-    }
-    if (m_cVgaMode) {
-        m_cVgaMode->setToolTip(tr("Drive the IF VGA from the VAGC pin (register 0C bit 4)."));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
     }
     if (m_sLnaVthHigh) {
         m_sLnaVthHigh->setToolTip(tr("LNA AGC detector threshold, high nibble (register 0D)."));
@@ -1725,8 +1714,7 @@ void RTLSDRGui::updateRegisterReadback()
     {
         if (followChip && r0c != m_lastR0c)
         {
-            const QSignalBlocker b1(m_sVgaCode); const QSignalBlocker b2(m_cVgaMode);
-            m_cVgaMode->setChecked(true);
+            const QSignalBlocker b1(m_sVgaCode);
             m_sVgaCode->setRange(-8192, 8191);
             m_settings.m_vgaMode = true;
         }
@@ -1789,7 +1777,7 @@ void RTLSDRGui::updateRegisterReadback()
         {
             const QSignalBlocker b1(m_sLnaGain);  const QSignalBlocker b2(m_sMixGain);
             const QSignalBlocker b3(m_sVgaCode);  const QSignalBlocker b4(m_cLnaMode);
-            const QSignalBlocker b5(m_cMixMode);  const QSignalBlocker b6(m_cVgaMode);
+            const QSignalBlocker b5(m_cMixMode);
 
             m_settings.m_lnaGain = resLna;
             m_settings.m_lnaGainMode = true;
@@ -1811,7 +1799,6 @@ void RTLSDRGui::updateRegisterReadback()
             m_settingsKeys.append("vgaCode");
             if (!m_settings.m_swAgc) {
                 m_settings.m_vgaMode = false;
-                m_cVgaMode->setChecked(false);
                 m_settingsKeys.append("vgaMode");
             } else {
                 // AGC mode stays selected; the swept (or fixed trim) VGA code remains behind
