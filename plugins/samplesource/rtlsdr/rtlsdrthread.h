@@ -205,6 +205,15 @@ private:
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
     void swAgcStep(float rmsDb, float clipPct);
+    // Accurate auto gain (A): peak/headroom controller over the calibrated LNA/MIX/VGA dB
+    // tables. It uses only peak and clip (no full-band RMS target).
+    QTimer m_agcTimer;
+    QElapsedTimer m_agcClock;
+    qint64 m_agcSettleUntil{0};
+    int m_agcQuietTicks{0};
+    bool m_agcRunning{false};
+    void agcTick();
+    bool agcApplyGains(int lna, int mix, int vga);
     // AGC mode selector helpers: front-end centring for Software AGC 50% and the slow ADS-B
     // VGA loop. Timers run in the thread object's event loop, where USB transfers work.
     void centerTick();

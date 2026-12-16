@@ -130,7 +130,6 @@ void RTLSDRSettings::resetToDefaults()
 	m_rfFiltPwr = true;   // R25 as the driver leaves it: bit 7 set, signal path on
 	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
 	m_swAgc = false;
-	m_agcMode = AGC_MODE_OFF;
 	m_showControls = SHOW_NORMAL;
 	m_firProfile = 0;
 	m_noModMode = false;
@@ -179,7 +178,6 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeBool(44, m_rfFiltPwr);
     s.writeBool(45, m_rfFiltBypass);
     s.writeBool(47, m_swAgc);
-    s.writeS32(50, m_agcMode);
     s.writeS32(48, m_showControls);
     s.writeS32(49, m_firProfile);
     s.writeBool(11, m_noModMode);
@@ -242,12 +240,6 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readBool(44, &m_rfFiltPwr, true);
         d.readBool(45, &m_rfFiltBypass, false);
         d.readBool(47, &m_swAgc, false);
-        d.readS32(50, &m_agcMode, -1);
-        if (m_agcMode < AGC_MODE_OFF || m_agcMode > AGC_MODE_ADSB_SLOW) {
-            // Older configs only stored the Software AGC checkbox.
-            m_agcMode = m_swAgc ? AGC_MODE_SOFTWARE : AGC_MODE_OFF;
-        }
-        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER);
         d.readS32(48, &m_showControls, SHOW_NORMAL);
         if (m_showControls > SHOW_WIDE) m_showControls = SHOW_WIDE;
         if (m_showControls < SHOW_NORMAL) m_showControls = SHOW_NORMAL;
@@ -362,18 +354,8 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
     if (settingsKeys.contains("rfFiltBypass")) {
         m_rfFiltBypass = settings.m_rfFiltBypass;
     }
-    if (settingsKeys.contains("agcMode")) {
-        m_agcMode = settings.m_agcMode;
-        if (m_agcMode < AGC_MODE_OFF) m_agcMode = AGC_MODE_OFF;
-        if (m_agcMode > AGC_MODE_ADSB_SLOW) m_agcMode = AGC_MODE_ADSB_SLOW;
-        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER);
-    } else if (settingsKeys.contains("swAgc")) {
+    if (settingsKeys.contains("swAgc")) {
         m_swAgc = settings.m_swAgc;
-        if (m_swAgc) {
-            if (m_agcMode != AGC_MODE_SOFTWARE_CENTER) m_agcMode = AGC_MODE_SOFTWARE;
-        } else if (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER) {
-            m_agcMode = AGC_MODE_OFF;
-        }
     }
     if (settingsKeys.contains("showControls")) {
         m_showControls = settings.m_showControls;
@@ -509,9 +491,6 @@ QString RTLSDRSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("swAgc") || force) {
         ostr << " m_swAgc: " << m_swAgc;
-    }
-    if (settingsKeys.contains("agcMode") || force) {
-        ostr << " m_agcMode: " << m_agcMode;
     }
     if (settingsKeys.contains("showControls") || force) {
         ostr << " m_showControls: " << m_showControls;

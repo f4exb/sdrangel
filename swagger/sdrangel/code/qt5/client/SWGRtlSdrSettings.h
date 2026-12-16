@@ -143,9 +143,6 @@ public:
     qint32 getFirProfile();
     void setFirProfile(qint32 firProfile);
 
-    qint32 getAgcMode();
-    void setAgcMode(qint32 agcMode);
-
     qint32 getLnaVth();
     void setLnaVth(qint32 lna_vth);
 
@@ -269,8 +266,6 @@ private:
 
     qint32 firProfile;
     bool m_firProfile_isSet;
-    qint32 agcMode;
-    bool m_agcMode_isSet;
 
     qint32 lna_vth;
     bool m_lna_vth_isSet;

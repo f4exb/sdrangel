@@ -33,6 +33,7 @@
 #endif
 
 #include "rtlsdrthread.h"
+#include "rtlsdrgain.h"
 
 #include <algorithm>
 #include <QVector>
@@ -71,8 +72,7 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
     m_deTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_deTimer, &QTimer::timeout, this, [this]() { deTick(); });
-    connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
-    connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
+    connect(&m_agcTimer, &QTimer::timeout, this, [this]() { agcTick(); });
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -97,8 +97,8 @@ void RTLSDRThread::startWork()
 void RTLSDRThread::stopWork()
 {
     m_deRunning.store(false);   // a run cannot continue without samples
-    m_centerTimer.stop();
-    adsbAgcStop();
+    m_agcTimer.stop();
+    m_agcRunning = false;
 
     if (m_running)
     {
@@ -764,17 +764,7 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
         m_windowClipped = 0;
     }
 
-    if (m_swAgcActive.load())
-    {
-        // Fixed ~20 ms control period at any sample rate: one block is 8192 complex samples,
-        // so the number of blocks per control step scales with devSampleRate.
-        const int blocksPerStep = qMax(1, (int) std::lround(0.020 * (double) std::max(1000, m_settings.m_devSampleRate) / 8192.0));
-        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.5f * m_swAgcRmsSmooth + 0.5f * rmsDb;
-        if (++m_swAgcBlocks >= blocksPerStep) {
-            m_swAgcBlocks = 0;
-            swAgcStep(rmsDb, clipPct);
-        }
-    }
+
 }
 
 void RTLSDRThread::snrAccumulate(const quint8 *inBuf, qint32 len)
@@ -1418,45 +1408,180 @@ bool RTLSDRThread::swAgcApplyValue(int val)
     return ((gotHi & 0x7F) == (wantHi & 0x7F)) && (gotLo == wantLo);
 }
 
+// ---- accurate auto gain ---------------------------------------------------------------
+// Single AGC design:
+//   * Measurement: ADC peak over the 500 ms window and clipped-sample count. No full-band RMS
+//     target -- peak/clip is the actual converter headroom constraint and does not depend on
+//     modulation or occupied bandwidth.
+//   * Control: the R820T manual stages LNA/MIX/VGA are set from their calibrated dB tables.
+//     Attack reduces total gain immediately on clipping or peak above -2 dBFS. Release raises
+//     gain only after sustained quiet and no hot peak in the 10 s latch, so short pulses
+//     (e.g. ADS-B) cannot trick it into overload.
+//   * Distribution: for the desired total analog gain, enumerate the calibrated stage states
+//     and pick the state with the smallest gain error while preferring VGA near mid-range
+//     (code 8, 16.3 dB), so the VGA keeps control headroom.
 void RTLSDRThread::swAgcStart()
 {
     if (!r82xxRawApi().available()) {
         return;
     }
-    // The loop owns the IF VGA: R820T R0C[4]=1 (VGA from the VAGC pin) and IF_AGC_MAN=1.
-    r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
-    // Start from the last control value (kept across off/on), or 0 on first use, instead of the
-    // bottom of the range: starting at -8192 dropped the gain severely and took many seconds
-    // (with the damped loop) to climb back.
-    const int startVal = qBound(-8192, m_swAgcValue.load(), 8191);
-    m_swAgcApplied.store(-99999);       // forces the first apply
-    m_swAgcRmsSmooth = -120.0f;
-    m_swAgcBlocks = 0;
-    m_swAgcDriven.store(-99999);
-    m_swAgcActive.store(true);
-    if (swAgcApplyValue(startVal)) {
-        m_swAgcApplied.store(startVal);
-        m_agcIfVal.store(startVal);
-        m_swAgcDriven.store(startVal);
+    if (m_agcRunning) {
+        return;
     }
+    // AGC owns the three analog stages in manual mode and VGA code mode (not the VAGC pin).
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        qWarning("RTLSDRThread::swAgcStart: tuner register read failed");
+        return;
+    }
+    const uint8_t r05 = (uint8_t) ((block[0x05] & ~0x10u) | 0x10u);  // LNA manual
+    const uint8_t r07 = (uint8_t) (block[0x07] & ~0x10u);            // MIX manual
+    const uint8_t r0c = (uint8_t) (block[0x0c] & ~0x10u);            // VGA from code
+    if (!r82xxWriteForced(m_dev, 0x05, r05) || !r82xxWriteForced(m_dev, 0x07, r07)
+        || !r82xxWriteForced(m_dev, 0x0c, r0c)) {
+        qWarning("RTLSDRThread::swAgcStart: could not take manual gain control");
+        return;
+    }
+    m_swAgcActive.store(true);
+    m_agcRunning = true;
+    m_agcClock.restart();
+    m_agcSettleUntil = m_agcClock.elapsed() + 600; // wait for a fresh 500 ms level window
+    m_agcQuietTicks = 0;
+    m_swAgcDriven.store(-99999);
+    readChipRegisters();
+    m_agcTimer.start(250);
+}
+
+void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
+{
+    m_agcTimer.stop();
+    m_agcRunning = false;
+    m_swAgcActive.store(false);
+    m_swAgcDriven.store(-99999);
+    m_agcQuietTicks = 0;
     readChipRegisters();
 }
 
-void RTLSDRThread::swAgcStop(bool vgaMode)
+bool RTLSDRThread::agcApplyGains(int lna, int mix, int vga)
 {
-    if (!r82xxRawApi().available()) {
-        m_swAgcActive.store(false);
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        return false;
+    }
+    const uint8_t r05 = (uint8_t) ((block[0x05] & ~0x1fu) | 0x10u | (lna & 0x0f));
+    const uint8_t r07 = (uint8_t) ((block[0x07] & ~0x1fu) | (mix & 0x0f));
+    const uint8_t r0c = (uint8_t) ((block[0x0c] & ~0x1fu) | (vga & 0x0f));
+    for (int attempt = 0; attempt < 4; attempt++) {
+        const bool wrote = r82xxWriteForced(m_dev, 0x05, r05)
+                        && r82xxWriteForced(m_dev, 0x07, r07)
+                        && r82xxWriteForced(m_dev, 0x0c, r0c);
+        if (wrote && r82xxReadBlock(m_dev, block)
+            && block[0x05] == r05 && block[0x07] == r07 && block[0x0c] == r0c) {
+            m_reg05.store(r05);
+            m_reg07.store(r07);
+            m_reg0c.store(r0c);
+            return true;
+        }
+        if (attempt < 3) {
+            QThread::msleep(2u << attempt);
+        }
+    }
+    qWarning("RTLSDRThread::agcApplyGains: register write/readback failed (%02x/%02x/%02x)",
+             r05, r07, r0c);
+    return false;
+}
+
+void RTLSDRThread::agcTick()
+{
+    if (!m_agcRunning || !m_swAgcActive.load()) {
         return;
     }
-    m_swAgcActive.store(false);
-    m_centerTimer.stop();
-    m_swAgcDriven.store(-99999);
-    uint8_t b0 = 0;
-    if (rtl2832ReadReg(m_dev, 1, 0x0C, &b0)) {
-        rtl2832WriteReg(m_dev, 1, 0x0C, (uint8_t) (b0 & ~0x40));   // IF_AGC_MAN off
+    const qint64 now = m_agcClock.elapsed();
+    if (now < m_agcSettleUntil) {
+        return;
     }
-    r82xx_write_field(m_dev, 0x0c, vgaMode ? 0x10 : 0x00, 0x10);         // VGA back to configured mode
-    readChipRegisters();
+    const float winPeak = m_windowPeakDbfs.load();
+    if (winPeak <= -110.0f) {
+        return; // no complete window yet
+    }
+    const float winClip = m_windowClipPercent.load();
+    const float latchedPeak = m_latchedPeakDbfs.load();
+    const float latchedClip = m_latchedClipPercent.load();
+
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        return;
+    }
+    const int lna = block[0x05] & 0x0f;
+    const int mix = block[0x07] & 0x0f;
+    const int vga = block[0x0c] & 0x0f;
+    const float curDb = r82xxAnalogGainDb(lna, mix, vga);
+
+    const float targetPeakDb = -3.0f; // dBFS peak headroom target
+    float deltaDb = 0.0f;
+    bool change = false;
+
+    if (winClip > 0.0f) {
+        // Overload: reduce at least 3 dB, or more if the peak says so.
+        deltaDb = qMin(qMin(targetPeakDb - winPeak, -3.0f), 0.0f);
+        change = true;
+        m_agcQuietTicks = 0;
+    } else if (winPeak > targetPeakDb + 1.0f) {
+        // Attack: peak above -2 dBFS; bring it to the -3 dBFS target.
+        deltaDb = targetPeakDb - winPeak;
+        change = true;
+        m_agcQuietTicks = 0;
+    } else if (winPeak < targetPeakDb - 1.0f) {
+        // Release: only raise gain after sustained quiet and no hot peak in the 10 s latch.
+        if (latchedClip > 0.0f || latchedPeak > targetPeakDb - 0.5f) {
+            m_agcQuietTicks = 0;
+            return;
+        }
+        if (++m_agcQuietTicks < 8) { // 2 s of quiet at 250 ms ticks
+            return;
+        }
+        m_agcQuietTicks = 0;
+        deltaDb = qBound(0.0f, targetPeakDb - winPeak, 6.0f); // at most +6 dB per update
+        change = true;
+    } else {
+        return; // inside the +-1 dB deadband around -3 dBFS
+    }
+
+    if (!change) {
+        return;
+    }
+
+    const float wantDb = qBound(-4.7f, curDb + deltaDb, 90.4f);
+    // Search the calibrated 16x16x16 gain space. Prioritise total-gain accuracy, with a
+    // modest preference for VGA near code 8 and lower LNA gain on ties.
+    float bestCost = 1e9f;
+    int bestL = lna, bestM = mix, bestV = vga;
+    float bestDb = curDb;
+    for (int l = 0; l < 16; l++) {
+        for (int m = 0; m < 16; m++) {
+            for (int v = 0; v < 16; v++) {
+                const float g = kLnaGainDb[l] + kMixGainDb[m] + kVgaGainDb[v];
+                const float err = std::fabs(g - wantDb);
+                const float cost = err + 0.08f * std::fabs((float) (v - 8)) + 0.01f * (float) l;
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    bestL = l;
+                    bestM = m;
+                    bestV = v;
+                    bestDb = g;
+                }
+            }
+        }
+    }
+
+    if (bestL != lna || bestM != mix || bestV != vga) {
+        if (agcApplyGains(bestL, bestM, bestV)) {
+            qDebug("RTLSDRThread::agcTick: peak %.1f dBFS clip %.2f%% gain %.1f -> %.1f dB (LNA %d MIX %d VGA %d)",
+                   winPeak, winClip, curDb, bestDb, bestL, bestM, bestV);
+        }
+        // Wait for the next complete 500 ms level window before judging again.
+        m_agcSettleUntil = now + 600;
+    }
 }
 
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
@@ -1580,8 +1705,7 @@ void RTLSDRThread::applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int
 
 void RTLSDRThread::centerTick()
 {
-    if (m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER || !m_swAgcActive.load()) {
-        m_centerTimer.stop();
+    if (!m_swAgcActive.load()) {
         return;
     }
     const int driven = m_swAgcDriven.load();
@@ -1653,7 +1777,7 @@ void RTLSDRThread::adsbAgcStop()
 
 void RTLSDRThread::adsbAgcTick()
 {
-    if (!m_adsbAgcRunning || m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_ADSB_SLOW) {
+    if (!m_adsbAgcRunning) {
         adsbAgcStop();
         return;
     }
@@ -1868,15 +1992,18 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // fields in the same register (LNA gain + LNA gain mode in R05, VGA code + VGA mode in R0C,
     // the two Vth nibbles in R0D/R0E) could overwrite each other when the second read did not
     // see the first write yet.
-    const bool setLna = settingsKeys.contains("lnaGain") || force;
-    const bool setLnaMode = settingsKeys.contains("lnaGainMode") || force;
-    const bool setMix = settingsKeys.contains("mixGain") || force;
-    const bool setMixMode = settingsKeys.contains("mixGainMode") || force;
+    // While Auto gain is active it owns the three analog stages: manual gain writes from
+    // unrelated settings updates are ignored, so nothing can silently undo the AGC setting.
+    const bool autoOwns = settings.m_swAgc && (m_swAgcActive.load() || settingsKeys.contains("swAgc") || force);
+    const bool setLna = (settingsKeys.contains("lnaGain") || force) && !autoOwns;
+    const bool setLnaMode = (settingsKeys.contains("lnaGainMode") || force) && !autoOwns;
+    const bool setMix = (settingsKeys.contains("mixGain") || force) && !autoOwns;
+    const bool setMixMode = (settingsKeys.contains("mixGainMode") || force) && !autoOwns;
     // r82xx_set_freq() calls r82xx_set_vga_gain(), which overwrites R0C (VGA code and pin bit)
     // with the driver's fixed code 8 on every tune. Restore the user's VGA fields after any
     // retune so changing frequency or bandwidth does not silently reset this stage.
-    const bool setVga = settingsKeys.contains("vgaCode") || force || retuned;
-    const bool setVgaMode = settingsKeys.contains("vgaMode") || force || retuned;
+    const bool setVga = (settingsKeys.contains("vgaCode") || force || retuned) && !autoOwns;
+    const bool setVgaMode = (settingsKeys.contains("vgaMode") || force || retuned) && !autoOwns;
     const bool setLth = settingsKeys.contains("lnaVthHigh") || force;
     const bool setLtl = settingsKeys.contains("lnaVthLow") || force;
     const bool setMth = settingsKeys.contains("mixVthHigh") || force;
@@ -1886,9 +2013,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     // Only talk to the tuner when one of its fields actually changed: unrelated settings
     // (sample rate, corrections, ...) must not put an I2C round trip on the bus.
-    const bool swAgcMode = (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE)
-                        || (settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER);
-
     if (rawOk && (setLna || setLnaMode || setMix || setMixMode || setVga || setVgaMode
         || setLth || setLtl || setMth || setMtl))
     {
@@ -1912,9 +2036,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 uint8_t b = block[0x0c];
                 if (setVga) b = (uint8_t) ((b & ~0x0f) | (settings.m_vgaCode & 0x0f));
                 if (setVgaMode) b = (uint8_t) ((b & ~0x10) | (settings.m_vgaMode ? 0x10 : 0x00));
-                // Software AGC modes always own the VGA through the VAGC pin, even if a
-                // settings update carries the old manual vgaMode=false from the stock slider.
-                if (swAgcMode) b |= 0x10;
                 r82xxWriteForced(m_dev, 0x0c, b);
                 chipTouched = true;
             }
@@ -1934,13 +2055,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             }
         }
     }
-    // A retune also clears R0C[4] through the driver's fixed VGA write, and a settings apply
-    // that carries the old manual vgaMode=false can clear it too. While a Software AGC mode is
-    // selected, put its VAGC pin ownership back after restoring the user fields.
-    if (rawOk && swAgcMode && (m_swAgcActive.load() || settingsKeys.contains("agcMode") || force)) {
-        r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
-        chipTouched = true;
-    }
+
     // R25 (0x19) bit 7 = PWD_RFFILT, RF tracking filter power (R820T2 register description:
     // 0 = off, 1 = on). R25 is above the readable block (R0..R0F), so it is written as a
     // whole byte with the bits the driver itself leaves: 0x6c (polyfil 0x60 | 0x0c) plus
@@ -2001,34 +2116,11 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         readFirTaps();
     }
 
-    if (rawOk && (settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force)) {
-        const int mode = settings.m_agcMode;
-        const bool wantSw = swAgcMode;
-        if (wantSw) {
-            adsbAgcStop();
-            if (!m_swAgcActive.load()) swAgcStart();
-            r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);   // loop owns the VAGC pin
-            if (mode == RTLSDRSettings::AGC_MODE_SOFTWARE_CENTER) {
-                if (!m_centerTimer.isActive()) m_centerTimer.start(200);
-            } else {
-                m_centerTimer.stop();
-            }
+    if (rawOk && (settingsKeys.contains("swAgc") || force)) {
+        if (settings.m_swAgc) {
+            swAgcStart();
         } else {
-            if (m_swAgcActive.load()) swAgcStop(settings.m_vgaMode);
-            m_centerTimer.stop();
-            if (mode == RTLSDRSettings::AGC_MODE_AUTO_SWEEP) {
-                adsbAgcStop();
-                if (m_running && !m_deRunning.load()
-                    && (settingsKeys.contains("agcMode") || settingsKeys.contains("deStart"))) {
-                    deStart();
-                }
-            } else if (mode == RTLSDRSettings::AGC_MODE_ADSB_SLOW) {
-                if (m_deRunning.load()) deStop(true);
-                adsbAgcStart();
-            } else {
-                adsbAgcStop();
-                if (m_deRunning.load()) deStop(true);
-            }
+            swAgcStop(settings.m_vgaMode);
         }
         chipTouched = true;
     }
