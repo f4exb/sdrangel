@@ -1016,6 +1016,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settings.m_agc = (state == Qt::Checked);
         m_settingsKeys.append("agc");
         sendSettings();
+        updateRegisterReadback();
     });
     ui->agc->setToolTip(tr("Hardware AGC: switches LNA AGC and MIX AGC on/off."));
 
@@ -1344,7 +1345,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_sMixVthLow->setToolTip(tr("Mixer AGC detector threshold, low nibble (register 0E)."));
     }
     if (m_rbTotal) {
-        m_rbTotal->setToolTip(tr("Sum of the manual stages. A stage on AGC or the VGA pin has no readable gain and is left out."));
+        m_rbTotal->setToolTip(tr("LNA + mixer + VGA manual gains plus the RTL2832U +18 dB digital gain when enabled. A stage on AGC or the VGA pin has no readable gain and is left out."));
     }
 
     // The RTL2832U's own AAGC loop registers and state are API-only diagnostics: those loops
@@ -1724,17 +1725,20 @@ void RTLSDRGui::updateRegisterReadback()
                                     : tr("%1  %2 dB").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1));
     }
 
-    // Sum of the manual stages only; a stage on AGC or the VGA pin has an unreadable gain and is
-    // left out rather than guessed. While the auto-gain scan is running the line is used for
-    // its progress report instead.
+    // Sum of the readable stages: manual LNA/mixer/VGA plus the RTL2832U +18 dB digital gain
+    // when enabled. A stage on AGC or the VGA pin has an unreadable gain and is left out
+    // rather than guessed. While the auto-gain scan is running the line is used for its
+    // progress report instead.
     if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal && !deRunning) {
+        const float digitalDb = m_settings.m_agc ? 18.0f : 0.0f;
         if (lnaAgc || mixAgc || vgaPin) {
             m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
                 (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
                 (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) +
-                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]), 0, 'f', 1));
+                (vgaPin ? 0.0f : s_vgaGainDb[r0c & 0x0f]) + digitalDb, 0, 'f', 1));
         } else {
-            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f] + s_vgaGainDb[r0c & 0x0f];
+            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f]
+                + s_vgaGainDb[r0c & 0x0f] + digitalDb;
             m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
         }
     }
