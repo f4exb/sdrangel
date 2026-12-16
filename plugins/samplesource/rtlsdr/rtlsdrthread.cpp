@@ -1490,12 +1490,13 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // and why transient readings calibrated the slope wrongly as 57/140 counts/dB.
     // A 0.15 dB deadband stops integrating measurement noise; the previous 0.5 dB deadband
     // left a visible steady-state offset. The step is capped and overload backs off at once.
-    // Gain-domain control using the datasheet VAGC spline. Compute the next command from the
-    // actual VGA-pin input word currently in the chip, so the displayed Software AGC output
-    // is always meaningful even when the loop is disengaged/manual (no integrator windup).
+    // Gain-domain Software AGC algorithm, always running. It maintains its own output state
+    // m_swAgcValue; only when the Software AGC switch is on is that output routed to the VGA
+    // input (swAgcApplyValue). With the switch off the output continues to run and display so
+    // it can be compared with the manual VGA input.
     const int maxRawStep = 1000;
-    const int actual = qBound(-8192, m_pinWordActual.load(), 8191);
-    const float curGainDb = r82xxIfAgcRawToGainDb(actual);
+    const int v = qBound(-8192, m_swAgcValue.load(), 8191);
+    const float curGainDb = r82xxIfAgcRawToGainDb(v);
     float wantGainDb = curGainDb;
 
     if (clipPct > 0.02f) {
@@ -1508,10 +1509,10 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
         }
     }
 
-    int nv = actual;
+    int nv = v;
     if (wantGainDb != curGainDb) {
         nv = r82xxGainDbToIfAgcRaw(wantGainDb);
-        nv = qBound(qMax(-8192, actual - maxRawStep), qMin(8191, actual + maxRawStep), nv);
+        nv = qBound(qMax(-8192, v - maxRawStep), qMin(8191, v + maxRawStep), nv);
     }
     nv = qBound(-8192, nv, 8191);
     m_swAgcValue.store(nv);
