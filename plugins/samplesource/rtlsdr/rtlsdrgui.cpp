@@ -96,6 +96,36 @@ static void r82xxGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
     *mixIdx = mi;
 }
 
+static int rtlAgcFieldIndex(const char *key)
+{
+    for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+        if (QString::fromLatin1(kRtl2832AgcFields[f].key) == QLatin1String(key)) return f;
+    }
+    return -1;
+}
+
+static int pinWordFromSettings(const QString &s)
+{
+    const QMap<QString, int> m = parseFieldString(s);
+    if (!m.contains(QStringLiteral("if_agc_man_hi")) || !m.contains(QStringLiteral("if_agc_man_lo"))) {
+        return 0;
+    }
+    int raw = ((m.value(QStringLiteral("if_agc_man_hi")) & 0x3f) << 8)
+            | (m.value(QStringLiteral("if_agc_man_lo")) & 0xff);
+    if (raw & 0x2000) raw -= 0x4000;
+    return raw;
+}
+
+static QString pinWordString(const QString &s, int word)
+{
+    word = qBound(-8192, word, 8191);
+    const int raw = word & 0x3fff;
+    QString out = fieldStringSet(s, QStringLiteral("if_agc_man"), 1);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_hi"), (raw >> 8) & 0x3f);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_lo"), raw & 0xff);
+    return out;
+}
+
 RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	DeviceGUI(parent),
 	ui(new Ui::RTLSDRGui),
@@ -1222,17 +1252,46 @@ void RTLSDRGui::setupRegisterPanel()
         m_regEditHold.restart(); m_settingsKeys.append("mixGainMode"); sendSettings();
     });
 
-    // R0C[3:0] VGA_CODE, R0C[4] VGA_MODE (1 = IF gain from the VAGC pin)
+    // R0C[3:0] VGA_CODE, R0C[4] VGA_MODE (1 = IF gain from the VAGC pin). With the pin on, the
+    // effective VGA gain control is the 14-bit RTL2832U IF_AGC_MAN_VAL word (page 1 0x0C/0x0D).
     name(tr("VGA"));
     slider(&m_sVgaCode, 15, m_settings.m_vgaCode);
+    if (m_settings.m_vgaMode) {
+        m_sVgaCode->setRange(-8192, 8191);
+        m_sVgaCode->setValue(pinWordFromSettings(m_settings.m_rtlAgc));
+    }
     check(&m_cVgaMode, tr("pin"), m_settings.m_vgaMode, tr("Checked = IF VGA driven by the VAGC pin (R0C[4] = 1)"));
     readback(&m_rbVgaCode);
     row++;
     connect(m_sVgaCode, &QSlider::valueChanged, this, [this](int v) {
-        m_settings.m_vgaCode = v; m_regEditHold.restart(); m_settingsKeys.append("vgaCode"); sendSettings();
+        if (m_settings.m_vgaMode) {
+            m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, v);
+            m_regEditHold.restart();
+            m_settingsKeys.append("rtlAgc");
+            sendSettings();
+        } else {
+            m_settings.m_vgaCode = v;
+            m_regEditHold.restart();
+            m_settingsKeys.append("vgaCode");
+            sendSettings();
+        }
     });
     connect(m_cVgaMode, &QCheckBox::stateChanged, this, [this](int state) {
-        m_settings.m_vgaMode = (state == Qt::Checked);
+        const bool pin = (state == Qt::Checked);
+        {
+            const QSignalBlocker b(m_sVgaCode);
+            if (pin) {
+                const int word = pinWordFromSettings(m_settings.m_rtlAgc);
+                m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
+                m_sVgaCode->setRange(-8192, 8191);
+                m_sVgaCode->setValue(word);
+                m_settingsKeys.append("rtlAgc");
+            } else {
+                m_sVgaCode->setRange(0, 15);
+                m_sVgaCode->setValue(m_settings.m_vgaCode);
+            }
+        }
+        m_settings.m_vgaMode = pin;
         m_regEditHold.restart(); m_settingsKeys.append("vgaMode"); sendSettings();
     });
 
@@ -1742,17 +1801,19 @@ void RTLSDRGui::updateRegisterReadback()
     {
         const int idx = r0c & 0x0f;
         const bool pin = (r0c & 0x10) != 0;
-        if (followChip && r0c != m_lastR0c && (idx != m_sVgaCode->value() || pin != m_cVgaMode->isChecked()))
+        if (followChip && r0c != m_lastR0c)
         {
             const QSignalBlocker b1(m_sVgaCode); const QSignalBlocker b2(m_cVgaMode);
-            m_sVgaCode->setValue(idx);
-            m_cVgaMode->setChecked(pin);
-            m_settings.m_vgaCode = idx;
-            // While Software AGC is on it forces the VGA pin mode on; do not adopt that
-            // forced state as the user's manual vgaMode setting, or turning Software AGC
-            // off would leave the pin on and override the manual VGA code.
-            if (!m_settings.m_swAgc) {
-                m_settings.m_vgaMode = pin;
+            if (pin != m_cVgaMode->isChecked()) {
+                m_cVgaMode->setChecked(pin);
+                if (!m_settings.m_swAgc) m_settings.m_vgaMode = pin;
+            }
+            if (pin) {
+                m_sVgaCode->setRange(-8192, 8191);
+            } else {
+                m_sVgaCode->setRange(0, 15);
+                m_sVgaCode->setValue(idx);
+                m_settings.m_vgaCode = idx;
             }
         }
         if (followChip) m_lastR0c = r0c;
@@ -1878,10 +1939,35 @@ void RTLSDRGui::updateRegisterReadback()
                                     : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1).arg(pct));
     }
     if (r0c >= 0) {
-        const int idx = r0c & 0x0f;
-        const int pct = (idx * 100 + 7) / 15;
-        m_rbVgaCode->setText(vgaPin ? tr("%1 pin %2%").arg(idx).arg(pct)
-                                    : tr("%1 %2dB %3%").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1).arg(pct));
+        if (vgaPin) {
+            int word = 0;
+            int hiIdx = rtlAgcFieldIndex("if_agc_man_hi");
+            int loIdx = rtlAgcFieldIndex("if_agc_man_lo");
+            const int hi = hiIdx >= 0 ? m_sampleSource->getRtlAgcField(hiIdx) : -1;
+            const int lo = loIdx >= 0 ? m_sampleSource->getRtlAgcField(loIdx) : -1;
+            if (hi >= 0 && lo >= 0) {
+                word = ((hi & 0x3f) << 8) | (lo & 0xff);
+                if (word & 0x2000) word -= 0x4000;
+            }
+            if (m_settings.m_agcMode == RTLSDRSettings::AGC_MODE_SOFTWARE_PIN) {
+                const int driven = m_sampleSource->getSwAgcDriven();
+                if (driven >= -8192) word = driven;
+            }
+            if (followChip) {
+                const QSignalBlocker b(m_sVgaCode);
+                m_sVgaCode->setRange(-8192, 8191);
+                m_sVgaCode->setValue(word);
+            }
+            m_rbVgaCode->setText(tr("raw %1").arg(word));
+            m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin."));
+            m_sVgaCode->setEnabled(m_settings.m_agcMode != RTLSDRSettings::AGC_MODE_SOFTWARE_PIN);
+        } else {
+            const int idx = r0c & 0x0f;
+            const int pct = (idx * 100 + 7) / 15;
+            m_rbVgaCode->setText(tr("%1 %2dB %3%").arg(idx).arg(s_vgaGainDb[idx], 0, 'f', 1).arg(pct));
+            m_sVgaCode->setToolTip(tr("IF VGA gain code (register 0C bits 3:0). Ignored while VGA pin is checked."));
+            m_sVgaCode->setEnabled(true);
+        }
     }
 
     // Sum of the readable analog stages only. DAGC is a digital loop after the ADC, not a
