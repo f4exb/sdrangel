@@ -1287,6 +1287,25 @@ void RTLSDRThread::readRtl2832AgcRegisters()
         }
     }
 
+    // Track the actual IF_AGC_MAN value written in the chip from the field readback.
+    {
+        int hiIdx = -1, loIdx = -1;
+        for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+            const QString key = QString::fromLatin1(kRtl2832AgcFields[f].key);
+            if (key == QLatin1String("if_agc_man_hi")) hiIdx = f;
+            else if (key == QLatin1String("if_agc_man_lo")) loIdx = f;
+        }
+        if (hiIdx >= 0 && loIdx >= 0) {
+            const int hi = m_rtlAgcVal[hiIdx].load();
+            const int lo = m_rtlAgcVal[loIdx].load();
+            if (hi >= 0 && lo >= 0) {
+                int raw = ((hi & 0x3f) << 8) | (lo & 0xff);
+                if (raw & 0x2000) raw -= 0x4000;
+                m_pinWordActual.store(raw);
+            }
+        }
+    }
+
     uint8_t b = 0;
     if (rtl2832ReadReg(m_dev, 3, 0x50, &b)) {
         m_aagcLock.store(b & 0x01);
@@ -1417,8 +1436,11 @@ bool RTLSDRThread::swAgcApplyValue(int val)
     }
 
     m_p1_0c.store((int) gotHi);
-
-    return ((gotHi & 0x7F) == (wantHi & 0x7F)) && (gotLo == wantLo);
+    if (((gotHi & 0x7F) == (wantHi & 0x7F)) && (gotLo == wantLo)) {
+        m_pinWordActual.store(val);
+        return true;
+    }
+    return false;
 }
 
 void RTLSDRThread::swAgcStart()
@@ -1475,13 +1497,12 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // and why transient readings calibrated the slope wrongly as 57/140 counts/dB.
     // A 0.15 dB deadband stops integrating measurement noise; the previous 0.5 dB deadband
     // left a visible steady-state offset. The step is capped and overload backs off at once.
-    // Gain-domain control using the datasheet VAGC spline instead of a fixed raw slope.
-    // Each control step asks for up to ~0.5 * error dB of VGA gain change (capped 3.5 dB),
-    // maps that target through the inverse spline to the 14-bit IF_AGC_MAN word, and limits
-    // the raw move to 1000 counts per 20 ms step. Clip backoff is ~2.9 dB.
+    // Gain-domain control using the datasheet VAGC spline. Compute the next command from the
+    // actual VGA-pin input word currently in the chip, so the displayed Software AGC output
+    // is always meaningful even when the loop is disengaged/manual (no integrator windup).
     const int maxRawStep = 1000;
-    int v = m_swAgcValue.load();
-    const float curGainDb = r82xxIfAgcRawToGainDb(v);
+    const int actual = qBound(-8192, m_pinWordActual.load(), 8191);
+    const float curGainDb = r82xxIfAgcRawToGainDb(actual);
     float wantGainDb = curGainDb;
 
     if (clipPct > 0.02f) {
@@ -1494,15 +1515,13 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
         }
     }
 
-    int nv = v;
+    int nv = actual;
     if (wantGainDb != curGainDb) {
         nv = r82xxGainDbToIfAgcRaw(wantGainDb);
-        nv = qBound(qMax(-8192, v - maxRawStep), qMin(8191, v + maxRawStep), nv);
+        nv = qBound(qMax(-8192, actual - maxRawStep), qMin(8191, actual + maxRawStep), nv);
     }
     nv = qBound(-8192, nv, 8191);
-    if (nv != v) {
-        m_swAgcValue.store(nv);
-    }
+    m_swAgcValue.store(nv);
 
     // This runs inside the librtlsdr callback (the libusb event thread); USB control transfers
     // issued from there do not land. Hand the write to the thread that owns this object, which

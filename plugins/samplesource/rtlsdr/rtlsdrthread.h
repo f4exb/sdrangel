@@ -252,6 +252,8 @@ private:
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
     std::atomic<int> m_agcIfVal{-1};
     std::atomic<int> m_swAgcDriven{-99999};
+    // Actual IF_AGC_MAN word currently written in the chip (manual pin value or AGC output).
+    std::atomic<int> m_pinWordActual{0};
     std::atomic<int> m_agcRfVal{-1};
     std::atomic<int> m_aagcLock{-1};
     std::atomic<int> m_dagcVal{-1};
