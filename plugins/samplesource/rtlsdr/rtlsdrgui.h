@@ -115,6 +115,9 @@ private:
     QTimer m_autoTimer;
     QTimer m_swAgcTimer;
     QElapsedTimer m_softAgcClock;
+    QElapsedTimer m_softAgcStepClock;
+    bool m_softAgcFilterInit = false;
+    float m_softAgcLevelDb = -120.0f;
     QElapsedTimer m_autoClock;
     bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
     // last register values seen, so a change made by something other than a slider can be

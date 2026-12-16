@@ -1596,20 +1596,42 @@ void RTLSDRGui::updateSwAgcReadback()
     if (!soft) {
         m_rbSwAgc->setText(QStringLiteral("--"));
         m_softAgcClock.invalidate();
+        m_softAgcStepClock.invalidate();
+        m_softAgcFilterInit = false;
         return;
     }
+    const float peakRaw = m_sampleSource->getWindowPeakDbfs();
+    const float clip = m_sampleSource->getWindowClipPercent();
     if (!m_softAgcClock.isValid()) {
+        // First-order low-pass on the measured peak level, cutoff 1/5 Hz (0.2 Hz):
+        // tau = 1/(2*pi*fc) = 0.7958 s, alpha = 1 - exp(-dt/tau) at the 100 ms timer rate.
+        // Clipping is still handled immediately from the unfiltered clip count.
         m_softAgcClock.start();
-    } else if (m_softAgcClock.elapsed() >= 500) {
-        m_softAgcClock.restart();
-        const float peak = m_sampleSource->getWindowPeakDbfs();
-        const float clip = m_sampleSource->getWindowClipPercent();
-        if (peak > -110.0f && ui->gain && ui->gain->maximum() > 0) {
+        m_softAgcStepClock.start();
+        m_softAgcFilterInit = (peakRaw > -110.0f);
+        if (m_softAgcFilterInit) m_softAgcLevelDb = peakRaw;
+    } else {
+        const qint64 dtMs = m_softAgcClock.restart();
+        if (peakRaw > -110.0f) {
+            if (!m_softAgcFilterInit) {
+                m_softAgcLevelDb = peakRaw;
+                m_softAgcFilterInit = true;
+            } else {
+                const float dt = (float) qMax<qint64>(1, dtMs) / 1000.0f;
+                const float tau = 1.0f / (2.0f * 3.14159265358979f * 0.2f);
+                const float alpha = 1.0f - std::exp(-dt / tau);
+                m_softAgcLevelDb += alpha * (peakRaw - m_softAgcLevelDb);
+            }
+        }
+    }
+    if (m_softAgcStepClock.isValid() && m_softAgcStepClock.elapsed() >= 500) {
+        m_softAgcStepClock.restart();
+        if (m_softAgcFilterInit && ui->gain && ui->gain->maximum() > 0) {
             const int cur = ui->gain->value();
             int next = cur;
-            if (clip > 0.0f || peak > -2.0f) {
+            if (clip > 0.0f || m_softAgcLevelDb > -2.0f) {
                 next = qMax(0, cur - 1);
-            } else if (peak < -4.0f && clip <= 0.0f) {
+            } else if (m_softAgcLevelDb < -4.0f && clip <= 0.0f) {
                 next = qMin(ui->gain->maximum(), cur + 1);
             }
             if (next != cur) {
