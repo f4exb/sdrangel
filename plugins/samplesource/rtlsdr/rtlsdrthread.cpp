@@ -61,17 +61,19 @@ struct SwAgcProfile
 };
 
 static const SwAgcProfile kSwAgcProfiles[] = {
-    // FM broadcast: constant envelope, moderate speed
-    {50.0f,   45.0f,   80.0f,   0.25f, 3.5f, 2.9f},
+    // FM broadcast: constant envelope, moderate speed. Deadband 0.5 dB is above the
+    // smoothed RMS noise (~0.2 dB), so the VGA control word stays still instead of chasing it.
+    {50.0f,   45.0f,   80.0f,   0.50f, 3.5f, 2.9f},
     // NFM voice: constant envelope, slower release
-    {60.0f,   35.0f,   180.0f,  0.25f, 3.5f, 2.9f},
+    {60.0f,   35.0f,   180.0f,  0.50f, 3.5f, 2.9f},
     // AM broadcast: programme envelope must not pump the loop
-    {1000.0f, 250.0f,  800.0f,  0.50f, 2.0f, 2.9f},
+    {1000.0f, 250.0f,  800.0f,  0.75f, 2.0f, 2.9f},
     // Ham SSB: fast attack on speech peaks, slow release between syllables
-    {100.0f,  20.0f,   400.0f,  0.30f, 3.5f, 2.9f},
+    {100.0f,  20.0f,   400.0f,  0.50f, 3.5f, 2.9f},
     // DAGC match: measured on empty frequency, setpoint about -11.7 dBFS; step response
-    // ~45 ms attack (output too high) and ~75 ms release (output too low), held within ~0.25 dB
-    {40.0f,   45.0f,   75.0f,   0.25f, 3.5f, 2.9f}
+    // ~45 ms attack (output too high) and ~75 ms release (output too low). Deadband 0.5 dB
+    // keeps the external VGA word quiet while staying close to the measured DAGC level.
+    {40.0f,   45.0f,   75.0f,   0.50f, 3.5f, 2.9f}
 };
 static const int kSwAgcProfileCount = (int) (sizeof(kSwAgcProfiles) / sizeof(kSwAgcProfiles[0]));
 
