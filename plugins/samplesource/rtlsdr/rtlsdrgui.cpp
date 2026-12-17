@@ -1153,8 +1153,9 @@ void RTLSDRGui::setupRegisterPanel()
     m_comboSwAgcProfile->addItem(tr("NFM"));
     m_comboSwAgcProfile->addItem(tr("AM broadcast"));
     m_comboSwAgcProfile->addItem(tr("Ham SSB"));
+    m_comboSwAgcProfile->addItem(tr("DAGC match"));
     m_comboSwAgcProfile->setCurrentIndex(qBound(0, m_settings.m_swAgcProfile, (int) RTLSDRSettings::SWAGC_PROFILE_COUNT - 1));
-    m_comboSwAgcProfile->setToolTip(tr("SAGC loop constants: averaging time, attack/release time constants and deadband. FM broadcast: 50 ms average, 45 ms attack, 80 ms release; NFM: 60/35/180 ms; AM broadcast: 1 s average, 250 ms attack, 800 ms release; Ham SSB: 100 ms average, 20 ms attack, 400 ms release."));
+    m_comboSwAgcProfile->setToolTip(tr("SAGC loop constants: averaging time, attack/release time constants and deadband. FM broadcast: 50 ms average, 45 ms attack, 80 ms release; NFM: 60/35/180 ms; AM broadcast: 1 s average, 250 ms attack, 800 ms release; Ham SSB: 100 ms average, 20 ms attack, 400 ms release; DAGC match: 40 ms average, 45 ms attack, 75 ms release, deadband 0.25 dB (measured DAGC setpoint about -11.7 dBFS; set target to -12 dBFS for closest match)."));
     feGrid->addWidget(m_comboSwAgcProfile, 2, 1, 1, 2);
     connect(m_comboSwAgcProfile, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         m_settings.m_swAgcProfile = idx;

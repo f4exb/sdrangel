@@ -111,7 +111,7 @@ table; SAGC must be off (`swAgc` 0) for the gain to hold. For direct stage contr
 pin, whose 14-bit word is in `rtlAgc` as `if_agc_man_hi`/`if_agc_man_lo`) and `rfFiltBypass`.
 `agc` is RTL2832U DAGC (page 0 0x19 bit 5), not a tuner hardware AGC loop. SAGC (`swAgc` 1)
 drives the VGA pin from the software loop; its constants profile is `swAgcProfile` (0 FM
-broadcast, 1 NFM, 2 AM broadcast, 3 Ham SSB) and the target dBFS slider is in the GUI. Keep the
+broadcast, 1 NFM, 2 AM broadcast, 3 Ham SSB, 4 DAGC match) and the target dBFS slider is in the GUI. Keep the
 setting with the lowest `mscBER`, which is usually near -25 dBFS input. Do not use the highest
 gain: the tuner compresses above about -15 dBFS and clips near -8 dBFS. If no gain gives a
 usable `mscBER`, investigate frequency, antenna and local interference.
@@ -299,7 +299,7 @@ the explicit fields `lnaGain`/`lnaGainMode`, `mixGain`/`mixGainMode`, `vgaCode`/
 0 = manual mixer, 1 = mixer AGC; the VGA is always driven from the 14-bit VAGC pin word in
 `rtlAgc`). `agc` is RTL2832U DAGC, not the tuner AGC. SAGC (`swAgc` 1) drives the IF VGA
 through the VAGC pin; `swAgcProfile` selects its loop constants (0 FM broadcast, 1 NFM,
-2 AM broadcast, 3 Ham SSB), and the target dBFS slider lives in the GUI. `firProfile` selects
+2 AM broadcast, 3 Ham SSB, 4 DAGC match), and the target dBFS slider lives in the GUI. `firProfile` selects
 the RTL2832U 32-tap IF FIR taps (0 = stock DAB/FM default, 1 = wide flat for 2.4 MS/s; requires
 raw register access). `tune_gain` turns SAGC, both hardware AGC loops and DAGC off for the sweep
 and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual, SAGC off and DAGC off
