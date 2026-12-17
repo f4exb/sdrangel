@@ -67,7 +67,7 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         if (m_zoom > 8.0) m_zoom = 8.0;
         d.readS32(9, &m_persistence, 250);
         if (m_persistence < 20) m_persistence = 20;
-        if (m_persistence > 2000) m_persistence = 2000;
+        if (m_persistence > 500) m_persistence = 500;
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
         if (m_rollupState) {
             d.readBlob(6, &blob);
@@ -101,7 +101,7 @@ void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const 
     if (settingsKeys.contains("persistence") || settingsKeys.isEmpty()) {
         m_persistence = settings.m_persistence;
         if (m_persistence < 20) m_persistence = 20;
-        if (m_persistence > 2000) m_persistence = 2000;
+        if (m_persistence > 500) m_persistence = 500;
     }
     if (settingsKeys.contains("rgbColor") || settingsKeys.isEmpty()) {
         m_rgbColor = settings.m_rgbColor;

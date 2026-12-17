@@ -447,13 +447,13 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     hl->addSpacing(6);
     hl->addWidget(new QLabel("Persist", settingsWidget));
     m_persistence = new QSlider(Qt::Horizontal, settingsWidget);
-    m_persistence->setRange(20, 2000);
+    m_persistence->setRange(20, 500);
     m_persistence->setSingleStep(10);
     m_persistence->setPageStep(100);
     m_persistence->setValue(250);
     m_persistence->setMinimumWidth(70);
     m_persistence->setMaximumWidth(130);
-    m_persistence->setToolTip("Trace fade time in milliseconds (20..2000)");
+    m_persistence->setToolTip("Trace fade time in milliseconds (20..500)");
     hl->addWidget(m_persistence);
     m_persistLabel = new QLabel("250 ms", settingsWidget);
     m_persistLabel->setMinimumWidth(48);
@@ -509,7 +509,7 @@ void BFMLissajousGUI::displaySettings()
     }
     if (m_persistence) {
         const QSignalBlocker b(m_persistence);
-        const int ms = qBound(20, m_settings.m_persistence, 2000);
+        const int ms = qBound(20, m_settings.m_persistence, 500);
         m_persistence->setValue(ms);
         if (m_persistLabel) m_persistLabel->setText(QString("%1 ms").arg(ms));
     }
