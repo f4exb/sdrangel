@@ -1535,9 +1535,12 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     const float curGainDb = r82xxIfAgcRawToGainDb(v);
     float wantGainDb = curGainDb;
 
-    if (clipPct > 0.02f) {
+    // Only back off on sustained clipping. Isolated rail samples at ~-12 dBFS FM peaks were
+    // crossing the old 0.02% threshold every few control steps and producing a 2.9 dB
+    // down-step / slow-release sawtooth (rapid control-voltage wiggle with programme peaks).
+    const float clipThresholdPct = 0.1f;
+    if (clipPct > clipThresholdPct) {
         wantGainDb = curGainDb - prof.clipBackoffDb;
-        m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
         if (std::fabs(err) > prof.deadbandDb) {
