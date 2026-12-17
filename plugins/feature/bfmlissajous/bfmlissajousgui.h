@@ -10,6 +10,7 @@
 #ifndef INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
 #define INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
 
+#include <QElapsedTimer>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLWidget>
 #include <QPointF>
@@ -28,6 +29,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QOpenGLShaderProgram;
 class QSlider;
+class QSpinBox;
 class QWidget;
 class PluginAPI;
 class FeatureUISet;
@@ -42,8 +44,9 @@ public:
     ~LissajousCanvas() override;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
-    void setTrace(const QVector<QPointF>& points, double zoom, int mode);
-    void setView(double zoom, int mode, int persistenceMs);
+    void addSegments(const QVector<QVector<QPointF>>& segments);
+    void clearTrace();
+    void setView(double zoom, int mode, int decayRate);
 signals:
     void zoomRequested(double zoom);
 protected:
@@ -71,12 +74,13 @@ private:
     bool m_gridDirty;
     int m_fbW;
     int m_fbH;
-    QVector<QPointF> m_pendingPoints;
-    bool m_hasPending;
+    QVector<QVector<QPointF>> m_pendingSegments;
     bool m_clearRequested;
     double m_zoom;
     int m_mode;
-    int m_persistenceMs;
+    int m_decayRate;
+    QElapsedTimer m_paintClock;
+    qint64 m_lastPaintNs;
 };
 
 class BFMLissajousGUI : public FeatureGUI
@@ -109,12 +113,13 @@ private:
     QComboBox *m_channels;
     QComboBox *m_mode;
     QDoubleSpinBox *m_zoom;
-    QSlider *m_persistence;
-    QLabel *m_persistLabel;
+    QSlider *m_decaySlider;
+    QLabel *m_decayLabel;
+    QSpinBox *m_segmentLength;
+    QSpinBox *m_granularity;
     LissajousCanvas *m_canvas;
     QTimer m_timer;
     int m_sampleRate;
-    int m_lastRevision;
 
     explicit BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent = nullptr);
     ~BFMLissajousGUI() override;
@@ -132,7 +137,9 @@ private slots:
     void onChannelChanged(int index);
     void onModeChanged(int index);
     void onZoomChanged(double value);
-    void onPersistenceChanged(int value);
+    void onDecayChanged(int value);
+    void onSegmentLengthChanged(int value);
+    void onGranularityChanged(int value);
     void updatePlot();
 };
 

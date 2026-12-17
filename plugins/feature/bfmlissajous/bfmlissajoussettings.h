@@ -28,7 +28,9 @@ struct BFMLissajousSettings
     QString m_selectedChannel; //!< Long id of the selected BFM demodulator channel
     int m_mode;
     double m_zoom;
-    int m_persistence; //!< trace fade time in milliseconds (20..500)
+    int m_decayRate;      //!< exponential brightness decay rate in s^-1 (2..98; 50 = 20 ms time constant)
+    int m_segmentSamples; //!< trace segment length in audio samples (128..4096)
+    int m_granularity;    //!< draw one point every N samples (1..32)
     quint32 m_rgbColor;
     int m_workspaceIndex;
     QByteArray m_geometryBytes;

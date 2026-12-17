@@ -11,6 +11,7 @@
 #define INCLUDE_FEATURE_BFMLISSAJOUS_H_
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QMutex>
 #include <QPointF>
 #include <QVector>
@@ -98,8 +99,8 @@ public:
     bool deserialize(const QByteArray& data) override;
 
     void getAvailableChannelsReport();
-    void copyTrace(QVector<QPointF>& points) const;
-    int traceRevision() const { return m_traceRevision.load(); }
+    bool advanceTrace();
+    void takeSegments(QVector<QVector<QPointF>>& segments);
     int sampleRate() const { return m_sampleRate; }
     int mode() const { return m_settings.m_mode; }
 
@@ -112,8 +113,12 @@ private:
     ObjectPipe *m_messagePipe;
     DataFifo *m_dataFifo;
     QMutex m_traceMutex;
-    QVector<QPointF> m_trace;
-    std::atomic<int> m_traceRevision{0};
+    QVector<QPointF> m_pendingPoints;
+    QVector<QPointF> m_currentSegment;
+    QVector<QVector<QPointF>> m_readySegments;
+    QPointF m_lastSegmentPoint;
+    bool m_hasLastSegmentPoint;
+    QElapsedTimer m_playbackClock;
     QByteArray m_carry;
     int m_sampleRate;
     int m_hilbertN;
@@ -121,7 +126,7 @@ private:
     int m_hilbertWarmup;
     std::vector<float> m_hilbertCoeff;
     std::vector<float> m_hilbertHistory;
-    static const int kMaxTracePoints = 1024;
+    static const int kMaxReadySegments = 64;
 
     void notifyUpdate();
     void applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force = false);

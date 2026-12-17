@@ -16,6 +16,7 @@
 #include <QOpenGLShaderProgram>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QSpinBox>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
@@ -41,8 +42,9 @@ static const char* kLineFragmentShader =
 static const char* kTexVertexShader =
     "#version 330 core\n"
     "layout(location=0) in vec2 aPos;\n"
+    "uniform float uZoom;\n"
     "out vec2 vUv;\n"
-    "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+    "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos * uZoom, 0.0, 1.0); }\n";
 
 static const char* kTexFragmentShader =
     "#version 330 core\n"
@@ -67,17 +69,18 @@ LissajousCanvas::LissajousCanvas(QWidget *parent) :
     m_gridDirty(true),
     m_fbW(0),
     m_fbH(0),
-    m_hasPending(false),
     m_clearRequested(true),
     m_zoom(2.0),
     m_mode(0),
-    m_persistenceMs(250)
+    m_decayRate(50),
+    m_lastPaintNs(-1)
 {
     setObjectName("lissajousCanvas");
     setWindowTitle(tr("Scope"));
     setMinimumSize(64, 64);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setFocusPolicy(Qt::StrongFocus);
+    m_paintClock.start();
 }
 
 QSize LissajousCanvas::sizeHint() const
@@ -242,32 +245,34 @@ void LissajousCanvas::buildGrid()
 
 void LissajousCanvas::drawTraceIntoFbo()
 {
-    if (!m_hasPending || (m_pendingPoints.size() < 2)) {
-        m_hasPending = false;
+    if (m_pendingSegments.isEmpty()) {
         return;
     }
     const float aspect = (m_fbH > 0) ? (float) m_fbW / (float) m_fbH : 1.0f;
     const float rx = (aspect >= 1.0f) ? (0.88f / aspect) : 0.88f;
     const float ry = (aspect >= 1.0f) ? 0.88f : (0.88f * aspect);
-    const float sx = rx * (float) m_zoom;
-    const float sy = ry * (float) m_zoom;
-    std::vector<float> verts;
-    verts.reserve((size_t) m_pendingPoints.size() * 2);
-    for (const QPointF& p : m_pendingPoints) {
-        verts.push_back((float) p.x() * sx);
-        verts.push_back((float) p.y() * sy);
-    }
-    glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     m_lineProg->bind();
     m_lineProg->setUniformValue("uColor", QVector4D(0.42f, 0.95f, 0.62f, 1.0f));
     glBindVertexArray(m_traceVao);
-    glDrawArrays(GL_LINE_STRIP, 0, (GLsizei) m_pendingPoints.size());
+    std::vector<float> verts;
+    for (const QVector<QPointF>& segment : m_pendingSegments) {
+        if (segment.size() < 2) {
+            continue;
+        }
+        verts.clear();
+        verts.reserve((size_t) segment.size() * 2);
+        for (const QPointF& p : segment) {
+            verts.push_back((float) p.x() * rx);
+            verts.push_back((float) p.y() * ry);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei) segment.size());
+    }
     glBindVertexArray(0);
-    m_hasPending = false;
-    m_pendingPoints.clear();
+    m_pendingSegments.clear();
 }
 
 void LissajousCanvas::paintGL()
@@ -281,13 +286,18 @@ void LissajousCanvas::paintGL()
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
 
+    const qint64 nowNs = m_paintClock.nsecsElapsed();
+    const double dt = (m_lastPaintNs >= 0) ? qBound(0.0, (nowNs - m_lastPaintNs) * 1e-9, 3600.0) : 0.0;
+    m_lastPaintNs = nowNs;
+
     if (m_clearRequested) {
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         m_clearRequested = false;
-    } else {
-        // Fade the accumulation texture: dst *= fade.
-        const float fade = qBound(0.0f, (float) std::exp(-33.0f / (float) std::max(1, m_persistenceMs)), 0.9995f);
+    } else if (dt > 0.0) {
+        // Decay brightness exponentially: dst *= exp(-decayRate * dt).
+        // Pixels fade to zero and stay zero, so old segments disappear by decay only.
+        const float fade = (float) std::exp(-(double) m_decayRate * dt);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ZERO, GL_SRC_COLOR);
         m_lineProg->bind();
@@ -322,6 +332,7 @@ void LissajousCanvas::paintGL()
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, m_fboTex);
         m_texProg->setUniformValue("uTex", 0);
+        m_texProg->setUniformValue("uZoom", (float) m_zoom);
         glBindVertexArray(m_quadVao);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindVertexArray(0);
@@ -330,26 +341,27 @@ void LissajousCanvas::paintGL()
     }
 }
 
-void LissajousCanvas::setTrace(const QVector<QPointF>& points, double zoom, int mode)
+void LissajousCanvas::addSegments(const QVector<QVector<QPointF>>& segments)
 {
-    m_zoom = zoom;
-    m_mode = mode;
-    if (points.size() < 2) {
-        m_pendingPoints.clear();
-        m_hasPending = false;
-        m_clearRequested = true;
-    } else {
-        m_pendingPoints = points;
-        m_hasPending = true;
+    if (segments.isEmpty()) {
+        return;
     }
+    m_pendingSegments += segments;
     update();
 }
 
-void LissajousCanvas::setView(double zoom, int mode, int persistenceMs)
+void LissajousCanvas::clearTrace()
+{
+    m_pendingSegments.clear();
+    m_clearRequested = true;
+    update();
+}
+
+void LissajousCanvas::setView(double zoom, int mode, int decayRate)
 {
     m_zoom = zoom;
     m_mode = mode;
-    m_persistenceMs = std::max(1, persistenceMs);
+    m_decayRate = std::max(1, decayRate);
     update();
 }
 
@@ -403,11 +415,12 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_channels(nullptr),
     m_mode(nullptr),
     m_zoom(nullptr),
-    m_persistence(nullptr),
-    m_persistLabel(nullptr),
+    m_decaySlider(nullptr),
+    m_decayLabel(nullptr),
+    m_segmentLength(nullptr),
+    m_granularity(nullptr),
     m_canvas(nullptr),
-    m_sampleRate(48000),
-    m_lastRevision(-1)
+    m_sampleRate(48000)
 {
     m_feature = feature;
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -463,21 +476,46 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_zoom->setToolTip("Trace magnification (mouse wheel / two-finger drag on the scope also zooms)");
     row2->addWidget(m_zoom);
     row2->addSpacing(4);
-    row2->addWidget(new QLabel("Persist", settingsWidget));
-    m_persistence = new QSlider(Qt::Horizontal, settingsWidget);
-    m_persistence->setRange(20, 500);
-    m_persistence->setSingleStep(10);
-    m_persistence->setPageStep(100);
-    m_persistence->setValue(250);
-    m_persistence->setMinimumWidth(60);
-    m_persistence->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_persistence->setToolTip("Trace fade time in milliseconds (20..500)");
-    row2->addWidget(m_persistence, 1);
-    m_persistLabel = new QLabel("250 ms", settingsWidget);
-    m_persistLabel->setMinimumWidth(44);
-    m_persistLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    row2->addWidget(m_persistLabel);
+    row2->addWidget(new QLabel("Decay", settingsWidget));
+    m_decaySlider = new QSlider(Qt::Horizontal, settingsWidget);
+    m_decaySlider->setRange(2, 98);
+    m_decaySlider->setSingleStep(1);
+    m_decaySlider->setPageStep(10);
+    m_decaySlider->setValue(50);
+    m_decaySlider->setMinimumWidth(60);
+    m_decaySlider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_decaySlider->setToolTip("Brightness decay rate in s^-1: segments fade exponentially to zero and are only gone when dark. 50 s^-1 = 20 ms time constant (human retinal persistence at laser-show scan rates).");
+    row2->addWidget(m_decaySlider, 1);
+    m_decayLabel = new QLabel("50 /s", settingsWidget);
+    m_decayLabel->setMinimumWidth(44);
+    m_decayLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    row2->addWidget(m_decayLabel);
     vl->addLayout(row2);
+
+    QHBoxLayout *row3 = new QHBoxLayout();
+    row3->setContentsMargins(0, 0, 0, 0);
+    row3->setSpacing(4);
+    row3->addWidget(new QLabel("Length", settingsWidget));
+    m_segmentLength = new QSpinBox(settingsWidget);
+    m_segmentLength->setRange(128, 4096);
+    m_segmentLength->setSingleStep(128);
+    m_segmentLength->setValue(1024);
+    m_segmentLength->setSuffix(" smp");
+    m_segmentLength->setFixedWidth(100);
+    m_segmentLength->setToolTip("Trace segment length in audio samples (128..4096; 1024 = 21 ms at 48 kHz)");
+    row3->addWidget(m_segmentLength);
+    row3->addSpacing(4);
+    row3->addWidget(new QLabel("Granularity", settingsWidget));
+    m_granularity = new QSpinBox(settingsWidget);
+    m_granularity->setRange(1, 32);
+    m_granularity->setSingleStep(1);
+    m_granularity->setValue(1);
+    m_granularity->setSuffix(" smp");
+    m_granularity->setFixedWidth(78);
+    m_granularity->setToolTip("Draw one point every N audio samples: 1 = every sample (finest line segments), higher = coarser with fewer segments");
+    row3->addWidget(m_granularity);
+    row3->addStretch(1);
+    vl->addLayout(row3);
 
     m_canvas = new LissajousCanvas(&m_rollupContents);
     m_rollupContents.arrangeRollups();
@@ -486,7 +524,9 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     connect(m_channels, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onChannelChanged);
     connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onModeChanged);
     connect(m_zoom, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BFMLissajousGUI::onZoomChanged);
-    connect(m_persistence, &QSlider::valueChanged, this, &BFMLissajousGUI::onPersistenceChanged);
+    connect(m_decaySlider, &QSlider::valueChanged, this, &BFMLissajousGUI::onDecayChanged);
+    connect(m_segmentLength, QOverload<int>::of(&QSpinBox::valueChanged), this, &BFMLissajousGUI::onSegmentLengthChanged);
+    connect(m_granularity, QOverload<int>::of(&QSpinBox::valueChanged), this, &BFMLissajousGUI::onGranularityChanged);
     connect(m_canvas, &LissajousCanvas::zoomRequested, m_zoom, &QDoubleSpinBox::setValue);
 
     displaySettings();
@@ -521,11 +561,19 @@ void BFMLissajousGUI::displaySettings()
         const QSignalBlocker b(m_zoom);
         m_zoom->setValue(qBound(0.25, m_settings.m_zoom, 8.0));
     }
-    if (m_persistence) {
-        const QSignalBlocker b(m_persistence);
-        const int ms = qBound(20, m_settings.m_persistence, 500);
-        m_persistence->setValue(ms);
-        if (m_persistLabel) m_persistLabel->setText(QString("%1 ms").arg(ms));
+    if (m_decaySlider) {
+        const QSignalBlocker b(m_decaySlider);
+        const int rate = qBound(2, m_settings.m_decayRate, 98);
+        m_decaySlider->setValue(rate);
+        if (m_decayLabel) m_decayLabel->setText(QString("%1 /s").arg(rate));
+    }
+    if (m_segmentLength) {
+        const QSignalBlocker b(m_segmentLength);
+        m_segmentLength->setValue(qBound(128, m_settings.m_segmentSamples, 4096));
+    }
+    if (m_granularity) {
+        const QSignalBlocker b(m_granularity);
+        m_granularity->setValue(qBound(1, m_settings.m_granularity, 32));
     }
     const QSignalBlocker bc(m_channels);
     for (int i = 0; i < m_availableChannels.size(); i++) {
@@ -535,8 +583,7 @@ void BFMLissajousGUI::displaySettings()
         }
     }
     if (m_canvas) {
-        m_canvas->setTrace(QVector<QPointF>(), m_settings.m_zoom, m_settings.m_mode);
-        m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_persistence);
+        m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_decayRate);
     }
 }
 
@@ -544,6 +591,7 @@ void BFMLissajousGUI::resetToDefaults()
 {
     m_settings.resetToDefaults();
     displaySettings();
+    if (m_canvas) m_canvas->clearTrace();
     applySettings(true);
     m_bfmLissajous->getAvailableChannelsReport();
 }
@@ -559,6 +607,7 @@ bool BFMLissajousGUI::deserialize(const QByteArray& data)
         m_feature->setWorkspaceIndex(m_settings.m_workspaceIndex);
         const QSignalBlocker bc(m_channels);
         displaySettings();
+        if (m_canvas) m_canvas->clearTrace();
         getRollupContents()->restoreState(m_rollupState);
         getRollupContents()->arrangeRollups();
         sizeToContents();
@@ -574,6 +623,7 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
 {
     if (BFMLissajous::MsgConfigureBFMLissajous::match(message)) {
         const BFMLissajous::MsgConfigureBFMLissajous& cfg = static_cast<const BFMLissajous::MsgConfigureBFMLissajous&>(message);
+        const int oldMode = m_settings.m_mode;
         if (cfg.getForce()) {
             m_settings = cfg.getSettings();
             m_settings.setRollupState(&m_rollupState);
@@ -583,6 +633,9 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
         blockApplySettings(true);
         displaySettings();
         blockApplySettings(false);
+        if ((m_canvas != nullptr) && (m_settings.m_mode != oldMode)) {
+            m_canvas->clearTrace();
+        }
         return true;
     } else if (BFMLissajous::MsgReportChannels::match(message)) {
         const BFMLissajous::MsgReportChannels& report = static_cast<const BFMLissajous::MsgReportChannels&>(message);
@@ -641,6 +694,7 @@ void BFMLissajousGUI::updateChannelList()
         onChannelChanged(selected);
     } else {
         m_selectedChannel = nullptr;
+        if (m_canvas) m_canvas->clearTrace();
         updateStatus();
     }
 }
@@ -649,6 +703,7 @@ void BFMLissajousGUI::onChannelChanged(int index)
 {
     if ((index < 0) || (index >= m_availableChannels.size())) return;
     m_selectedChannel = m_availableChannels[index].m_object;
+    if (m_canvas) m_canvas->clearTrace();
     const QString longId = m_availableChannels[index].getLongId();
     if (m_settings.m_selectedChannel != longId) {
         m_settings.m_selectedChannel = longId;
@@ -667,6 +722,7 @@ void BFMLissajousGUI::onModeChanged(int index)
 {
     if (!m_doApplySettings) return;
     m_settings.m_mode = (index == 1) ? BFMLissajousSettings::ModeQuad : BFMLissajousSettings::ModeLR;
+    if (m_canvas) m_canvas->clearTrace();
     m_settingsKeys.clear();
     m_settingsKeys.append("mode");
     applySettings();
@@ -682,13 +738,31 @@ void BFMLissajousGUI::onZoomChanged(double value)
     applySettings();
 }
 
-void BFMLissajousGUI::onPersistenceChanged(int value)
+void BFMLissajousGUI::onDecayChanged(int value)
 {
     if (!m_doApplySettings) return;
-    m_settings.m_persistence = value;
-    if (m_persistLabel) m_persistLabel->setText(QString("%1 ms").arg(value));
+    m_settings.m_decayRate = value;
+    if (m_decayLabel) m_decayLabel->setText(QString("%1 /s").arg(value));
     m_settingsKeys.clear();
-    m_settingsKeys.append("persistence");
+    m_settingsKeys.append("decayRate");
+    applySettings();
+}
+
+void BFMLissajousGUI::onSegmentLengthChanged(int value)
+{
+    if (!m_doApplySettings) return;
+    m_settings.m_segmentSamples = value;
+    m_settingsKeys.clear();
+    m_settingsKeys.append("segmentSamples");
+    applySettings();
+}
+
+void BFMLissajousGUI::onGranularityChanged(int value)
+{
+    if (!m_doApplySettings) return;
+    m_settings.m_granularity = value;
+    m_settingsKeys.clear();
+    m_settingsKeys.append("granularity");
     applySettings();
 }
 
@@ -709,12 +783,11 @@ void BFMLissajousGUI::updateStatus()
 void BFMLissajousGUI::updatePlot()
 {
     if (!m_canvas) return;
-    m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_persistence);
-    const int revision = m_bfmLissajous->traceRevision();
-    if (revision != m_lastRevision) {
-        m_lastRevision = revision;
-        QVector<QPointF> points;
-        m_bfmLissajous->copyTrace(points);
-        m_canvas->setTrace(points, m_settings.m_zoom, m_settings.m_mode);
+    m_bfmLissajous->advanceTrace();
+    QVector<QVector<QPointF>> segments;
+    m_bfmLissajous->takeSegments(segments);
+    if (!segments.isEmpty()) {
+        m_canvas->addSegments(segments);
     }
+    m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_decayRate);
 }

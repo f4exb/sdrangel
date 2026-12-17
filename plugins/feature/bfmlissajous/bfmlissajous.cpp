@@ -33,6 +33,7 @@ BFMLissajous::BFMLissajous(WebAPIAdapterInterface *webAPIAdapterInterface) :
     m_messagePipe(nullptr),
     m_dataFifo(nullptr),
     m_sampleRate(48000),
+    m_hasLastSegmentPoint(false),
     m_hilbertN(0),
     m_hilbertDelay(0),
     m_hilbertWarmup(0)
@@ -258,8 +259,10 @@ void BFMLissajous::applySampleRate(int sampleRate)
 void BFMLissajous::clearTrace()
 {
     QMutexLocker locker(&m_traceMutex);
-    m_trace.clear();
-    m_traceRevision.fetch_add(1);
+    m_pendingPoints.clear();
+    m_currentSegment.clear();
+    m_readySegments.clear();
+    m_hasLastSegmentPoint = false;
     m_carry.clear();
     if (m_hilbertN > 0) {
         m_hilbertHistory.assign(m_hilbertN - 1, 0.0f);
@@ -287,21 +290,72 @@ void BFMLissajous::rebuildHilbert(int sampleRate)
     m_hilbertHistory.assign(n - 1, 0.0f);
 }
 
-void BFMLissajous::copyTrace(QVector<QPointF>& points) const
+void BFMLissajous::takeSegments(QVector<QVector<QPointF>>& segments)
 {
-    QMutexLocker locker(const_cast<QMutex*>(&m_traceMutex));
-    points = m_trace;
+    QMutexLocker locker(&m_traceMutex);
+    segments = m_readySegments;
+    m_readySegments.clear();
+}
+
+bool BFMLissajous::advanceTrace()
+{
+    QMutexLocker locker(&m_traceMutex);
+    if (!m_playbackClock.isValid()) {
+        m_playbackClock.start();
+        return false;
+    }
+    const qint64 elapsedNs = m_playbackClock.nsecsElapsed();
+    m_playbackClock.restart();
+    if (m_pendingPoints.isEmpty()) {
+        return false;
+    }
+    const double dt = qBound(0.0, elapsedNs * 1e-9, 0.1);
+    int count = (int) std::lround(dt * (double) qMax(1, m_sampleRate));
+    if (count <= 0) {
+        count = 1;
+    }
+    count = qMin(count, m_pendingPoints.size());
+    m_currentSegment += m_pendingPoints.mid(0, count);
+    m_pendingPoints.remove(0, count);
+
+    const int segmentSamples = qBound(128, m_settings.m_segmentSamples, 4096);
+    const int stride = qBound(1, m_settings.m_granularity, 32);
+    bool produced = false;
+    while (m_currentSegment.size() >= segmentSamples) {
+        QVector<QPointF> points;
+        points.reserve(1 + segmentSamples / stride + 1);
+        if (m_hasLastSegmentPoint) {
+            points.append(m_lastSegmentPoint);
+        }
+        int lastIndex = 0;
+        for (int i = 0; i < segmentSamples; i += stride) {
+            points.append(m_currentSegment.at(i));
+            lastIndex = i;
+        }
+        if (lastIndex != segmentSamples - 1) {
+            points.append(m_currentSegment.at(segmentSamples - 1));
+        }
+        m_lastSegmentPoint = m_currentSegment.at(segmentSamples - 1);
+        m_hasLastSegmentPoint = true;
+        m_readySegments.append(points);
+        if (m_readySegments.size() > kMaxReadySegments) {
+            m_readySegments.remove(0, m_readySegments.size() - kMaxReadySegments);
+        }
+        m_currentSegment.remove(0, segmentSamples);
+        produced = true;
+    }
+    return produced;
 }
 
 void BFMLissajous::appendPoints(const QVector<QPointF>& newPoints)
 {
     if (newPoints.isEmpty()) return;
     QMutexLocker locker(&m_traceMutex);
-    m_trace += newPoints;
-    if (m_trace.size() > kMaxTracePoints) {
-        m_trace.remove(0, m_trace.size() - kMaxTracePoints);
+    m_pendingPoints += newPoints;
+    const int maxPending = qMax(8192, m_sampleRate * 2);
+    if (m_pendingPoints.size() > maxPending) {
+        m_pendingPoints.remove(0, m_pendingPoints.size() - maxPending);
     }
-    m_traceRevision.fetch_add(1);
 }
 
 void BFMLissajous::onDataReady()

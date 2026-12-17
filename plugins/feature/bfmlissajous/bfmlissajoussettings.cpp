@@ -26,7 +26,9 @@ void BFMLissajousSettings::resetToDefaults()
     m_selectedChannel.clear();
     m_mode = ModeLR;
     m_zoom = 2.0;
-    m_persistence = 250;
+    m_decayRate = 50;
+    m_segmentSamples = 1024;
+    m_granularity = 1;
     m_rgbColor = QColor(120, 200, 255).rgb();
     m_workspaceIndex = 0;
     m_geometryBytes.clear();
@@ -39,7 +41,9 @@ QByteArray BFMLissajousSettings::serialize() const
     s.writeString(2, m_selectedChannel);
     s.writeS32(3, m_mode);
     s.writeDouble(4, m_zoom);
-    s.writeS32(9, m_persistence);
+    s.writeS32(10, m_decayRate);
+    s.writeS32(11, m_segmentSamples);
+    s.writeS32(12, m_granularity);
     s.writeU32(5, m_rgbColor);
     if (m_rollupState) {
         s.writeBlob(6, m_rollupState->serialize());
@@ -65,9 +69,15 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         d.readDouble(4, &m_zoom, 2.0);
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
-        d.readS32(9, &m_persistence, 250);
-        if (m_persistence < 20) m_persistence = 20;
-        if (m_persistence > 500) m_persistence = 500;
+        d.readS32(10, &m_decayRate, 50);
+        if (m_decayRate < 2) m_decayRate = 2;
+        if (m_decayRate > 98) m_decayRate = 98;
+        d.readS32(11, &m_segmentSamples, 1024);
+        if (m_segmentSamples < 128) m_segmentSamples = 128;
+        if (m_segmentSamples > 4096) m_segmentSamples = 4096;
+        d.readS32(12, &m_granularity, 1);
+        if (m_granularity < 1) m_granularity = 1;
+        if (m_granularity > 32) m_granularity = 32;
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
         if (m_rollupState) {
             d.readBlob(6, &blob);
@@ -98,10 +108,20 @@ void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const 
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
     }
-    if (settingsKeys.contains("persistence") || settingsKeys.isEmpty()) {
-        m_persistence = settings.m_persistence;
-        if (m_persistence < 20) m_persistence = 20;
-        if (m_persistence > 500) m_persistence = 500;
+    if (settingsKeys.contains("decayRate") || settingsKeys.isEmpty()) {
+        m_decayRate = settings.m_decayRate;
+        if (m_decayRate < 2) m_decayRate = 2;
+        if (m_decayRate > 98) m_decayRate = 98;
+    }
+    if (settingsKeys.contains("segmentSamples") || settingsKeys.isEmpty()) {
+        m_segmentSamples = settings.m_segmentSamples;
+        if (m_segmentSamples < 128) m_segmentSamples = 128;
+        if (m_segmentSamples > 4096) m_segmentSamples = 4096;
+    }
+    if (settingsKeys.contains("granularity") || settingsKeys.isEmpty()) {
+        m_granularity = settings.m_granularity;
+        if (m_granularity < 1) m_granularity = 1;
+        if (m_granularity > 32) m_granularity = 32;
     }
     if (settingsKeys.contains("rgbColor") || settingsKeys.isEmpty()) {
         m_rgbColor = settings.m_rgbColor;
