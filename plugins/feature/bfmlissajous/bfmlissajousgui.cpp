@@ -42,9 +42,8 @@ static const char* kLineFragmentShader =
 static const char* kTexVertexShader =
     "#version 330 core\n"
     "layout(location=0) in vec2 aPos;\n"
-    "uniform float uZoom;\n"
     "out vec2 vUv;\n"
-    "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos * uZoom, 0.0, 1.0); }\n";
+    "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 
 static const char* kTexFragmentShader =
     "#version 330 core\n"
@@ -251,6 +250,8 @@ void LissajousCanvas::drawTraceIntoFbo()
     const float aspect = (m_fbH > 0) ? (float) m_fbW / (float) m_fbH : 1.0f;
     const float rx = (aspect >= 1.0f) ? (0.88f / aspect) : 0.88f;
     const float ry = (aspect >= 1.0f) ? 0.88f : (0.88f * aspect);
+    const float sx = rx * (float) m_zoom;
+    const float sy = ry * (float) m_zoom;
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     m_lineProg->bind();
@@ -264,8 +265,8 @@ void LissajousCanvas::drawTraceIntoFbo()
         verts.clear();
         verts.reserve((size_t) segment.size() * 2);
         for (const QPointF& p : segment) {
-            verts.push_back((float) p.x() * rx);
-            verts.push_back((float) p.y() * ry);
+            verts.push_back((float) p.x() * sx);
+            verts.push_back((float) p.y() * sy);
         }
         glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
@@ -332,7 +333,6 @@ void LissajousCanvas::paintGL()
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, m_fboTex);
         m_texProg->setUniformValue("uTex", 0);
-        m_texProg->setUniformValue("uZoom", (float) m_zoom);
         glBindVertexArray(m_quadVao);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindVertexArray(0);
@@ -624,6 +624,7 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
     if (BFMLissajous::MsgConfigureBFMLissajous::match(message)) {
         const BFMLissajous::MsgConfigureBFMLissajous& cfg = static_cast<const BFMLissajous::MsgConfigureBFMLissajous&>(message);
         const int oldMode = m_settings.m_mode;
+        const double oldZoom = m_settings.m_zoom;
         if (cfg.getForce()) {
             m_settings = cfg.getSettings();
             m_settings.setRollupState(&m_rollupState);
@@ -633,7 +634,7 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
         blockApplySettings(true);
         displaySettings();
         blockApplySettings(false);
-        if ((m_canvas != nullptr) && (m_settings.m_mode != oldMode)) {
+        if ((m_canvas != nullptr) && ((m_settings.m_mode != oldMode) || (m_settings.m_zoom != oldZoom))) {
             m_canvas->clearTrace();
         }
         return true;
@@ -733,6 +734,7 @@ void BFMLissajousGUI::onZoomChanged(double value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_zoom = value;
+    if (m_canvas) m_canvas->clearTrace();
     m_settingsKeys.clear();
     m_settingsKeys.append("zoom");
     applySettings();

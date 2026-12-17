@@ -69,15 +69,15 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         d.readDouble(4, &m_zoom, 2.0);
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
-        d.readS32(10, &m_decayRate, 50);
-        if (m_decayRate < 2) m_decayRate = 2;
-        if (m_decayRate > 98) m_decayRate = 98;
-        d.readS32(11, &m_segmentSamples, 1024);
-        if (m_segmentSamples < 128) m_segmentSamples = 128;
-        if (m_segmentSamples > 4096) m_segmentSamples = 4096;
-        d.readS32(12, &m_granularity, 1);
-        if (m_granularity < 1) m_granularity = 1;
-        if (m_granularity > 32) m_granularity = 32;
+        if (!d.readS32(10, &m_decayRate, 50) || (m_decayRate < 2) || (m_decayRate > 98)) {
+            m_decayRate = 50;
+        }
+        if (!d.readS32(11, &m_segmentSamples, 1024) || (m_segmentSamples < 128) || (m_segmentSamples > 4096)) {
+            m_segmentSamples = 1024;
+        }
+        if (!d.readS32(12, &m_granularity, 1) || (m_granularity < 1) || (m_granularity > 32)) {
+            m_granularity = 1;
+        }
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
         if (m_rollupState) {
             d.readBlob(6, &blob);

@@ -8,8 +8,8 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <algorithm>
 #include <cmath>
-#include <cstring>
 
 #include "channel/channelapi.h"
 #include "dsp/datafifo.h"
@@ -142,12 +142,13 @@ bool BFMLissajous::deserialize(const QByteArray& data)
 void BFMLissajous::applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force)
 {
     const int oldMode = m_settings.m_mode;
+    const double oldZoom = m_settings.m_zoom;
     if (force) {
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
-    if (m_settings.m_mode != oldMode) {
+    if ((m_settings.m_mode != oldMode) || (m_settings.m_zoom != oldZoom)) {
         clearTrace();
     }
 }
@@ -421,8 +422,8 @@ void BFMLissajous::processHilbertChunk(const QVector<float>& input, QVector<QPoi
     }
     const int m = input.size();
     std::vector<float> buf((size_t) (histLen + m));
-    std::memcpy(buf.data(), m_hilbertHistory.data(), (size_t) histLen * sizeof(float));
-    std::memcpy(buf.data() + histLen, input.constData(), (size_t) m * sizeof(float));
+    std::copy(m_hilbertHistory.cbegin(), m_hilbertHistory.cend(), buf.begin());
+    std::copy(input.cbegin(), input.cend(), buf.begin() + histLen);
     const float *coeff = m_hilbertCoeff.data();
     for (int i = 0; i < m; i++) {
         const float *start = buf.data() + i;
@@ -438,6 +439,6 @@ void BFMLissajous::processHilbertChunk(const QVector<float>& input, QVector<QPoi
         newPoints.append(QPointF(x, acc));
     }
     if ((int) buf.size() >= histLen) {
-        std::memcpy(m_hilbertHistory.data(), buf.data() + buf.size() - histLen, (size_t) histLen * sizeof(float));
+        std::copy(buf.cend() - histLen, buf.cend(), m_hilbertHistory.begin());
     }
 }
