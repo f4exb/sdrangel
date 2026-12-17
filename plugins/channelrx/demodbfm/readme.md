@@ -87,9 +87,13 @@ Adjust squelch in dB.
 
 <h3>A.15: Stereo blend</h3>
 
-With BL on, stereo is reduced toward mono as the carrier-to-noise ratio (CNR) drops: by default full stereo from 22 dB, mono at 16 dB and below, linear in between. Off (default): full stereo whenever the pilot is locked. The tooltip shows the CNR, the stereo amount and the soft mute.
+With BL on, stereo is reduced toward mono as the carrier-to-noise ratio (CNR) drops: by default full stereo from 22 dB, mono at 16 dB and below, linear in between. Off (default): full stereo whenever the pilot is present. The tooltip shows the CNR, the stereo amount and the soft mute.
 
-At pilot lock the audio starts in full stereo and then follows the measured CNR. Changes of the CNR within 1 dB do not move the blend.
+The pilot counts as present from 4 % of the deviation (with the pilot locked) until it falls below 2.7 %, averaged over 50 ms, so a weak station does not switch between stereo and mono.
+
+When the pilot appears the blend starts from the measured CNR and then follows it. Changes of the CNR within 1 dB do not move the blend or the soft mute.
+
+When the device or the channel is retuned, the audio is muted for 32 ms while the CNR is measured again on the new station; the blend and the soft mute then start from it.
 
 The defaults come from the measured audio signal-to-noise ratio (A-weighted, 1 kHz at 90 % deviation): stereo is about CNR + 15.5 dB, mono about CNR + 38 dB. Full stereo at 22 dB CNR gives 37.5 dB in stereo, mono at 16 dB gives 54 dB.
 
@@ -101,7 +105,7 @@ Right click opens the stereo blend options:
   - **Full stereo from**: full stereo at and above this CNR (default 22 dB)
   - **Mono at**: mono at and below this CNR (default 16 dB), at least 1 dB below full stereo
   - **Above 3 kHz mono at**: with high blend, the stereo above 3 kHz is gone at this CNR (default 19 dB)
-  - **Soft mute below**: with soft mute, the audio is attenuated below this CNR by the noise increase, at most 20 dB (default 12 dB, at most 15 dB)
+  - **Soft mute below**: with soft mute, the audio is attenuated below this CNR, 1.5 dB per dB down to 12 dB and 2 dB per dB below, at most 30 dB (default 18 dB, at most 18 dB): stations at the edge of reception become quiet without the level jumping
   - **Toward mono**: time to follow a falling CNR (default 2 s), high blend twice as fast
   - **Toward stereo**: time to follow a rising CNR (default 5 s), high blend twice as fast
   - **High blend**: the stereo above 3 kHz, where most of the stereo noise is, is reduced first

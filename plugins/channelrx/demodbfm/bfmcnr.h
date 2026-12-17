@@ -54,10 +54,16 @@ public:
             band.pow += m_powA * (yr * yr + yi * yi - band.pow);
         }
 
+        if ((m_fastCount > 0) && (--m_fastCount == 0)) {
+            m_powA = m_powASlow; // fast settling over: the normal average
+        }
+
         if (++m_count >= m_updatePeriod) {
             update();
         }
     }
+    /** a new signal (retune): the noise measured again, with a short average for `fast` s */
+    void reset(double fast);
     bool valid() const { return m_valid; }
     double getCNRdB() const { return m_cnrdB; }
     bool enabled() const { return m_nbBands > 0; }
@@ -80,6 +86,9 @@ private:
     Band m_bands[m_maxBands];
     int m_nbBands;
     double m_powA;
+    double m_powASlow;
+    double m_fs;
+    int m_fastCount;
     int m_count;
     int m_updatePeriod;
     bool m_valid;
