@@ -137,6 +137,9 @@ public:
     qint32 getSwAgc();
     void setSwAgc(qint32 swAgc);
 
+    qint32 getSwAgcTarget();
+    void setSwAgcTarget(qint32 swAgcTarget);
+
     qint32 getSwAgcProfile();
     void setSwAgcProfile(qint32 swAgcProfile);
 
@@ -266,6 +269,9 @@ private:
 
     qint32 swAgc;
     bool m_swAgc_isSet;
+
+    qint32 swAgcTarget;
+    bool m_swAgcTarget_isSet;
 
     qint32 swAgcProfile;
     bool m_swAgcProfile_isSet;

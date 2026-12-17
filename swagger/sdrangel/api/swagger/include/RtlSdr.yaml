@@ -70,6 +70,13 @@ RtlSdrSettings:
         is ignored.
       minimum: 0
       maximum: 1
+    swAgcTarget:
+      type: integer
+      description: >
+        SAGC RMS level target in dBFS (-60..0; default -10). The measured DAGC setpoint is
+        about -11.7 dBFS, so -12 is the closest target for the DAGC match profile.
+      minimum: -60
+      maximum: 0
     swAgcProfile:
       type: integer
       description: >

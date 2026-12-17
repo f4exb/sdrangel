@@ -4832,15 +4832,15 @@ QJsonObject MCPTools::pickReceiver(const QJsonObject& args, int minBaseband, con
         // a hand-set receiver saw
         if (profileGain)
         {
-            partial["agc"] = 0;          // RTL2832U +18 dB digital gain, not an AGC loop
-            partial["swAgc"] = 0;        // Software AGC owns the VGA pin while on
+            partial["agc"] = 0;          // DAGC off
+            partial["swAgc"] = 0;        // SAGC off (owns the VGA pin while on)
             partial["lnaGainMode"] = 1;  // R05[4]=1 manual LNA
             partial["mixGainMode"] = 0;  // R07[4]=0 manual mixer
-            partial["vgaCode"] = 8;      // 50% VGA code
-            partial["vgaMode"] = 0;      // VGA from code, not the pin
+            partial["vgaCode"] = 8;      // legacy fallback for stock librtlsdr
+            partial["vgaMode"] = 0;      // legacy field; raw path always uses the 14-bit VAGC pin
             partial["gain"] = 402;
             rateNote = (rateNote.isEmpty() ? QString() : rateNote + " ")
-                + QString("Device set %1 is new, so its RTL-SDR was set to 40 dB gain (LNA/mixer manual, VGA code 8, Software AGC and +18 dB off); set_device_settings changes it.")
+                + QString("Device set %1 is new, so its RTL-SDR was set to 40 dB gain (LNA/mixer manual, SAGC and DAGC off); set_device_settings changes it.")
                     .arg(deviceSetIndex);
         }
     }
@@ -4909,11 +4909,12 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
     else if (hwType == "RTLSDR")
     {
         // The tuner takes only the values it lists, in tenths of a decibel. Writing gain selects
-        // manual LNA/mixer indices with VGA code 8; also force manual modes so hardware AGC
-        // loops and Software AGC (which owns the VGA pin) cannot fight the stepped gain, and
-        // turn the fixed +18 dB digital gain off so it cannot clip the samples.
+        // manual LNA/mixer indices; also force manual modes so hardware AGC loops and SAGC
+        // (which owns the VGA pin) cannot fight the stepped gain, and turn DAGC off so its
+        // digital gain cannot clip the samples. vgaCode/vgaMode are legacy fields; the raw
+        // path always drives VGA from the 14-bit VAGC pin word.
         knob = {"gain", "", 0, {}, "tenths of a dB",
-                "Gain sets LNA and mixer manual with VGA code 8; Software AGC and the +18 dB digital gain are off"};
+                "Gain sets LNA and mixer manual; SAGC and DAGC are off"};
         knob.baseSettings["lnaGainMode"] = 1;
         knob.baseSettings["mixGainMode"] = 0;
         knob.baseSettings["vgaCode"] = 8;
