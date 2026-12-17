@@ -106,9 +106,9 @@ This controls the tuner filter bandwidth and can be varied from 350 kHz to 8 MHz
 
 <h3>13: RF gain</h3>
 
-The slider sets RF gain in dB. The values are defined in the RTLSDR device and generally are: 0.0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7, 16.6, 19.7, 20.7, 22.9, 25.4, 28.0, 29.7, 32.8, 33.8, 36.4, 37.2, 38.6, 40.2, 42.1, 43.4, 43.9, 44.5, 48.0, 49.6
+The slider sets RF gain in dB. On R820T/R828D tuners it follows the stage-ordered ladder derived from the tuner's own gain tables and AGC loop behaviour: the LNA is the primary RF gain stage (the R820T datasheet section 4.4 describes the RF AGC as attenuating internal LNA gain as input power rises), while the MIX AGC holds its downstream detector and compensates LNA changes. From maximum gain down the LNA index is therefore reduced across its range first with the mixer held at maximum; only after the LNA reaches minimum does the mixer cover the low-gain tail. This replaces librtlsdr's interleaved LNA/mixer tandem table. The slider values are: 0.0, 0.5, 1.5, 2.5, 4.4, 5.3, 6.3, 8.8, 10.5, 11.5, 12.3, 13.9, 15.2, 15.8, 16.1, 17.0, 18.3, 22.3, 26.1, 27.4, 30.5, 32.7, 35.3, 38.4, 41.0, 42.4, 44.3, 44.8, 48.3, 49.6.
 
-In terms of the R820T/R828D register model this sets the LNA and mixer gain indices (manual mode). The VGA input is always driven from the 14-bit IF_AGC_MAN word on the VAGC pin and is not changed by the gain slider.
+In terms of the R820T/R828D register model this sets the LNA and mixer gain indices (manual mode). The VGA input is always driven from the 14-bit IF_AGC_MAN word on the VAGC pin and is not changed by the gain slider. The same ladder is used by the WebAPI `gain` setting translation; the separate LNA and MIX sliders remain independent manual controls.
 
 <h3>14: DAGC and hardware AGC</h3>
 

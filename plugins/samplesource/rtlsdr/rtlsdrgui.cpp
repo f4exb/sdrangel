@@ -57,41 +57,32 @@
 #include "gui/dialogpositioner.h"
 #include "dsp/dspcommands.h"
 #include "rtlsdrfields.h"
+#include "rtlsdrgainmap.h"
 #include "rtlsdrvgain.h"
 
 // Gain of each index, in dB, from the tuner's own measured step tables (the same numbers the
 // driver uses). This is what makes a slider mean something: index 6 is a number of decibels,
 // not an arbitrary notch.
-static const float s_lnaGainDb[16] = {
-    0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
-    19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
-};
-// Cumulative R820T driver slope table. The last mixer step is -0.8 dB, so index 15 really is
-// 15.3 dB, below index 14's 16.1 dB (verified against the R820T gain measurements).
-static const float s_mixGainDb[16] = {
-    0.0f, 0.5f, 1.5f, 2.5f, 4.4f, 5.3f, 6.3f, 8.8f,
-    10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
-};
+static const float *const s_lnaGainDb = kRtlSdrLnaGainDb;
+static const float *const s_mixGainDb = kRtlSdrMixGainDb;
 static const float s_vgaGainDb[16] = {
     -4.7f, -2.1f, 0.5f, 3.5f, 7.7f, 11.2f, 13.6f, 14.9f,
     16.3f, 19.5f, 23.1f, 26.5f, 30.0f, 33.7f, 37.2f, 40.8f
 };
 
-// The stock SDRangel Gain slider values map one-to-one to an (LNA index, MIX index) pair by
-// the same interleaved step loop librtlsdr's r82xx_set_gain() uses, with the VGA fixed at
-// code 8 (16.3 dB). Index tables are the per-step increments in tenths of dB.
-static const int s_lnaGainSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
-static const int s_mixGainSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
-
-static void r82xxGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
+// Fallback for non-R820T tuners: the stock gain value maps through librtlsdr's interleaved
+// step loop, with the VGA fixed at code 8 (16.3 dB).
+static void r82xxTandemGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
 {
+    static const int lnaSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
+    static const int mixSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
     int total = 0, li = 0, mi = 0;
     for (int i = 0; i < 15; i++)
     {
         if (total >= gainTenths) break;
-        total += s_lnaGainSteps[++li];
+        total += lnaSteps[++li];
         if (total >= gainTenths) break;
-        total += s_mixGainSteps[++mi];
+        total += mixSteps[++mi];
     }
     *lnaIdx = li;
     *mixIdx = mi;
@@ -201,9 +192,10 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     m_resizer.enableChildMouseTracking();
 
 	m_gains = m_sampleSource->getGains();
+    rtlsdr_tuner tunerType = m_sampleSource->getTunerType();
+    m_agcGainLadder = (tunerType == RTLSDR_TUNER_R820T) || (tunerType == RTLSDR_TUNER_R828D);
 	displayGains();
 
-    rtlsdr_tuner tunerType = m_sampleSource->getTunerType();
     // Disable widgets not relevant for this tuner
     bool offsetTuningEnabled = (tunerType != RTLSDR_TUNER_R820T) && (tunerType != RTLSDR_TUNER_R828D);
     if (!offsetTuningEnabled) {
@@ -361,6 +353,23 @@ void RTLSDRGui::updateFrequencyLimits()
 
 void RTLSDRGui::displayGains()
 {
+    if (m_agcGainLadder)
+    {
+        // R820T/R828D: the Gain slider walks the stage-ordered AGC-like ladder (LNA primary,
+        // mixer high-gain tail). The label is the ladder step's dB value.
+        const int lna = m_settings.m_lnaGain & 0x0f;
+        const int mix = m_settings.m_mixGain & 0x0f;
+        const int gainTenths = rtlSdrGainTenths(lna, mix);
+        const int pos = rtlSdrAgcLadderPosForGain(gainTenths);
+        const int ladderGain = rtlSdrAgcLadderGainTenths(pos);
+        const QSignalBlocker b(ui->gain);
+        ui->gainText->setText(tr("%1.%2").arg(ladderGain / 10).arg(abs(ladderGain % 10)));
+        ui->gain->setMaximum(kRtlSdrAgcLadderSize - 1);
+        ui->gain->setEnabled(true);
+        ui->gain->setValue(pos);
+        return;
+    }
+
     if (!m_gains.empty())
     {
         // Stock front-end Gain slider: nearest driver gain value for current LNA/MIX indices.
@@ -541,10 +550,20 @@ void RTLSDRGui::on_ppm_valueChanged(int value)
 
 void RTLSDRGui::applyGainStaircase(int pos)
 {
-    if (pos < 0 || pos >= (int) m_gains.size()) return;
-    const int gain = m_gains[pos];
-    int lna = 0, mix = 0;
-    r82xxGainToIndices(gain, &lna, &mix);
+    int gain = 0, lna = 0, mix = 0;
+    if (m_agcGainLadder)
+    {
+        if (pos < 0 || pos >= kRtlSdrAgcLadderSize) return;
+        lna = kRtlSdrAgcLadder[pos].lna;
+        mix = kRtlSdrAgcLadder[pos].mix;
+        gain = rtlSdrAgcLadderGainTenths(pos);
+    }
+    else
+    {
+        if (pos < 0 || pos >= (int) m_gains.size()) return;
+        gain = m_gains[pos];
+        r82xxTandemGainToIndices(gain, &lna, &mix);
+    }
     {
         const QSignalBlocker b1(m_sLnaGain);
         const QSignalBlocker b2(m_sMixGain);
@@ -574,7 +593,12 @@ void RTLSDRGui::applyGainStaircase(int pos)
 
 void RTLSDRGui::on_gain_valueChanged(int value)
 {
-    if (value < 0 || value >= (int) m_gains.size()) {
+    if (m_agcGainLadder)
+    {
+        if (value < 0 || value >= kRtlSdrAgcLadderSize) return;
+    }
+    else if (value < 0 || value >= (int) m_gains.size())
+    {
         return;
     }
     applyGainStaircase(value);

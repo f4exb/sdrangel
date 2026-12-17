@@ -101,6 +101,7 @@ private:
     QTableWidget *m_levelTable = nullptr;
     QLabel *m_rawNotice = nullptr;
     bool m_rawAccess = true;
+    bool m_agcGainLadder = false;   // R820T/R828D: stage-ordered AGC-like gain ladder
     QCheckBox *m_cAgcExt = nullptr;
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;

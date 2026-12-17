@@ -33,6 +33,7 @@
 #endif
 
 #include "rtlsdrthread.h"
+#include "rtlsdrgainmap.h"
 #include "rtlsdrvgain.h"
 
 #include <algorithm>
@@ -1579,59 +1580,21 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 }
 
 // ---- AGC mode helpers -----------------------------------------------------------------
-// Front-end composite slider table (same 29-step ladder as the stock Gain slider). The AGC
-// mode "Software AGC 50% VGA" walks this ladder while the VGA pin loop runs, so the VGA
-// settles at the middle of its 0..15 code range instead of sitting on a rail.
-static const float kCenterLnaDb[16] = {
-    0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
-    19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
-};
-static const float kCenterMixDb[16] = {
-    0.0f, 0.5f, 1.5f, 2.5f, 4.4f, 5.3f, 6.3f, 8.8f,
-    10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
-};
-static const int kCenterLnaSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
-static const int kCenterMixSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
-static const int kCenterGainMenu[29] = {
-    0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229,
-    254, 280, 297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496
-};
-
-static void centerGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
-{
-    int total = 0, li = 0, mi = 0;
-    for (int i = 0; i < 15; i++) {
-        if (total >= gainTenths) break;
-        total += kCenterLnaSteps[++li];
-        if (total >= gainTenths) break;
-        total += kCenterMixSteps[++mi];
-    }
-    *lnaIdx = li;
-    *mixIdx = mi;
-}
-
+// "Software AGC 50% VGA" walks the shared R820T AGC-like gain ladder (rtlsdrgainmap.h) while
+// the VGA pin loop runs, so the VGA settles at the middle of its 0..15 code range instead of
+// sitting on a rail.
 int RTLSDRThread::frontEndSliderPos() const
 {
     const int lna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : (m_settings.m_lnaGain & 0x0f);
     const int mix = m_reg07.load() >= 0 ? (m_reg07.load() & 0x0f) : (m_settings.m_mixGain & 0x0f);
-    const float totalTenths = (kCenterLnaDb[lna] + kCenterMixDb[mix]) * 10.0f;
-    int pos = 0;
-    float best = 1e9f;
-    for (int i = 0; i < 29; i++) {
-        const float d = std::fabs((float) kCenterGainMenu[i] - totalTenths);
-        if (d < best) {
-            best = d;
-            pos = i;
-        }
-    }
-    return pos;
+    return rtlSdrAgcLadderPosForGain(rtlSdrGainTenths(lna, mix));
 }
 
 void RTLSDRThread::applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut)
 {
-    pos = qBound(0, pos, 28);
-    int lna = 0, mix = 0;
-    centerGainToIndices(kCenterGainMenu[pos], &lna, &mix);
+    pos = qBound(0, pos, kRtlSdrAgcLadderSize - 1);
+    const int lna = kRtlSdrAgcLadder[pos].lna;
+    const int mix = kRtlSdrAgcLadder[pos].mix;
     if (lnaOut) *lnaOut = lna;
     if (mixOut) *mixOut = mix;
     if (dryRun) return;
@@ -1666,12 +1629,13 @@ void RTLSDRThread::centerTick()
     const float errorCounts = (float) driven - target;
     if (std::fabs(errorCounts) <= (float) band) return;
     const int pos = frontEndSliderPos();
-    const float fCurrDb = (float) kCenterGainMenu[pos] / 10.0f;
-    const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / 277.0f, 49.6f);
+    const float fCurrDb = (float) rtlSdrAgcLadderGainTenths(pos) / 10.0f;
+    const float maxDb = (float) rtlSdrAgcLadderGainTenths(kRtlSdrAgcLadderSize - 1) / 10.0f;
+    const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / 277.0f, maxDb);
     int newPos = pos;
     float best = 1e9f;
-    for (int i = 0; i < 29; i++) {
-        const float d = std::fabs((float) kCenterGainMenu[i] / 10.0f - fNewDb);
+    for (int i = 0; i < kRtlSdrAgcLadderSize; i++) {
+        const float d = std::fabs((float) rtlSdrAgcLadderGainTenths(i) / 10.0f - fNewDb);
         if (d < best) {
             best = d;
             newPos = i;

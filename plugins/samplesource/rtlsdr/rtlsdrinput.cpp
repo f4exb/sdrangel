@@ -38,6 +38,7 @@
 
 #include "rtlsdrinput.h"
 #include "device/deviceapi.h"
+#include "rtlsdrgainmap.h"
 #include "rtlsdrthread.h"
 #include "dsp/dspcommands.h"
 #ifdef ANDROID
@@ -821,24 +822,10 @@ int RTLSDRInput::webapiSettingsGet(
     return 200;
 }
 
-// The stock Web API gain value (tenths of a dB) maps onto the R820T stages with the driver's
-// interleaved step loop, exactly like the Normal-view gain slider: LNA and mixer indices from
-// the gain table, VGA code fixed at 8 (50%), both LNA and mixer in manual mode.
-static void r82xxGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
-{
-    static const int lnaSteps[16] = { 0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13 };
-    static const int mixSteps[16] = { 0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8 };
-
-    int total = 0, li = 0, mi = 0;
-    for (int i = 0; i < 15; i++) {
-        if (total >= gainTenths) break;
-        total += lnaSteps[++li];
-        if (total >= gainTenths) break;
-        total += mixSteps[++mi];
-    }
-    *lnaIdx = li;
-    *mixIdx = mi;
-}
+// The stock Web API gain value (tenths of a dB) maps onto the R820T stages with the same
+// stage-ordered AGC-like ladder as the GUI Gain slider (rtlsdrgainmap.h): LNA primary with
+// the mixer held high, then the mixer low-gain tail. LNA and mixer are left in manual mode.
+// VGA code is fixed at 8 (50%) for compatibility with old API clients.
 
 int RTLSDRInput::webapiSettingsPutPatch(
                 bool force,
@@ -856,7 +843,7 @@ int RTLSDRInput::webapiSettingsPutPatch(
     if (keys.contains("gain"))
     {
         int lnaIdx = 0, mixIdx = 0;
-        r82xxGainToIndices(settings.m_gain, &lnaIdx, &mixIdx);
+        rtlSdrGainToIndices(settings.m_gain, &lnaIdx, &mixIdx);
         if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
         if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
         if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
