@@ -1498,7 +1498,7 @@ void RTLSDRThread::swAgcStart()
     // Start from the last control value (kept across off/on), or 0 on first use, instead of the
     // bottom of the range: starting at -8192 dropped the gain severely and took many seconds
     // (with the damped loop) to climb back.
-    const int startVal = qBound(-8192, m_swAgcValue.load(), 8191);
+    const int startVal = qBound(-8192, m_swAgcValue.load(), kR82xxIfAgcRawMax);
     m_swAgcApplied.store(-99999);       // forces the first apply
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
@@ -1534,7 +1534,7 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // constant at the 20 ms control rate), mapped onto the nonlinear VAGC curve by the
     // dB->raw inverse spline. Clipping backs off at once; the deadband ignores noise.
     const int maxRawStep = 1000;
-    const int v = qBound(-8192, m_swAgcValue.load(), 8191);
+    const int v = qBound(-8192, m_swAgcValue.load(), kR82xxIfAgcRawMax);
     const float curGainDb = r82xxIfAgcRawToGainDb(v);
     float wantGainDb = curGainDb;
 
@@ -1556,9 +1556,9 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     int nv = v;
     if (wantGainDb != curGainDb) {
         nv = r82xxGainDbToIfAgcRaw(wantGainDb);
-        nv = qBound(qMax(-8192, v - maxRawStep), qMin(8191, v + maxRawStep), nv);
+        nv = qBound(qMax(-8192, v - maxRawStep), qMin(kR82xxIfAgcRawMax, v + maxRawStep), nv);
     }
-    nv = qBound(-8192, nv, 8191);
+    nv = qBound(-8192, nv, kR82xxIfAgcRawMax);
     m_swAgcValue.store(nv);
 
     // This runs inside the librtlsdr callback (the libusb event thread); USB control transfers

@@ -9,6 +9,11 @@
 
 #include <cmath>
 
+// Highest useful IF_AGC_MAN word: the VAGC curve reaches its 49.2 dB ceiling at 2.9 V
+// (RTL2832U 14-bit signed word over 0..3.3 V: lround(2.9/3.3 * 16384) - 8192 = 6206).
+// Words above this drive the VAGC pin past the curve's flat top and produce no more VGA gain;
+// this is also the maximum output of r82xxGainDbToIfAgcRaw() and the SAGC loop.
+static const int kR82xxIfAgcRawMax = 6206;
 static const int kR82xxVagcPoints = 31;
 static const float kR82xxVagcV[kR82xxVagcPoints] = {
     0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f,
@@ -73,7 +78,7 @@ static inline int r82xxGainDbToIfAgcRaw(float gainDb)
     if (gainDb <= kR82xxVagcGainDb[0]) return -8192;
     if (gainDb >= kR82xxVagcGainDb[kR82xxVagcPoints - 1]) {
         // Saturated region: pick 2.9 V, where the curve reaches 49.2 dB.
-        return (int) std::lround(2.9f / 3.3f * 16384.0f) - 8192;
+        return kR82xxIfAgcRawMax;
     }
     float lo = 0.0f;
     float hi = 3.0f;

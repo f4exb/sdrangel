@@ -110,7 +110,7 @@ static int pinWordFromSettings(const QString &s)
 
 static QString pinWordString(const QString &s, int word)
 {
-    word = qBound(-8192, word, 8191);
+    word = qBound(-8192, word, kR82xxIfAgcRawMax);
     const int raw = word & 0x3fff;
     QString out = fieldStringSet(s, QStringLiteral("if_agc_man"), 1);
     out = fieldStringSet(out, QStringLiteral("if_agc_man_hi"), (raw >> 8) & 0x3f);
@@ -1108,7 +1108,7 @@ void RTLSDRGui::setupRegisterPanel()
             m_settings.m_swAgc = false;
             m_settings.m_agcMode = RTLSDRSettings::AGC_MODE_OFF;
             if (swWasOn) {
-                const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), 8191)
+                const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), kR82xxIfAgcRawMax)
                                             : pinWordFromSettings(m_settings.m_rtlAgc);
                 m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
                 m_settingsKeys.append("rtlAgc");
@@ -1136,7 +1136,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_settings.m_agcMode = on ? RTLSDRSettings::AGC_MODE_SOFTWARE_PIN : RTLSDRSettings::AGC_MODE_OFF;
         m_settings.m_vgaMode = true;
         if (!on) {
-            const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), 8191)
+            const int word = m_sVgaCode ? qBound(-8192, m_sVgaCode->value(), kR82xxIfAgcRawMax)
                                         : pinWordFromSettings(m_settings.m_rtlAgc);
             m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, word);
             m_settingsKeys.append("rtlAgc");
@@ -1279,7 +1279,7 @@ void RTLSDRGui::setupRegisterPanel()
     name(tr("VGA"));
     slider(&m_sVgaCode, 15, m_settings.m_vgaCode);
     m_settings.m_vgaMode = true;
-    m_sVgaCode->setRange(-8192, 8191);
+    m_sVgaCode->setRange(-8192, kR82xxIfAgcRawMax);
     m_sVgaCode->setValue(pinWordFromSettings(m_settings.m_rtlAgc));
     readback(&m_rbVgaCode);
     row++;
@@ -1475,7 +1475,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_cMixMode->setToolTip(tr("Mixer AGC (register 07 bit 4)."));
     }
     if (m_sVgaCode) {
-        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..6206 useful VAGC range) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; 6206 = 2.9 V, the VAGC curve's 49.2 dB ceiling; dB from datasheet VAGC spline."));
     }
     if (m_sLnaVthHigh) {
         m_sLnaVthHigh->setToolTip(tr("LNA AGC detector threshold, high nibble (register 0D)."));
@@ -1692,7 +1692,7 @@ void RTLSDRGui::updateSwAgcReadback()
             if (m_rbVgaCode) m_rbVgaCode->setText(tr("%1 %2dB").arg(driven).arg(gainDb, 0, 'f', 1));
             if (m_sVgaCode) {
                 const QSignalBlocker b(m_sVgaCode);
-                m_sVgaCode->setRange(-8192, 8191);
+                m_sVgaCode->setRange(-8192, kR82xxIfAgcRawMax);
                 m_sVgaCode->setValue(driven);
             }
         }
@@ -1758,7 +1758,7 @@ void RTLSDRGui::updateRegisterReadback()
         if (followChip && r0c != m_lastR0c)
         {
             const QSignalBlocker b1(m_sVgaCode);
-            m_sVgaCode->setRange(-8192, 8191);
+            m_sVgaCode->setRange(-8192, kR82xxIfAgcRawMax);
             m_settings.m_vgaMode = true;
         }
         if (followChip) m_lastR0c = r0c;
@@ -1895,11 +1895,11 @@ void RTLSDRGui::updateRegisterReadback()
         }
         if (followChip) {
             const QSignalBlocker b(m_sVgaCode);
-            m_sVgaCode->setRange(-8192, 8191);
+            m_sVgaCode->setRange(-8192, kR82xxIfAgcRawMax);
             m_sVgaCode->setValue(word);
         }
         m_rbVgaCode->setText(tr("%1 %2dB").arg(word).arg(r82xxIfAgcRawToGainDb(word), 0, 'f', 1));
-        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; dB from datasheet VAGC spline."));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..6206 useful VAGC range) on RTL2832U page 1 0x0C/0x0D driving the VAGC pin; 6206 = 2.9 V, the VAGC curve's 49.2 dB ceiling; dB from datasheet VAGC spline."));
         // DAGC does not own the VGA input: the slider stays enabled in DAGC mode too. Only
         // Software AGC, which drives the VGA pin, locks it out while active.
         m_sVgaCode->setEnabled(!m_settings.m_swAgc);
