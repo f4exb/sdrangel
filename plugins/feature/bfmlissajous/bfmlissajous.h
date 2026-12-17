@@ -118,7 +118,7 @@ private:
     int m_hilbertWarmup;
     std::vector<float> m_hilbertCoeff;
     std::vector<float> m_hilbertHistory;
-    static const int kMaxTracePoints = 8192;
+    static const int kMaxTracePoints = 1024;
 
     void notifyUpdate();
     void applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force = false);

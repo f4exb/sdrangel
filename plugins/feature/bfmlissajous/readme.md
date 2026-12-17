@@ -13,4 +13,4 @@ A stereo/quadrature Lissajous (vectorscope) display for the audio output of a **
 - **Mode**: L / R or 90° Hilbert.
 - **Zoom**: magnifies the trace (0.25× to 8×).
 
-The display keeps the last ~8192 points (~170 ms at 48 kHz) as a short persistence tail. It consumes the BFM demodulator's existing `demod` data pipe (interleaved left/right 16-bit audio) and does not change the demodulator's audio settings.
+The display keeps the last ~1024 points (~21 ms at 48 kHz) as a short persistence tail. It consumes the BFM demodulator's existing `demod` data pipe (interleaved left/right 16-bit audio) and does not change the demodulator's audio settings.
