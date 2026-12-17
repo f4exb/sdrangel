@@ -253,26 +253,45 @@ void AudioScopeCanvas::drawTraceIntoFbo()
         }
         verts.clear();
         if (m_smooth) {
-            const int subdiv = 4;
-            verts.reserve((size_t) (segment.size() - 1) * subdiv * 2 + 2);
             const int n = segment.size();
+            const int subdiv = (n > 2048) ? 8 : 16;
+            verts.reserve((size_t) (n - 1) * subdiv * 2 + 2);
+            auto knot = [](double t, const QPointF& a, const QPointF& b) {
+                const double d = std::hypot(b.x() - a.x(), b.y() - a.y());
+                return t + std::sqrt(std::max(d, 1.0e-9));
+            };
             for (int i = 0; i < n - 1; i++) {
                 const QPointF& p0 = segment.at(i > 0 ? i - 1 : 0);
                 const QPointF& p1 = segment.at(i);
                 const QPointF& p2 = segment.at(i + 1);
                 const QPointF& p3 = segment.at(i + 2 < n ? i + 2 : n - 1);
+                const double t0 = 0.0;
+                const double t1 = knot(t0, p0, p1);
+                const double t2 = knot(t1, p1, p2);
+                const double t3 = knot(t2, p2, p3);
                 for (int k = 0; k < subdiv; k++) {
-                    const double t = (double) k / (double) subdiv;
-                    const double t2 = t * t;
-                    const double t3 = t2 * t;
-                    const double x = 0.5 * ((2.0 * p1.x()) + (-p0.x() + p2.x()) * t
-                        + (2.0 * p0.x() - 5.0 * p1.x() + 4.0 * p2.x() - p3.x()) * t2
-                        + (-p0.x() + 3.0 * p1.x() - 3.0 * p2.x() + p3.x()) * t3);
-                    const double y = 0.5 * ((2.0 * p1.y()) + (-p0.y() + p2.y()) * t
-                        + (2.0 * p0.y() - 5.0 * p1.y() + 4.0 * p2.y() - p3.y()) * t2
-                        + (-p0.y() + 3.0 * p1.y() - 3.0 * p2.y() + p3.y()) * t3);
-                    verts.push_back((float) x * sx);
-                    verts.push_back((float) y * sy);
+                    const double u = t1 + (t2 - t1) * (double) k / (double) subdiv;
+                    // Centripetal Catmull-Rom (Barry-Goldman evaluation)
+                    const double w10 = (t1 - u) / (t1 - t0);
+                    const double w11 = (u - t0) / (t1 - t0);
+                    const double w20 = (t2 - u) / (t2 - t1);
+                    const double w21 = (u - t1) / (t2 - t1);
+                    const double w30 = (t3 - u) / (t3 - t2);
+                    const double w31 = (u - t2) / (t3 - t2);
+                    const QPointF a1 = p0 * w10 + p1 * w11;
+                    const QPointF a2 = p1 * w20 + p2 * w21;
+                    const QPointF a3 = p2 * w30 + p3 * w31;
+                    const double wb10 = (t2 - u) / (t2 - t0);
+                    const double wb11 = (u - t0) / (t2 - t0);
+                    const double wb20 = (t3 - u) / (t3 - t1);
+                    const double wb21 = (u - t1) / (t3 - t1);
+                    const QPointF b1 = a1 * wb10 + a2 * wb11;
+                    const QPointF b2 = a2 * wb20 + a3 * wb21;
+                    const double wc0 = (t2 - u) / (t2 - t1);
+                    const double wc1 = (u - t1) / (t2 - t1);
+                    const QPointF c = b1 * wc0 + b2 * wc1;
+                    verts.push_back((float) c.x() * sx);
+                    verts.push_back((float) c.y() * sy);
                 }
             }
             const QPointF& last = segment.constLast();
