@@ -419,9 +419,23 @@ void ValueDialZ::mouseMoveEvent(QMouseEvent* event)
 
 void ValueDialZ::wheelEvent(QWheelEvent* event)
 {
+    // Consume vertical wheel events even if no digit can be changed, so they
+    // cannot propagate to a parent scroll area or MDI workspace. Horizontal
+    // wheel events keep their previous propagation behaviour.
+    if ((event->angleDelta().y() != 0) || (event->pixelDelta().y() != 0)) {
+        event->accept();
+    }
+
     int i;
 
     i = (event->position().x() - 1) / m_digitWidth;
+
+    if ((i < 0) || (i >= m_text.size()))
+    {
+        m_hightlightedDigit = -1;
+        update();
+        return;
+    }
 
     if ((m_text[i] != m_groupSeparator) && (m_text[i] != m_decSeparator)) {
         m_hightlightedDigit = i;

@@ -400,6 +400,13 @@ void ValueDial::mouseMoveEvent(QMouseEvent *event)
 
 void ValueDial::wheelEvent(QWheelEvent *event)
 {
+    // Consume vertical wheel events even if no digit can be changed, so they
+    // cannot propagate to a parent scroll area or MDI workspace. Horizontal
+    // wheel events keep their previous propagation behaviour.
+    if ((event->angleDelta().y() != 0) || (event->pixelDelta().y() != 0)) {
+        event->accept();
+    }
+
     int i;
     i = (event->position().x() - 1) / m_digitWidth;
 
