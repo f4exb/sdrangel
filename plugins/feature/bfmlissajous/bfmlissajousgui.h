@@ -10,6 +10,8 @@
 #ifndef INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
 #define INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
 
+#include <QOpenGLFunctions_3_3_Core>
+#include <QOpenGLWidget>
 #include <QPointF>
 #include <QTimer>
 #include <QVector>
@@ -24,6 +26,7 @@
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QOpenGLShaderProgram;
 class QSlider;
 class QWidget;
 class PluginAPI;
@@ -31,22 +34,47 @@ class FeatureUISet;
 class BFMLissajous;
 class Feature;
 
-class LissajousCanvas : public QWidget
+class LissajousCanvas : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
 {
     Q_OBJECT
 public:
     explicit LissajousCanvas(QWidget *parent = nullptr);
+    ~LissajousCanvas() override;
     void setTrace(const QVector<QPointF>& points, double zoom, int mode);
+    void setView(double zoom, int mode, int persistenceMs);
 signals:
     void zoomRequested(double zoom);
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void initializeGL() override;
+    void resizeGL(int w, int h) override;
+    void paintGL() override;
     void wheelEvent(QWheelEvent *event) override;
     bool event(QEvent *event) override;
 private:
-    QVector<QPointF> m_points;
+    void cleanup();
+    void ensureFbo();
+    void buildGrid();
+    void drawTraceIntoFbo();
+    QOpenGLShaderProgram *m_lineProg;
+    QOpenGLShaderProgram *m_texProg;
+    GLuint m_fbo;
+    GLuint m_fboTex;
+    GLuint m_quadVao;
+    GLuint m_quadVbo;
+    GLuint m_traceVao;
+    GLuint m_traceVbo;
+    GLuint m_gridVao;
+    GLuint m_gridVbo;
+    int m_gridCount;
+    bool m_gridDirty;
+    int m_fbW;
+    int m_fbH;
+    QVector<QPointF> m_pendingPoints;
+    bool m_hasPending;
+    bool m_clearRequested;
     double m_zoom;
     int m_mode;
+    int m_persistenceMs;
 };
 
 class BFMLissajousGUI : public FeatureGUI
@@ -85,6 +113,7 @@ private:
     LissajousCanvas *m_canvas;
     QTimer m_timer;
     int m_sampleRate;
+    int m_lastRevision;
 
     explicit BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent = nullptr);
     ~BFMLissajousGUI() override;

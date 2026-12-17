@@ -26,7 +26,7 @@ void BFMLissajousSettings::resetToDefaults()
     m_selectedChannel.clear();
     m_mode = ModeLR;
     m_zoom = 2.0;
-    m_persistence = 1024;
+    m_persistence = 250;
     m_rgbColor = QColor(120, 200, 255).rgb();
     m_workspaceIndex = 0;
     m_geometryBytes.clear();
@@ -65,9 +65,9 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         d.readDouble(4, &m_zoom, 2.0);
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
-        d.readS32(9, &m_persistence, 1024);
-        if (m_persistence < 64) m_persistence = 64;
-        if (m_persistence > 8192) m_persistence = 8192;
+        d.readS32(9, &m_persistence, 250);
+        if (m_persistence < 20) m_persistence = 20;
+        if (m_persistence > 2000) m_persistence = 2000;
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
         if (m_rollupState) {
             d.readBlob(6, &blob);
@@ -100,8 +100,8 @@ void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const 
     }
     if (settingsKeys.contains("persistence") || settingsKeys.isEmpty()) {
         m_persistence = settings.m_persistence;
-        if (m_persistence < 64) m_persistence = 64;
-        if (m_persistence > 8192) m_persistence = 8192;
+        if (m_persistence < 20) m_persistence = 20;
+        if (m_persistence > 2000) m_persistence = 2000;
     }
     if (settingsKeys.contains("rgbColor") || settingsKeys.isEmpty()) {
         m_rgbColor = settings.m_rgbColor;

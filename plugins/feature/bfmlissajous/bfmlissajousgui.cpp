@@ -12,38 +12,320 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QNativeGestureEvent>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
-#include <QPolygonF>
+#include <QOpenGLShaderProgram>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "feature/featureuiset.h"
 
 #include "bfmlissajous.h"
 #include "bfmlissajousgui.h"
 
+static const char* kLineVertexShader =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+
+static const char* kLineFragmentShader =
+    "#version 330 core\n"
+    "uniform vec4 uColor;\n"
+    "out vec4 fColor;\n"
+    "void main() { fColor = uColor; }\n";
+
+static const char* kTexVertexShader =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "out vec2 vUv;\n"
+    "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+
+static const char* kTexFragmentShader =
+    "#version 330 core\n"
+    "uniform sampler2D uTex;\n"
+    "in vec2 vUv;\n"
+    "out vec4 fColor;\n"
+    "void main() { fColor = vec4(texture(uTex, vUv).rgb, 1.0); }\n";
+
 LissajousCanvas::LissajousCanvas(QWidget *parent) :
-    QWidget(parent),
+    QOpenGLWidget(parent),
+    m_lineProg(nullptr),
+    m_texProg(nullptr),
+    m_fbo(0),
+    m_fboTex(0),
+    m_quadVao(0),
+    m_quadVbo(0),
+    m_traceVao(0),
+    m_traceVbo(0),
+    m_gridVao(0),
+    m_gridVbo(0),
+    m_gridCount(0),
+    m_gridDirty(true),
+    m_fbW(0),
+    m_fbH(0),
+    m_hasPending(false),
+    m_clearRequested(true),
     m_zoom(2.0),
-    m_mode(0)
+    m_mode(0),
+    m_persistenceMs(250)
 {
     setObjectName("lissajousCanvas");
     setMinimumSize(320, 300);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setAutoFillBackground(false);
+    setFocusPolicy(Qt::StrongFocus);
+}
+
+LissajousCanvas::~LissajousCanvas()
+{
+    if (context()) {
+        makeCurrent();
+        cleanup();
+        doneCurrent();
+    }
+}
+
+void LissajousCanvas::cleanup()
+{
+    if (m_fbo) glDeleteFramebuffers(1, &m_fbo);
+    if (m_fboTex) glDeleteTextures(1, &m_fboTex);
+    if (m_quadVbo) glDeleteBuffers(1, &m_quadVbo);
+    if (m_quadVao) glDeleteVertexArrays(1, &m_quadVao);
+    if (m_traceVbo) glDeleteBuffers(1, &m_traceVbo);
+    if (m_traceVao) glDeleteVertexArrays(1, &m_traceVao);
+    if (m_gridVbo) glDeleteBuffers(1, &m_gridVbo);
+    if (m_gridVao) glDeleteVertexArrays(1, &m_gridVao);
+    delete m_lineProg;
+    delete m_texProg;
+    m_lineProg = nullptr;
+    m_texProg = nullptr;
+}
+
+void LissajousCanvas::initializeGL()
+{
+    initializeOpenGLFunctions();
+
+    m_lineProg = new QOpenGLShaderProgram(this);
+    m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertexShader);
+    m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragmentShader);
+    m_lineProg->link();
+
+    m_texProg = new QOpenGLShaderProgram(this);
+    m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kTexVertexShader);
+    m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kTexFragmentShader);
+    m_texProg->link();
+
+    const float quad[] = {
+        -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
+        -1.0f,  1.0f,  1.0f, -1.0f,  1.0f,  1.0f
+    };
+    glGenVertexArrays(1, &m_quadVao);
+    glGenBuffers(1, &m_quadVbo);
+    glBindVertexArray(m_quadVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_quadVbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glBindVertexArray(0);
+
+    glGenVertexArrays(1, &m_traceVao);
+    glGenBuffers(1, &m_traceVbo);
+    glBindVertexArray(m_traceVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glBindVertexArray(0);
+
+    glGenVertexArrays(1, &m_gridVao);
+    glGenBuffers(1, &m_gridVbo);
+    glBindVertexArray(m_gridVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_gridVbo);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glBindVertexArray(0);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+}
+
+void LissajousCanvas::resizeGL(int w, int h)
+{
+    Q_UNUSED(w);
+    Q_UNUSED(h);
+    m_gridDirty = true;
+}
+
+void LissajousCanvas::ensureFbo()
+{
+    const double dpr = devicePixelRatioF();
+    const int nw = std::max(1, (int) std::lround(width() * dpr));
+    const int nh = std::max(1, (int) std::lround(height() * dpr));
+    if ((m_fbo != 0) && (nw == m_fbW) && (nh == m_fbH)) {
+        return;
+    }
+    if (m_fbo) glDeleteFramebuffers(1, &m_fbo);
+    if (m_fboTex) glDeleteTextures(1, &m_fboTex);
+    m_fbo = 0;
+    m_fboTex = 0;
+    m_fbW = nw;
+    m_fbH = nh;
+    glGenTextures(1, &m_fboTex);
+    glBindTexture(GL_TEXTURE_2D, m_fboTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_fbW, m_fbH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glGenFramebuffers(1, &m_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_fboTex, 0);
+    glViewport(0, 0, m_fbW, m_fbH);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    m_gridDirty = true;
+}
+
+void LissajousCanvas::buildGrid()
+{
+    const float aspect = (m_fbH > 0) ? (float) m_fbW / (float) m_fbH : 1.0f;
+    const float rx = (aspect >= 1.0f) ? (0.88f / aspect) : 0.88f;
+    const float ry = (aspect >= 1.0f) ? 0.88f : (0.88f * aspect);
+    std::vector<float> verts;
+    verts.push_back(-rx * 1.05f); verts.push_back(0.0f);
+    verts.push_back( rx * 1.05f); verts.push_back(0.0f);
+    verts.push_back(0.0f); verts.push_back(-ry * 1.05f);
+    verts.push_back(0.0f); verts.push_back( ry * 1.05f);
+    const int segs = 96;
+    for (float f : {0.25f, 0.5f, 0.75f, 1.0f}) {
+        for (int i = 0; i < segs; i++) {
+            const double a0 = 2.0 * 3.14159265358979323846 * i / segs;
+            const double a1 = 2.0 * 3.14159265358979323846 * (i + 1) / segs;
+            verts.push_back((float) (std::cos(a0) * rx * f));
+            verts.push_back((float) (std::sin(a0) * ry * f));
+            verts.push_back((float) (std::cos(a1) * rx * f));
+            verts.push_back((float) (std::sin(a1) * ry * f));
+        }
+    }
+    m_gridCount = (int) (verts.size() / 2);
+    glBindBuffer(GL_ARRAY_BUFFER, m_gridVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
+    m_gridDirty = false;
+}
+
+void LissajousCanvas::drawTraceIntoFbo()
+{
+    if (!m_hasPending || (m_pendingPoints.size() < 2)) {
+        m_hasPending = false;
+        return;
+    }
+    const float aspect = (m_fbH > 0) ? (float) m_fbW / (float) m_fbH : 1.0f;
+    const float rx = (aspect >= 1.0f) ? (0.88f / aspect) : 0.88f;
+    const float ry = (aspect >= 1.0f) ? 0.88f : (0.88f * aspect);
+    const float sx = rx * (float) m_zoom;
+    const float sy = ry * (float) m_zoom;
+    std::vector<float> verts;
+    verts.reserve((size_t) m_pendingPoints.size() * 2);
+    for (const QPointF& p : m_pendingPoints) {
+        verts.push_back((float) p.x() * sx);
+        verts.push_back((float) p.y() * sy);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    m_lineProg->bind();
+    m_lineProg->setUniformValue("uColor", QVector4D(0.42f, 0.95f, 0.62f, 1.0f));
+    glBindVertexArray(m_traceVao);
+    glDrawArrays(GL_LINE_STRIP, 0, (GLsizei) m_pendingPoints.size());
+    glBindVertexArray(0);
+    m_hasPending = false;
+    m_pendingPoints.clear();
+}
+
+void LissajousCanvas::paintGL()
+{
+    if (!m_lineProg || !m_texProg) {
+        return;
+    }
+    ensureFbo();
+    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
+    glViewport(0, 0, m_fbW, m_fbH);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+
+    if (m_clearRequested) {
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        m_clearRequested = false;
+    } else {
+        // Fade the accumulation texture: dst *= fade.
+        const float fade = qBound(0.0f, (float) std::exp(-33.0f / (float) std::max(1, m_persistenceMs)), 0.9995f);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+        m_lineProg->bind();
+        m_lineProg->setUniformValue("uColor", QVector4D(fade, fade, fade, fade));
+        glBindVertexArray(m_quadVao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+    }
+    drawTraceIntoFbo();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, m_fbW, m_fbH);
+    glDisable(GL_BLEND);
+    glClearColor(0.039f, 0.055f, 0.071f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    if (m_gridDirty) {
+        buildGrid();
+    }
+    if (m_gridCount > 0) {
+        m_lineProg->bind();
+        m_lineProg->setUniformValue("uColor", QVector4D(0.13f, 0.17f, 0.21f, 1.0f));
+        glBindVertexArray(m_gridVao);
+        glDrawArrays(GL_LINES, 0, m_gridCount);
+        glBindVertexArray(0);
+    }
+
+    if (m_fboTex) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        m_texProg->bind();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_fboTex);
+        m_texProg->setUniformValue("uTex", 0);
+        glBindVertexArray(m_quadVao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDisable(GL_BLEND);
+    }
 }
 
 void LissajousCanvas::setTrace(const QVector<QPointF>& points, double zoom, int mode)
 {
-    m_points = points;
     m_zoom = zoom;
     m_mode = mode;
+    if (points.size() < 2) {
+        m_pendingPoints.clear();
+        m_hasPending = false;
+        m_clearRequested = true;
+    } else {
+        m_pendingPoints = points;
+        m_hasPending = true;
+    }
+    update();
+}
+
+void LissajousCanvas::setView(double zoom, int mode, int persistenceMs)
+{
+    m_zoom = zoom;
+    m_mode = mode;
+    m_persistenceMs = std::max(1, persistenceMs);
     update();
 }
 
@@ -60,7 +342,7 @@ void LissajousCanvas::wheelEvent(QWheelEvent *event)
         emit zoomRequested(zoom);
         event->accept();
     } else {
-        QWidget::wheelEvent(event);
+        QOpenGLWidget::wheelEvent(event);
     }
 }
 
@@ -74,63 +356,7 @@ bool LissajousCanvas::event(QEvent *event)
             return true;
         }
     }
-    return QWidget::event(event);
-}
-
-void LissajousCanvas::paintEvent(QPaintEvent *event)
-{
-    Q_UNUSED(event);
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.fillRect(rect(), QColor(10, 14, 18));
-
-    const double cx = width() * 0.5;
-    const double cy = height() * 0.5;
-    const double radius = std::max(10.0, 0.5 * std::min(width(), height()) - 10.0);
-
-    // Fixed reference grid (unit circle = radius at zoom 1.0).
-    painter.setPen(QPen(QColor(42, 52, 62), 1));
-    painter.drawLine(QPointF(cx - radius, cy), QPointF(cx + radius, cy));
-    painter.drawLine(QPointF(cx, cy - radius), QPointF(cx, cy + radius));
-    painter.drawEllipse(QPointF(cx, cy), radius, radius);
-    painter.setPen(QPen(QColor(30, 40, 48), 1));
-    for (double f : {0.25, 0.5, 0.75}) {
-        painter.drawEllipse(QPointF(cx, cy), radius * f, radius * f);
-    }
-
-    if (m_points.size() > 1) {
-        const double scale = radius * m_zoom;
-        QPolygonF poly;
-        poly.reserve(m_points.size());
-        for (const QPointF& pt : m_points) {
-            poly.append(QPointF(cx + pt.x() * scale, cy - pt.y() * scale));
-        }
-        QPainterPath path;
-        path.moveTo(poly.at(0));
-        for (int i = 1; i < poly.size(); i++) {
-            path.lineTo(poly.at(i));
-        }
-        painter.save();
-        painter.setClipRect(rect());
-        painter.setPen(QPen(QColor(80, 220, 140, 70), 3.0));
-        painter.drawPath(path);
-        painter.setPen(QPen(QColor(150, 255, 190, 230), 1.1));
-        painter.drawPath(path);
-        painter.restore();
-    }
-
-    painter.setPen(QColor(190, 200, 210));
-    painter.setFont(QFont("Liberation Sans", 9));
-    const QString modeText = (m_mode == BFMLissajousSettings::ModeLR)
-            ? "L / R  (X = left, Y = right)"
-            : "90°  (X = mid, Y = Hilbert-shifted mid)";
-    painter.drawText(8, 16, modeText);
-    painter.setPen(QColor(130, 145, 155));
-    painter.drawText(8, height() - 8, QString("zoom %1x").arg(m_zoom, 0, 'f', 2));
-    if (m_points.size() <= 1) {
-        painter.setPen(QColor(150, 165, 175));
-        painter.drawText(rect(), Qt::AlignCenter, "Waiting for BFM audio...");
-    }
+    return QOpenGLWidget::event(event);
 }
 
 BFMLissajousGUI* BFMLissajousGUI::create(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature)
@@ -157,7 +383,8 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_persistLabel(nullptr),
     m_status(nullptr),
     m_canvas(nullptr),
-    m_sampleRate(48000)
+    m_sampleRate(48000),
+    m_lastRevision(-1)
 {
     m_feature = feature;
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -173,7 +400,6 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     connect(&m_timer, &QTimer::timeout, this, &BFMLissajousGUI::updatePlot);
     m_timer.setInterval(33);
 
-    // Settings rollup (direct child of RollupContents).
     QWidget *settingsWidget = new QWidget(&m_rollupContents);
     settingsWidget->setObjectName("settingsWidget");
     QHBoxLayout *hl = new QHBoxLayout(settingsWidget);
@@ -182,11 +408,11 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
 
     hl->addWidget(new QLabel("BFM", settingsWidget));
     m_channels = new QComboBox(settingsWidget);
-    m_channels->setMinimumWidth(180);
+    m_channels->setMinimumWidth(140);
     m_channels->setToolTip("BFM demodulator channel to monitor");
     hl->addWidget(m_channels);
 
-    hl->addSpacing(8);
+    hl->addSpacing(6);
     hl->addWidget(new QLabel("Mode", settingsWidget));
     m_mode = new QComboBox(settingsWidget);
     m_mode->addItem("L / R");
@@ -194,7 +420,7 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_mode->setToolTip("L/R: X=left, Y=right. 90°: X=mid (L+R)/2, Y=90° phase-shifted mid via a constant-phase Hilbert FIR over the audio band.");
     hl->addWidget(m_mode);
 
-    hl->addSpacing(8);
+    hl->addSpacing(6);
     hl->addWidget(new QLabel("Zoom", settingsWidget));
     m_zoom = new QDoubleSpinBox(settingsWidget);
     m_zoom->setRange(0.25, 8.0);
@@ -208,16 +434,16 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     hl->addSpacing(6);
     hl->addWidget(new QLabel("Persist", settingsWidget));
     m_persistence = new QSlider(Qt::Horizontal, settingsWidget);
-    m_persistence->setRange(64, 8192);
-    m_persistence->setSingleStep(64);
-    m_persistence->setPageStep(512);
-    m_persistence->setValue(1024);
+    m_persistence->setRange(20, 2000);
+    m_persistence->setSingleStep(10);
+    m_persistence->setPageStep(100);
+    m_persistence->setValue(250);
     m_persistence->setMinimumWidth(70);
     m_persistence->setMaximumWidth(130);
-    m_persistence->setToolTip("Per-bin trace persistence: maximum number of audio samples drawn (64..8192; ~21 ms at 1024)");
+    m_persistence->setToolTip("Trace fade time in milliseconds (20..2000)");
     hl->addWidget(m_persistence);
-    m_persistLabel = new QLabel("1024", settingsWidget);
-    m_persistLabel->setMinimumWidth(36);
+    m_persistLabel = new QLabel("250 ms", settingsWidget);
+    m_persistLabel->setMinimumWidth(48);
     m_persistLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     hl->addWidget(m_persistLabel);
 
@@ -270,9 +496,9 @@ void BFMLissajousGUI::displaySettings()
     }
     if (m_persistence) {
         const QSignalBlocker b(m_persistence);
-        const int pts = qBound(64, m_settings.m_persistence, 8192);
-        m_persistence->setValue(pts);
-        if (m_persistLabel) m_persistLabel->setText(QString::number(pts));
+        const int ms = qBound(20, m_settings.m_persistence, 2000);
+        m_persistence->setValue(ms);
+        if (m_persistLabel) m_persistLabel->setText(QString("%1 ms").arg(ms));
     }
     const QSignalBlocker bc(m_channels);
     for (int i = 0; i < m_availableChannels.size(); i++) {
@@ -283,6 +509,7 @@ void BFMLissajousGUI::displaySettings()
     }
     if (m_canvas) {
         m_canvas->setTrace(QVector<QPointF>(), m_settings.m_zoom, m_settings.m_mode);
+        m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_persistence);
     }
 }
 
@@ -381,8 +608,6 @@ void BFMLissajousGUI::updateChannelList()
     if (m_availableChannels.size() > 0) {
         if (selected < 0) selected = 0;
         m_channels->setCurrentIndex(selected);
-    }
-    if (m_availableChannels.size() > 0) {
         onChannelChanged(selected);
     } else {
         m_selectedChannel = nullptr;
@@ -431,7 +656,7 @@ void BFMLissajousGUI::onPersistenceChanged(int value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_persistence = value;
-    if (m_persistLabel) m_persistLabel->setText(QString::number(value));
+    if (m_persistLabel) m_persistLabel->setText(QString("%1 ms").arg(value));
     m_settingsKeys.clear();
     m_settingsKeys.append("persistence");
     applySettings();
@@ -457,7 +682,12 @@ void BFMLissajousGUI::updateStatus()
 void BFMLissajousGUI::updatePlot()
 {
     if (!m_canvas) return;
-    QVector<QPointF> points;
-    m_bfmLissajous->copyTrace(points);
-    m_canvas->setTrace(points, m_settings.m_zoom, m_settings.m_mode);
+    m_canvas->setView(m_settings.m_zoom, m_settings.m_mode, m_settings.m_persistence);
+    const int revision = m_bfmLissajous->traceRevision();
+    if (revision != m_lastRevision) {
+        m_lastRevision = revision;
+        QVector<QPointF> points;
+        m_bfmLissajous->copyTrace(points);
+        m_canvas->setTrace(points, m_settings.m_zoom, m_settings.m_mode);
+    }
 }

@@ -35,8 +35,7 @@ BFMLissajous::BFMLissajous(WebAPIAdapterInterface *webAPIAdapterInterface) :
     m_sampleRate(48000),
     m_hilbertN(0),
     m_hilbertDelay(0),
-    m_hilbertWarmup(0),
-    m_maxTracePoints(1024)
+    m_hilbertWarmup(0)
 {
     setObjectName(m_featureId);
     setState(StIdle);
@@ -147,14 +146,8 @@ void BFMLissajous::applySettings(const BFMLissajousSettings& settings, const QLi
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
-    m_maxTracePoints = qBound(64, m_settings.m_persistence, 8192);
     if (m_settings.m_mode != oldMode) {
         clearTrace();
-    } else {
-        QMutexLocker locker(&m_traceMutex);
-        if (m_trace.size() > m_maxTracePoints) {
-            m_trace.remove(0, m_trace.size() - m_maxTracePoints);
-        }
     }
 }
 
@@ -266,6 +259,7 @@ void BFMLissajous::clearTrace()
 {
     QMutexLocker locker(&m_traceMutex);
     m_trace.clear();
+    m_traceRevision.fetch_add(1);
     m_carry.clear();
     if (m_hilbertN > 0) {
         m_hilbertHistory.assign(m_hilbertN - 1, 0.0f);
@@ -304,9 +298,10 @@ void BFMLissajous::appendPoints(const QVector<QPointF>& newPoints)
     if (newPoints.isEmpty()) return;
     QMutexLocker locker(&m_traceMutex);
     m_trace += newPoints;
-    if (m_trace.size() > m_maxTracePoints) {
-        m_trace.remove(0, m_trace.size() - m_maxTracePoints);
+    if (m_trace.size() > kMaxTracePoints) {
+        m_trace.remove(0, m_trace.size() - kMaxTracePoints);
     }
+    m_traceRevision.fetch_add(1);
 }
 
 void BFMLissajous::onDataReady()

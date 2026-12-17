@@ -25,7 +25,7 @@ if(NOT SERVER_MODE)
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}featurebfmlissajous)
-    set(TARGET_LIB "Qt::Widgets")
+    set(TARGET_LIB Qt::Widgets Qt::OpenGL Qt::OpenGLWidgets)
     set(TARGET_LIB_GUI "sdrgui")
     set(INSTALL_FOLDER ${INSTALL_PLUGINS_DIR})
 else()

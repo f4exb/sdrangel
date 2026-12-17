@@ -14,6 +14,7 @@
 #include <QMutex>
 #include <QPointF>
 #include <QVector>
+#include <atomic>
 #include <vector>
 
 #include "availablechannelorfeaturehandler.h"
@@ -98,6 +99,7 @@ public:
 
     void getAvailableChannelsReport();
     void copyTrace(QVector<QPointF>& points) const;
+    int traceRevision() const { return m_traceRevision.load(); }
     int sampleRate() const { return m_sampleRate; }
     int mode() const { return m_settings.m_mode; }
 
@@ -111,6 +113,7 @@ private:
     DataFifo *m_dataFifo;
     QMutex m_traceMutex;
     QVector<QPointF> m_trace;
+    std::atomic<int> m_traceRevision{0};
     QByteArray m_carry;
     int m_sampleRate;
     int m_hilbertN;
@@ -118,7 +121,7 @@ private:
     int m_hilbertWarmup;
     std::vector<float> m_hilbertCoeff;
     std::vector<float> m_hilbertHistory;
-    int m_maxTracePoints;
+    static const int kMaxTracePoints = 1024;
 
     void notifyUpdate();
     void applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force = false);
