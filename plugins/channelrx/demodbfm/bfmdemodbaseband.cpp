@@ -30,6 +30,7 @@
 MESSAGE_CLASS_DEFINITION(BFMDemodBaseband::MsgConfigureBFMDemodBaseband, Message)
 
 BFMDemodBaseband::BFMDemodBaseband() :
+    m_centerFrequency(0),
     m_running(false),
     m_messageQueueToGUI(nullptr),
     m_spectrumVis(nullptr)
@@ -153,6 +154,16 @@ bool BFMDemodBaseband::handleMessage(const Message& cmd)
         QMutexLocker mutexLocker(&m_mutex);
         DSPSignalNotification& notif = (DSPSignalNotification&) cmd;
         qDebug() << "BFMDemodBaseband::handleMessage: DSPSignalNotification: basebandSampleRate: " << notif.getSampleRate();
+
+        if (notif.getCenterFrequency() != 0) // 0: the channel's own start notification, no frequency
+        {
+            if ((m_centerFrequency != 0) && (notif.getCenterFrequency() != m_centerFrequency)) {
+                m_sink.retune(); // the device was retuned: a new station
+            }
+
+            m_centerFrequency = notif.getCenterFrequency();
+        }
+
         m_sampleFifo.setSize(SampleSinkFifo::getSizePolicy(notif.getSampleRate()));
         m_channelizer->setBasebandSampleRate(notif.getSampleRate());
         m_sink.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
@@ -194,6 +205,10 @@ void BFMDemodBaseband::applySettings(const QStringList& settingsKeys, const BFMD
     if ((settingsKeys.contains("rfBandwidth") && (settings.m_rfBandwidth != m_settings.m_rfBandwidth))
      || (settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) || force)
     {
+        if (!force && settingsKeys.contains("inputFrequencyOffset") && (settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset)) {
+            m_sink.retune(); // the channel was moved: a new station
+        }
+
         m_channelizer->setChannelization(BFMDemodSettings::requiredBW(settings.m_rfBandwidth), settings.m_inputFrequencyOffset);
         m_sink.applyChannelSettings(m_channelizer->getChannelSampleRate(), m_channelizer->getChannelFrequencyOffset());
 

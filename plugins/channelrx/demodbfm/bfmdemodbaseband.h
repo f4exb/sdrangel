@@ -106,6 +106,7 @@ private:
     SampleSinkFifo m_sampleFifo;
     DownChannelizer *m_channelizer;
     int m_channelSampleRate;
+    qint64 m_centerFrequency; //!< device centre frequency, 0 not known yet
     BFMDemodSink m_sink;
 	MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
     BFMDemodSettings m_settings;

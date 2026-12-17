@@ -52,7 +52,7 @@ BFMDemodBlendDialog::BFMDemodBlendDialog(BFMDemodSettings& settings, QWidget *pa
         &BFMDemodSettings::m_blendMonoCNR, "dB", "blendMonoCNR");
     addLevel(HighBlendLevel, "Above 3 kHz mono at", "With high blend: the difference above 3 kHz is gone at this CNR", 5.0, 35.0, 2.0,
         &BFMDemodSettings::m_highBlendMonoCNR, "dB", "highBlendMonoCNR");
-    addLevel(SoftMuteLevel, "Soft mute below", "With soft mute: the audio is attenuated below this CNR, by the hiss rise, at most 20 dB", 5.0, 15.0, 2.0,
+    addLevel(SoftMuteLevel, "Soft mute below", "With soft mute: the audio is attenuated below this CNR, 1.5 dB per dB down to 12 dB, 2 dB per dB below, at most 30 dB", 5.0, 18.0, 2.0,
         &BFMDemodSettings::m_softMuteCNR, "dB", "softMuteCNR");
     addLevel(AttackLevel, "Toward mono", "Time toward mono when the CNR falls (high blend twice as fast)", 0.2, 10.0, 10.0,
         &BFMDemodSettings::m_blendAttack, "s", "blendAttack");
