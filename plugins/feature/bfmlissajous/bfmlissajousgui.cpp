@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QNativeGestureEvent>
+#include <QOpenGLContext>
 #include <QOpenGLShaderProgram>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -108,14 +109,26 @@ void LissajousCanvas::initializeGL()
     initializeOpenGLFunctions();
 
     m_lineProg = new QOpenGLShaderProgram(this);
-    m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertexShader);
-    m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragmentShader);
-    m_lineProg->link();
+    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertexShader)) {
+        qWarning() << "BFMLissajous: line vertex shader: " << m_lineProg->log();
+    }
+    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragmentShader)) {
+        qWarning() << "BFMLissajous: line fragment shader: " << m_lineProg->log();
+    }
+    if (!m_lineProg->link()) {
+        qWarning() << "BFMLissajous: line shader link: " << m_lineProg->log();
+    }
 
     m_texProg = new QOpenGLShaderProgram(this);
-    m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kTexVertexShader);
-    m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kTexFragmentShader);
-    m_texProg->link();
+    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kTexVertexShader)) {
+        qWarning() << "BFMLissajous: texture vertex shader: " << m_texProg->log();
+    }
+    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kTexFragmentShader)) {
+        qWarning() << "BFMLissajous: texture fragment shader: " << m_texProg->log();
+    }
+    if (!m_texProg->link()) {
+        qWarning() << "BFMLissajous: texture shader link: " << m_texProg->log();
+    }
 
     const float quad[] = {
         -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
@@ -185,7 +198,7 @@ void LissajousCanvas::ensureFbo()
     glViewport(0, 0, m_fbW, m_fbH);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
     m_gridDirty = true;
 }
 
@@ -274,7 +287,7 @@ void LissajousCanvas::paintGL()
     }
     drawTraceIntoFbo();
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
     glViewport(0, 0, m_fbW, m_fbH);
     glDisable(GL_BLEND);
     glClearColor(0.039f, 0.055f, 0.071f, 1.0f);
