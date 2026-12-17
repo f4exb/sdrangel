@@ -28,7 +28,7 @@ public:
     QSize minimumSizeHint() const override;
     void addSegments(const QVector<QVector<QPointF>>& segments);
     void clearTrace();
-    void setView(double zoom, int mode, int decayRate);
+    void setView(double zoom, int mode, int decayRate, bool smooth);
 signals:
     void zoomRequested(double zoom);
 protected:
@@ -61,6 +61,7 @@ private:
     double m_zoom;
     int m_mode;
     int m_decayRate;
+    bool m_smooth;
     QElapsedTimer m_paintClock;
     qint64 m_lastPaintNs;
 };

@@ -82,6 +82,7 @@ void DemodAnalyzerSettings::resetToDefaults()
     m_audioScopeDecay = 50;
     m_audioScopeSegmentMs = 21;
     m_audioScopeGranularity = 1;
+    m_audioScopeSmooth = true;
 }
 
 QByteArray DemodAnalyzerSettings::serialize() const
@@ -120,6 +121,7 @@ QByteArray DemodAnalyzerSettings::serialize() const
     s.writeS32(21, m_audioScopeDecay);
     s.writeS32(22, m_audioScopeSegmentMs);
     s.writeS32(23, m_audioScopeGranularity);
+    s.writeBool(24, m_audioScopeSmooth);
 
     return s.final();
 }
@@ -193,6 +195,7 @@ bool DemodAnalyzerSettings::deserialize(const QByteArray& data)
         if (m_audioScopeSegmentMs < 3 || m_audioScopeSegmentMs > 85) m_audioScopeSegmentMs = 21;
         d.readS32(23, &m_audioScopeGranularity, 1);
         if (m_audioScopeGranularity < 1 || m_audioScopeGranularity > 32) m_audioScopeGranularity = 1;
+        d.readBool(24, &m_audioScopeSmooth, true);
 
         return true;
     }
@@ -258,6 +261,9 @@ void DemodAnalyzerSettings::applySettings(const QStringList& settingsKeys, const
     }
     if (settingsKeys.contains("audioScopeGranularity")) {
         m_audioScopeGranularity = settings.m_audioScopeGranularity;
+    }
+    if (settingsKeys.contains("audioScopeSmooth")) {
+        m_audioScopeSmooth = settings.m_audioScopeSmooth;
     }
 }
 

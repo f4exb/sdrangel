@@ -60,6 +60,7 @@ AudioScopeCanvas::AudioScopeCanvas(QWidget *parent) :
     m_zoom(2.0),
     m_mode(0),
     m_decayRate(50),
+    m_smooth(true),
     m_lastPaintNs(-1)
 {
     setObjectName("audioScopeCanvas");
@@ -251,14 +252,42 @@ void AudioScopeCanvas::drawTraceIntoFbo()
             continue;
         }
         verts.clear();
-        verts.reserve((size_t) segment.size() * 2);
-        for (const QPointF& p : segment) {
-            verts.push_back((float) p.x() * sx);
-            verts.push_back((float) p.y() * sy);
+        if (m_smooth) {
+            const int subdiv = 4;
+            verts.reserve((size_t) (segment.size() - 1) * subdiv * 2 + 2);
+            const int n = segment.size();
+            for (int i = 0; i < n - 1; i++) {
+                const QPointF& p0 = segment.at(i > 0 ? i - 1 : 0);
+                const QPointF& p1 = segment.at(i);
+                const QPointF& p2 = segment.at(i + 1);
+                const QPointF& p3 = segment.at(i + 2 < n ? i + 2 : n - 1);
+                for (int k = 0; k < subdiv; k++) {
+                    const double t = (double) k / (double) subdiv;
+                    const double t2 = t * t;
+                    const double t3 = t2 * t;
+                    const double x = 0.5 * ((2.0 * p1.x()) + (-p0.x() + p2.x()) * t
+                        + (2.0 * p0.x() - 5.0 * p1.x() + 4.0 * p2.x() - p3.x()) * t2
+                        + (-p0.x() + 3.0 * p1.x() - 3.0 * p2.x() + p3.x()) * t3);
+                    const double y = 0.5 * ((2.0 * p1.y()) + (-p0.y() + p2.y()) * t
+                        + (2.0 * p0.y() - 5.0 * p1.y() + 4.0 * p2.y() - p3.y()) * t2
+                        + (-p0.y() + 3.0 * p1.y() - 3.0 * p2.y() + p3.y()) * t3);
+                    verts.push_back((float) x * sx);
+                    verts.push_back((float) y * sy);
+                }
+            }
+            const QPointF& last = segment.constLast();
+            verts.push_back((float) last.x() * sx);
+            verts.push_back((float) last.y() * sy);
+        } else {
+            verts.reserve((size_t) segment.size() * 2);
+            for (const QPointF& p : segment) {
+                verts.push_back((float) p.x() * sx);
+                verts.push_back((float) p.y() * sy);
+            }
         }
         glBindBuffer(GL_ARRAY_BUFFER, m_traceVbo);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (verts.size() * sizeof(float)), verts.data(), GL_DYNAMIC_DRAW);
-        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei) segment.size());
+        glDrawArrays(GL_LINE_STRIP, 0, (GLsizei) (verts.size() / 2));
     }
     glBindVertexArray(0);
     m_pendingSegments.clear();
@@ -345,11 +374,12 @@ void AudioScopeCanvas::clearTrace()
     update();
 }
 
-void AudioScopeCanvas::setView(double zoom, int mode, int decayRate)
+void AudioScopeCanvas::setView(double zoom, int mode, int decayRate, bool smooth)
 {
     m_zoom = zoom;
     m_mode = mode;
     m_decayRate = std::max(1, decayRate);
+    m_smooth = smooth;
     update();
 }
 

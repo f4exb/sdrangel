@@ -46,6 +46,7 @@ struct DemodAnalyzerSettings
     int m_audioScopeDecay;   //!< exponential brightness decay rate in s^-1 (2..98)
     int m_audioScopeSegmentMs; //!< trace segment length in ms (3..85)
     int m_audioScopeGranularity; //!< draw one point every N samples (1..32)
+    bool m_audioScopeSmooth;   //!< interpolate between samples with a Catmull-Rom spline
     Serializable *m_spectrumGUI;
     Serializable *m_scopeGUI;
     Serializable *m_rollupState;

@@ -36,6 +36,7 @@ class Feature;
 class SpectrumVis;
 class ScopeVis;
 class AudioScopeCanvas;
+class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -82,6 +83,7 @@ private:
 	QLabel* m_audioScopeDecayLabel;
 	QSpinBox* m_audioScopeSegmentMs;
 	QSpinBox* m_audioScopeGranularity;
+	QCheckBox* m_audioScopeSmooth;
 	QTimer* m_audioScopeTimer;
 	MessageQueue m_inputMessageQueue;
 	AvailableChannelOrFeatureList m_availableChannels;

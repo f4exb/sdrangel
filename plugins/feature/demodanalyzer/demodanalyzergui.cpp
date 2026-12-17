@@ -18,6 +18,7 @@
 
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
@@ -167,6 +168,7 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
     m_audioScopeDecayLabel(nullptr),
     m_audioScopeSegmentMs(nullptr),
     m_audioScopeGranularity(nullptr),
+    m_audioScopeSmooth(nullptr),
     m_audioScopeTimer(nullptr),
     m_selectedChannel(nullptr)
 {
@@ -290,6 +292,11 @@ void DemodAnalyzerGUI::setupAudioScope()
     m_audioScopeGranularity->setFixedWidth(78);
     m_audioScopeGranularity->setToolTip(tr("Draw one point every N audio samples (1 = every sample; higher = coarser with fewer segments)"));
     row2->addWidget(m_audioScopeGranularity);
+    row2->addSpacing(6);
+    m_audioScopeSmooth = new QCheckBox(tr("Smooth"), audioScopeContainer);
+    m_audioScopeSmooth->setChecked(true);
+    m_audioScopeSmooth->setToolTip(tr("Cubic interpolation between samples (Catmull-Rom spline) for a smoother trace"));
+    row2->addWidget(m_audioScopeSmooth);
     row2->addStretch(1);
     layout->addLayout(row2);
 
@@ -331,6 +338,12 @@ void DemodAnalyzerGUI::setupAudioScope()
         m_audioScopeCanvas->clearTrace();
         setKey("audioScopeGranularity");
     });
+    connect(m_audioScopeSmooth, &QCheckBox::toggled, this, [this, setKey](bool checked) {
+        if (!m_doApplySettings) return;
+        m_settings.m_audioScopeSmooth = checked;
+        m_audioScopeCanvas->clearTrace();
+        setKey("audioScopeSmooth");
+    });
     connect(m_audioScopeCanvas, &AudioScopeCanvas::zoomRequested, m_audioScopeZoom, &QDoubleSpinBox::setValue);
 
     displayAudioScopeSettings();
@@ -349,6 +362,7 @@ void DemodAnalyzerGUI::displayAudioScopeSettings()
     const QSignalBlocker bd(m_audioScopeDecay);
     const QSignalBlocker bl(m_audioScopeSegmentMs);
     const QSignalBlocker bg(m_audioScopeGranularity);
+    const QSignalBlocker bs(m_audioScopeSmooth);
     m_audioScopeMode->setCurrentIndex(qBound(0, m_settings.m_audioScopeMode, 1));
     m_audioScopeZoom->setValue(qBound(0.25, m_settings.m_audioScopeZoom, 8.0));
     const int decay = qBound(2, m_settings.m_audioScopeDecay, 98);
@@ -356,7 +370,8 @@ void DemodAnalyzerGUI::displayAudioScopeSettings()
     m_audioScopeDecayLabel->setText(QString("%1 /s").arg(decay));
     m_audioScopeSegmentMs->setValue(qBound(3, m_settings.m_audioScopeSegmentMs, 85));
     m_audioScopeGranularity->setValue(qBound(1, m_settings.m_audioScopeGranularity, 32));
-    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, decay);
+    m_audioScopeSmooth->setChecked(m_settings.m_audioScopeSmooth);
+    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, decay, m_settings.m_audioScopeSmooth);
 }
 
 void DemodAnalyzerGUI::updateAudioScope()
@@ -371,7 +386,7 @@ void DemodAnalyzerGUI::updateAudioScope()
     if (!segments.isEmpty()) {
         m_audioScopeCanvas->addSegments(segments);
     }
-    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, m_settings.m_audioScopeDecay);
+    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, m_settings.m_audioScopeDecay, m_settings.m_audioScopeSmooth);
 }
 
 void DemodAnalyzerGUI::blockApplySettings(bool block)
