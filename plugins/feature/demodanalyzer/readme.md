@@ -122,3 +122,15 @@ This is the same display as with the channel analyzer spectrum view. This is the
 <h2>C. Scope view</h2>
 
 This is the same display as with the channel analyzer scope view. Input is a real signal so imaginary part is always zero and some display are not relevant (phase and frequency displays). See Channel Analyzer plugin documentation for details.
+
+<h2>D. Audio Scope</h2>
+
+An audio Lissajous / vectorscope view of the selected source's stereo or mono audio (the same `demod` data pipe as the spectrum and scope views).
+
+- **Mode**: `L / R` draws X = left audio, Y = right audio (stereo balance, separation, phase correlation and mono fold-down; a mono source is shown on the diagonal). `90° Hilbert` draws X = mid `(L+R)/2` and Y = the same signal shifted 90° by a windowed 2049-tap Hilbert FIR.
+- **Zoom**: magnifies the trace (0.25× to 8×). Mouse wheel or a two-finger drag on the canvas also zooms.
+- **Decay**: exponential brightness decay rate in s⁻¹ (2–98; default 50 = 20 ms time constant). Segments fade continuously to zero rather than being deleted after a fixed time.
+- **Length**: audio time covered by each trace segment (3–85 ms; default 21 ms).
+- **Granularity**: draw one point every N audio samples (1–32; default 1). Higher values produce coarser line segments.
+
+The display uses an OpenGL accumulation framebuffer with frame-time-based exponential fade; new segments are drawn once and left to decay.

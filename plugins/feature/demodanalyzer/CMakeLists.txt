@@ -6,6 +6,7 @@ set(demodanalyzer_SOURCES
     demodanalyzerplugin.cpp
     demodanalyzerworker.cpp
     demodanalyzerwebapiadapter.cpp
+    audioscopeprocessor.cpp
 )
 
 set(demodanalyzer_HEADERS
@@ -14,6 +15,7 @@ set(demodanalyzer_HEADERS
     demodanalyzerplugin.h
     demodanalyzerworker.h
     demodanalyzerwebapiadapter.h
+    audioscopeprocessor.h
 )
 
 include_directories(
@@ -25,14 +27,16 @@ if(NOT SERVER_MODE)
         ${demodanalyzer_SOURCES}
         demodanalyzergui.cpp
         demodanalyzergui.ui
+        audioscopecanvas.cpp
     )
     set(demodanalyzer_HEADERS
         ${demodanalyzer_HEADERS}
 	    demodanalyzergui.h
+        audioscopecanvas.h
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}featuredemodanalyzer)
-    set(TARGET_LIB "Qt::Widgets")
+    set(TARGET_LIB Qt::Widgets Qt::OpenGL Qt::OpenGLWidgets)
     set(TARGET_LIB_GUI "sdrgui")
     set(INSTALL_FOLDER ${INSTALL_PLUGINS_DIR})
 else()

@@ -41,6 +41,11 @@ struct DemodAnalyzerSettings
     bool m_recordToFile;
     int m_recordSilenceTime; //!< 100's ms
     bool m_realSpectrum;     //!< The signal is real (audio): show the positive frequencies only (SSB spectrum)
+    int m_audioScopeMode;    //!< Audio Scope mode: 0 = L/R, 1 = 90 degree Hilbert
+    double m_audioScopeZoom;
+    int m_audioScopeDecay;   //!< exponential brightness decay rate in s^-1 (2..98)
+    int m_audioScopeSegmentMs; //!< trace segment length in ms (3..85)
+    int m_audioScopeGranularity; //!< draw one point every N samples (1..32)
     Serializable *m_spectrumGUI;
     Serializable *m_scopeGUI;
     Serializable *m_rollupState;

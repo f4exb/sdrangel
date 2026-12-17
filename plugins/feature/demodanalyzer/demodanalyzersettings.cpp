@@ -77,6 +77,11 @@ void DemodAnalyzerSettings::resetToDefaults()
     m_recordToFile = false;
     m_recordSilenceTime = 0;
     m_realSpectrum = false;
+    m_audioScopeMode = 0;
+    m_audioScopeZoom = 2.0;
+    m_audioScopeDecay = 50;
+    m_audioScopeSegmentMs = 21;
+    m_audioScopeGranularity = 1;
 }
 
 QByteArray DemodAnalyzerSettings::serialize() const
@@ -110,6 +115,11 @@ QByteArray DemodAnalyzerSettings::serialize() const
     s.writeBool(16, m_recordToFile);
     s.writeS32(17, m_recordSilenceTime);
     s.writeBool(18, m_realSpectrum);
+    s.writeS32(19, m_audioScopeMode);
+    s.writeDouble(20, m_audioScopeZoom);
+    s.writeS32(21, m_audioScopeDecay);
+    s.writeS32(22, m_audioScopeSegmentMs);
+    s.writeS32(23, m_audioScopeGranularity);
 
     return s.final();
 }
@@ -172,6 +182,17 @@ bool DemodAnalyzerSettings::deserialize(const QByteArray& data)
         d.readBool(16, &m_recordToFile, false);
         d.readS32(17, &m_recordSilenceTime, 0);
         d.readBool(18, &m_realSpectrum, false);
+        d.readS32(19, &m_audioScopeMode, 0);
+        if (m_audioScopeMode < 0 || m_audioScopeMode > 1) m_audioScopeMode = 0;
+        d.readDouble(20, &m_audioScopeZoom, 2.0);
+        if (m_audioScopeZoom < 0.25) m_audioScopeZoom = 0.25;
+        if (m_audioScopeZoom > 8.0) m_audioScopeZoom = 8.0;
+        d.readS32(21, &m_audioScopeDecay, 50);
+        if (m_audioScopeDecay < 2 || m_audioScopeDecay > 98) m_audioScopeDecay = 50;
+        d.readS32(22, &m_audioScopeSegmentMs, 21);
+        if (m_audioScopeSegmentMs < 3 || m_audioScopeSegmentMs > 85) m_audioScopeSegmentMs = 21;
+        d.readS32(23, &m_audioScopeGranularity, 1);
+        if (m_audioScopeGranularity < 1 || m_audioScopeGranularity > 32) m_audioScopeGranularity = 1;
 
         return true;
     }
@@ -222,6 +243,21 @@ void DemodAnalyzerSettings::applySettings(const QStringList& settingsKeys, const
     }
     if (settingsKeys.contains("realSpectrum")) {
         m_realSpectrum = settings.m_realSpectrum;
+    }
+    if (settingsKeys.contains("audioScopeMode")) {
+        m_audioScopeMode = settings.m_audioScopeMode;
+    }
+    if (settingsKeys.contains("audioScopeZoom")) {
+        m_audioScopeZoom = settings.m_audioScopeZoom;
+    }
+    if (settingsKeys.contains("audioScopeDecay")) {
+        m_audioScopeDecay = settings.m_audioScopeDecay;
+    }
+    if (settingsKeys.contains("audioScopeSegmentMs")) {
+        m_audioScopeSegmentMs = settings.m_audioScopeSegmentMs;
+    }
+    if (settingsKeys.contains("audioScopeGranularity")) {
+        m_audioScopeGranularity = settings.m_audioScopeGranularity;
     }
 }
 
