@@ -319,7 +319,9 @@ bool BFMLissajous::advanceTrace()
     m_currentSegment += m_pendingPoints.mid(0, count);
     m_pendingPoints.remove(0, count);
 
-    const int segmentSamples = qBound(128, m_settings.m_segmentSamples, 4096);
+    const int requestedSamples = (int) std::lround((double) qBound(3, m_settings.m_segmentMs, 85)
+                                                   * (double) qMax(1, m_sampleRate) / 1000.0);
+    const int segmentSamples = qBound(128, requestedSamples, 4096);
     const int stride = qBound(1, m_settings.m_granularity, 32);
     bool produced = false;
     while (m_currentSegment.size() >= segmentSamples) {

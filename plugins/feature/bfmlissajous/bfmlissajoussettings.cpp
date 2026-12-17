@@ -27,7 +27,7 @@ void BFMLissajousSettings::resetToDefaults()
     m_mode = ModeLR;
     m_zoom = 2.0;
     m_decayRate = 50;
-    m_segmentSamples = 1024;
+    m_segmentMs = 21;
     m_granularity = 1;
     m_rgbColor = QColor(120, 200, 255).rgb();
     m_workspaceIndex = 0;
@@ -36,13 +36,13 @@ void BFMLissajousSettings::resetToDefaults()
 
 QByteArray BFMLissajousSettings::serialize() const
 {
-    SimpleSerializer s(2);
+    SimpleSerializer s(3);
     s.writeString(1, m_title);
     s.writeString(2, m_selectedChannel);
     s.writeS32(3, m_mode);
     s.writeDouble(4, m_zoom);
     s.writeS32(10, m_decayRate);
-    s.writeS32(11, m_segmentSamples);
+    s.writeS32(11, m_segmentMs);
     s.writeS32(12, m_granularity);
     s.writeU32(5, m_rgbColor);
     if (m_rollupState) {
@@ -62,7 +62,7 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
     }
     const int version = d.getVersion();
 
-    if ((version == 1) || (version == 2)) {
+    if ((version == 1) || (version == 2) || (version == 3)) {
         QByteArray blob;
         d.readString(1, &m_title, "BFM Lissajous");
         d.readString(2, &m_selectedChannel, "");
@@ -71,19 +71,19 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         d.readDouble(4, &m_zoom, 2.0);
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
-        if (version == 2) {
+        if (version == 3) {
             if (!d.readS32(10, &m_decayRate, 50) || (m_decayRate < 2) || (m_decayRate > 98)) {
                 m_decayRate = 50;
             }
-            if (!d.readS32(11, &m_segmentSamples, 1024) || (m_segmentSamples < 128) || (m_segmentSamples > 4096)) {
-                m_segmentSamples = 1024;
+            if (!d.readS32(11, &m_segmentMs, 21) || (m_segmentMs < 3) || (m_segmentMs > 85)) {
+                m_segmentMs = 21;
             }
             if (!d.readS32(12, &m_granularity, 1) || (m_granularity < 1) || (m_granularity > 32)) {
                 m_granularity = 1;
             }
         } else {
             m_decayRate = 50;
-            m_segmentSamples = 1024;
+            m_segmentMs = 21;
             m_granularity = 1;
         }
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
@@ -121,10 +121,10 @@ void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const 
         if (m_decayRate < 2) m_decayRate = 2;
         if (m_decayRate > 98) m_decayRate = 98;
     }
-    if (settingsKeys.contains("segmentSamples") || settingsKeys.isEmpty()) {
-        m_segmentSamples = settings.m_segmentSamples;
-        if (m_segmentSamples < 128) m_segmentSamples = 128;
-        if (m_segmentSamples > 4096) m_segmentSamples = 4096;
+    if (settingsKeys.contains("segmentMs") || settingsKeys.isEmpty()) {
+        m_segmentMs = settings.m_segmentMs;
+        if (m_segmentMs < 3) m_segmentMs = 3;
+        if (m_segmentMs > 85) m_segmentMs = 85;
     }
     if (settingsKeys.contains("granularity") || settingsKeys.isEmpty()) {
         m_granularity = settings.m_granularity;

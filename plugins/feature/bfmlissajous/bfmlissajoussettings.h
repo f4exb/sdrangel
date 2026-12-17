@@ -29,7 +29,7 @@ struct BFMLissajousSettings
     int m_mode;
     double m_zoom;
     int m_decayRate;      //!< exponential brightness decay rate in s^-1 (2..98; 50 = 20 ms time constant)
-    int m_segmentSamples; //!< trace segment length in audio samples (128..4096)
+    int m_segmentMs;      //!< trace segment length in milliseconds (3..85)
     int m_granularity;    //!< draw one point every N samples (1..32)
     quint32 m_rgbColor;
     int m_workspaceIndex;

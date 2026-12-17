@@ -497,12 +497,12 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     row3->setSpacing(4);
     row3->addWidget(new QLabel("Length", settingsWidget));
     m_segmentLength = new QSpinBox(settingsWidget);
-    m_segmentLength->setRange(128, 4096);
-    m_segmentLength->setSingleStep(128);
-    m_segmentLength->setValue(1024);
-    m_segmentLength->setSuffix(" smp");
-    m_segmentLength->setFixedWidth(100);
-    m_segmentLength->setToolTip("Trace segment length in audio samples (128..4096; 1024 = 21 ms at 48 kHz)");
+    m_segmentLength->setRange(3, 85);
+    m_segmentLength->setSingleStep(1);
+    m_segmentLength->setValue(21);
+    m_segmentLength->setSuffix(" ms");
+    m_segmentLength->setFixedWidth(86);
+    m_segmentLength->setToolTip("How much audio each trace segment spans, in milliseconds (3..85 ms; default 21 ms)");
     row3->addWidget(m_segmentLength);
     row3->addSpacing(4);
     row3->addWidget(new QLabel("Granularity", settingsWidget));
@@ -569,7 +569,7 @@ void BFMLissajousGUI::displaySettings()
     }
     if (m_segmentLength) {
         const QSignalBlocker b(m_segmentLength);
-        m_segmentLength->setValue(qBound(128, m_settings.m_segmentSamples, 4096));
+        m_segmentLength->setValue(qBound(3, m_settings.m_segmentMs, 85));
     }
     if (m_granularity) {
         const QSignalBlocker b(m_granularity);
@@ -753,9 +753,9 @@ void BFMLissajousGUI::onDecayChanged(int value)
 void BFMLissajousGUI::onSegmentLengthChanged(int value)
 {
     if (!m_doApplySettings) return;
-    m_settings.m_segmentSamples = value;
+    m_settings.m_segmentMs = value;
     m_settingsKeys.clear();
-    m_settingsKeys.append("segmentSamples");
+    m_settingsKeys.append("segmentMs");
     applySettings();
 }
 
