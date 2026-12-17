@@ -26,6 +26,7 @@ void BFMLissajousSettings::resetToDefaults()
     m_selectedChannel.clear();
     m_mode = ModeLR;
     m_zoom = 2.0;
+    m_persistence = 1024;
     m_rgbColor = QColor(120, 200, 255).rgb();
     m_workspaceIndex = 0;
     m_geometryBytes.clear();
@@ -38,6 +39,7 @@ QByteArray BFMLissajousSettings::serialize() const
     s.writeString(2, m_selectedChannel);
     s.writeS32(3, m_mode);
     s.writeDouble(4, m_zoom);
+    s.writeS32(9, m_persistence);
     s.writeU32(5, m_rgbColor);
     if (m_rollupState) {
         s.writeBlob(6, m_rollupState->serialize());
@@ -63,6 +65,9 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
         d.readDouble(4, &m_zoom, 2.0);
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
+        d.readS32(9, &m_persistence, 1024);
+        if (m_persistence < 64) m_persistence = 64;
+        if (m_persistence > 8192) m_persistence = 8192;
         d.readU32(5, &m_rgbColor, QColor(120, 200, 255).rgb());
         if (m_rollupState) {
             d.readBlob(6, &blob);
@@ -92,6 +97,11 @@ void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const 
         m_zoom = settings.m_zoom;
         if (m_zoom < 0.25) m_zoom = 0.25;
         if (m_zoom > 8.0) m_zoom = 8.0;
+    }
+    if (settingsKeys.contains("persistence") || settingsKeys.isEmpty()) {
+        m_persistence = settings.m_persistence;
+        if (m_persistence < 64) m_persistence = 64;
+        if (m_persistence > 8192) m_persistence = 8192;
     }
     if (settingsKeys.contains("rgbColor") || settingsKeys.isEmpty()) {
         m_rgbColor = settings.m_rgbColor;

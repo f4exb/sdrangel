@@ -24,6 +24,7 @@
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
+class QSlider;
 class QWidget;
 class PluginAPI;
 class FeatureUISet;
@@ -32,11 +33,16 @@ class Feature;
 
 class LissajousCanvas : public QWidget
 {
+    Q_OBJECT
 public:
     explicit LissajousCanvas(QWidget *parent = nullptr);
     void setTrace(const QVector<QPointF>& points, double zoom, int mode);
+signals:
+    void zoomRequested(double zoom);
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    bool event(QEvent *event) override;
 private:
     QVector<QPointF> m_points;
     double m_zoom;
@@ -73,6 +79,8 @@ private:
     QComboBox *m_channels;
     QComboBox *m_mode;
     QDoubleSpinBox *m_zoom;
+    QSlider *m_persistence;
+    QLabel *m_persistLabel;
     QLabel *m_status;
     LissajousCanvas *m_canvas;
     QTimer m_timer;
@@ -94,6 +102,7 @@ private slots:
     void onChannelChanged(int index);
     void onModeChanged(int index);
     void onZoomChanged(double value);
+    void onPersistenceChanged(int value);
     void updatePlot();
 };
 

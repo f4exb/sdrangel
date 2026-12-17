@@ -28,6 +28,7 @@ struct BFMLissajousSettings
     QString m_selectedChannel; //!< Long id of the selected BFM demodulator channel
     int m_mode;
     double m_zoom;
+    int m_persistence; //!< maximum trace points kept (64..8192)
     quint32 m_rgbColor;
     int m_workspaceIndex;
     QByteArray m_geometryBytes;

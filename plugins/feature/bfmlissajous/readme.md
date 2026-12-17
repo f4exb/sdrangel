@@ -11,6 +11,7 @@ A stereo/quadrature Lissajous (vectorscope) display for the audio output of a **
 
 - **BFM**: selects which BFM demodulator channel on the device set(s) feeds the display.
 - **Mode**: L / R or 90° Hilbert.
-- **Zoom**: magnifies the trace (0.25× to 8×).
+- **Zoom**: magnifies the trace (0.25× to 8×). Mouse wheel or a two-finger drag on the scope canvas also zooms.
+- **Persist**: trace persistence, maximum number of audio samples drawn (64–8192; default 1024 ≈ 21 ms at 48 kHz).
 
-The display keeps the last ~1024 points (~21 ms at 48 kHz) as a short persistence tail. It consumes the BFM demodulator's existing `demod` data pipe (interleaved left/right 16-bit audio) and does not change the demodulator's audio settings.
+The display consumes the BFM demodulator's existing `demod` data pipe (interleaved left/right 16-bit audio) and does not change the demodulator's audio settings.

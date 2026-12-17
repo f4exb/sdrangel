@@ -11,13 +11,17 @@
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QNativeGestureEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
 #include <QPolygonF>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <algorithm>
+#include <cmath>
 
 #include "feature/featureuiset.h"
 
@@ -41,6 +45,36 @@ void LissajousCanvas::setTrace(const QVector<QPointF>& points, double zoom, int 
     m_zoom = zoom;
     m_mode = mode;
     update();
+}
+
+void LissajousCanvas::wheelEvent(QWheelEvent *event)
+{
+    double delta = 0.0;
+    if (event->angleDelta().y() != 0) {
+        delta = event->angleDelta().y() / 120.0;
+    } else if (event->pixelDelta().y() != 0) {
+        delta = event->pixelDelta().y() / 30.0;
+    }
+    if (delta != 0.0) {
+        const double zoom = qBound(0.25, m_zoom * std::pow(1.25, delta), 8.0);
+        emit zoomRequested(zoom);
+        event->accept();
+    } else {
+        QWidget::wheelEvent(event);
+    }
+}
+
+bool LissajousCanvas::event(QEvent *event)
+{
+    if (event->type() == QEvent::NativeGesture) {
+        QNativeGestureEvent *gesture = static_cast<QNativeGestureEvent*>(event);
+        if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+            const double zoom = qBound(0.25, m_zoom * (1.0 + gesture->value()), 8.0);
+            emit zoomRequested(zoom);
+            return true;
+        }
+    }
+    return QWidget::event(event);
 }
 
 void LissajousCanvas::paintEvent(QPaintEvent *event)
@@ -119,6 +153,8 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_channels(nullptr),
     m_mode(nullptr),
     m_zoom(nullptr),
+    m_persistence(nullptr),
+    m_persistLabel(nullptr),
     m_status(nullptr),
     m_canvas(nullptr),
     m_sampleRate(48000)
@@ -165,10 +201,27 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_zoom->setSingleStep(0.25);
     m_zoom->setDecimals(2);
     m_zoom->setValue(2.0);
-    m_zoom->setToolTip("Trace magnification");
+    m_zoom->setFixedWidth(64);
+    m_zoom->setToolTip("Trace magnification (mouse wheel / two-finger drag on the scope also zooms)");
     hl->addWidget(m_zoom);
 
-    hl->addSpacing(8);
+    hl->addSpacing(6);
+    hl->addWidget(new QLabel("Persist", settingsWidget));
+    m_persistence = new QSlider(Qt::Horizontal, settingsWidget);
+    m_persistence->setRange(64, 8192);
+    m_persistence->setSingleStep(64);
+    m_persistence->setPageStep(512);
+    m_persistence->setValue(1024);
+    m_persistence->setMinimumWidth(70);
+    m_persistence->setMaximumWidth(130);
+    m_persistence->setToolTip("Per-bin trace persistence: maximum number of audio samples drawn (64..8192; ~21 ms at 1024)");
+    hl->addWidget(m_persistence);
+    m_persistLabel = new QLabel("1024", settingsWidget);
+    m_persistLabel->setMinimumWidth(36);
+    m_persistLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    hl->addWidget(m_persistLabel);
+
+    hl->addSpacing(6);
     m_status = new QLabel("No BFM demodulator selected", settingsWidget);
     m_status->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -180,6 +233,8 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     connect(m_channels, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onChannelChanged);
     connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onModeChanged);
     connect(m_zoom, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BFMLissajousGUI::onZoomChanged);
+    connect(m_persistence, &QSlider::valueChanged, this, &BFMLissajousGUI::onPersistenceChanged);
+    connect(m_canvas, &LissajousCanvas::zoomRequested, m_zoom, &QDoubleSpinBox::setValue);
 
     displaySettings();
     m_timer.start();
@@ -212,6 +267,12 @@ void BFMLissajousGUI::displaySettings()
     if (m_zoom) {
         const QSignalBlocker b(m_zoom);
         m_zoom->setValue(qBound(0.25, m_settings.m_zoom, 8.0));
+    }
+    if (m_persistence) {
+        const QSignalBlocker b(m_persistence);
+        const int pts = qBound(64, m_settings.m_persistence, 8192);
+        m_persistence->setValue(pts);
+        if (m_persistLabel) m_persistLabel->setText(QString::number(pts));
     }
     const QSignalBlocker bc(m_channels);
     for (int i = 0; i < m_availableChannels.size(); i++) {
@@ -363,6 +424,16 @@ void BFMLissajousGUI::onZoomChanged(double value)
     m_settings.m_zoom = value;
     m_settingsKeys.clear();
     m_settingsKeys.append("zoom");
+    applySettings();
+}
+
+void BFMLissajousGUI::onPersistenceChanged(int value)
+{
+    if (!m_doApplySettings) return;
+    m_settings.m_persistence = value;
+    if (m_persistLabel) m_persistLabel->setText(QString::number(value));
+    m_settingsKeys.clear();
+    m_settingsKeys.append("persistence");
     applySettings();
 }
 
