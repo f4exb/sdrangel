@@ -61,7 +61,7 @@ public:
 
 	double getMagSq() const { return m_magsq; }
 
-	bool getPilotLock() const { return m_pilotPLL.locked(); }
+	bool getPilotLock() const { return m_stereoOn; } //!< the pilot with hysteresis, as the stereo in use
 	//! the carrier-to-noise ratio in 200 kHz (dB), negative while there is no estimate
 	double getCNR() const { return m_cnr.valid() ? m_cnr.getCNRdB() : -1.0; }
 	//! false when no CNR band fits inside the RF filter
@@ -131,6 +131,8 @@ public:
     AudioFifo *getAudioFifo() { return &m_audioFifo; }
     void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel(label); }
     void applyAudioSampleRate(int sampleRate);
+    /** A new station (device or channel retuned): quality controls measured again under a short mute */
+    void retune();
     int getAudioSampleRate() const { return m_audioSampleRate; }
     //! demodulator (and multiplex spectrum) sample rate
     int getDemodSampleRate() const { return m_channelSampleRate; }
@@ -202,6 +204,9 @@ private:
 	Real m_fmExcursion;
 	Real m_diffGain;  //!< stereo difference gain
 	Real m_stereoMix; //!< pilot lock fade (0 mono .. 1 stereo)
+	Real m_pilotAvg;  //!< pilot level (in phase), averaged
+	Real m_pilotAvgA; //!< its averaging coefficient (50 ms at the demodulator rate)
+	bool m_stereoOn;  //!< pilot present: on above 4 %, off below 2.7 % of 75 kHz deviation
 
 	// stereo blend and soft mute
 	static const int m_hiBlendTaps = 255;
@@ -213,6 +218,8 @@ private:
 	Real m_muteCNR;
 	Real m_muteTarget;
 	Real m_muteGain;
+	int m_retuneCount;   //!< audio samples since the retune, -1 none
+	bool m_retuneSeed;   //!< seed the soft mute from the CNR when the retune mute ends
 	Lowpass<Real> m_hiBlendFilter;
 	std::vector<Real> m_blendDelaySum;
 	std::vector<Real> m_blendDelayDiff;
@@ -227,6 +234,8 @@ private:
 	void updateBlendControls();
 	void processBlend(Real& sum, Real& diff);
 	Real softMuteGain();
+	Real retuneGain();
+	int retuneMuteSamples() const;
 	static const int default_excursion;
 	static const Real m_audioGain;
 

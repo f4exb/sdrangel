@@ -37,7 +37,7 @@ const int BFMDemodSettings::m_rfBW[] = {
 const Real BFMDemodSettings::m_blendStereoCNRDefault = 22.0f;
 const Real BFMDemodSettings::m_blendMonoCNRDefault = 16.0f;
 const Real BFMDemodSettings::m_highBlendMonoCNRDefault = 19.0f;
-const Real BFMDemodSettings::m_softMuteCNRDefault = 12.0f;
+const Real BFMDemodSettings::m_softMuteCNRDefault = 18.0f;
 const Real BFMDemodSettings::m_blendAttackDefault = 2.0f;
 const Real BFMDemodSettings::m_blendReleaseDefault = 5.0f;
 
