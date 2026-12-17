@@ -40,6 +40,8 @@ class LissajousCanvas : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Cor
 public:
     explicit LissajousCanvas(QWidget *parent = nullptr);
     ~LissajousCanvas() override;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
     void setTrace(const QVector<QPointF>& points, double zoom, int mode);
     void setView(double zoom, int mode, int persistenceMs);
 signals:
@@ -109,7 +111,6 @@ private:
     QDoubleSpinBox *m_zoom;
     QSlider *m_persistence;
     QLabel *m_persistLabel;
-    QLabel *m_status;
     LissajousCanvas *m_canvas;
     QTimer m_timer;
     int m_sampleRate;

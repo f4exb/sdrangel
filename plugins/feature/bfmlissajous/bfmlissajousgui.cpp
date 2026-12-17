@@ -74,9 +74,20 @@ LissajousCanvas::LissajousCanvas(QWidget *parent) :
     m_persistenceMs(250)
 {
     setObjectName("lissajousCanvas");
-    setMinimumSize(320, 300);
+    setWindowTitle(tr("Scope"));
+    setMinimumSize(64, 64);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setFocusPolicy(Qt::StrongFocus);
+}
+
+QSize LissajousCanvas::sizeHint() const
+{
+    return QSize(420, 300);
+}
+
+QSize LissajousCanvas::minimumSizeHint() const
+{
+    return QSize(64, 64);
 }
 
 LissajousCanvas::~LissajousCanvas()
@@ -394,7 +405,6 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_zoom(nullptr),
     m_persistence(nullptr),
     m_persistLabel(nullptr),
-    m_status(nullptr),
     m_canvas(nullptr),
     m_sampleRate(48000),
     m_lastRevision(-1)
@@ -415,26 +425,35 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
 
     QWidget *settingsWidget = new QWidget(&m_rollupContents);
     settingsWidget->setObjectName("settingsWidget");
-    QHBoxLayout *hl = new QHBoxLayout(settingsWidget);
-    hl->setContentsMargins(2, 2, 2, 2);
-    hl->setSpacing(4);
+    settingsWidget->setWindowTitle(tr("Settings"));
+    settingsWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    QVBoxLayout *vl = new QVBoxLayout(settingsWidget);
+    vl->setContentsMargins(2, 2, 2, 2);
+    vl->setSpacing(3);
 
-    hl->addWidget(new QLabel("BFM", settingsWidget));
+    QHBoxLayout *row1 = new QHBoxLayout();
+    row1->setContentsMargins(0, 0, 0, 0);
+    row1->setSpacing(4);
+    row1->addWidget(new QLabel("BFM", settingsWidget));
     m_channels = new QComboBox(settingsWidget);
-    m_channels->setMinimumWidth(140);
+    m_channels->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_channels->setMinimumContentsLength(6);
+    m_channels->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_channels->setToolTip("BFM demodulator channel to monitor");
-    hl->addWidget(m_channels);
-
-    hl->addSpacing(6);
-    hl->addWidget(new QLabel("Mode", settingsWidget));
+    row1->addWidget(m_channels, 1);
+    row1->addSpacing(4);
+    row1->addWidget(new QLabel("Mode", settingsWidget));
     m_mode = new QComboBox(settingsWidget);
     m_mode->addItem("L / R");
     m_mode->addItem("90° Hilbert");
     m_mode->setToolTip("L/R: X=left, Y=right. 90°: X=mid (L+R)/2, Y=90° phase-shifted mid via a constant-phase Hilbert FIR over the audio band.");
-    hl->addWidget(m_mode);
+    row1->addWidget(m_mode);
+    vl->addLayout(row1);
 
-    hl->addSpacing(6);
-    hl->addWidget(new QLabel("Zoom", settingsWidget));
+    QHBoxLayout *row2 = new QHBoxLayout();
+    row2->setContentsMargins(0, 0, 0, 0);
+    row2->setSpacing(4);
+    row2->addWidget(new QLabel("Zoom", settingsWidget));
     m_zoom = new QDoubleSpinBox(settingsWidget);
     m_zoom->setRange(0.25, 8.0);
     m_zoom->setSingleStep(0.25);
@@ -442,32 +461,27 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_zoom->setValue(2.0);
     m_zoom->setFixedWidth(64);
     m_zoom->setToolTip("Trace magnification (mouse wheel / two-finger drag on the scope also zooms)");
-    hl->addWidget(m_zoom);
-
-    hl->addSpacing(6);
-    hl->addWidget(new QLabel("Persist", settingsWidget));
+    row2->addWidget(m_zoom);
+    row2->addSpacing(4);
+    row2->addWidget(new QLabel("Persist", settingsWidget));
     m_persistence = new QSlider(Qt::Horizontal, settingsWidget);
     m_persistence->setRange(20, 500);
     m_persistence->setSingleStep(10);
     m_persistence->setPageStep(100);
     m_persistence->setValue(250);
-    m_persistence->setMinimumWidth(70);
-    m_persistence->setMaximumWidth(130);
+    m_persistence->setMinimumWidth(60);
+    m_persistence->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_persistence->setToolTip("Trace fade time in milliseconds (20..500)");
-    hl->addWidget(m_persistence);
+    row2->addWidget(m_persistence, 1);
     m_persistLabel = new QLabel("250 ms", settingsWidget);
-    m_persistLabel->setMinimumWidth(48);
+    m_persistLabel->setMinimumWidth(44);
     m_persistLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    hl->addWidget(m_persistLabel);
-
-    hl->addSpacing(6);
-    m_status = new QLabel("No BFM demodulator selected", settingsWidget);
-    m_status->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    hl->addWidget(m_status, 1);
+    row2->addWidget(m_persistLabel);
+    vl->addLayout(row2);
 
     m_canvas = new LissajousCanvas(&m_rollupContents);
     m_rollupContents.arrangeRollups();
+    sizeToContents();
 
     connect(m_channels, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onChannelChanged);
     connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onModeChanged);
@@ -545,6 +559,9 @@ bool BFMLissajousGUI::deserialize(const QByteArray& data)
         m_feature->setWorkspaceIndex(m_settings.m_workspaceIndex);
         const QSignalBlocker bc(m_channels);
         displaySettings();
+        getRollupContents()->restoreState(m_rollupState);
+        getRollupContents()->arrangeRollups();
+        sizeToContents();
         applySettings(true);
         return true;
     } else {
@@ -677,19 +694,16 @@ void BFMLissajousGUI::onPersistenceChanged(int value)
 
 void BFMLissajousGUI::updateStatus()
 {
-    if (!m_status) return;
     QString text;
     if (!m_selectedChannel) {
-        text = tr("No BFM demodulator channel");
+        text = tr("No BFM demodulator selected");
     } else {
-        text = tr("%1  |  %2 Hz audio  |  %3")
-            .arg(m_bfmLissajous->getState() == Feature::StRunning ? tr("running") : tr("idle"))
+        text = tr("%1 | %2 Hz | %3")
+            .arg(m_bfmLissajous->getState() == Feature::StRunning ? tr("Running") : tr("Idle"))
             .arg(m_sampleRate)
-            .arg(m_settings.m_mode == BFMLissajousSettings::ModeLR ? tr("L/R") : tr("90 deg"));
+            .arg(m_settings.m_mode == BFMLissajousSettings::ModeLR ? tr("L/R") : tr("90° Hilbert"));
     }
-    if (m_status->text() != text) {
-        m_status->setText(text);
-    }
+    setStatusText(text);
 }
 
 void BFMLissajousGUI::updatePlot()
