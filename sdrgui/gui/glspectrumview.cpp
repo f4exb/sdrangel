@@ -24,9 +24,11 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cmath>
 
 #include <QtAlgorithms>
 #include <QMouseEvent>
+#include <QLabel>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLFunctions>
 #include <QPainter>
@@ -158,6 +160,8 @@ GLSpectrumView::GLSpectrumView(QWidget* parent) :
     m_displayPeakStats(false),
     m_cursorOverSpectrum(false),
     m_cursorFrequency(0.0f),
+    m_hoverTooltip(nullptr),
+    m_hoverPoint(),
     m_spectrumBuffer(0),
     m_spectrumBufferFFTSize(0),
     m_spectrumBufferMaxSize(100000),
@@ -258,6 +262,13 @@ GLSpectrumView::GLSpectrumView(QWidget* parent) :
     m_textOverlayFont = font(); // QFontDatabase::systemFont(QFontDatabase::FixedFont);
     m_textOverlayFont.setBold(true);
     // m_textOverlayFont.setPointSize(font().pointSize() - 1);
+    m_hoverTooltip = new QLabel(this);
+    m_hoverTooltip->setObjectName("spectrumHoverTooltip");
+    m_hoverTooltip->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    m_hoverTooltip->setTextFormat(Qt::PlainText);
+    m_hoverTooltip->setFont(m_textOverlayFont);
+    m_hoverTooltip->setStyleSheet("QLabel { background-color: rgba(10, 14, 18, 225); color: rgb(235, 240, 245); border: 1px solid rgb(90, 100, 110); padding: 2px 5px; }");
+    m_hoverTooltip->hide();
     resetFrequencyZoom();
 
     m_timer.setTimerType(Qt::PreciseTimer);
@@ -4565,32 +4576,84 @@ bool GLSpectrumView::event(QEvent* event)
     return QOpenGLWidget::event(event);
 }
 
+bool GLSpectrumView::updateHoverTooltip(const QPointF& localPos)
+{
+    const bool overHistogram = (m_displayMaxHold || m_displayCurrent || m_displayHistogram)
+        && pointInHistogram(localPos);
+    const bool overWaterfall = m_displayWaterfall && pointInWaterfallOrSpectrogram(localPos);
+    const bool validSpectrum = (m_currentSpectrum != nullptr) && (m_fftSize > 0) && (m_nbBins > 0)
+        && (m_histogramRect.width() > 0.0f);
+
+    if ((m_cursorState != CSNormal) || (!overHistogram && !overWaterfall) || !validSpectrum
+        || (width() <= 0) || (height() <= 0))
+    {
+        m_cursorOverSpectrum = false;
+        m_hoverTooltip->hide();
+        return false;
+    }
+
+    // X fraction of the plotted frequency range
+    const double xFrac = (localPos.x() / width() - m_histogramRect.left()) / m_histogramRect.width();
+    if ((xFrac < 0.0) || (xFrac > 1.0))
+    {
+        m_cursorOverSpectrum = false;
+        m_hoverTooltip->hide();
+        return false;
+    }
+
+    m_cursorFrequency = m_frequencyScale.getRangeMin() + xFrac * m_frequencyScale.getRange();
+
+    // FFT bin under the cursor (centre of the bin)
+    float f = (m_cursorFrequency - m_frequencyScale.getRangeMin()) / m_frequencyScale.getRange();
+    f += 1.0f / (2.0f * m_nbBins);
+    int bin = (int) (m_fftMin + f * m_nbBins) % m_fftSize;
+    if (bin < 0) {
+        bin += m_fftSize;
+    }
+    m_cursorFFTBin = bin;
+    m_cursorOverSpectrum = true;
+
+    const Real power = m_currentSpectrum[bin];
+    const float freq = m_cursorFrequency;
+    QString freqText;
+    if (std::abs(freq) >= 1.0e6f) {
+        freqText = tr("%1 MHz").arg(QString::number(freq / 1.0e6f, 'f', 3));
+    } else if (std::abs(freq) >= 1.0e3f) {
+        freqText = tr("%1 kHz").arg(QString::number(freq / 1.0e3f, 'f', 1));
+    } else {
+        freqText = tr("%1 Hz").arg(QString::number(freq, 'f', 0));
+    }
+    const QString powerText = displayPower(power, m_linear ? 'e' : 'f', m_linear ? 3 : 1);
+    const QString tooltipText = m_peakPowerUnits.isEmpty()
+        ? tr("%1   %2").arg(freqText, powerText)
+        : tr("%1   %2 %3").arg(freqText, powerText, m_peakPowerUnits);
+
+    m_hoverTooltip->setText(tooltipText);
+    m_hoverTooltip->adjustSize();
+    int x = (int) localPos.x() + 14;
+    int y = (int) localPos.y() + 18;
+    if (x + m_hoverTooltip->width() > width()) {
+        x = width() - m_hoverTooltip->width() - 2;
+    }
+    if (y + m_hoverTooltip->height() > height()) {
+        y = (int) localPos.y() - m_hoverTooltip->height() - 6;
+    }
+    x = qMax(0, x);
+    y = qMax(0, y);
+    m_hoverTooltip->move(x, y);
+    m_hoverTooltip->show();
+    m_hoverTooltip->raise();
+    return true;
+}
+
 void GLSpectrumView::mouseMoveEvent(QMouseEvent* event)
 {
-    if (m_displayCursorStats)
-    {
-        if ((m_displayMaxHold || m_displayCurrent || m_displayHistogram) && pointInHistogram(event->localPos()))
-        {
-            m_cursorOverSpectrum = true;
+    m_hoverPoint = event->localPos();
+    const bool wasOverSpectrum = m_cursorOverSpectrum;
+    const bool overSpectrum = updateHoverTooltip(m_hoverPoint);
 
-            // Calculate frequency under the cursor
-            const QPointF& ep = event->localPos();
-            QPointF pHis = ep;
-            pHis.rx() = (ep.x()/width() - m_histogramRect.left()) / m_histogramRect.width();
-            pHis.ry() = (ep.y()/height() - m_histogramRect.top()) / m_histogramRect.height();
-            m_cursorFrequency = m_frequencyScale.getRangeMin() + pHis.x()*m_frequencyScale.getRange();
-
-            // Calculate FFT bin under the cursor
-            float f = (m_cursorFrequency - m_frequencyScale.getRangeMin()) / m_frequencyScale.getRange(); // [0..1] fraction of zoomed frequency range
-            f += 1.0f / (2.0f * m_nbBins); // Shift by half a bin to get center of bin rather than edge
-            m_cursorFFTBin = (int) (m_fftMin + f * m_nbBins) % m_fftSize;
-
-            m_displayChanged = true;
-        }
-        else
-        {
-            m_cursorOverSpectrum = false;
-        }
+    if (m_displayCursorStats && (overSpectrum || wasOverSpectrum)) {
+        m_displayChanged = true;
     }
 
     if (m_rotate3DSpectrogram && !m_pinching3D)
@@ -5462,6 +5525,13 @@ void GLSpectrumView::enterEvent(EnterEventType* event)
 void GLSpectrumView::leaveEvent(QEvent* event)
 {
     m_mouseInside = false;
+    if (m_hoverTooltip) {
+        m_hoverTooltip->hide();
+    }
+    if (m_cursorOverSpectrum) {
+        m_cursorOverSpectrum = false;
+        m_displayChanged = true;
+    }
     update();
     QOpenGLWidget::leaveEvent(event);
 }
@@ -5471,6 +5541,10 @@ void GLSpectrumView::tick()
     // Update scroll bar to account for changes to m_spectrumBuffer and waterfall size changes.
     if (m_scrollBar && !m_scrollBar->visibleRegion().isEmpty()) {
         updateScrollBar();
+    }
+
+    if (m_hoverTooltip && m_hoverTooltip->isVisible()) {
+        updateHoverTooltip(m_hoverPoint);
     }
 
     if (m_displayChanged)

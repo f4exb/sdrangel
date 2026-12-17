@@ -33,6 +33,7 @@
 #include <QOpenGLVertexArrayObject>
 #include <QMatrix4x4>
 #include <QPoint>
+#include <QPointF>
 #include <QOpenGLWidget>
 #include <QOpenGLDebugLogger>
 #include <QScrollBar>
@@ -59,6 +60,7 @@ class QOpenGLShaderProgram;
 class MessageQueue;
 class SpectrumVis;
 class QOpenGLDebugLogger;
+class QLabel;
 class SpectrumMeasurements;
 
 class SDRGUI_API GLSpectrumView : public QOpenGLWidget, public GLSpectrumInterface, public ScaleEngine::TickFormatter {
@@ -494,6 +496,8 @@ private:
     bool m_cursorOverSpectrum;
     float m_cursorFrequency;
     int m_cursorFFTBin;
+    QLabel *m_hoverTooltip;             //!< Frequency / magnitude readout following the cursor over the spectrum
+    QPointF m_hoverPoint;               //!< Last cursor position over the spectrum (widget pixels)
 
     std::vector<Real> m_spectrumNoBuffer; // Copy of most recent spectrum, when scroll buffer disabled
 
@@ -580,6 +584,7 @@ private:
     void getFrequencyZoom(int64_t& centerFrequency, int& frequencySpan);
     bool pointInWaterfallOrSpectrogram(const QPointF &point) const;
     bool pointInHistogram(const QPointF &point) const;
+    bool updateHoverTooltip(const QPointF& localPos);
 
     void enterEvent(EnterEventType* event);
     void leaveEvent(QEvent* event);
