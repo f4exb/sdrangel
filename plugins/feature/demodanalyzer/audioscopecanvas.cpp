@@ -431,4 +431,3 @@ bool AudioScopeCanvas::event(QEvent *event)
     }
     return QOpenGLWidget::event(event);
 }
-
