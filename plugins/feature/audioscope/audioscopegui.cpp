@@ -25,8 +25,8 @@
 
 #include "feature/featureuiset.h"
 
-#include "bfmlissajous.h"
-#include "bfmlissajousgui.h"
+#include "audioscope.h"
+#include "audioscopegui.h"
 
 static const char* kLineVertexShader =
     "#version 330 core\n"
@@ -123,24 +123,24 @@ void LissajousCanvas::initializeGL()
 
     m_lineProg = new QOpenGLShaderProgram(this);
     if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertexShader)) {
-        qWarning() << "BFMLissajous: line vertex shader: " << m_lineProg->log();
+        qWarning() << "AudioScope: line vertex shader: " << m_lineProg->log();
     }
     if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragmentShader)) {
-        qWarning() << "BFMLissajous: line fragment shader: " << m_lineProg->log();
+        qWarning() << "AudioScope: line fragment shader: " << m_lineProg->log();
     }
     if (!m_lineProg->link()) {
-        qWarning() << "BFMLissajous: line shader link: " << m_lineProg->log();
+        qWarning() << "AudioScope: line shader link: " << m_lineProg->log();
     }
 
     m_texProg = new QOpenGLShaderProgram(this);
     if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kTexVertexShader)) {
-        qWarning() << "BFMLissajous: texture vertex shader: " << m_texProg->log();
+        qWarning() << "AudioScope: texture vertex shader: " << m_texProg->log();
     }
     if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kTexFragmentShader)) {
-        qWarning() << "BFMLissajous: texture fragment shader: " << m_texProg->log();
+        qWarning() << "AudioScope: texture fragment shader: " << m_texProg->log();
     }
     if (!m_texProg->link()) {
-        qWarning() << "BFMLissajous: texture shader link: " << m_texProg->log();
+        qWarning() << "AudioScope: texture shader link: " << m_texProg->log();
     }
 
     const float quad[] = {
@@ -395,21 +395,21 @@ bool LissajousCanvas::event(QEvent *event)
     return QOpenGLWidget::event(event);
 }
 
-BFMLissajousGUI* BFMLissajousGUI::create(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature)
+AudioScopeGUI* AudioScopeGUI::create(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature)
 {
-    return new BFMLissajousGUI(pluginAPI, featureUISet, feature);
+    return new AudioScopeGUI(pluginAPI, featureUISet, feature);
 }
 
-void BFMLissajousGUI::destroy()
+void AudioScopeGUI::destroy()
 {
     delete this;
 }
 
-BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent) :
+AudioScopeGUI::AudioScopeGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent) :
     FeatureGUI(parent),
     m_pluginAPI(pluginAPI),
     m_featureUISet(featureUISet),
-    m_bfmLissajous(reinterpret_cast<BFMLissajous*>(feature)),
+    m_audioScope(reinterpret_cast<AudioScope*>(feature)),
     m_doApplySettings(true),
     m_selectedChannel(nullptr),
     m_channels(nullptr),
@@ -426,14 +426,14 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     setAttribute(Qt::WA_DeleteOnClose, true);
     setWindowTitle(m_settings.m_title);
     setTitle(m_settings.m_title);
-    m_helpURL = "plugins/feature/bfmlissajous/readme.md";
+    m_helpURL = "plugins/feature/audioscope/readme.md";
     m_settings.setRollupState(&m_rollupState);
-    m_bfmLissajous->setMessageQueueToGUI(&m_inputMessageQueue);
+    m_audioScope->setMessageQueueToGUI(&m_inputMessageQueue);
 
-    connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &BFMLissajousGUI::handleInputMessages);
-    connect(m_bfmLissajous, &Feature::stateChanged, this, &BFMLissajousGUI::updateStatus);
-    connect(&m_rollupContents, &RollupContents::widgetRolled, this, &BFMLissajousGUI::onWidgetRolled);
-    connect(&m_timer, &QTimer::timeout, this, &BFMLissajousGUI::updatePlot);
+    connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &AudioScopeGUI::handleInputMessages);
+    connect(m_audioScope, &Feature::stateChanged, this, &AudioScopeGUI::updateStatus);
+    connect(&m_rollupContents, &RollupContents::widgetRolled, this, &AudioScopeGUI::onWidgetRolled);
+    connect(&m_timer, &QTimer::timeout, this, &AudioScopeGUI::updatePlot);
     m_timer.setInterval(33);
 
     QWidget *settingsWidget = new QWidget(&m_rollupContents);
@@ -447,12 +447,12 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     QHBoxLayout *row1 = new QHBoxLayout();
     row1->setContentsMargins(0, 0, 0, 0);
     row1->setSpacing(4);
-    row1->addWidget(new QLabel("BFM", settingsWidget));
+    row1->addWidget(new QLabel("Audio", settingsWidget));
     m_channels = new QComboBox(settingsWidget);
     m_channels->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_channels->setMinimumContentsLength(6);
     m_channels->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_channels->setToolTip("BFM demodulator channel to monitor");
+    m_channels->setToolTip("Audio source channel to monitor");
     row1->addWidget(m_channels, 1);
     row1->addSpacing(4);
     row1->addWidget(new QLabel("Mode", settingsWidget));
@@ -521,37 +521,37 @@ BFMLissajousGUI::BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISe
     m_rollupContents.arrangeRollups();
     sizeToContents();
 
-    connect(m_channels, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onChannelChanged);
-    connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BFMLissajousGUI::onModeChanged);
-    connect(m_zoom, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &BFMLissajousGUI::onZoomChanged);
-    connect(m_decaySlider, &QSlider::valueChanged, this, &BFMLissajousGUI::onDecayChanged);
-    connect(m_segmentLength, QOverload<int>::of(&QSpinBox::valueChanged), this, &BFMLissajousGUI::onSegmentLengthChanged);
-    connect(m_granularity, QOverload<int>::of(&QSpinBox::valueChanged), this, &BFMLissajousGUI::onGranularityChanged);
+    connect(m_channels, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AudioScopeGUI::onChannelChanged);
+    connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AudioScopeGUI::onModeChanged);
+    connect(m_zoom, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &AudioScopeGUI::onZoomChanged);
+    connect(m_decaySlider, &QSlider::valueChanged, this, &AudioScopeGUI::onDecayChanged);
+    connect(m_segmentLength, QOverload<int>::of(&QSpinBox::valueChanged), this, &AudioScopeGUI::onSegmentLengthChanged);
+    connect(m_granularity, QOverload<int>::of(&QSpinBox::valueChanged), this, &AudioScopeGUI::onGranularityChanged);
     connect(m_canvas, &LissajousCanvas::zoomRequested, m_zoom, &QDoubleSpinBox::setValue);
 
     displaySettings();
     m_timer.start();
-    m_bfmLissajous->getAvailableChannelsReport();
+    m_audioScope->getAvailableChannelsReport();
     updateStatus();
 }
 
-BFMLissajousGUI::~BFMLissajousGUI()
+AudioScopeGUI::~AudioScopeGUI()
 {
     m_timer.stop();
 }
 
-void BFMLissajousGUI::blockApplySettings(bool block)
+void AudioScopeGUI::blockApplySettings(bool block)
 {
     m_doApplySettings = !block;
 }
 
-void BFMLissajousGUI::setWorkspaceIndex(int index)
+void AudioScopeGUI::setWorkspaceIndex(int index)
 {
     m_settings.m_workspaceIndex = index;
     m_feature->setWorkspaceIndex(index);
 }
 
-void BFMLissajousGUI::displaySettings()
+void AudioScopeGUI::displaySettings()
 {
     if (m_mode) {
         const QSignalBlocker b(m_mode);
@@ -587,21 +587,21 @@ void BFMLissajousGUI::displaySettings()
     }
 }
 
-void BFMLissajousGUI::resetToDefaults()
+void AudioScopeGUI::resetToDefaults()
 {
     m_settings.resetToDefaults();
     displaySettings();
     if (m_canvas) m_canvas->clearTrace();
     applySettings(true);
-    m_bfmLissajous->getAvailableChannelsReport();
+    m_audioScope->getAvailableChannelsReport();
 }
 
-QByteArray BFMLissajousGUI::serialize() const
+QByteArray AudioScopeGUI::serialize() const
 {
     return m_settings.serialize();
 }
 
-bool BFMLissajousGUI::deserialize(const QByteArray& data)
+bool AudioScopeGUI::deserialize(const QByteArray& data)
 {
     if (m_settings.deserialize(data)) {
         m_feature->setWorkspaceIndex(m_settings.m_workspaceIndex);
@@ -619,10 +619,10 @@ bool BFMLissajousGUI::deserialize(const QByteArray& data)
     }
 }
 
-bool BFMLissajousGUI::handleMessage(const Message& message)
+bool AudioScopeGUI::handleMessage(const Message& message)
 {
-    if (BFMLissajous::MsgConfigureBFMLissajous::match(message)) {
-        const BFMLissajous::MsgConfigureBFMLissajous& cfg = static_cast<const BFMLissajous::MsgConfigureBFMLissajous&>(message);
+    if (AudioScope::MsgConfigureAudioScope::match(message)) {
+        const AudioScope::MsgConfigureAudioScope& cfg = static_cast<const AudioScope::MsgConfigureAudioScope&>(message);
         const int oldMode = m_settings.m_mode;
         const double oldZoom = m_settings.m_zoom;
         if (cfg.getForce()) {
@@ -638,13 +638,13 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
             m_canvas->clearTrace();
         }
         return true;
-    } else if (BFMLissajous::MsgReportChannels::match(message)) {
-        const BFMLissajous::MsgReportChannels& report = static_cast<const BFMLissajous::MsgReportChannels&>(message);
-        m_availableChannels = const_cast<BFMLissajous::MsgReportChannels&>(report).getAvailableChannels();
+    } else if (AudioScope::MsgReportChannels::match(message)) {
+        const AudioScope::MsgReportChannels& report = static_cast<const AudioScope::MsgReportChannels&>(message);
+        m_availableChannels = const_cast<AudioScope::MsgReportChannels&>(report).getAvailableChannels();
         updateChannelList();
         return true;
-    } else if (BFMLissajous::MsgReportSampleRate::match(message)) {
-        const BFMLissajous::MsgReportSampleRate& report = static_cast<const BFMLissajous::MsgReportSampleRate&>(message);
+    } else if (AudioScope::MsgReportSampleRate::match(message)) {
+        const AudioScope::MsgReportSampleRate& report = static_cast<const AudioScope::MsgReportSampleRate&>(message);
         m_sampleRate = report.getSampleRate();
         updateStatus();
         return true;
@@ -652,7 +652,7 @@ bool BFMLissajousGUI::handleMessage(const Message& message)
     return false;
 }
 
-void BFMLissajousGUI::handleInputMessages()
+void AudioScopeGUI::handleInputMessages()
 {
     Message *message;
     while ((message = m_inputMessageQueue.pop())) {
@@ -663,22 +663,22 @@ void BFMLissajousGUI::handleInputMessages()
     }
 }
 
-void BFMLissajousGUI::onWidgetRolled(QWidget*, bool)
+void AudioScopeGUI::onWidgetRolled(QWidget*, bool)
 {
     RollupContents *rollupContents = getRollupContents();
     rollupContents->saveState(m_rollupState);
 }
 
-void BFMLissajousGUI::applySettings(bool force)
+void AudioScopeGUI::applySettings(bool force)
 {
     if (!m_doApplySettings) return;
-    BFMLissajous::MsgConfigureBFMLissajous *msg =
-        BFMLissajous::MsgConfigureBFMLissajous::create(m_settings, m_settingsKeys, force);
-    m_bfmLissajous->getInputMessageQueue()->push(msg);
+    AudioScope::MsgConfigureAudioScope *msg =
+        AudioScope::MsgConfigureAudioScope::create(m_settings, m_settingsKeys, force);
+    m_audioScope->getInputMessageQueue()->push(msg);
     m_settingsKeys.clear();
 }
 
-void BFMLissajousGUI::updateChannelList()
+void AudioScopeGUI::updateChannelList()
 {
     const QSignalBlocker blocker(m_channels);
     m_channels->clear();
@@ -700,7 +700,7 @@ void BFMLissajousGUI::updateChannelList()
     }
 }
 
-void BFMLissajousGUI::onChannelChanged(int index)
+void AudioScopeGUI::onChannelChanged(int index)
 {
     if ((index < 0) || (index >= m_availableChannels.size())) return;
     m_selectedChannel = m_availableChannels[index].m_object;
@@ -713,16 +713,16 @@ void BFMLissajousGUI::onChannelChanged(int index)
         applySettings();
     }
     if (m_doApplySettings) {
-        BFMLissajous::MsgSelectChannel *msg = BFMLissajous::MsgSelectChannel::create(m_selectedChannel);
-        m_bfmLissajous->getInputMessageQueue()->push(msg);
+        AudioScope::MsgSelectChannel *msg = AudioScope::MsgSelectChannel::create(m_selectedChannel);
+        m_audioScope->getInputMessageQueue()->push(msg);
     }
     updateStatus();
 }
 
-void BFMLissajousGUI::onModeChanged(int index)
+void AudioScopeGUI::onModeChanged(int index)
 {
     if (!m_doApplySettings) return;
-    m_settings.m_mode = (index == 1) ? BFMLissajousSettings::ModeQuad : BFMLissajousSettings::ModeLR;
+    m_settings.m_mode = (index == 1) ? AudioScopeSettings::ModeQuad : AudioScopeSettings::ModeLR;
     if (m_canvas) m_canvas->clearTrace();
     m_settingsKeys.clear();
     m_settingsKeys.append("mode");
@@ -730,7 +730,7 @@ void BFMLissajousGUI::onModeChanged(int index)
     updateStatus();
 }
 
-void BFMLissajousGUI::onZoomChanged(double value)
+void AudioScopeGUI::onZoomChanged(double value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_zoom = value;
@@ -740,7 +740,7 @@ void BFMLissajousGUI::onZoomChanged(double value)
     applySettings();
 }
 
-void BFMLissajousGUI::onDecayChanged(int value)
+void AudioScopeGUI::onDecayChanged(int value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_decayRate = value;
@@ -750,7 +750,7 @@ void BFMLissajousGUI::onDecayChanged(int value)
     applySettings();
 }
 
-void BFMLissajousGUI::onSegmentLengthChanged(int value)
+void AudioScopeGUI::onSegmentLengthChanged(int value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_segmentMs = value;
@@ -759,7 +759,7 @@ void BFMLissajousGUI::onSegmentLengthChanged(int value)
     applySettings();
 }
 
-void BFMLissajousGUI::onGranularityChanged(int value)
+void AudioScopeGUI::onGranularityChanged(int value)
 {
     if (!m_doApplySettings) return;
     m_settings.m_granularity = value;
@@ -768,26 +768,26 @@ void BFMLissajousGUI::onGranularityChanged(int value)
     applySettings();
 }
 
-void BFMLissajousGUI::updateStatus()
+void AudioScopeGUI::updateStatus()
 {
     QString text;
     if (!m_selectedChannel) {
-        text = tr("No BFM demodulator selected");
+        text = tr("No audio source selected");
     } else {
         text = tr("%1 | %2 Hz | %3")
-            .arg(m_bfmLissajous->getState() == Feature::StRunning ? tr("Running") : tr("Idle"))
+            .arg(m_audioScope->getState() == Feature::StRunning ? tr("Running") : tr("Idle"))
             .arg(m_sampleRate)
-            .arg(m_settings.m_mode == BFMLissajousSettings::ModeLR ? tr("L/R") : tr("90° Hilbert"));
+            .arg(m_settings.m_mode == AudioScopeSettings::ModeLR ? tr("L/R") : tr("90° Hilbert"));
     }
     setStatusText(text);
 }
 
-void BFMLissajousGUI::updatePlot()
+void AudioScopeGUI::updatePlot()
 {
     if (!m_canvas) return;
-    m_bfmLissajous->advanceTrace();
+    m_audioScope->advanceTrace();
     QVector<QVector<QPointF>> segments;
-    m_bfmLissajous->takeSegments(segments);
+    m_audioScope->takeSegments(segments);
     if (!segments.isEmpty()) {
         m_canvas->addSegments(segments);
     }

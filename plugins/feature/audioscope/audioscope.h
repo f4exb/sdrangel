@@ -7,8 +7,8 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#ifndef INCLUDE_FEATURE_BFMLISSAJOUS_H_
-#define INCLUDE_FEATURE_BFMLISSAJOUS_H_
+#ifndef INCLUDE_FEATURE_AUDIOSCOPE_H_
+#define INCLUDE_FEATURE_AUDIOSCOPE_H_
 
 #include <QObject>
 #include <QElapsedTimer>
@@ -23,32 +23,32 @@
 #include "util/message.h"
 #include "util/messagequeue.h"
 
-#include "bfmlissajoussettings.h"
+#include "audioscopesettings.h"
 
 class WebAPIAdapterInterface;
 class DataFifo;
 class ObjectPipe;
 class QThread;
 
-class BFMLissajous : public Feature
+class AudioScope : public Feature
 {
     Q_OBJECT
 public:
-    class MsgConfigureBFMLissajous : public Message {
+    class MsgConfigureAudioScope : public Message {
         MESSAGE_CLASS_DECLARATION
     public:
-        const BFMLissajousSettings& getSettings() const { return m_settings; }
+        const AudioScopeSettings& getSettings() const { return m_settings; }
         const QList<QString>& getSettingsKeys() const { return m_settingsKeys; }
         bool getForce() const { return m_force; }
 
-        static MsgConfigureBFMLissajous* create(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force) {
-            return new MsgConfigureBFMLissajous(settings, settingsKeys, force);
+        static MsgConfigureAudioScope* create(const AudioScopeSettings& settings, const QList<QString>& settingsKeys, bool force) {
+            return new MsgConfigureAudioScope(settings, settingsKeys, force);
         }
     private:
-        BFMLissajousSettings m_settings;
+        AudioScopeSettings m_settings;
         QList<QString> m_settingsKeys;
         bool m_force;
-        MsgConfigureBFMLissajous(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force) :
+        MsgConfigureAudioScope(const AudioScopeSettings& settings, const QList<QString>& settingsKeys, bool force) :
             Message(), m_settings(settings), m_settingsKeys(settingsKeys), m_force(force) { }
     };
 
@@ -85,8 +85,8 @@ public:
     static const char* const m_featureIdURI;
     static const char* const m_featureId;
 
-    explicit BFMLissajous(WebAPIAdapterInterface *webAPIAdapterInterface);
-    ~BFMLissajous() override;
+    explicit AudioScope(WebAPIAdapterInterface *webAPIAdapterInterface);
+    ~AudioScope() override;
 
     void destroy() override { delete this; }
     bool handleMessage(const Message& cmd) override;
@@ -105,7 +105,7 @@ public:
     int mode() const { return m_settings.m_mode; }
 
 private:
-    BFMLissajousSettings m_settings;
+    AudioScopeSettings m_settings;
     AvailableChannelOrFeatureHandler m_availableChannelOrFeatureHandler;
     AvailableChannelOrFeatureList m_availableChannels;
     QObject *m_selectedChannel;
@@ -120,6 +120,7 @@ private:
     bool m_hasLastSegmentPoint;
     QElapsedTimer m_playbackClock;
     QByteArray m_carry;
+    int m_lastDataType;
     int m_sampleRate;
     int m_hilbertN;
     int m_hilbertDelay;
@@ -129,12 +130,13 @@ private:
     static const int kMaxReadySegments = 64;
 
     void notifyUpdate();
-    void applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force = false);
+    void applySettings(const AudioScopeSettings& settings, const QList<QString>& settingsKeys, bool force = false);
     void setChannel(QObject *channel);
     void clearTrace();
     void applySampleRate(int sampleRate);
     void rebuildHilbert(int sampleRate);
     void processPairs(const QByteArray& bytes);
+    void processMono(const QByteArray& bytes);
     void processHilbertChunk(const QVector<float>& input, QVector<QPointF>& newPoints);
     void appendPoints(const QVector<QPointF>& newPoints);
     void handleDataPipeToBeDeleted(int reason, QObject *object);
@@ -145,4 +147,4 @@ private slots:
     void onDataReady();
 };
 
-#endif // INCLUDE_FEATURE_BFMLISSAJOUS_H_
+#endif // INCLUDE_FEATURE_AUDIOSCOPE_H_

@@ -7,8 +7,8 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#ifndef INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
-#define INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
+#ifndef INCLUDE_FEATURE_AUDIOSCOPEGUI_H_
+#define INCLUDE_FEATURE_AUDIOSCOPEGUI_H_
 
 #include <QElapsedTimer>
 #include <QOpenGLFunctions_3_3_Core>
@@ -22,7 +22,7 @@
 #include "util/messagequeue.h"
 #include "settings/rollupstate.h"
 
-#include "bfmlissajoussettings.h"
+#include "audioscopesettings.h"
 
 class QComboBox;
 class QDoubleSpinBox;
@@ -33,7 +33,7 @@ class QSpinBox;
 class QWidget;
 class PluginAPI;
 class FeatureUISet;
-class BFMLissajous;
+class AudioScope;
 class Feature;
 
 class LissajousCanvas : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
@@ -83,11 +83,11 @@ private:
     qint64 m_lastPaintNs;
 };
 
-class BFMLissajousGUI : public FeatureGUI
+class AudioScopeGUI : public FeatureGUI
 {
     Q_OBJECT
 public:
-    static BFMLissajousGUI* create(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature);
+    static AudioScopeGUI* create(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature);
     void destroy() override;
 
     void resetToDefaults() override;
@@ -102,8 +102,8 @@ public:
 private:
     PluginAPI *m_pluginAPI;
     FeatureUISet *m_featureUISet;
-    BFMLissajous *m_bfmLissajous;
-    BFMLissajousSettings m_settings;
+    AudioScope *m_audioScope;
+    AudioScopeSettings m_settings;
     QList<QString> m_settingsKeys;
     RollupState m_rollupState;
     MessageQueue m_inputMessageQueue;
@@ -121,8 +121,8 @@ private:
     QTimer m_timer;
     int m_sampleRate;
 
-    explicit BFMLissajousGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent = nullptr);
-    ~BFMLissajousGUI() override;
+    explicit AudioScopeGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent = nullptr);
+    ~AudioScopeGUI() override;
 
     void blockApplySettings(bool block);
     void applySettings(bool force = false);
@@ -143,4 +143,4 @@ private slots:
     void updatePlot();
 };
 
-#endif // INCLUDE_FEATURE_BFMLISSAJOUSGUI_H_
+#endif // INCLUDE_FEATURE_AUDIOSCOPEGUI_H_

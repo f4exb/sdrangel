@@ -7,8 +7,8 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#ifndef INCLUDE_FEATURE_BFMLISSAJOUSSETTINGS_H_
-#define INCLUDE_FEATURE_BFMLISSAJOUSSETTINGS_H_
+#ifndef INCLUDE_FEATURE_AUDIOSCOPESETTINGS_H_
+#define INCLUDE_FEATURE_AUDIOSCOPESETTINGS_H_
 
 #include <QByteArray>
 #include <QColor>
@@ -17,15 +17,17 @@
 
 class Serializable;
 
-struct BFMLissajousSettings
+struct AudioScopeSettings
 {
     enum Mode {
         ModeLR = 0,       //!< X = left audio, Y = right audio (stereo vectorscope)
         ModeQuad = 1      //!< X = mono mid, Y = 90 degree Hilbert-shifted mid
     };
 
+    static const QStringList m_channelURIs; //!< Audio-producing channel URIs
+
     QString m_title;
-    QString m_selectedChannel; //!< Long id of the selected BFM demodulator channel
+    QString m_selectedChannel; //!< Long id of the selected audio source channel
     int m_mode;
     double m_zoom;
     int m_decayRate;      //!< exponential brightness decay rate in s^-1 (2..98; 50 = 20 ms time constant)
@@ -36,14 +38,14 @@ struct BFMLissajousSettings
     QByteArray m_geometryBytes;
     Serializable *m_rollupState;
 
-    BFMLissajousSettings();
-    ~BFMLissajousSettings() = default;
+    AudioScopeSettings();
+    ~AudioScopeSettings() = default;
 
     void resetToDefaults();
     QByteArray serialize() const;
     bool deserialize(const QByteArray& data);
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
-    void applySettings(const QStringList& settingsKeys, const BFMLissajousSettings& settings);
+    void applySettings(const QStringList& settingsKeys, const AudioScopeSettings& settings);
 };
 
-#endif // INCLUDE_FEATURE_BFMLISSAJOUSSETTINGS_H_
+#endif // INCLUDE_FEATURE_AUDIOSCOPESETTINGS_H_

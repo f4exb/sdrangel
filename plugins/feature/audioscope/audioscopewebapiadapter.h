@@ -7,10 +7,23 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include "bfmlissajouswebapiadapter.h"
+#ifndef INCLUDE_FEATURE_AUDIOSCOPEWEBAPIADAPTER_H_
+#define INCLUDE_FEATURE_AUDIOSCOPEWEBAPIADAPTER_H_
 
-BFMLissajousWebAPIAdapter::BFMLissajousWebAPIAdapter()
-{}
+#include "feature/featurewebapiadapter.h"
+#include "audioscopesettings.h"
 
-BFMLissajousWebAPIAdapter::~BFMLissajousWebAPIAdapter()
-{}
+class AudioScopeWebAPIAdapter : public FeatureWebAPIAdapter
+{
+public:
+    AudioScopeWebAPIAdapter();
+    virtual ~AudioScopeWebAPIAdapter();
+
+    virtual QByteArray serialize() const override { return m_settings.serialize(); }
+    virtual bool deserialize(const QByteArray& data) override { return m_settings.deserialize(data); }
+
+private:
+    AudioScopeSettings m_settings;
+};
+
+#endif // INCLUDE_FEATURE_AUDIOSCOPEWEBAPIADAPTER_H_

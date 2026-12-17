@@ -7,8 +7,8 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#ifndef INCLUDE_FEATURE_BFMLISSAJOUSPLUGIN_H_
-#define INCLUDE_FEATURE_BFMLISSAJOUSPLUGIN_H_
+#ifndef INCLUDE_FEATURE_AUDIOSCOPEPLUGIN_H_
+#define INCLUDE_FEATURE_AUDIOSCOPEPLUGIN_H_
 
 #include <QObject>
 #include "plugin/plugininterface.h"
@@ -16,13 +16,13 @@
 class FeatureGUI;
 class WebAPIAdapterInterface;
 
-class BFMLissajousPlugin : public QObject, PluginInterface {
+class AudioScopePlugin : public QObject, PluginInterface {
     Q_OBJECT
     Q_INTERFACES(PluginInterface)
-    Q_PLUGIN_METADATA(IID "sdrangel.feature.bfmlissajous")
+    Q_PLUGIN_METADATA(IID "sdrangel.feature.audioscope")
 
 public:
-    explicit BFMLissajousPlugin(QObject* parent = nullptr);
+    explicit AudioScopePlugin(QObject* parent = nullptr);
 
     const PluginDescriptor& getPluginDescriptor() const override;
     void initPlugin(PluginAPI* pluginAPI) override;
@@ -36,4 +36,4 @@ private:
     PluginAPI* m_pluginAPI;
 };
 
-#endif // INCLUDE_FEATURE_BFMLISSAJOUSPLUGIN_H_
+#endif // INCLUDE_FEATURE_AUDIOSCOPEPLUGIN_H_

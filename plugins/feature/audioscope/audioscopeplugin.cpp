@@ -11,15 +11,15 @@
 #include "plugin/pluginapi.h"
 
 #ifndef SERVER_MODE
-#include "bfmlissajousgui.h"
+#include "audioscopegui.h"
 #endif
-#include "bfmlissajous.h"
-#include "bfmlissajousplugin.h"
-#include "bfmlissajouswebapiadapter.h"
+#include "audioscope.h"
+#include "audioscopeplugin.h"
+#include "audioscopewebapiadapter.h"
 
-const PluginDescriptor BFMLissajousPlugin::m_pluginDescriptor = {
-    BFMLissajous::m_featureId,
-    QStringLiteral("BFM Lissajous"),
+const PluginDescriptor AudioScopePlugin::m_pluginDescriptor = {
+    AudioScope::m_featureId,
+    QStringLiteral("Audio Scope"),
     QStringLiteral("8.3.0"),
     QStringLiteral("(c) Donald Chitester"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
@@ -27,43 +27,43 @@ const PluginDescriptor BFMLissajousPlugin::m_pluginDescriptor = {
     QStringLiteral("https://github.com/f4exb/sdrangel")
 };
 
-BFMLissajousPlugin::BFMLissajousPlugin(QObject* parent) :
+AudioScopePlugin::AudioScopePlugin(QObject* parent) :
     QObject(parent),
     m_pluginAPI(nullptr)
 {
 }
 
-const PluginDescriptor& BFMLissajousPlugin::getPluginDescriptor() const
+const PluginDescriptor& AudioScopePlugin::getPluginDescriptor() const
 {
     return m_pluginDescriptor;
 }
 
-void BFMLissajousPlugin::initPlugin(PluginAPI* pluginAPI)
+void AudioScopePlugin::initPlugin(PluginAPI* pluginAPI)
 {
     m_pluginAPI = pluginAPI;
-    m_pluginAPI->registerFeature(BFMLissajous::m_featureIdURI, BFMLissajous::m_featureId, this);
+    m_pluginAPI->registerFeature(AudioScope::m_featureIdURI, AudioScope::m_featureId, this);
 }
 
 #ifdef SERVER_MODE
-FeatureGUI* BFMLissajousPlugin::createFeatureGUI(FeatureUISet *featureUISet, Feature *feature) const
+FeatureGUI* AudioScopePlugin::createFeatureGUI(FeatureUISet *featureUISet, Feature *feature) const
 {
     (void) featureUISet;
     (void) feature;
     return nullptr;
 }
 #else
-FeatureGUI* BFMLissajousPlugin::createFeatureGUI(FeatureUISet *featureUISet, Feature *feature) const
+FeatureGUI* AudioScopePlugin::createFeatureGUI(FeatureUISet *featureUISet, Feature *feature) const
 {
-    return BFMLissajousGUI::create(m_pluginAPI, featureUISet, feature);
+    return AudioScopeGUI::create(m_pluginAPI, featureUISet, feature);
 }
 #endif
 
-Feature* BFMLissajousPlugin::createFeature(WebAPIAdapterInterface* webAPIAdapterInterface) const
+Feature* AudioScopePlugin::createFeature(WebAPIAdapterInterface* webAPIAdapterInterface) const
 {
-    return new BFMLissajous(webAPIAdapterInterface);
+    return new AudioScope(webAPIAdapterInterface);
 }
 
-FeatureWebAPIAdapter* BFMLissajousPlugin::createFeatureWebAPIAdapter() const
+FeatureWebAPIAdapter* AudioScopePlugin::createFeatureWebAPIAdapter() const
 {
-    return new BFMLissajousWebAPIAdapter();
+    return new AudioScopeWebAPIAdapter();
 }

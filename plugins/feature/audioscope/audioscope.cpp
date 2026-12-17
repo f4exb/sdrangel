@@ -15,49 +15,50 @@
 #include "dsp/datafifo.h"
 #include "maincore.h"
 
-#include "bfmlissajous.h"
+#include "audioscope.h"
 
-MESSAGE_CLASS_DEFINITION(BFMLissajous::MsgConfigureBFMLissajous, Message)
-MESSAGE_CLASS_DEFINITION(BFMLissajous::MsgSelectChannel, Message)
-MESSAGE_CLASS_DEFINITION(BFMLissajous::MsgReportChannels, Message)
-MESSAGE_CLASS_DEFINITION(BFMLissajous::MsgReportSampleRate, Message)
+MESSAGE_CLASS_DEFINITION(AudioScope::MsgConfigureAudioScope, Message)
+MESSAGE_CLASS_DEFINITION(AudioScope::MsgSelectChannel, Message)
+MESSAGE_CLASS_DEFINITION(AudioScope::MsgReportChannels, Message)
+MESSAGE_CLASS_DEFINITION(AudioScope::MsgReportSampleRate, Message)
 
-const char* const BFMLissajous::m_featureIdURI = "sdrangel.feature.bfmlissajous";
-const char* const BFMLissajous::m_featureId = "BFMLissajous";
+const char* const AudioScope::m_featureIdURI = "sdrangel.feature.audioscope";
+const char* const AudioScope::m_featureId = "AudioScope";
 
-BFMLissajous::BFMLissajous(WebAPIAdapterInterface *webAPIAdapterInterface) :
+AudioScope::AudioScope(WebAPIAdapterInterface *webAPIAdapterInterface) :
     Feature(m_featureIdURI, webAPIAdapterInterface),
-    m_availableChannelOrFeatureHandler(QStringList{QStringLiteral("sdrangel.channel.bfm")}, QStringLiteral("R")),
+    m_availableChannelOrFeatureHandler(AudioScopeSettings::m_channelURIs, QStringLiteral("R")),
     m_selectedChannel(nullptr),
     m_dataPipe(nullptr),
     m_messagePipe(nullptr),
     m_dataFifo(nullptr),
     m_sampleRate(48000),
     m_hasLastSegmentPoint(false),
+    m_lastDataType(-1),
     m_hilbertN(0),
     m_hilbertDelay(0),
     m_hilbertWarmup(0)
 {
     setObjectName(m_featureId);
     setState(StIdle);
-    m_errorMessage = "BFM Lissajous error";
+    m_errorMessage = "Audio Scope error";
     rebuildHilbert(48000);
     QObject::connect(
         &m_availableChannelOrFeatureHandler,
         &AvailableChannelOrFeatureHandler::channelsOrFeaturesChanged,
         this,
-        &BFMLissajous::channelsOrFeaturesChanged
+        &AudioScope::channelsOrFeaturesChanged
     );
     m_availableChannelOrFeatureHandler.scanAvailableChannelsAndFeatures();
 }
 
-BFMLissajous::~BFMLissajous()
+AudioScope::~AudioScope()
 {
     QObject::disconnect(
         &m_availableChannelOrFeatureHandler,
         &AvailableChannelOrFeatureHandler::channelsOrFeaturesChanged,
         this,
-        &BFMLissajous::channelsOrFeaturesChanged
+        &AudioScope::channelsOrFeaturesChanged
     );
     if (m_selectedChannel && MainCore::instance()) {
         MainCore *mainCore = MainCore::instance();
@@ -78,19 +79,19 @@ BFMLissajous::~BFMLissajous()
     setState(StIdle);
 }
 
-void BFMLissajous::channelsOrFeaturesChanged(const QStringList&, const QStringList&)
+void AudioScope::channelsOrFeaturesChanged(const QStringList&, const QStringList&)
 {
     m_availableChannels = m_availableChannelOrFeatureHandler.getAvailableChannelOrFeatureList();
     notifyUpdate();
 }
 
-void BFMLissajous::getAvailableChannelsReport()
+void AudioScope::getAvailableChannelsReport()
 {
     m_availableChannels = m_availableChannelOrFeatureHandler.getAvailableChannelOrFeatureList();
     notifyUpdate();
 }
 
-void BFMLissajous::notifyUpdate()
+void AudioScope::notifyUpdate()
 {
     if (getMessageQueueToGUI()) {
         MsgReportChannels *msg = MsgReportChannels::create();
@@ -99,10 +100,10 @@ void BFMLissajous::notifyUpdate()
     }
 }
 
-bool BFMLissajous::handleMessage(const Message& cmd)
+bool AudioScope::handleMessage(const Message& cmd)
 {
-    if (MsgConfigureBFMLissajous::match(cmd)) {
-        const MsgConfigureBFMLissajous& cfg = static_cast<const MsgConfigureBFMLissajous&>(cmd);
+    if (MsgConfigureAudioScope::match(cmd)) {
+        const MsgConfigureAudioScope& cfg = static_cast<const MsgConfigureAudioScope&>(cmd);
         applySettings(cfg.getSettings(), cfg.getSettingsKeys(), cfg.getForce());
         return true;
     } else if (MsgSelectChannel::match(cmd)) {
@@ -119,27 +120,27 @@ bool BFMLissajous::handleMessage(const Message& cmd)
     return false;
 }
 
-QByteArray BFMLissajous::serialize() const
+QByteArray AudioScope::serialize() const
 {
     return m_settings.serialize();
 }
 
-bool BFMLissajous::deserialize(const QByteArray& data)
+bool AudioScope::deserialize(const QByteArray& data)
 {
     bool ok = m_settings.deserialize(data);
     if (!ok) {
         m_settings.resetToDefaults();
     }
-    MsgConfigureBFMLissajous *msg = MsgConfigureBFMLissajous::create(m_settings, QList<QString>(), true);
+    MsgConfigureAudioScope *msg = MsgConfigureAudioScope::create(m_settings, QList<QString>(), true);
     m_inputMessageQueue.push(msg);
     if (m_guiMessageQueue) {
-        MsgConfigureBFMLissajous *msgToGUI = MsgConfigureBFMLissajous::create(m_settings, QList<QString>(), true);
+        MsgConfigureAudioScope *msgToGUI = MsgConfigureAudioScope::create(m_settings, QList<QString>(), true);
         m_guiMessageQueue->push(msgToGUI);
     }
     return ok;
 }
 
-void BFMLissajous::applySettings(const BFMLissajousSettings& settings, const QList<QString>& settingsKeys, bool force)
+void AudioScope::applySettings(const AudioScopeSettings& settings, const QList<QString>& settingsKeys, bool force)
 {
     const int oldMode = m_settings.m_mode;
     const double oldZoom = m_settings.m_zoom;
@@ -153,7 +154,7 @@ void BFMLissajous::applySettings(const BFMLissajousSettings& settings, const QLi
     }
 }
 
-void BFMLissajous::setChannel(QObject *selectedChannel)
+void AudioScope::setChannel(QObject *selectedChannel)
 {
     if ((selectedChannel == m_selectedChannel) || (m_availableChannels.indexOfObject(selectedChannel) == -1)) {
         return;
@@ -189,7 +190,7 @@ void BFMLissajous::setChannel(QObject *selectedChannel)
         if (fifo) {
             fifo->setSize(96000);
             m_dataFifo = fifo;
-            QObject::connect(m_dataFifo, &DataFifo::dataReady, this, &BFMLissajous::onDataReady, Qt::QueuedConnection);
+            QObject::connect(m_dataFifo, &DataFifo::dataReady, this, &AudioScope::onDataReady, Qt::QueuedConnection);
         }
     }
 
@@ -214,7 +215,7 @@ void BFMLissajous::setChannel(QObject *selectedChannel)
     setState(StRunning);
 }
 
-void BFMLissajous::handleChannelMessageQueue(MessageQueue *messageQueue)
+void AudioScope::handleChannelMessageQueue(MessageQueue *messageQueue)
 {
     if (!messageQueue) return;
     Message *message;
@@ -229,7 +230,7 @@ void BFMLissajous::handleChannelMessageQueue(MessageQueue *messageQueue)
     }
 }
 
-void BFMLissajous::handleDataPipeToBeDeleted(int reason, QObject *object)
+void AudioScope::handleDataPipeToBeDeleted(int reason, QObject *object)
 {
     if ((reason == 0) && (m_selectedChannel == object)) {
         if (m_dataFifo) {
@@ -244,7 +245,7 @@ void BFMLissajous::handleDataPipeToBeDeleted(int reason, QObject *object)
     }
 }
 
-void BFMLissajous::applySampleRate(int sampleRate)
+void AudioScope::applySampleRate(int sampleRate)
 {
     if (sampleRate <= 0) return;
     if (sampleRate != m_sampleRate) {
@@ -257,7 +258,7 @@ void BFMLissajous::applySampleRate(int sampleRate)
     }
 }
 
-void BFMLissajous::clearTrace()
+void AudioScope::clearTrace()
 {
     QMutexLocker locker(&m_traceMutex);
     m_pendingPoints.clear();
@@ -265,13 +266,14 @@ void BFMLissajous::clearTrace()
     m_readySegments.clear();
     m_hasLastSegmentPoint = false;
     m_carry.clear();
+    m_lastDataType = -1;
     if (m_hilbertN > 0) {
         m_hilbertHistory.assign(m_hilbertN - 1, 0.0f);
         m_hilbertWarmup = m_hilbertN;
     }
 }
 
-void BFMLissajous::rebuildHilbert(int sampleRate)
+void AudioScope::rebuildHilbert(int sampleRate)
 {
     m_sampleRate = sampleRate > 0 ? sampleRate : 48000;
     int n = (m_sampleRate > 60000) ? 4097 : 2049;
@@ -291,14 +293,14 @@ void BFMLissajous::rebuildHilbert(int sampleRate)
     m_hilbertHistory.assign(n - 1, 0.0f);
 }
 
-void BFMLissajous::takeSegments(QVector<QVector<QPointF>>& segments)
+void AudioScope::takeSegments(QVector<QVector<QPointF>>& segments)
 {
     QMutexLocker locker(&m_traceMutex);
     segments = m_readySegments;
     m_readySegments.clear();
 }
 
-bool BFMLissajous::advanceTrace()
+bool AudioScope::advanceTrace()
 {
     QMutexLocker locker(&m_traceMutex);
     if (!m_playbackClock.isValid()) {
@@ -350,7 +352,7 @@ bool BFMLissajous::advanceTrace()
     return produced;
 }
 
-void BFMLissajous::appendPoints(const QVector<QPointF>& newPoints)
+void AudioScope::appendPoints(const QVector<QPointF>& newPoints)
 {
     if (newPoints.isEmpty()) return;
     QMutexLocker locker(&m_traceMutex);
@@ -361,7 +363,7 @@ void BFMLissajous::appendPoints(const QVector<QPointF>& newPoints)
     }
 }
 
-void BFMLissajous::onDataReady()
+void AudioScope::onDataReady()
 {
     if (!m_dataFifo) return;
     while ((m_dataFifo->fill() > 0) && (m_inputMessageQueue.size() == 0)) {
@@ -369,7 +371,11 @@ void BFMLissajous::onDataReady()
         DataFifo::DataType dataType;
         unsigned int count = m_dataFifo->readBegin(m_dataFifo->fill(), &part1begin, &part1end, &part2begin, &part2end, dataType);
         if (count == 0) break;
-        if (dataType == DataFifo::DataTypeCI16) {
+        if ((int) dataType != m_lastDataType) {
+            m_carry.clear();
+            m_lastDataType = (int) dataType;
+        }
+        if ((dataType == DataFifo::DataTypeCI16) || (dataType == DataFifo::DataTypeI16)) {
             QByteArray bytes;
             bytes.reserve((int) count + m_carry.size());
             bytes += m_carry;
@@ -379,18 +385,48 @@ void BFMLissajous::onDataReady()
             if (part2begin != part2end) {
                 bytes.append(&(*part2begin), (int) (part2end - part2begin));
             }
-            int pairsBytes = (bytes.size() / 4) * 4;
-            m_carry = bytes.mid(pairsBytes);
-            bytes.truncate(pairsBytes);
+            const int sampleSize = (dataType == DataFifo::DataTypeCI16) ? 4 : 2;
+            const int alignedBytes = (bytes.size() / sampleSize) * sampleSize;
+            m_carry = bytes.mid(alignedBytes);
+            bytes.truncate(alignedBytes);
             if (!bytes.isEmpty()) {
-                processPairs(bytes);
+                if (dataType == DataFifo::DataTypeCI16) {
+                    processPairs(bytes);
+                } else {
+                    processMono(bytes);
+                }
             }
         }
         m_dataFifo->readCommit(count);
     }
 }
 
-void BFMLissajous::processPairs(const QByteArray& bytes)
+void AudioScope::processMono(const QByteArray& bytes)
+{
+    const int count = bytes.size() / 2;
+    if (count <= 0) return;
+    const qint16 *samples = reinterpret_cast<const qint16*>(bytes.constData());
+    QVector<QPointF> newPoints;
+    newPoints.reserve(count);
+
+    if (m_settings.m_mode == AudioScopeSettings::ModeLR) {
+        // Mono source: left and right are identical, so L/R draw the diagonal.
+        for (int i = 0; i < count; i++) {
+            const float s = samples[i] / 32768.0f;
+            newPoints.append(QPointF(s, s));
+        }
+    } else {
+        QVector<float> mid;
+        mid.reserve(count);
+        for (int i = 0; i < count; i++) {
+            mid.append(samples[i] / 32768.0f);
+        }
+        processHilbertChunk(mid, newPoints);
+    }
+    appendPoints(newPoints);
+}
+
+void AudioScope::processPairs(const QByteArray& bytes)
 {
     const int count = bytes.size() / 4;
     if (count <= 0) return;
@@ -398,7 +434,7 @@ void BFMLissajous::processPairs(const QByteArray& bytes)
     QVector<QPointF> newPoints;
     newPoints.reserve(count);
 
-    if (m_settings.m_mode == BFMLissajousSettings::ModeLR) {
+    if (m_settings.m_mode == AudioScopeSettings::ModeLR) {
         for (int i = 0; i < count; i++) {
             const float l = samples[2*i] / 32768.0f;
             const float r = samples[2*i + 1] / 32768.0f;
@@ -415,7 +451,7 @@ void BFMLissajous::processPairs(const QByteArray& bytes)
     appendPoints(newPoints);
 }
 
-void BFMLissajous::processHilbertChunk(const QVector<float>& input, QVector<QPointF>& newPoints)
+void AudioScope::processHilbertChunk(const QVector<float>& input, QVector<QPointF>& newPoints)
 {
     const int n = m_hilbertN;
     const int histLen = n - 1;

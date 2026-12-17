@@ -12,17 +12,30 @@
 #include "util/simpleserializer.h"
 #include "settings/serializable.h"
 
-#include "bfmlissajoussettings.h"
+#include "audioscopesettings.h"
 
-BFMLissajousSettings::BFMLissajousSettings() :
+const QStringList AudioScopeSettings::m_channelURIs = {
+    QStringLiteral("sdrangel.channel.amdemod"),
+    QStringLiteral("sdrangel.channel.bfm"),
+    QStringLiteral("sdrangel.channel.dabdemod"),
+    QStringLiteral("sdrangel.channel.dsddemod"),
+    QStringLiteral("sdrangel.channel.m17demod"),
+    QStringLiteral("sdrangel.channel.nfmdemod"),
+    QStringLiteral("sdrangel.channel.selcaldemod"),
+    QStringLiteral("sdrangel.channel.ssbdemod"),
+    QStringLiteral("sdrangel.channel.wfmdemod"),
+    QStringLiteral("sdrangel.channel.wdsprx"),
+};
+
+AudioScopeSettings::AudioScopeSettings() :
     m_rollupState(nullptr)
 {
     resetToDefaults();
 }
 
-void BFMLissajousSettings::resetToDefaults()
+void AudioScopeSettings::resetToDefaults()
 {
-    m_title = "BFM Lissajous";
+    m_title = "Audio Scope";
     m_selectedChannel.clear();
     m_mode = ModeLR;
     m_zoom = 2.0;
@@ -34,7 +47,7 @@ void BFMLissajousSettings::resetToDefaults()
     m_geometryBytes.clear();
 }
 
-QByteArray BFMLissajousSettings::serialize() const
+QByteArray AudioScopeSettings::serialize() const
 {
     SimpleSerializer s(3);
     s.writeString(1, m_title);
@@ -53,7 +66,7 @@ QByteArray BFMLissajousSettings::serialize() const
     return s.final();
 }
 
-bool BFMLissajousSettings::deserialize(const QByteArray& data)
+bool AudioScopeSettings::deserialize(const QByteArray& data)
 {
     SimpleDeserializer d(data);
     if (!d.isValid()) {
@@ -64,7 +77,7 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
 
     if ((version == 1) || (version == 2) || (version == 3)) {
         QByteArray blob;
-        d.readString(1, &m_title, "BFM Lissajous");
+        d.readString(1, &m_title, "Audio Scope");
         d.readString(2, &m_selectedChannel, "");
         d.readS32(3, &m_mode, ModeLR);
         if (m_mode < ModeLR || m_mode > ModeQuad) m_mode = ModeLR;
@@ -99,7 +112,7 @@ bool BFMLissajousSettings::deserialize(const QByteArray& data)
     return false;
 }
 
-void BFMLissajousSettings::applySettings(const QStringList& settingsKeys, const BFMLissajousSettings& settings)
+void AudioScopeSettings::applySettings(const QStringList& settingsKeys, const AudioScopeSettings& settings)
 {
     if (settingsKeys.contains("title") || settingsKeys.isEmpty()) {
         m_title = settings.m_title;
