@@ -982,6 +982,13 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("swAgc")) {
         settings.m_swAgc = response.getRtlSdrSettings()->getSwAgc() != 0;
     }
+    if (deviceSettingsKeys.contains("swAgcProfile")) {
+        settings.m_swAgcProfile = response.getRtlSdrSettings()->getSwAgcProfile();
+        if (settings.m_swAgcProfile < 0) settings.m_swAgcProfile = 0;
+        if (settings.m_swAgcProfile >= RTLSDRSettings::SWAGC_PROFILE_COUNT) {
+            settings.m_swAgcProfile = RTLSDRSettings::SWAGC_PROFILE_COUNT - 1;
+        }
+    }
     if (deviceSettingsKeys.contains("agcMode")) {
         settings.m_agcMode = response.getRtlSdrSettings()->getAgcMode();
     }
@@ -1046,6 +1053,7 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setRfFiltPwr(settings.m_rfFiltPwr ? 1 : 0);
     response.getRtlSdrSettings()->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
     response.getRtlSdrSettings()->setSwAgc(settings.m_swAgc ? 1 : 0);
+    response.getRtlSdrSettings()->setSwAgcProfile(settings.m_swAgcProfile);
     response.getRtlSdrSettings()->setAgcMode(settings.m_agcMode);
     response.getRtlSdrSettings()->setShowControls(settings.m_showControls);
     response.getRtlSdrSettings()->setFirProfile(settings.m_firProfile);
@@ -1224,6 +1232,9 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     }
     if (deviceSettingsKeys.contains("swAgc") || force) {
         swgRtlSdrSettings->setSwAgc(settings.m_swAgc ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("swAgcProfile") || force) {
+        swgRtlSdrSettings->setSwAgcProfile(settings.m_swAgcProfile);
     }
     if (deviceSettingsKeys.contains("agcMode") || force) {
         swgRtlSdrSettings->setAgcMode(settings.m_agcMode);

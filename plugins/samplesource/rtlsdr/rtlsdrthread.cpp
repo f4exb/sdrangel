@@ -44,6 +44,40 @@
 
 #define FCD_BLOCKSIZE 16384
 
+// SAGC loop constants selected by the profile dropdown. Times are time constants in ms:
+// rmsTau averages the measured dBFS level, attackTau reduces gain when the output is too high,
+// releaseTau increases gain when it is too low, and deadbandDb is the error ignored before
+// moving the VGA word. FM starts near the measured DAGC response (~45 ms attack, ~75 ms
+// release); AM uses a long average because its envelope follows programme modulation; SSB
+// uses fast attack and slow release for speech.
+struct SwAgcProfile
+{
+    float rmsTauMs;
+    float attackTauMs;
+    float releaseTauMs;
+    float deadbandDb;
+    float maxStepDb;
+    float clipBackoffDb;
+};
+
+static const SwAgcProfile kSwAgcProfiles[] = {
+    // FM broadcast: constant envelope, moderate speed
+    {50.0f,   45.0f,   80.0f,   0.25f, 3.5f, 2.9f},
+    // NFM voice: constant envelope, slower release
+    {60.0f,   35.0f,   180.0f,  0.25f, 3.5f, 2.9f},
+    // AM broadcast: programme envelope must not pump the loop
+    {1000.0f, 250.0f,  800.0f,  0.50f, 2.0f, 2.9f},
+    // Ham SSB: fast attack on speech peaks, slow release between syllables
+    {100.0f,  20.0f,   400.0f,  0.30f, 3.5f, 2.9f}
+};
+static const int kSwAgcProfileCount = (int) (sizeof(kSwAgcProfiles) / sizeof(kSwAgcProfiles[0]));
+
+static const SwAgcProfile& swAgcProfileFor(int idx)
+{
+    if (idx < 0 || idx >= kSwAgcProfileCount) idx = 0;
+    return kSwAgcProfiles[idx];
+}
+
 // RTL2832U 32-tap symmetric baseband FIR (16 unique taps, outer to inner) running at 28.8 MHz.
 // Default is librtlsdr's DAB/FM set; Wide flat trades some stopband at 2 MHz for a flatter
 // passband to ~1.05 MHz and deeper rejection beyond 2.2 MHz (sum 2048, ±0.9 dB to 1.05 MHz).
@@ -771,8 +805,13 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     {
         // Fixed ~20 ms control period at any sample rate: one block is 8192 complex samples,
         // so the number of blocks per control step scales with devSampleRate.
-        const int blocksPerStep = qMax(1, (int) std::lround(0.020 * (double) std::max(1000, m_settings.m_devSampleRate) / 8192.0));
-        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f) ? rmsDb : 0.5f * m_swAgcRmsSmooth + 0.5f * rmsDb;
+        const double blockMs = 8192.0 * 1000.0 / (double) std::max(1000, m_settings.m_devSampleRate);
+        const int blocksPerStep = qMax(1, (int) std::lround(20.0 / blockMs));
+        const SwAgcProfile &prof = swAgcProfileFor(m_swAgcProfile.load());
+        const float alpha = qBound(0.001f, 1.0f - (float) std::exp(-(float) blockMs / std::max(1.0f, prof.rmsTauMs)), 1.0f);
+        m_swAgcRmsSmooth = (m_swAgcRmsSmooth < -110.0f)
+                ? rmsDb
+                : m_swAgcRmsSmooth + alpha * (rmsDb - m_swAgcRmsSmooth);
         if (++m_swAgcBlocks >= blocksPerStep) {
             m_swAgcBlocks = 0;
             swAgcStep(rmsDb, clipPct);
@@ -1405,7 +1444,7 @@ void RTLSDRThread::readFirTaps()
     m_firSumHalf.store(sum);
 }
 
-// ---- software AGC ---------------------------------------------------------------------
+// ---- SAGC (software AGC) ---------------------------------------------------------------
 // The RTL2832U's own analog AGC loop rails in SDR mode (measured), but its IF_AGC pin can be
 // driven directly: IF_AGC_MAN (page 1 0x0C bit 6) + the 14-bit manual value (page 1 0x0C[5:0]
 // = bits 13:8, page 1 0x0D = bits 7:0). With the R820T's VGA on the VAGC pin (R0C[4]=1) that
@@ -1480,32 +1519,28 @@ void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
     const float target = (float) m_swAgcTargetDb.load(); // adjustable dBFS RMS target
-    // Control model (measured from settled closed-loop steps at 88.9 MHz FM):
-    //   level change = (v change) / 277 dB, i.e. the VAGC pin plant gain is 1/277 dB per count.
-    // v is the integral of the level error (I-controller): v[n+1] = v[n] + ki * err[n].
-    // With ki = 140 counts/dB the discrete closed-loop pole is 1 - ki/277 = 0.495 per 20 ms
-    // step, so the loop settles 95% in ~4 steps (~80 ms) with a ~10 ms RMS filter lag; even if
-    // the real slope doubles to 140 counts/dB the pole is 0 and still stable. The old loop used
-    // a 16-block (82 ms) period and ki 20 (pole 0.93), which is why it took seconds to settle
-    // and why transient readings calibrated the slope wrongly as 57/140 counts/dB.
-    // A 0.15 dB deadband stops integrating measurement noise; the previous 0.5 dB deadband
-    // left a visible steady-state offset. The step is capped and overload backs off at once.
-    // Gain-domain Software AGC algorithm, always running. It maintains its own output state
-    // m_swAgcValue; only when the Software AGC switch is on is that output routed to the VGA
-    // input (swAgcApplyValue). With the switch off the output continues to run and display so
-    // it can be compared with the manual VGA input.
+    const SwAgcProfile &prof = swAgcProfileFor(m_swAgcProfile.load());
+    // Gain-domain SAGC. The loop keeps its own output state m_swAgcValue (raw 14-bit VGA
+    // word); only when the SAGC switch is on is that output routed to the VGA pin
+    // (swAgcApplyValue). With the switch off the output continues to run and display so it can
+    // be compared with the manual VGA input. The error is in dBFS; the correction is a
+    // fraction of the error (first-order step equivalent to the profile's attack/release time
+    // constant at the 20 ms control rate), mapped onto the nonlinear VAGC curve by the
+    // dB->raw inverse spline. Clipping backs off at once; the deadband ignores noise.
     const int maxRawStep = 1000;
     const int v = qBound(-8192, m_swAgcValue.load(), 8191);
     const float curGainDb = r82xxIfAgcRawToGainDb(v);
     float wantGainDb = curGainDb;
 
     if (clipPct > 0.02f) {
-        wantGainDb = curGainDb - 2.9f;
+        wantGainDb = curGainDb - prof.clipBackoffDb;
         m_swAgcRmsSmooth = rmsDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
-        if (std::fabs(err) > 0.15f) {
-            wantGainDb = curGainDb + qBound(-3.5f, 0.5f * err, 3.5f);
+        if (std::fabs(err) > prof.deadbandDb) {
+            const float tauMs = (err < 0.0f) ? prof.attackTauMs : prof.releaseTauMs;
+            const float coeff = 1.0f - std::exp(-20.0f / std::max(1.0f, tauMs));
+            wantGainDb = curGainDb + qBound(-prof.maxStepDb, coeff * err, prof.maxStepDb);
         }
     }
 
@@ -2096,6 +2131,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         m_settings.applySettings(settingsKeys, settings);
     }
     m_swAgcTargetDb.store(qBound(-60, settings.m_swAgcTargetDb, 0));
+    m_swAgcProfile.store(qBound(0, settings.m_swAgcProfile, kSwAgcProfileCount - 1));
 
     return true;
 }

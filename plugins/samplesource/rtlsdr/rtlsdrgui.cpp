@@ -1145,6 +1145,23 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings();
     });
 
+    // SAGC loop constants profile: the target slider above remains the per-signal level trim;
+    // this selector changes the averaging, attack/release and deadband constants.
+    feGrid->addWidget(new QLabel(tr("SAGC profile"), feBox), 2, 0);
+    m_comboSwAgcProfile = new QComboBox(feBox);
+    m_comboSwAgcProfile->addItem(tr("FM broadcast"));
+    m_comboSwAgcProfile->addItem(tr("NFM"));
+    m_comboSwAgcProfile->addItem(tr("AM broadcast"));
+    m_comboSwAgcProfile->addItem(tr("Ham SSB"));
+    m_comboSwAgcProfile->setCurrentIndex(qBound(0, m_settings.m_swAgcProfile, (int) RTLSDRSettings::SWAGC_PROFILE_COUNT - 1));
+    m_comboSwAgcProfile->setToolTip(tr("SAGC loop constants: averaging time, attack/release time constants and deadband. FM broadcast: 50 ms average, 45 ms attack, 80 ms release; NFM: 60/35/180 ms; AM broadcast: 1 s average, 250 ms attack, 800 ms release; Ham SSB: 100 ms average, 20 ms attack, 400 ms release."));
+    feGrid->addWidget(m_comboSwAgcProfile, 2, 1, 1, 2);
+    connect(m_comboSwAgcProfile, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        m_settings.m_swAgcProfile = idx;
+        m_settingsKeys.append("swAgcProfile");
+        sendSettings();
+    });
+
     wideAreaLayout->addWidget(feBox);
 
     // ---- Register panel: Standard shows the tuner controls that do something, All adds the
@@ -1560,6 +1577,7 @@ void RTLSDRGui::setupRegisterPanel()
         if (box) box->setEnabled(false);
         if (m_cRfFilt) m_cRfFilt->setEnabled(false);
         if (m_cSwAgc) m_cSwAgc->setEnabled(false);
+        if (m_comboSwAgcProfile) m_comboSwAgcProfile->setEnabled(false);
         if (m_rawNotice) m_rawNotice->setVisible(true);
     }
 }
@@ -1924,6 +1942,11 @@ void RTLSDRGui::updateRegisterReadback()
     }
     if (m_rbSwAgcTarget) {
         m_rbSwAgcTarget->setText(tr("%1 dBFS").arg(qBound(-60, m_settings.m_swAgcTargetDb, 0)));
+    }
+    if (m_comboSwAgcProfile) {
+        const QSignalBlocker b(m_comboSwAgcProfile);
+        m_comboSwAgcProfile->setCurrentIndex(qBound(0, m_settings.m_swAgcProfile, (int) RTLSDRSettings::SWAGC_PROFILE_COUNT - 1));
+        m_comboSwAgcProfile->setEnabled(m_rawAccess);
     }
     if (m_autoButton) {
         m_autoButton->setEnabled(m_sampleSource->isDeRunning());

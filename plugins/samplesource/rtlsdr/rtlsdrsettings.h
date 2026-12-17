@@ -65,6 +65,14 @@ struct RTLSDRSettings {
 	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
 	int m_swAgcTargetDb; //!< Software AGC RMS target dBFS (adjustable, default -10)
+	typedef enum {
+		SWAGC_PROFILE_FM_BROADCAST = 0, //!< constant-envelope FM broadcast
+		SWAGC_PROFILE_NFM = 1,          //!< narrowband FM voice
+		SWAGC_PROFILE_AM_BROADCAST = 2, //!< AM broadcast (slow average to avoid modulation pumping)
+		SWAGC_PROFILE_SSB = 3,          //!< SSB voice (fast attack, slow release)
+		SWAGC_PROFILE_COUNT = 4
+	} swAgcProfile_t;
+	int m_swAgcProfile;  //!< SAGC loop constants profile (swAgcProfile_t)
 	// AGC algorithm selector. Each algorithm we have tested stays available, so a mode that
 	// works for one signal (FM, ADS-B, weak or strong) never removes another.
 	typedef enum {

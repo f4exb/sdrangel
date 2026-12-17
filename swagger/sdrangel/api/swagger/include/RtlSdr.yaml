@@ -64,11 +64,20 @@ RtlSdrSettings:
     swAgc:
       type: integer
       description: >
-        Software AGC plugin loop: drives the RTL2832U IF_AGC manual value into the R820T VAGC
-        pin to hold RMS near -15 dBFS, backing off on clipping. While enabled it forces
-        vgaMode=1 (VGA from the pin), so the manual vgaCode is ignored.
+        SAGC (software AGC) plugin loop: drives the RTL2832U 14-bit IF_AGC_MAN value into the
+        R820T VAGC pin to hold RMS at the adjustable target (default -10 dBFS), backing off on
+        clipping. While enabled it forces vgaMode=1 (VGA from the pin), so the manual vgaCode
+        is ignored.
       minimum: 0
       maximum: 1
+    swAgcProfile:
+      type: integer
+      description: >
+        SAGC loop constants profile: 0 FM broadcast (50 ms average, 45 ms attack, 80 ms
+        release), 1 NFM (60/35/180 ms), 2 AM broadcast (1 s average, 250 ms attack, 800 ms
+        release), 3 Ham SSB (100 ms average, 20 ms attack, 400 ms release).
+      minimum: 0
+      maximum: 3
     agcMode:
       type: integer
       description: >

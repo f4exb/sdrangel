@@ -266,6 +266,7 @@ private:
     std::atomic<bool> m_swAgcActive{false};
     std::atomic<int> m_swAgcValue{0};
     std::atomic<int> m_swAgcTargetDb{-10};
+    std::atomic<int> m_swAgcProfile{0};
     std::atomic<int> m_swAgcApplied{0};
     float m_swAgcRmsSmooth{-120.0f};
     int m_swAgcBlocks{0};

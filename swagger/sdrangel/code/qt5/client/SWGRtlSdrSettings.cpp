@@ -92,6 +92,8 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_rfFiltBypass_isSet = false;
     swAgc = 0;
     m_swAgc_isSet = false;
+    swAgcProfile = 0;
+    m_swAgcProfile_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
     firProfile = 0;
@@ -182,6 +184,8 @@ SWGRtlSdrSettings::init() {
     m_rfFiltBypass_isSet = false;
     swAgc = 0;
     m_swAgc_isSet = false;
+    swAgcProfile = 0;
+    m_swAgcProfile_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
     firProfile = 0;
@@ -295,6 +299,7 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&rfFiltPwr, pJson["rfFiltPwr"], "qint32", "");
     ::SWGSDRangel::setValue(&rfFiltBypass, pJson["rfFiltBypass"], "qint32", "");
     ::SWGSDRangel::setValue(&swAgc, pJson["swAgc"], "qint32", "");
+    ::SWGSDRangel::setValue(&swAgcProfile, pJson["swAgcProfile"], "qint32", "");
     ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
     ::SWGSDRangel::setValue(&firProfile, pJson["firProfile"], "qint32", "");
     ::SWGSDRangel::setValue(&agcMode, pJson["agcMode"], "qint32", "");
@@ -420,6 +425,9 @@ SWGRtlSdrSettings::asJsonObject() {
     }
     if(m_swAgc_isSet){
         obj->insert("swAgc", QJsonValue(swAgc));
+    }
+    if(m_swAgcProfile_isSet){
+        obj->insert("swAgcProfile", QJsonValue(swAgcProfile));
     }
     if(m_showControls_isSet){
         obj->insert("showControls", QJsonValue(showControls));
@@ -773,6 +781,16 @@ SWGRtlSdrSettings::setSwAgc(qint32 swAgc) {
 }
 
 qint32
+SWGRtlSdrSettings::getSwAgcProfile() {
+    return swAgcProfile;
+}
+void
+SWGRtlSdrSettings::setSwAgcProfile(qint32 swAgcProfile) {
+    this->swAgcProfile = swAgcProfile;
+    this->m_swAgcProfile_isSet = true;
+}
+
+qint32
 SWGRtlSdrSettings::getShowControls() {
     return showControls;
 }
@@ -961,6 +979,9 @@ SWGRtlSdrSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_swAgc_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_swAgcProfile_isSet){
             isObjectUpdated = true; break;
         }
         if(m_showControls_isSet){

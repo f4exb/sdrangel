@@ -105,14 +105,16 @@ After starting the device and selecting a programme, wait briefly and call
 To set an RTL-SDR's gain, read its supported values from `get_device_report`. Step `gain` with
 `set_device_settings` in the direction `gainStatus` says, waiting a few seconds after each
 change. Writing `gain` selects manual LNA and mixer indices from the driver's interleaved gain
-table with the VGA code fixed at 8 (50%); Software AGC must be off (`swAgc` 0) for the gain
-to hold. For direct stage control use `lnaGain` (`lnaGainMode` 1 = manual, 0 = LNA AGC),
-`mixGain` (`mixGainMode` 0 = manual, 1 = mixer AGC), `vgaCode` (`vgaMode` 0 = from code,
-1 = from the VAGC pin) and `rfFiltBypass`. `agc` is the RTL2832U fixed +18 dB digital gain,
-not an AGC loop. Keep the setting with the lowest `mscBER`, which is usually near -25 dBFS
-input. Do not use the highest gain: the tuner compresses above about -15 dBFS and clips near
--8 dBFS. If no gain gives a usable `mscBER`, investigate frequency, antenna and local
-interference.
+table; SAGC must be off (`swAgc` 0) for the gain to hold. For direct stage control use `lnaGain`
+(`lnaGainMode` 1 = manual, 0 = LNA AGC), `mixGain` (`mixGainMode` 0 = manual, 1 = mixer AGC),
+`vgaCode`/`vgaMode` (legacy 4-bit code fields; the plugin always drives the VGA from the VAGC
+pin, whose 14-bit word is in `rtlAgc` as `if_agc_man_hi`/`if_agc_man_lo`) and `rfFiltBypass`.
+`agc` is RTL2832U DAGC (page 0 0x19 bit 5), not a tuner hardware AGC loop. SAGC (`swAgc` 1)
+drives the VGA pin from the software loop; its constants profile is `swAgcProfile` (0 FM
+broadcast, 1 NFM, 2 AM broadcast, 3 Ham SSB) and the target dBFS slider is in the GUI. Keep the
+setting with the lowest `mscBER`, which is usually near -25 dBFS input. Do not use the highest
+gain: the tuner compresses above about -15 dBFS and clips near -8 dBFS. If no gain gives a
+usable `mscBER`, investigate frequency, antenna and local interference.
 
 ### Checking DRM reception
 
@@ -291,17 +293,17 @@ false leaves the display as it was. A change of mode or a move within a
 band does not trigger it, as the gain suits the band and the antenna rather than the mode.
 
 RTL-SDR `gain` is in tenths of a decibel (402 is 40.2 dB) and only the values in
-`get_device_report`'s supported list take effect. It sets the LNA and mixer indices manual
-with VGA code 8; the explicit fields `lnaGain`/`lnaGainMode`, `mixGain`/`mixGainMode`,
-`vgaCode`/`vgaMode` and `swAgc` give per-stage control (`lnaGainMode` 1 = manual LNA,
-0 = LNA AGC; `mixGainMode` 0 = manual mixer, 1 = mixer AGC; `vgaMode` 0 = VGA from code,
-1 = VGA from the VAGC pin). `agc` is the RTL2832U fixed +18 dB digital gain, not the tuner
-AGC. Software AGC (`swAgc` 1) drives the IF VGA through the VAGC pin and overrides `vgaCode`
-while on. `firProfile` selects the RTL2832U 32-tap IF FIR taps (0 = stock DAB/FM default, 1 = wide
-flat for 2.4 MS/s; requires raw register access). `tune_gain` turns Software AGC, both
-hardware AGC loops and the +18 dB digital gain off for the sweep and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual,
-VGA code 8, Software AGC off and +18 dB off on a device set they create, and leave one they
-found exactly as it was set. Too little gain shows as every channel at the floor; too much as
+`get_device_report`'s supported list take effect. It sets the LNA and mixer indices manual;
+the explicit fields `lnaGain`/`lnaGainMode`, `mixGain`/`mixGainMode`, `vgaCode`/`vgaMode` and
+`swAgc` give per-stage control (`lnaGainMode` 1 = manual LNA, 0 = LNA AGC; `mixGainMode`
+0 = manual mixer, 1 = mixer AGC; the VGA is always driven from the 14-bit VAGC pin word in
+`rtlAgc`). `agc` is RTL2832U DAGC, not the tuner AGC. SAGC (`swAgc` 1) drives the IF VGA
+through the VAGC pin; `swAgcProfile` selects its loop constants (0 FM broadcast, 1 NFM,
+2 AM broadcast, 3 Ham SSB), and the target dBFS slider lives in the GUI. `firProfile` selects
+the RTL2832U 32-tap IF FIR taps (0 = stock DAB/FM default, 1 = wide flat for 2.4 MS/s; requires
+raw register access). `tune_gain` turns SAGC, both hardware AGC loops and DAGC off for the sweep
+and writes `gain`. `listen` and `scan` set 40 dB with LNA/mixer manual, SAGC off and DAGC off
+on a device set they create, and leave one they found exactly as it was set. Too little gain shows as every channel at the floor; too much as
 a collapsing SNR on a strong signal, distortion, and spurious copies of strong stations
 across the band. When a strong signal decodes badly, reduce gain by one supported step and
 read the report again, as the DAB section above describes; keep the setting that gives the

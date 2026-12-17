@@ -95,6 +95,7 @@ private:
     QLabel *m_rbSwAgc = nullptr;
     QSlider *m_sSwAgcTarget = nullptr;
     QLabel *m_rbSwAgcTarget = nullptr;
+    QComboBox *m_comboSwAgcProfile = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
     QTableWidget *m_levelTable = nullptr;
