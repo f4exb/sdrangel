@@ -203,7 +203,7 @@ private:
     void deBeginStage(int stage);
     void deApplyStageCandidate(int index);
     bool deApplyCandidate(const int *v);
-    void swAgcStart();
+    bool swAgcStart();
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
     void swAgcStep(float rmsDb, float clipPct);
@@ -213,9 +213,9 @@ private:
     void adsbAgcStart();
     void adsbAgcStop();
     void adsbAgcTick();
-    void adsbAgcWriteVga(int code);
+    bool adsbAgcWriteVga(int code);
     int  frontEndSliderPos() const;
-    void applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut);
+    bool applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut);
     QTimer m_centerTimer;
     QTimer m_adsbAgcTimer;
     QElapsedTimer m_adsbAgcClock;
@@ -268,6 +268,7 @@ private:
     std::atomic<int> m_swAgcTargetDb{-10};
     std::atomic<int> m_swAgcProfile{0};
     std::atomic<int> m_swAgcApplied{0};
+    std::atomic<bool> m_swAgcApplyPending{false};
     float m_swAgcRmsSmooth{-120.0f};
     int m_swAgcBlocks{0};
     void readChipRegisters();

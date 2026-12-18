@@ -217,7 +217,7 @@ bool RTLSDRInput::openDevice()
 
     if ((rtlsdr_set_sample_rate(m_dev, 1152000)) < 0)
     {
-        qCritical("RTLSDRInput::openDevice: could not set sample rate: 1024k S/s");
+        qCritical("RTLSDRInput::openDevice: could not set sample rate: 1152k S/s");
         closeDevice();
         return false;
     }
@@ -660,6 +660,10 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     // used to travel all the way through: the driver refused it, the DSP was told rate=-1, the
     // spectrum was built with a negative span, and the channel stayed unusable afterwards.
     const QList<QString> normalisedKeys = settings.normalise();
+    QStringList effectiveKeys(settingsKeys);
+    for (const QString &key : normalisedKeys) {
+        if (!effectiveKeys.contains(key)) effectiveKeys.append(key);
+    }
 
     // The GUI keeps its own copy of the settings. If a restored configuration carried a value the
     // device cannot use, hand it the corrected fields only: a forced copy of everything would also
@@ -670,7 +674,7 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
         m_guiMessageQueue->push(msgToGUI);
     }
 
-    qDebug() << "RTLSDRInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
+    qDebug() << "RTLSDRInput::applySettings: force: " << force << settings.getDebugString(effectiveKeys, force);
     bool forwardChange = false;
 
     if (settingsKeys.contains("dcBlock") || settingsKeys.contains("iqImbalance") || force)
@@ -710,14 +714,14 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
 
     if (m_rtlSDRThread)
     {
-        MsgConfigureRTLSDR* message = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+        MsgConfigureRTLSDR* message = MsgConfigureRTLSDR::create(settings, effectiveKeys, force);
         m_rtlSDRThread->getInputMessageQueue()->push(message);
     }
 
     if (force) {
         m_settings = settings;
     } else {
-        m_settings.applySettings(settingsKeys, settings);
+        m_settings.applySettings(effectiveKeys, settings);
     }
 
     if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force) {
@@ -808,7 +812,10 @@ QString RTLSDRInput::getTunerName() const
 
 void RTLSDRInput::set_ds_mode(int on)
 {
-	rtlsdr_set_direct_sampling(m_dev, on);
+	const int rc = rtlsdr_set_direct_sampling(m_dev, on);
+	if (rc < 0) {
+		qWarning("RTLSDRInput::set_ds_mode: rtlsdr_set_direct_sampling(%d) failed (error %d)", on, rc);
+	}
 }
 
 int RTLSDRInput::webapiSettingsGet(
@@ -855,8 +862,12 @@ int RTLSDRInput::webapiSettingsPutPatch(
         }
     }
     // The GUI message and the API response must carry the same values the backend will use, or
-    // the displayed sample rate disagrees with the one actually in effect.
-    settings.normalise();
+    // the displayed sample rate disagrees with the one actually in effect. Also pass any key
+    // that normalise() corrected to the device thread so the corrected value is applied.
+    const QList<QString> normalisedKeys = settings.normalise();
+    for (const QString &key : normalisedKeys) {
+        if (!keys.contains(key)) keys.append(key);
+    }
 
     MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, keys, force);
     m_inputMessageQueue.push(msg);
