@@ -1476,7 +1476,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_cMixMode->setToolTip(tr("Mixer AGC (register 07 bit 4)."));
     }
     if (m_sVgaCode) {
-        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-5213..4220, the R820T 0.6..2.5 V AGC input range) on RTL2832U page 1 0x0C/0x0D. Moving this slider selects VAGC pin mode (R0C[4]=1); the dB figure comes from the datasheet VAGC spline."));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D. Moving this slider selects VAGC pin mode (R0C[4]=1); the dB figure comes from the bench-calibrated R820T VGA spline."));
     }
     if (m_sLnaVthHigh) {
         m_sLnaVthHigh->setToolTip(tr("LNA AGC detector threshold, high nibble (register 0D)."));
@@ -1900,7 +1900,7 @@ void RTLSDRGui::updateRegisterReadback()
             m_sVgaCode->setValue(word);
         }
         m_rbVgaCode->setText(tr("%1 %2dB").arg(word).arg(r82xxIfAgcRawToGainDb(word), 0, 'f', 1));
-        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-5213..4220, the R820T 0.6..2.5 V AGC input range) on RTL2832U page 1 0x0C/0x0D. Moving this slider selects VAGC pin mode (R0C[4]=1); the dB figure comes from the datasheet VAGC spline."));
+        m_sVgaCode->setToolTip(tr("14-bit signed IF_AGC_MAN word (-8192..8191) on RTL2832U page 1 0x0C/0x0D. Moving this slider selects VAGC pin mode (R0C[4]=1); the dB figure comes from the bench-calibrated R820T VGA spline."));
         // DAGC does not own the VGA input: the slider stays enabled in DAGC mode too. Only
         // Software AGC, which drives the VGA pin, locks it out while active.
         m_sVgaCode->setEnabled(!m_settings.m_swAgc);

@@ -854,12 +854,13 @@ static bool rtl2832WriteField(
 /*
  * Drive the RTL2832U IF_AGC manual 14-bit value safely. The value occupies page 1 0x0C[5:0]
  * (bits 13:8) and 0x0D (bits 7:0); 0x0C bit 6 enables the manual output. All values are clamped
- * to the R820T's 0.6..2.5 V AGC input range before any byte is written.
+ * to the signed 14-bit encoding range (-8192..8191) before any byte is written; the full range
+ * is supported by the measured R820T VGA response (rtlsdrvgain.h).
  *
  * Enabling the manual output writes the value bytes while the output is disabled and sets the
  * enable bit last. While the output is already enabled, byte changes are ordered and bridged so
- * every intermediate 14-bit word is also inside the safe voltage range. A failed transfer rolls
- * back to a safe state (never to a previously out-of-range word).
+ * every intermediate 14-bit word is also inside the signed 14-bit range. A failed transfer rolls
+ * back to a valid previous state (never to a previously out-of-range word).
  */
 static bool rtl2832SetIfAgcWord(
         rtlsdr_dev_t *dev, int raw, bool enable,
@@ -2039,21 +2040,22 @@ void RTLSDRThread::centerTick()
     }
     const int driven = m_swAgcDriven.load();
     if (driven < kR82xxIfAgcRawMin) return;
-    // R820T VAGC code 7.5 (half of 0..15) is 15.6 dB, which is raw IF_AGC_MAN about -2300.
-    // The code/dB curve is not linear in the raw value; centring on the raw midpoint (0) is
-    // not the VGA code midpoint.
-    // Outer control loop: the settled inner loop moves -277 counts per dB of front-end gain,
-    // so the front-end gain needed to bring v to target is F_new = F + (v - target)/277.
-    // Apply it as a proportional deadbeat step to the nearest composite main-gain slider
-    // state; a 180-count band (~0.65 dB) avoids dithering on measurement noise.
-    const float target = -2300.0f;
+    // R820T VAGC code 7.5 (half of 0..15) is 15.6 dB, which the measured curve puts at raw
+    // IF_AGC_MAN about -1025. The code/dB curve is not linear in the raw value; centring on the
+    // raw midpoint (0) is not the VGA code midpoint.
+    // Outer control loop: near that point the settled inner loop moves about 254 counts per dB
+    // of front-end gain, so the front-end gain needed to bring v to target is
+    // F_new = F + (v - target)/254. Apply it as a proportional deadbeat step to the nearest
+    // composite main-gain slider state; a 180-count band (~0.7 dB) avoids dithering on noise.
+    const float target = (float) r82xxGainDbToIfAgcRaw(15.6f);
+    const float slopeCountsPerDb = 254.0f;
     const int band = 180;
     const float errorCounts = (float) driven - target;
     if (std::fabs(errorCounts) <= (float) band) return;
     const int pos = frontEndSliderPos();
     const float fCurrDb = (float) rtlSdrAgcLadderGainTenths(pos) / 10.0f;
     const float maxDb = (float) rtlSdrAgcLadderGainTenths(kRtlSdrAgcLadderSize - 1) / 10.0f;
-    const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / 277.0f, maxDb);
+    const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / slopeCountsPerDb, maxDb);
     int newPos = pos;
     float best = 1e9f;
     for (int i = 0; i < kRtlSdrAgcLadderSize; i++) {
@@ -2388,7 +2390,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                     // VGA pin mode is opt-in through vgaMode (or Software AGC while running).
                     // When starting Software AGC, leave the pin disconnected until swAgcStart()
                     // has loaded a safe manual word. Before enabling the pin, make sure any
-                    // existing IF_AGC manual word is inside the R820T's 0.6..2.5 V range.
+                    // existing IF_AGC manual word is inside the signed 14-bit range.
                     const bool pinOwned = !swAgcStarting && (settings.m_vgaMode || swAgcOn);
                     if (pinOwned) {
                         if (rtl2832EnsureSafeIfAgcDrive(m_dev, &ifAgcDriveChanged)) {
@@ -2466,8 +2468,9 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     }
 
     // RTL2832U AGC fields: each field is written with its other register bits preserved,
-    // clamped to the datasheet range and verified by readback. The three IF_AGC_MAN fields are
-    // handled together below because they form one 14-bit value plus its output-enable bit.
+    // clamped to its documented field range and verified by readback. The three IF_AGC_MAN
+    // fields are handled together below because they form one signed 14-bit value plus its
+    // output-enable bit.
     if (rawOk && (settingsKeys.contains("rtlAgc") || force)) {
         const QMap<QString, int> oldMap = parseFieldString(m_settings.m_rtlAgc);
         const QMap<QString, int> newMap = parseFieldString(settings.m_rtlAgc);

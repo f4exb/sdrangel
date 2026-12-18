@@ -84,10 +84,10 @@ QList<QString> RTLSDRSettings::normalise()
 	}
 
 	// RTL2832U AGC fields are packed into a single string. Clamp every field to the range in
-	// kRtl2832AgcFields. The two halves of IF_AGC_MAN_VAL form one signed 14-bit word: clamp the
-	// combined word to the R820T's 0.6..2.5 V AGC input range so neither a loaded preset nor the
-	// API can drive the VAGC pin outside the tuner's specified input range. Order matters: the
-	// value bytes are written before the manual-enable bit by the thread.
+	// kRtl2832AgcFields. The two halves of IF_AGC_MAN_VAL form one signed 14-bit word: keep the
+	// combined word inside the signed 14-bit encoding range (-8192..8191). The full range is
+	// supported by the measured R820T VGA response (rtlsdrvgain.h); there is no 0.6..2.5 V clamp.
+	// Order matters: the value bytes are written before the manual-enable bit by the thread.
 	{
 		const QMap<QString, int> parsed = parseFieldString(m_rtlAgc);
 		QMap<QString, int> fixed = parsed;
