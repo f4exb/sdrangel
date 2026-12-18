@@ -13,8 +13,8 @@
 // saturates at the bottom (about 0 dB from -8192 to -6500) and at the top (about 50 dB from
 // 7000 to 8191). Absolute dB is anchored to the R820T datasheet's 0..50 dB VGA range (the
 // measured curve also fits the digitised Figure 4-2 shape at 0.79 dB RMS with a corrected
-// voltage mapping, which puts the top plateau at 50.0 dB). Interpolation is a monotone-clamped
-// cubic Hermite spline in the raw word domain.
+// voltage mapping, which puts the top plateau at 50.0 dB). Interpolation is a PCHIP
+// (Fritsch-Carlson) monotone cubic Hermite spline in the raw word domain.
 #ifndef INCLUDE_RTLSDRVGACURVE_H
 #define INCLUDE_RTLSDRVGACURVE_H
 

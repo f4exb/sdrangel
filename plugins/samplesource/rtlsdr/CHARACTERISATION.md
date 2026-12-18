@@ -232,8 +232,9 @@ Key concrete points on this unit:
 - The old voltage-mapped datasheet spline overestimated mid/high displayed gain by several dB and
   predicted a `44.2 dB` span from 4220 to -5213 while the observed channel-power span over the
   full word range is about `50 dB`.
-- Implemented spline in `rtlsdrvgain.h`: 33 knots, monotone-clamped cubic Hermite in raw-word
-  domain, full range `-8192..8191`; min plateau `0.0 dB`, max plateau `50.0 dB`.
+- Implemented spline: 33 reference knots, PCHIP (Fritsch-Carlson) monotone cubic Hermite in the
+  raw-word domain (runtime in `rtlsdrcalibration.cpp`), full range `-8192..8191`; min plateau
+  `0.0 dB`, max plateau `50.0 dB`.
 
 ### 4.3 What is and is not known about the VGA response
 
@@ -620,9 +621,14 @@ What the routine does `[code]`:
   accepted only if `clip == 0` and peak `<= -1 dBFS`. The measurement is the device 500 ms
   `windowRms`.
 - Segments are stitched at overlap words, selecting the highest-SNR overlap points and using the
-  median dB offset. The stitched curve must cover the bottom plateau (words `<= -6000`) and top
-  plateau (words `>= 7000`); it is anchored bottom = `0 dB` with top = the measured span, gains
-  are made monotone, and the result must have an 10–90 dB span and at least 8 points.
+  median dB offset. The RF-gain step between segments must give the same offset (spread
+  `<= 2 dB`) at **every** overlap word; a drifting offset means the station faded during the
+  sweep or the low-gain overlap was noise-floor dominated, and the run is rejected. The stitched
+  curve must cover the bottom plateau (words `<= -6000`) and top plateau (words `>= 7000`); it is
+  anchored bottom = `0 dB` with top = the measured span, gains are made monotone, and the result
+  must have a 35–65 dB span and at least 8 points. Runtime interpolation and the SAGC inverse use
+  PCHIP monotone cubic Hermite, so a non-decreasing table cannot overshoot or produce multiple
+  inverse branches.
 - Saves (schema 2, same file):
   - `<SDRangel AppConfigLocation>/rtlsdr_vga_calibration.json` - `points` array of
     `{"word": int, "gainDb": dB}` for VGA, plus `lnaGainDb` (16 values, relative to LNA index 0
@@ -637,17 +643,24 @@ What the routine does `[code]`:
 - If the VGA phase succeeds, the routine immediately runs two further sweeps without restoring
   the hardware in between:
   - **LNA calibration**: fixed `MIX=0`; `LNA=0..15`. For each index the VGA pin word is adjusted
-    adaptively (using the just-calibrated VGA curve) to keep the instantaneous level near
-    `-25 dBFS` between `-35` and `-12 dBFS`, with peak `<= -1.5 dB` and no clip. After a final
+    adaptively (using the just-calibrated VGA curve) to target `-25 dBFS` within `±5 dB`, with
+    peak `<= -1.5 dB` and no clip, and only inside the VGA linear word range `-5000..5500` (off
+    both flat plateaus). If levelling does not converge, or the signal is too weak/strong to
+    settle in that word range, the run fails with the stage/index/word reason. After a final
     1050 ms window measurement, `q = windowRms - VGA_gain(word)` is recorded. The LNA table is
     `q[i] - q[0]` (index 0 = 0 dB reference); all 16 points must be valid (`clip==0`,
-    peak `<= -1 dB`, level `> -45 dBFS`).
+    peak `<= -1 dB`, level `> -45 dBFS`, word inside `-5000..5500`).
   - **MIX calibration**: fixed `LNA=8`; `MIX=0..15`, same adaptive VGA levelling, final window
     measurement and `q` calculation. The MIX table is `q[i] - q[0]` (index 0 = 0 dB reference).
     `MIX=15` is measured as well, so the slight drop at index 15 on R820T is preserved rather
     than forced monotone.
+  - Before saving, stage tables are checked for plausibility: LNA span 20–60 dB, MIX span
+    8–30 dB, no entry below -1 dB and no drop greater than 1 dB between adjacent indices. The
+    same checks are applied when loading a saved file, so an implausible saved table is ignored
+    in favour of the built-in nominal table.
   - The stage sweep uses `level - VGA_gain` so it does not require the VGA loop to hold an exact
-    target; it only needs every stage point to stay out of clipping and above the floor.
+    target; it only needs every stage point to stay in the linear VGA region, out of clipping
+    and above the floor.
 - Restores the saved R820T registers, IF_AGC state, DAGC state, and restarts SAGC if it was
   active before calibration.
 - Applies the new VGA and LNA/MIX tables **immediately** to the VGA readout, SAGC inverse, gain
@@ -672,6 +685,25 @@ Copies are archived in `doc/data/builtin_calibration_example_94.7.json`,
 showed the calibrated values (for example LNA 15 = `33.8 dB`; MIX 14 = `17.3 dB`, total `59.5 dB`
 with VGA at word -2940), and the FM configuration was restored to 90.7 MHz with SAGC target -12
 (measured window RMS -11.9 dBFS, pilot locked, clip 0).
+
+### 10.1.2 Failure case observed at 96.5 MHz (2026-12-18)
+
+A calibration run at 96.5 MHz on a weaker/fading signal exposed two failure modes that the
+routine now rejects:
+
+- **Segment overlap drift**: high/mid overlap differences drifted from about `16.0` to `26.5 dB`
+  across the overlap words (spread `10.5 dB`), and mid/low overlap spread was `3.5 dB`, versus
+  `0.5 dB` on the valid 94.7 run. The stitched curve came out at a compressed `43.29 dB` span
+  with a flat spot around words 2500–3000 (`31.40 -> 31.66 dB`). Because the curve was nearly
+  flat there, the SAGC inverse jumped between branches when the loop operated in that region,
+  producing the observed rapid word oscillation (about 2400–3200 counts) at certain main-gain
+  ladder positions on 93.3 MHz.
+- **Stage sweep on the VGA top plateau**: the 96.5 LNA sweep sat at word `8191` for all 16 LNA
+  indices (levels `-32` to `-16 dBFS`). LNA gain measured only `16.2 dB` instead of the usual
+  `~34 dB`, because the VGA was outside its linear region. The bad file was backed up and the
+  valid 94.7 calibration was restored; the new linear-range and plausibility checks now prevent
+  such a run from saving, and PCHIP interpolation removes inverse overshoot even if a table
+  contains flat intervals.
 
 ### 10.2 What the built-in routine still does not do
 

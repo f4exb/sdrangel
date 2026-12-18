@@ -1659,9 +1659,16 @@ void RTLSDRThread::deStop(bool restore)
 //   2: LNA4/MIX0     500..8191    (top words; stop at first clipped word)
 // Every point gets a 250 ms settle plus an 800 ms dwell (> one complete 500 ms window) and is
 // accepted only with clip == 0 and peak <= -1 dBFS. Segments are stitched by the median offset
-// at the highest-SNR overlap words. The result is anchored at the bottom plateau = 0 dB; the top
-// plateau becomes the measured span (about 50 dB on the reference unit). Failing to cover either
-// plateau, or an implausible span, fails the run without replacing the active curve.
+// at the highest-SNR overlap words, and the RF-gain step must produce the same offset (within
+// 2 dB) at every overlap word; otherwise the signal faded during the sweep or the low-gain
+// overlap is noise-floor dominated and the run is rejected. The result is anchored at the
+// bottom plateau = 0 dB; the top plateau becomes the measured span (about 50 dB on the
+// reference unit). Failing to cover either plateau, an inconsistent overlap, or an implausible
+// span fails the run without replacing the active curve.
+static const int kCalStageVgaWordMin = -5000; // stage sweeps must stay off the VGA plateaus
+static const int kCalStageVgaWordMax = 5500;
+static const float kCalStageTargetDb = -25.0f;
+static const float kCalStageToleranceDb = 5.0f;
 static const int kCalHiWords[] = {
     -8192, -7500, -7000, -6500, -6000, -5500, -5000, -4500, -4000, -3500, -3000, -2500,
     -2000, -1500, -1000, -500, 0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4220,
@@ -1930,15 +1937,16 @@ void RTLSDRThread::calFinalize()
     }
 
     auto overlapOffset = [&](const QMap<int, float> &highGain, const QMap<int, float> &lowGain,
-                             bool *ok) -> float {
+                             bool *ok, float *spreadDb, QString *why) -> float {
         QVector<QPair<float, float>> pts; // (lowGain level, high-low difference)
         for (auto it = lowGain.constBegin(); it != lowGain.constEnd(); ++it) {
             if (highGain.contains(it.key())) {
                 pts.append(qMakePair(it.value(), highGain.value(it.key()) - it.value()));
             }
         }
-        if (pts.isEmpty()) {
+        if (pts.size() < 2) {
             *ok = false;
+            *why = QStringLiteral("fewer than 2 common words");
             return 0.0f;
         }
         std::sort(pts.begin(), pts.end(), [](const QPair<float, float> &a, const QPair<float, float> &b) {
@@ -1948,8 +1956,26 @@ void RTLSDRThread::calFinalize()
         QVector<float> diffs;
         for (int i = 0; i < n; i++) diffs.append(pts[i].second);
         std::sort(diffs.begin(), diffs.end());
+        const float median = (n % 2) ? diffs[n / 2] : 0.5f * (diffs[n / 2 - 1] + diffs[n / 2]);
+        float lo = pts[0].second;
+        float hi = pts[0].second;
+        for (int i = 1; i < pts.size(); i++) {
+            lo = qMin(lo, pts[i].second);
+            hi = qMax(hi, pts[i].second);
+        }
+        *spreadDb = hi - lo;
+        // The RF-gain step between two segments must shift every overlap word by the same amount.
+        // If the difference drifts with word, the signal faded during the sweep or the lower
+        // words are dominated by the noise floor; stitching would bake that error into the curve.
+        if (*spreadDb > 2.0f) {
+            *ok = false;
+            *why = QStringLiteral("segment differences vary by %1 dB across overlap (-%2/-%3)")
+                .arg((double) *spreadDb, 0, 'f', 2)
+                .arg(lo, 0, 'f', 1).arg(hi, 0, 'f', 1);
+            return median;
+        }
         *ok = true;
-        return (n % 2) ? diffs[n / 2] : 0.5f * (diffs[n / 2 - 1] + diffs[n / 2]);
+        return median;
     };
 
     auto fail = [&](const QString &why) {
@@ -1965,15 +1991,23 @@ void RTLSDRThread::calFinalize()
         return;
     }
     bool okHm = false;
-    const float offHm = overlapOffset(segMaps[0], segMaps[1], &okHm);
+    float spreadHm = 0.0f;
+    QString whyHm;
+    const float offHm = overlapOffset(segMaps[0], segMaps[1], &okHm, &spreadHm, &whyHm);
     if (!okHm) {
-        fail(QStringLiteral("no overlap between high and mid RF segments"));
+        fail(QStringLiteral("high/mid overlap inconsistent: %1 (station faded or was noise-floor dominated; retry on a stronger steady signal)").arg(whyHm));
         return;
     }
     bool okMl = false;
     float offMl = 0.0f;
+    float spreadMl = 0.0f;
+    QString whyMl;
     if (!segMaps[2].isEmpty()) {
-        offMl = overlapOffset(segMaps[1], segMaps[2], &okMl);
+        offMl = overlapOffset(segMaps[1], segMaps[2], &okMl, &spreadMl, &whyMl);
+        if (!okMl) {
+            fail(QStringLiteral("mid/low overlap inconsistent: %1 (station faded or was noise-floor dominated; retry on a stronger steady signal)").arg(whyMl));
+            return;
+        }
     }
 
     QMap<int, float> vals;
@@ -2012,8 +2046,8 @@ void RTLSDRThread::calFinalize()
     const float top = mean(topVals);
     const float bottom = mean(bottomVals);
     const float span = top - bottom;
-    if (span < 10.0f || span > 90.0f) {
-        fail(QStringLiteral("implausible measured VGA span %1 dB").arg((double) span, 0, 'f', 2));
+    if (span < 35.0f || span > 65.0f) {
+        fail(QStringLiteral("implausible measured VGA span %1 dB (expected 35..65 dB)").arg((double) span, 0, 'f', 2));
         return;
     }
 
@@ -2051,7 +2085,9 @@ void RTLSDRThread::calFinalize()
     rawRoot.insert(QStringLiteral("schema"), 1);
     rawRoot.insert(QStringLiteral("meta"), meta);
     rawRoot.insert(QStringLiteral("offsetHighMidDb"), (double) offHm);
+    rawRoot.insert(QStringLiteral("offsetHighMidSpreadDb"), (double) spreadHm);
     rawRoot.insert(QStringLiteral("offsetMidLowDb"), (double) offMl);
+    rawRoot.insert(QStringLiteral("offsetMidLowSpreadDb"), (double) spreadMl);
     QJsonArray rawPoints;
     for (const CalRow &r : m_calRows) {
         QJsonObject o;
@@ -2155,32 +2191,39 @@ void RTLSDRThread::calStageTick()
         const float rms = m_rmsDbfs.load();
         const float peak = m_peakDbfs.load();
         const float clip = m_clipPercent.load();
-        const float targetDb = -25.0f;
         const bool hot = (clip > 0.0f) || (peak > -1.5f);
-        const bool high = rms > -12.0f;
-        const bool low = rms < -35.0f;
-        if (!hot && !high && !low) {
+        const bool high = rms > kCalStageTargetDb + kCalStageToleranceDb;
+        const bool low = rms < kCalStageTargetDb - kCalStageToleranceDb;
+        const bool inLinearRange = m_calStageWord >= kCalStageVgaWordMin
+                                && m_calStageWord <= kCalStageVgaWordMax;
+        if (!hot && !high && !low && inLinearRange) {
             m_calStageState = 2;
             m_calClock.restart();
             return;
         }
         if (m_calStageAdjust >= 4) {
-            m_calStageState = 2;
-            m_calClock.restart();
+            setCalMessage(QStringLiteral("calibration failed at %1 index %2: stage levelling did not converge (level %3 dBFS, word %4)")
+                          .arg(m_calPhase == 1 ? QStringLiteral("LNA") : QStringLiteral("MIX"))
+                          .arg(m_calStageIndex).arg((double) rms, 0, 'f', 1).arg(m_calStageWord));
+            calStop(true);
             return;
         }
         const float curGain = r82xxIfAgcRawToGainDb(m_calStageWord);
-        float delta = targetDb - rms;
+        float delta = kCalStageTargetDb - rms;
         if (hot) delta = qMin(delta, -2.0f);
         if (!std::isfinite(delta)) delta = hot ? -4.0f : 0.0f;
         delta = qBound(-20.0f, delta, 20.0f);
-        const float minGain = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMin);
-        const float maxGain = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMax);
+        // Only level inside the calibrated linear part of the VGA curve; words on the flat
+        // top/bottom plateaus produce compressed stage gains and must be rejected.
+        const float minGain = r82xxIfAgcRawToGainDb(kCalStageVgaWordMin);
+        const float maxGain = r82xxIfAgcRawToGainDb(kCalStageVgaWordMax);
         const float wantGain = qBound(minGain, curGain + delta, maxGain);
         const int newWord = r82xxGainDbToIfAgcRaw(wantGain);
         if (newWord == m_calStageWord) {
-            m_calStageState = 2;
-            m_calClock.restart();
+            setCalMessage(QStringLiteral("calibration failed at %1 index %2: cannot level inside VGA linear range (level %3 dBFS, word %4; signal too weak or too strong)")
+                          .arg(m_calPhase == 1 ? QStringLiteral("LNA") : QStringLiteral("MIX"))
+                          .arg(m_calStageIndex).arg((double) rms, 0, 'f', 1).arg(m_calStageWord));
+            calStop(true);
             return;
         }
         m_calStageWord = newWord;
@@ -2208,7 +2251,9 @@ void RTLSDRThread::calStageTick()
         const float peak = m_windowPeakDbfs.load();
         const float clip = m_windowClipPercent.load();
         const bool valid = m_calApplyOk && std::isfinite(level)
-                        && level > -45.0f && clip <= 0.0f && peak <= -1.0f;
+                        && level > -45.0f && clip <= 0.0f && peak <= -1.0f
+                        && m_calStageWord >= kCalStageVgaWordMin
+                        && m_calStageWord <= kCalStageVgaWordMax;
         const float vgaGain = r82xxIfAgcRawToGainDb(m_calStageWord);
         const int idx = m_calStageIndex;
         m_calStageUsedWord[idx] = m_calStageWord;
@@ -2322,8 +2367,8 @@ void RTLSDRThread::calFinishStages()
     meta.insert(QStringLiteral("frequencyHz"), (double) m_settings.m_centerFrequency);
     meta.insert(QStringLiteral("deviceSampleRate"), m_settings.m_devSampleRate);
     meta.insert(QStringLiteral("createdUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-    meta.insert(QStringLiteral("lnaSweep"), QStringLiteral("MIX=0, LNA 0..15; VGA pin word auto-levelled near -25 dBFS"));
-    meta.insert(QStringLiteral("mixSweep"), QStringLiteral("LNA=8, MIX 0..15; VGA pin word auto-levelled near -25 dBFS"));
+    meta.insert(QStringLiteral("lnaSweep"), QStringLiteral("MIX=0, LNA 0..15; VGA pin word auto-levelled near -25 dBFS inside word -5000..5500"));
+    meta.insert(QStringLiteral("mixSweep"), QStringLiteral("LNA=8, MIX 0..15; VGA pin word auto-levelled near -25 dBFS inside word -5000..5500"));
     meta.insert(QStringLiteral("method"), QStringLiteral("relative stage gain from level - VGA gain using the calibrated VGA curve; index 0 reference = 0 dB"));
     QString savedPath, error;
     if (!rtlsdrCalibrationSaveStages(lnaDb, mixDb, meta, &savedPath, &error)) {

@@ -77,6 +77,42 @@ QJsonArray floatArray(const QVector<float> &v)
     return a;
 }
 
+// A measured LNA or MIX table has a known physical scale (the R820T LNA spans roughly 30-35 dB
+// and the mixer roughly 15-18 dB). A compressed table means the sweep was not measured in the
+// linear VGA range and must not replace the active calibration.
+QString stageTableError(const QVector<float> &vals, float minSpanDb, float maxSpanDb, const char *name)
+{
+    if (vals.size() != 16) {
+        return QStringLiteral("%1 stage table must have 16 entries").arg(QString::fromLatin1(name));
+    }
+    float lo = vals[0];
+    float hi = vals[0];
+    for (int i = 0; i < vals.size(); i++) {
+        if (!std::isfinite(vals[i])) {
+            return QStringLiteral("non-finite %1 calibration value").arg(QString::fromLatin1(name));
+        }
+        lo = qMin(lo, vals[i]);
+        hi = qMax(hi, vals[i]);
+        if (vals[i] < -1.0f) {
+            return QStringLiteral("%1 table has an impossible negative gain (%2 dB)")
+                .arg(QString::fromLatin1(name)).arg((double) vals[i], 0, 'f', 2);
+        }
+        if (i > 0 && vals[i] < vals[i - 1] - 1.0f) {
+            return QStringLiteral("%1 table drops by more than 1 dB at index %2")
+                .arg(QString::fromLatin1(name)).arg(i);
+        }
+    }
+    const float span = hi - lo;
+    if (span < minSpanDb || span > maxSpanDb) {
+        return QStringLiteral("implausible %1 span %2 dB (expected %3..%4 dB)")
+            .arg(QString::fromLatin1(name))
+            .arg((double) span, 0, 'f', 2)
+            .arg((double) minSpanDb, 0, 'f', 0)
+            .arg((double) maxSpanDb, 0, 'f', 0);
+    }
+    return QString();
+}
+
 bool loadCurveUnlocked(QString *error)
 {
     resetCurveUnlocked();
@@ -121,6 +157,12 @@ bool loadCurveUnlocked(QString *error)
             for (int i = 1; i < gains.size(); i++) {
                 if (gains[i] < gains[i - 1]) gains[i] = gains[i - 1];
             }
+            const float span = gains.last() - gains.first();
+            if (span < 35.0f || span > 65.0f) {
+                ok = false; // implausible VGA span (a real unit measures 45..55 dB)
+            }
+        }
+        if (ok) {
             g_calCurve.words = words;
             g_calCurve.gains = gains;
             g_calCurve.custom = true;
@@ -142,6 +184,14 @@ bool loadCurveUnlocked(QString *error)
         // Preserve the relative stage table anchored at index 0 = 0 dB.
         const float base = vals[0];
         for (int i = 0; i < vals.size(); i++) vals[i] -= base;
+        const QString err = (key == QStringLiteral("lnaGainDb"))
+            ? stageTableError(vals, 20.0f, 60.0f, "LNA")
+            : stageTableError(vals, 8.0f, 30.0f, "MIX");
+        if (!err.isEmpty()) {
+            qWarning("rtlsdrCalibrationLoad: ignoring %s from %s: %s",
+                     key.toUtf8().constData(), path.toUtf8().constData(), err.toUtf8().constData());
+            return;
+        }
         dst = vals;
         custom = true;
     };
@@ -197,6 +247,10 @@ void ensureLoadedUnlocked()
     loadCurveUnlocked(nullptr);
 }
 
+// PCHIP (Fritsch-Carlson) monotone cubic Hermite interpolation. Unlike a plain cubic
+// Hermite spline with central-difference tangents, this is guaranteed non-decreasing for
+// non-decreasing data and preserves flat plateaus, so the inverse used by SAGC cannot jump
+// between overshoot branches.
 float wordToGainUnlocked(float word)
 {
     const QVector<int> &w = g_calCurve.words;
@@ -213,19 +267,48 @@ float wordToGainUnlocked(float word)
     const float t = (word - x0) / h;
     const float y0 = g[i];
     const float y1 = g[i + 1];
-    const float mPrev = (i > 0)
-        ? (y1 - g[i - 1]) / (x1 - (float) w[i - 1])
-        : (y1 - y0) / h;
-    const float mNext = (i < n - 2)
-        ? (g[i + 2] - y0) / ((float) w[i + 2] - x0)
-        : (y1 - y0) / h;
+
+    auto slopeAt = [&](int idx) -> float {
+        if (n == 2) return (g[1] - g[0]) / (float) (w[1] - w[0]);
+        if (idx <= 0) {
+            const float h0 = (float) (w[1] - w[0]);
+            const float h1 = (float) (w[2] - w[1]);
+            const float d0 = (g[1] - g[0]) / h0;
+            const float d1 = (g[2] - g[1]) / h1;
+            float m = ((2.0f * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+            if (m * d0 <= 0.0f) m = 0.0f;
+            else if (d0 * d1 <= 0.0f && std::fabs(m) > 3.0f * std::fabs(d0)) m = 3.0f * d0;
+            return m;
+        }
+        if (idx >= n - 1) {
+            const float h0 = (float) (w[n - 1] - w[n - 2]);
+            const float h1 = (float) (w[n - 2] - w[n - 3]);
+            const float d0 = (g[n - 1] - g[n - 2]) / h0;
+            const float d1 = (g[n - 2] - g[n - 3]) / h1;
+            float m = ((2.0f * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+            if (m * d0 <= 0.0f) m = 0.0f;
+            else if (d0 * d1 <= 0.0f && std::fabs(m) > 3.0f * std::fabs(d0)) m = 3.0f * d0;
+            return m;
+        }
+        const float hPrev = (float) (w[idx] - w[idx - 1]);
+        const float hNext = (float) (w[idx + 1] - w[idx]);
+        const float dPrev = (g[idx] - g[idx - 1]) / hPrev;
+        const float dNext = (g[idx + 1] - g[idx]) / hNext;
+        if (dPrev * dNext <= 0.0f) return 0.0f;
+        const float w1 = 2.0f * hNext + hPrev;
+        const float w2 = hNext + 2.0f * hPrev;
+        return (w1 + w2) / (w1 / dPrev + w2 / dNext);
+    };
+
+    const float m0 = slopeAt(i);
+    const float m1 = slopeAt(i + 1);
     const float t2 = t * t;
     const float t3 = t2 * t;
     const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
     const float h10 = t3 - 2.0f * t2 + t;
     const float h01 = -2.0f * t3 + 3.0f * t2;
     const float h11 = t3 - t2;
-    float gain = h00 * y0 + h10 * (mPrev * h) + h01 * y1 + h11 * (mNext * h);
+    float gain = h00 * y0 + h10 * (m0 * h) + h01 * y1 + h11 * (m1 * h);
     return clampf(gain, y0, y1);
 }
 
@@ -312,6 +395,14 @@ bool rtlsdrCalibrationSave(const QVector<int> &words,
         if (error) *error = QStringLiteral("calibration gains must be finite");
         return false;
     }
+    const float gainSpan = gainsDb.last() - gainsDb.first();
+    if (gainSpan < 35.0f || gainSpan > 65.0f) {
+        if (error) {
+            *error = QStringLiteral("implausible measured VGA span %1 dB (expected 35..65 dB)")
+                .arg((double) gainSpan, 0, 'f', 2);
+        }
+        return false;
+    }
     QMutexLocker locker(&g_calMutex);
     ensureLoadedUnlocked();
     const CalCurve old = g_calCurve;
@@ -336,32 +427,32 @@ bool rtlsdrCalibrationSaveStages(const QVector<float> &lnaDb,
         if (error) *error = QStringLiteral("stage calibration requires 16 LNA and 16 MIX entries");
         return false;
     }
-    for (float x : lnaDb) {
-        if (!std::isfinite(x)) {
-            if (error) *error = QStringLiteral("non-finite LNA calibration value");
-            return false;
-        }
+    // Normalise the reference index 0 to 0 dB before checking the relative tables.
+    QVector<float> lnaRel = lnaDb;
+    QVector<float> mixRel = mixDb;
+    const float lna0 = lnaRel[0];
+    const float mix0 = mixRel[0];
+    for (int i = 0; i < 16; i++) {
+        lnaRel[i] -= lna0;
+        mixRel[i] -= mix0;
     }
-    for (float x : mixDb) {
-        if (!std::isfinite(x)) {
-            if (error) *error = QStringLiteral("non-finite MIX calibration value");
-            return false;
-        }
+    const QString lnaErr = stageTableError(lnaRel, 20.0f, 60.0f, "LNA");
+    if (!lnaErr.isEmpty()) {
+        if (error) *error = lnaErr;
+        return false;
+    }
+    const QString mixErr = stageTableError(mixRel, 8.0f, 30.0f, "MIX");
+    if (!mixErr.isEmpty()) {
+        if (error) *error = mixErr;
+        return false;
     }
     QMutexLocker locker(&g_calMutex);
     ensureLoadedUnlocked();
     const CalCurve old = g_calCurve;
-    g_calCurve.lnaGains = lnaDb;
-    g_calCurve.mixGains = mixDb;
+    g_calCurve.lnaGains = lnaRel;
+    g_calCurve.mixGains = mixRel;
     g_calCurve.lnaCustom = true;
     g_calCurve.mixCustom = true;
-    // Normalise the reference index 0 to 0 dB.
-    const float lna0 = g_calCurve.lnaGains[0];
-    const float mix0 = g_calCurve.mixGains[0];
-    for (int i = 0; i < 16; i++) {
-        g_calCurve.lnaGains[i] -= lna0;
-        g_calCurve.mixGains[i] -= mix0;
-    }
     g_calCurve.stageMeta = meta;
     if (!writeCurveFileUnlocked(savedPath, error)) {
         g_calCurve = old;
