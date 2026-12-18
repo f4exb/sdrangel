@@ -89,8 +89,8 @@ RtlSdrSettings:
     agcMode:
       type: integer
       description: >
-        AGC algorithm selector: 0 Off (manual), 1 Software AGC (-15 dBFS RMS on the VAGC pin),
-        2 Software AGC 50% VGA (front-end auto-centred so VGA code settles near 7.5/8),
+        AGC algorithm selector: 0 Off (manual), 1 Software AGC (drives the VAGC pin using
+        swAgcTarget), 2 Software AGC 50% VGA (front-end auto-centred so VGA code settles near 7.5/8),
         3 Auto sweep (peak/headroom), 4 ADS-B slow VGA (window-level slow loop).
         Keeps every tested algorithm available side by side.
       minimum: 0
@@ -120,6 +120,16 @@ RtlSdrSettings:
         to ~1.05 MHz, deeper rejection beyond 2.2 MHz). Requires raw register access.
       minimum: 0
       maximum: 1
+    rtlAgc:
+      type: string
+      description: >
+        Packed RTL2832U AGC/register field string: semicolon-separated key=value pairs
+        such as `en_dagc=0;if_agc_man=1;if_agc_man_hi=4;if_agc_man_lo=229`.
+        `if_agc_man` (page 1 0x0C bit 6) selects the manual IF_AGC output and
+        `if_agc_man_hi`/`if_agc_man_lo` are bits 13:8 / 7:0 of the signed 14-bit
+        IF_AGC_MAN_VAL word driving the R820T VAGC pin. Further adjustable RTL2832U
+        AGC fields are defined in plugins/samplesource/rtlsdr/rtlsdrfields.h; unknown
+        keys are ignored and every field is clamped to its documented range.
     noModMode:
       type: integer
       description: "No mod mode setting for Rtl sdr."
@@ -277,3 +287,30 @@ RtlSdrReport:
     reg0E:
       type: integer
       description: "Live R82xx register 0x0E (mixer AGC detector thresholds)."
+    agcIfVal:
+      type: integer
+      description: "Signed 14-bit IF AGC value: the manual IF_AGC_MAN word while SAGC is active, otherwise the AAGC status value."
+    agcRfVal:
+      type: integer
+      description: "Signed 14-bit RF AGC status value."
+    aagcLock:
+      type: integer
+      description: "RTL2832U analog AGC lock status (0 or 1)."
+    dagcVal:
+      type: integer
+      description: "RTL2832U digital AGC status register (page 3 0x05)."
+    p0_08:
+      type: integer
+      description: "RTL2832U page 0 register 0x08 (ADC enables)."
+    p0_19:
+      type: integer
+      description: "RTL2832U page 0 register 0x19 (stream/DAGC control)."
+    p1_b1:
+      type: integer
+      description: "RTL2832U page 1 register 0xB1 (zero-IF enable)."
+    p1_0c:
+      type: integer
+      description: "RTL2832U page 1 register 0x0C (IF AGC manual enable and value bits 13:8)."
+    p1_0e:
+      type: integer
+      description: "RTL2832U page 1 register 0x0E (RF AGC manual enable and value bits 13:8)."
