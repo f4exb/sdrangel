@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include "rtlsdrcalibration.h"
 
 // R820T/R828D stage gain tables (dB, cumulative from index 0), from the tuner's measured
 // step tables used by librtlsdr. Index 15 of the mixer is 0.8 dB below index 14 on the
@@ -65,7 +66,7 @@ static inline int rtlSdrGainTenths(int lna, int mix)
 {
     lna = lna < 0 ? 0 : (lna > 15 ? 15 : lna);
     mix = mix < 0 ? 0 : (mix > 15 ? 15 : mix);
-    return (int) std::lround((kRtlSdrLnaGainDb[lna] + kRtlSdrMixGainDb[mix]) * 10.0f);
+    return (int) std::lround((rtlsdrLnaGainDb(lna) + rtlsdrMixGainDb(mix)) * 10.0f);
 }
 
 static inline int rtlSdrAgcLadderGainTenths(int pos)

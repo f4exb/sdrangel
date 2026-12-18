@@ -1342,6 +1342,14 @@ void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeR
 void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }
 void RTLSDRInput::requestDeStart() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStart(); }
 bool RTLSDRInput::isDeRunning() const { return m_rtlSDRThread ? m_rtlSDRThread->deRunning() : false; }
+void RTLSDRInput::requestCalStart() { if (m_rtlSDRThread) m_rtlSDRThread->requestCalStart(); }
+void RTLSDRInput::requestCalStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestCalStop(); }
+bool RTLSDRInput::isCalRunning() const { return m_rtlSDRThread ? m_rtlSDRThread->calRunning() : false; }
+bool RTLSDRInput::calRan() const { return m_rtlSDRThread ? m_rtlSDRThread->calRan() : false; }
+bool RTLSDRInput::calOk() const { return m_rtlSDRThread ? m_rtlSDRThread->calOk() : false; }
+int RTLSDRInput::getCalProgress() const { return m_rtlSDRThread ? m_rtlSDRThread->calProgress() : 0; }
+int RTLSDRInput::getCalTotal() const { return m_rtlSDRThread ? m_rtlSDRThread->calTotal() : 1; }
+QString RTLSDRInput::getCalMessage() const { return m_rtlSDRThread ? m_rtlSDRThread->calMessage() : QString(); }
 float RTLSDRInput::getSnrDb() const { return m_rtlSDRThread ? m_rtlSDRThread->snrDb() : -1.0f; }
 int RTLSDRInput::getReg01() const { return m_rtlSDRThread ? m_rtlSDRThread->reg01() : -1; }
 int RTLSDRInput::getReg02() const { return m_rtlSDRThread ? m_rtlSDRThread->reg02() : -1; }

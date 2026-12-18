@@ -48,59 +48,9 @@ static inline int r82xxClampIfAgcRaw(int raw)
          : (raw > kR82xxIfAgcRawMax ? kR82xxIfAgcRawMax : raw);
 }
 
-// Raw IF_AGC_MAN word (may be fractional for inverse search) -> IF VGA gain (dB).
-static inline float r82xxWordToGainDb(float word)
-{
-    if (word <= (float) kR82xxVgaWord[0]) return kR82xxVgaGainDb[0];
-    if (word >= (float) kR82xxVgaWord[kR82xxVgaPoints - 1]) return kR82xxVgaGainDb[kR82xxVgaPoints - 1];
-
-    int i = 0;
-    while (i < kR82xxVgaPoints - 2 && word > (float) kR82xxVgaWord[i + 1]) i++;
-    const float x0 = (float) kR82xxVgaWord[i];
-    const float x1 = (float) kR82xxVgaWord[i + 1];
-    const float h = x1 - x0;
-    const float t = (word - x0) / h;
-    const float y0 = kR82xxVgaGainDb[i];
-    const float y1 = kR82xxVgaGainDb[i + 1];
-    const float mPrev = (i > 0)
-        ? (y1 - kR82xxVgaGainDb[i - 1]) / (x1 - (float) kR82xxVgaWord[i - 1])
-        : (y1 - y0) / h;
-    const float mNext = (i < kR82xxVgaPoints - 2)
-        ? (kR82xxVgaGainDb[i + 2] - y0) / ((float) kR82xxVgaWord[i + 2] - x0)
-        : (y1 - y0) / h;
-    const float t2 = t * t;
-    const float t3 = t2 * t;
-    const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
-    const float h10 = t3 - 2.0f * t2 + t;
-    const float h01 = -2.0f * t3 + 3.0f * t2;
-    const float h11 = t3 - t2;
-    float g = h00 * y0 + h10 * (mPrev * h) + h01 * y1 + h11 * (mNext * h);
-    return r82xxClamp(g, y0, y1);
-}
-
-static inline float r82xxIfAgcRawToGainDb(int raw)
-{
-    raw = r82xxClampIfAgcRaw(raw);
-    return r82xxWordToGainDb((float) raw);
-}
-
-// Inverse: desired IF VGA gain (dB) -> signed 14-bit IF_AGC_MAN_VAL code.
-static inline int r82xxGainDbToIfAgcRaw(float gainDb)
-{
-    const float minGainDb = kR82xxVgaGainDb[0];
-    const float maxGainDb = kR82xxVgaGainDb[kR82xxVgaPoints - 1];
-
-    if (gainDb <= minGainDb) return kR82xxIfAgcRawMin;
-    if (gainDb >= maxGainDb) return kR82xxIfAgcRawMax;
-
-    float lo = (float) kR82xxVgaWord[0];
-    float hi = (float) kR82xxVgaWord[kR82xxVgaPoints - 1];
-    for (int it = 0; it < 24; it++) {
-        const float mid = 0.5f * (lo + hi);
-        if (r82xxWordToGainDb(mid) < gainDb) lo = mid;
-        else hi = mid;
-    }
-    return r82xxClampIfAgcRaw((int) std::lround(0.5f * (lo + hi)));
-}
+// Runtime curve accessors (rtlsdrcalibration.cpp). The built-in table above is the fallback;
+// a user-run per-device calibration can replace it and is persisted in the SDRangel config dir.
+float r82xxIfAgcRawToGainDb(int raw);
+int r82xxGainDbToIfAgcRaw(float gainDb);
 
 #endif // INCLUDE_RTLSDRVGACURVE_H

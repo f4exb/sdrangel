@@ -59,12 +59,12 @@
 #include "rtlsdrfields.h"
 #include "rtlsdrgainmap.h"
 #include "rtlsdrvgain.h"
+#include "rtlsdrcalibration.h"
 
-// Gain of each index, in dB, from the tuner's own measured step tables (the same numbers the
-// driver uses). This is what makes a slider mean something: index 6 is a number of decibels,
-// not an arbitrary notch.
-static const float *const s_lnaGainDb = kRtlSdrLnaGainDb;
-static const float *const s_mixGainDb = kRtlSdrMixGainDb;
+// Gain of each index, in dB: the active per-device LNA/MIX tables (built-in reference or
+// user calibration) and the VGA code table. Index 6 is a number of decibels, not a notch.
+static inline float s_lnaGainDb(int i) { return rtlsdrLnaGainDb(i); }
+static inline float s_mixGainDb(int i) { return rtlsdrMixGainDb(i); }
 static const float s_vgaGainDb[16] = {
     -4.7f, -2.1f, 0.5f, 3.5f, 7.7f, 11.2f, 13.6f, 14.9f,
     16.3f, 19.5f, 23.1f, 26.5f, 30.0f, 33.7f, 37.2f, 40.8f
@@ -375,7 +375,7 @@ void RTLSDRGui::displayGains()
         // Stock front-end Gain slider: nearest driver gain value for current LNA/MIX indices.
         const int lna = m_settings.m_lnaGain & 0x0f;
         const int mix = m_settings.m_mixGain & 0x0f;
-        const int gainTenths = qRound((s_lnaGainDb[lna] + s_mixGainDb[mix]) * 10.0f);
+        const int gainTenths = qRound((s_lnaGainDb(lna) + s_mixGainDb(mix)) * 10.0f);
         int dist = abs(gainTenths - m_gains[0]);
         int pos = 0;
         for (uint i = 1; i < m_gains.size(); i++) {
@@ -1293,6 +1293,28 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings(200);
     });
 
+    // Per-device VGA calibration: runs in the device thread at the current frequency and
+    // saves/applies a corrected word->dB curve. SAGC/DAGC and the manual gain state are restored
+    // when the sweep ends.
+    bucket = nullptr;
+    name(tr("Calibration"));
+    m_calButton = new QPushButton(tr("Calibrate"), box);
+    m_calButton->setToolTip(tr("Run a per-device calibration of the VGA pin-word curve and the LNA/MIX stage gain tables at the current tuned frequency. Tune to a strong steady signal first. SAGC/DAGC and the current gain state are paused and restored. Saves the tables in the SDRangel config directory and applies them immediately."));
+    grid->addWidget(m_calButton, row, 1, 1, 2);
+    m_rbCal = new QLabel(QStringLiteral("--"), box);
+    m_rbCal->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbCal->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    grid->addWidget(m_rbCal, row, 3, 1, 2);
+    row++;
+    connect(m_calButton, &QPushButton::clicked, this, [this]() {
+        if (!m_sampleSource) return;
+        if (m_sampleSource->isCalRunning()) {
+            m_sampleSource->requestCalStop();
+        } else {
+            m_sampleSource->requestCalStart();
+        }
+    });
+
     // Actual R820T IF filter bandwidth decoded from registers 0x0A/0x0B; the RF bandwidth
     // dial above only sends a request and the driver quantises it to these filter settings.
     bucket = nullptr;
@@ -1604,6 +1626,7 @@ void RTLSDRGui::setupRegisterPanel()
         if (m_cRfFilt) m_cRfFilt->setEnabled(false);
         if (m_cSwAgc) m_cSwAgc->setEnabled(false);
         if (m_comboSwAgcProfile) m_comboSwAgcProfile->setEnabled(false);
+        if (m_calButton) m_calButton->setEnabled(false);
         if (m_rawNotice) m_rawNotice->setVisible(true);
     }
 }
@@ -1697,6 +1720,25 @@ void RTLSDRGui::updateSwAgcReadback()
                 m_sVgaCode->setValue(driven);
             }
         }
+    }
+    if (m_calButton && m_rbCal) {
+        if (m_sampleSource->isCalRunning()) {
+            m_calButton->setText(tr("Stop cal"));
+            m_rbCal->setText(tr("%1/%2").arg(m_sampleSource->getCalProgress()).arg(m_sampleSource->getCalTotal()));
+        } else {
+            m_calButton->setText(tr("Calibrate"));
+            const QString msg = m_sampleSource->getCalMessage();
+            if (m_sampleSource->calRan() && !msg.isEmpty()) {
+                m_rbCal->setText(m_sampleSource->calOk() ? tr("saved") : tr("failed"));
+            } else {
+                m_rbCal->setText(rtlsdrCalibrationIsCustom() ? tr("custom") : tr("built-in"));
+            }
+            m_calButton->setEnabled(m_rawAccess && !m_sampleSource->isDeRunning());
+        }
+        const QString msg = m_sampleSource->getCalMessage();
+        m_rbCal->setToolTip(msg.isEmpty()
+            ? tr("Active VGA curve: %1\nCalibration file: %2").arg(rtlsdrCalibrationInfo(), rtlsdrCalibrationPath())
+            : tr("%1\nCalibration file: %2").arg(msg, rtlsdrCalibrationPath()));
     }
     m_softAgcClock.invalidate();
     m_softAgcStepClock.invalidate();
@@ -1872,13 +1914,13 @@ void RTLSDRGui::updateRegisterReadback()
         const int idx = r05 & 0x0f;
         const int pct = (idx * 100 + 7) / 15;
         m_rbLnaGain->setText(lnaAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
-                                    : tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb[idx], 0, 'f', 1).arg(pct));
+                                    : tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb(idx), 0, 'f', 1).arg(pct));
     }
     if (r07 >= 0) {
         const int idx = r07 & 0x0f;
         const int pct = (idx * 100 + 7) / 15;
         m_rbMixGain->setText(mixAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
-                                    : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb[idx], 0, 'f', 1).arg(pct));
+                                    : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb(idx), 0, 'f', 1).arg(pct));
     }
     if (r0c >= 0) {
         int word = 0;
@@ -1921,10 +1963,10 @@ void RTLSDRGui::updateRegisterReadback()
         const float vgaDb = r82xxIfAgcRawToGainDb(word);
         if (lnaAgc || mixAgc) {
             m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
-                (lnaAgc ? 0.0f : s_lnaGainDb[r05 & 0x0f]) +
-                (mixAgc ? 0.0f : s_mixGainDb[r07 & 0x0f]) + vgaDb, 0, 'f', 1));
+                (lnaAgc ? 0.0f : s_lnaGainDb(r05 & 0x0f)) +
+                (mixAgc ? 0.0f : s_mixGainDb(r07 & 0x0f)) + vgaDb, 0, 'f', 1));
         } else {
-            const float total = s_lnaGainDb[r05 & 0x0f] + s_mixGainDb[r07 & 0x0f] + vgaDb;
+            const float total = s_lnaGainDb(r05 & 0x0f) + s_mixGainDb(r07 & 0x0f) + vgaDb;
             m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
         }
     }

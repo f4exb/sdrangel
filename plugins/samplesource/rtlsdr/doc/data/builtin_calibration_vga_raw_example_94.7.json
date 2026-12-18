@@ -1,0 +1,408 @@
+{
+    "meta": {
+        "bottomPlateauDb": -48.97092819213867,
+        "createdUtc": "2026-12-18T22:29:17Z",
+        "deviceSampleRate": 1024000,
+        "frequencyHz": 94700000,
+        "segments": "LNA15/MIX14, LNA8/MIX0, LNA4/MIX0",
+        "spanDb": 49.84501647949219,
+        "topPlateauDb": 0.8740901947021484
+    },
+    "offsetHighMidDb": 28.679157257080078,
+    "offsetMidLowDb": 10.09911060333252,
+    "points": [
+        {
+            "clipPct": 0,
+            "levelDb": -20.34001922607422,
+            "peakDb": -16.50100326538086,
+            "segment": 0,
+            "valid": true,
+            "word": -8192
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -20.35985565185547,
+            "peakDb": -16.50100326538086,
+            "segment": 0,
+            "valid": true,
+            "word": -7500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -20.342636108398438,
+            "peakDb": -16.50100326538086,
+            "segment": 0,
+            "valid": true,
+            "word": -7000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -20.26899528503418,
+            "peakDb": -16.50100326538086,
+            "segment": 0,
+            "valid": true,
+            "word": -6500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -20.147340774536133,
+            "peakDb": -16.05547332763672,
+            "segment": 0,
+            "valid": true,
+            "word": -6000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -19.880207061767578,
+            "peakDb": -16.05547332763672,
+            "segment": 0,
+            "valid": true,
+            "word": -5500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -19.243980407714844,
+            "peakDb": -15.227621078491211,
+            "segment": 0,
+            "valid": true,
+            "word": -5000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -17.984272003173828,
+            "peakDb": -14.117274284362793,
+            "segment": 0,
+            "valid": true,
+            "word": -4500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -16.070405960083008,
+            "peakDb": -12.24884033203125,
+            "segment": 0,
+            "valid": true,
+            "word": -4000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -13.880206108093262,
+            "peakDb": -10.254782676696777,
+            "segment": 0,
+            "valid": true,
+            "word": -3500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -11.968354225158691,
+            "peakDb": -8.096674919128418,
+            "segment": 0,
+            "valid": true,
+            "word": -3000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -10.224279403686523,
+            "peakDb": -6.513049125671387,
+            "segment": 0,
+            "valid": true,
+            "word": -2500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -8.50289535522461,
+            "peakDb": -4.809617042541504,
+            "segment": 0,
+            "valid": true,
+            "word": -2000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -6.7042341232299805,
+            "peakDb": -2.8952465057373047,
+            "segment": 0,
+            "valid": true,
+            "word": -1500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -4.708353042602539,
+            "peakDb": -1.0917140245437622,
+            "segment": 0,
+            "valid": true,
+            "word": -1000
+        },
+        {
+            "clipPct": 18.32672691345215,
+            "levelDb": -2.714482307434082,
+            "peakDb": 0.06812494248151779,
+            "segment": 0,
+            "valid": false,
+            "word": -500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -38.87049865722656,
+            "peakDb": -32.53364944458008,
+            "segment": 1,
+            "valid": true,
+            "word": -2500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -36.80779266357422,
+            "peakDb": -32.53364944458008,
+            "segment": 1,
+            "valid": true,
+            "word": -2000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -35.41632843017578,
+            "peakDb": -30.034873962402344,
+            "segment": 1,
+            "valid": true,
+            "word": -1500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -33.5169677734375,
+            "peakDb": -28.0966739654541,
+            "segment": 1,
+            "valid": true,
+            "word": -1000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -31.47958755493164,
+            "peakDb": -26.513050079345703,
+            "segment": 1,
+            "valid": true,
+            "word": -500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -29.42554473876953,
+            "peakDb": -25.174114227294922,
+            "segment": 1,
+            "valid": true,
+            "word": 0
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -27.105335235595703,
+            "peakDb": -22.991222381591797,
+            "segment": 1,
+            "valid": true,
+            "word": 500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -24.749473571777344,
+            "peakDb": -20.492448806762695,
+            "segment": 1,
+            "valid": true,
+            "word": 1000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -22.098888397216797,
+            "peakDb": -17.993675231933594,
+            "segment": 1,
+            "valid": true,
+            "word": 1500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -18.562149047851562,
+            "peakDb": -14.47184944152832,
+            "segment": 1,
+            "valid": true,
+            "word": 2000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -14.624886512756348,
+            "peakDb": -10.480402946472168,
+            "segment": 1,
+            "valid": true,
+            "word": 2500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -11.203706741333008,
+            "peakDb": -7.268820285797119,
+            "segment": 1,
+            "valid": true,
+            "word": 3000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -8.485004425048828,
+            "peakDb": -4.459802627563477,
+            "segment": 1,
+            "valid": true,
+            "word": 3500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -6.242018699645996,
+            "peakDb": -2.2515530586242676,
+            "segment": 1,
+            "valid": true,
+            "word": 4000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -5.3861613273620605,
+            "peakDb": -1.3275444507598877,
+            "segment": 1,
+            "valid": true,
+            "word": 4220
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -4.306270599365234,
+            "peakDb": -0.49244925379753113,
+            "segment": 1,
+            "valid": false,
+            "word": 4500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -36.899696350097656,
+            "peakDb": -32.53364944458008,
+            "segment": 2,
+            "valid": true,
+            "word": 500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -34.8243522644043,
+            "peakDb": -30.034873962402344,
+            "segment": 2,
+            "valid": true,
+            "word": 1000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -32.31064224243164,
+            "peakDb": -26.513050079345703,
+            "segment": 2,
+            "valid": true,
+            "word": 1500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -28.670978546142578,
+            "peakDb": -24.01427459716797,
+            "segment": 2,
+            "valid": true,
+            "word": 2000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -24.588912963867188,
+            "peakDb": -19.79720687866211,
+            "segment": 2,
+            "valid": true,
+            "word": 2500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -21.523937225341797,
+            "peakDb": -16.05547332763672,
+            "segment": 2,
+            "valid": true,
+            "word": 3000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -18.617984771728516,
+            "peakDb": -13.776607513427734,
+            "segment": 2,
+            "valid": true,
+            "word": 3500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -16.341129302978516,
+            "peakDb": -11.44649600982666,
+            "segment": 2,
+            "valid": true,
+            "word": 4000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -15.383444786071777,
+            "peakDb": -10.480402946472168,
+            "segment": 2,
+            "valid": true,
+            "word": 4220
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -14.351339340209961,
+            "peakDb": -9.406705856323242,
+            "segment": 2,
+            "valid": true,
+            "word": 4500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -12.60930061340332,
+            "peakDb": -7.924671173095703,
+            "segment": 2,
+            "valid": true,
+            "word": 5000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -11.347343444824219,
+            "peakDb": -6.369477272033691,
+            "segment": 2,
+            "valid": true,
+            "word": 5500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -10.132676124572754,
+            "peakDb": -5.299093246459961,
+            "segment": 2,
+            "valid": true,
+            "word": 6000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -9.565187454223633,
+            "peakDb": -4.809617042541504,
+            "segment": 2,
+            "valid": true,
+            "word": 6500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -9.302897453308105,
+            "peakDb": -4.5748491287231445,
+            "segment": 2,
+            "valid": true,
+            "word": 7000
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -9.191736221313477,
+            "peakDb": -4.346260070800781,
+            "segment": 2,
+            "valid": true,
+            "word": 7500
+        },
+        {
+            "clipPct": 0,
+            "levelDb": -9.180427551269531,
+            "peakDb": -4.123532295227051,
+            "segment": 2,
+            "valid": true,
+            "word": 8191
+        }
+    ],
+    "schema": 1
+}

@@ -39,6 +39,15 @@
 #include <algorithm>
 #include <cstring>
 #include <QVector>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QDateTime>
+#include <QMutexLocker>
+#include "rtlsdrcalibration.h"
 #include "rtlsdrinput.h"
 
 #include "dsp/devicesamplesource.h"
@@ -113,6 +122,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
     m_deTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_deTimer, &QTimer::timeout, this, [this]() { deTick(); });
+    m_calTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_calTimer, &QTimer::timeout, this, [this]() { calTick(); });
     connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
     connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
 }
@@ -139,6 +150,8 @@ void RTLSDRThread::startWork()
 void RTLSDRThread::stopWork()
 {
     m_deRunning.store(false);   // a run cannot continue without samples
+    m_calTimer.stop();
+    m_calRunning.store(false);
     m_centerTimer.stop();
     adsbAgcStop();
 
@@ -1380,7 +1393,7 @@ void RTLSDRThread::requestDeStop()
 
 void RTLSDRThread::deStart()
 {
-    if (m_deRunning.load() || !r82xxRawApi().available()) {
+    if (m_deRunning.load() || m_calRunning.load() || !r82xxRawApi().available()) {
         return;
     }
 
@@ -1636,6 +1649,748 @@ void RTLSDRThread::deStop(bool restore)
             }
         }
         readChipRegisters();
+    }
+}
+
+// ---- per-device VGA calibration --------------------------------------------------------
+// Three RF-gain segments keep the full signed 14-bit VGA range clear of clipping and floor:
+//   0: LNA15/MIX14  -8192..-500    (low/mid words; stop at first clipped word)
+//   1: LNA8/MIX0    -2500..8191    (mid/high words; stop at first clipped word)
+//   2: LNA4/MIX0     500..8191    (top words; stop at first clipped word)
+// Every point gets a 250 ms settle plus an 800 ms dwell (> one complete 500 ms window) and is
+// accepted only with clip == 0 and peak <= -1 dBFS. Segments are stitched by the median offset
+// at the highest-SNR overlap words. The result is anchored at the bottom plateau = 0 dB; the top
+// plateau becomes the measured span (about 50 dB on the reference unit). Failing to cover either
+// plateau, or an implausible span, fails the run without replacing the active curve.
+static const int kCalHiWords[] = {
+    -8192, -7500, -7000, -6500, -6000, -5500, -5000, -4500, -4000, -3500, -3000, -2500,
+    -2000, -1500, -1000, -500, 0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4220,
+    4500, 5000, 5500, 6000, 6500, 7000, 7500, 8191
+};
+static const int kCalMidWords[] = {
+    -2500, -2000, -1500, -1000, -500, 0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000,
+    4220, 4500, 5000, 6000, 7000, 8191
+};
+static const int kCalLowWords[] = {
+    500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4220, 4500, 5000, 5500, 6000, 6500,
+    7000, 7500, 8191
+};
+
+static void calSegmentInfo(int segment, const int **words, int *count, int *lna, int *mix)
+{
+    if (segment == 0) {
+        *words = kCalHiWords;
+        *count = (int) (sizeof(kCalHiWords) / sizeof(kCalHiWords[0]));
+        *lna = 15; *mix = 14;
+    } else if (segment == 1) {
+        *words = kCalMidWords;
+        *count = (int) (sizeof(kCalMidWords) / sizeof(kCalMidWords[0]));
+        *lna = 8; *mix = 0;
+    } else {
+        *words = kCalLowWords;
+        *count = (int) (sizeof(kCalLowWords) / sizeof(kCalLowWords[0]));
+        *lna = 4; *mix = 0;
+    }
+}
+
+QString RTLSDRThread::calMessage() const
+{
+    QMutexLocker locker(&m_calMsgMutex);
+    return m_calMessage;
+}
+
+void RTLSDRThread::setCalMessage(const QString &msg)
+{
+    QMutexLocker locker(&m_calMsgMutex);
+    m_calMessage = msg;
+}
+
+void RTLSDRThread::requestCalStart()
+{
+    m_calStartRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_calStartRequested.exchange(false) && !m_calRunning.load() && !m_deRunning.load()) {
+            calStart();
+        }
+    }, Qt::QueuedConnection);
+}
+
+void RTLSDRThread::requestCalStop()
+{
+    m_calStopRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_calStopRequested.exchange(false) && m_calRunning.load()) {
+            calStop(true);
+        }
+    }, Qt::QueuedConnection);
+}
+
+bool RTLSDRThread::calApplySegmentWord()
+{
+    const int *words = nullptr;
+    int count = 0, lna = 0, mix = 0;
+    calSegmentInfo(m_calSegment, &words, &count, &lna, &mix);
+    if (m_calIndex < 0 || m_calIndex >= count) return false;
+    const int word = words[m_calIndex];
+
+    const uint8_t r05 = (uint8_t) ((m_calOrig05 & ~0x1fu) | 0x10u | (lna & 0x0f));
+    const uint8_t r07 = (uint8_t) ((m_calOrig07 & ~0x1fu) | (mix & 0x0f));
+    const uint8_t r0c = (uint8_t) ((m_calOrig0c & ~0x1fu) | 0x10u); // VAGC pin mode
+    const R82xxRegValue writes[3] = { { 0x05, r05 }, { 0x07, r07 }, { 0x0c, r0c } };
+    bool ok = r82xxApplyRegs(m_dev, writes, 3);
+    if (ok) {
+        m_reg05.store(r05);
+        m_reg07.store(r07);
+        m_reg0c.store(r0c);
+    }
+    const bool wordOk = swAgcApplyValue(word);
+    if (wordOk) {
+        m_agcIfVal.store(word);
+    }
+    m_calApplyOk = ok && wordOk;
+    if (!m_calApplyOk) {
+        qWarning("RTLSDRThread::calApplySegmentWord: failed at segment %d word %d", m_calSegment, word);
+    }
+    return m_calApplyOk;
+}
+
+void RTLSDRThread::calStart()
+{
+    if (m_calRunning.load() || m_deRunning.load() || !r82xxRawApi().available()) {
+        return;
+    }
+
+    m_calRestoreSwAgc = m_settings.m_swAgc;
+    m_calOrigDagc = m_settings.m_agc;
+
+    uint8_t block[16];
+    m_calOrigValid = r82xxReadBlock(m_dev, block);
+    if (m_calOrigValid) {
+        m_calOrig05 = block[0x05];
+        m_calOrig07 = block[0x07];
+        m_calOrig0c = block[0x0c];
+    } else {
+        m_calOrig05 = (uint8_t) (0x90u | (m_settings.m_lnaGain & 0x0f));
+        m_calOrig07 = (uint8_t) ((m_settings.m_mixGainMode ? 0x10u : 0x00u) | (m_settings.m_mixGain & 0x0f));
+        m_calOrig0c = (uint8_t) ((m_settings.m_vgaMode ? 0x10u : 0x00u) | (m_settings.m_vgaCode & 0x0f));
+    }
+
+    uint8_t h = 0, l = 0;
+    m_calOrigIfAgcValid = rtl2832ReadReg(m_dev, 1, 0x0C, &h) && rtl2832ReadReg(m_dev, 1, 0x0D, &l);
+    if (m_calOrigIfAgcValid) {
+        int code = ((int) (h & 0x3f) << 8) | l;
+        if (code & 0x2000) code -= 0x4000;
+        m_calOrigIfAgcWord = code;
+        m_calOrigIfAgcEnabled = (h & 0x40) != 0;
+    }
+
+    if (m_swAgcActive.load()) {
+        swAgcStop(false);
+    }
+    if (m_calOrigDagc) {
+        rtlsdr_set_agc_mode(m_dev, 0); // calibration measures the analog chain, not DAGC
+    }
+
+    m_calCounts[0] = m_calCounts[1] = m_calCounts[2] = 0;
+    m_calRows.clear();
+    m_calStageRows.clear();
+    for (int i = 0; i < 16; i++) {
+        m_calLnaResult[i] = 0.0f;
+        m_calMixResult[i] = 0.0f;
+    }
+    m_calPhase = 0;
+    m_calSegment = 0;
+    m_calIndex = 0;
+    m_calDwellState = 0;
+    m_calApplyOk = true;
+    m_calStopRequested.store(false);
+    m_calRan.store(false);
+    m_calOk.store(false);
+    m_calTotal.store((int) (sizeof(kCalHiWords) / sizeof(kCalHiWords[0]))
+                     + (int) (sizeof(kCalMidWords) / sizeof(kCalMidWords[0]))
+                     + (int) (sizeof(kCalLowWords) / sizeof(kCalLowWords[0]))
+                     + 32); // 16 LNA + 16 MIX points
+    m_calProgress.store(0);
+    setCalMessage(QStringLiteral("calibrating VGA"));
+    m_calRunning.store(true);
+
+    if (!calApplySegmentWord()) {
+        setCalMessage(QStringLiteral("calibration failed: cannot write R820T/RTL2832U registers"));
+        calStop(true);
+        return;
+    }
+    m_calClock.restart();
+    m_calTimer.start(20);
+}
+
+void RTLSDRThread::calNextPoint(bool valid)
+{
+    const int *words = nullptr;
+    int count = 0, lna = 0, mix = 0;
+    calSegmentInfo(m_calSegment, &words, &count, &lna, &mix);
+    (void) words;
+    (void) lna;
+    (void) mix;
+
+    if (valid && m_calIndex + 1 < count && m_calCounts[m_calSegment] < kCalMaxWordsPerSeg) {
+        m_calIndex++;
+        if (!calApplySegmentWord()) {
+            setCalMessage(QStringLiteral("calibration failed: register write failed during sweep"));
+            calStop(true);
+            return;
+        }
+        m_calDwellState = 0;
+        m_calClock.restart();
+        return;
+    }
+
+    // Move to the next RF segment (an early clipped point ends the current segment).
+    while (++m_calSegment < 3) {
+        m_calIndex = 0;
+        m_calDwellState = 0;
+        if (!calApplySegmentWord()) {
+            setCalMessage(QStringLiteral("calibration failed: register write failed during sweep"));
+            calStop(true);
+            return;
+        }
+        m_calClock.restart();
+        return;
+    }
+
+    m_calTimer.stop();
+    calFinalize();
+}
+
+void RTLSDRThread::calTick()
+{
+    if (!m_calRunning.load()) {
+        m_calTimer.stop();
+        return;
+    }
+    if (m_calStopRequested.exchange(false)) {
+        setCalMessage(QStringLiteral("calibration stopped"));
+        calStop(true);
+        return;
+    }
+    if (!m_calApplyOk) {
+        setCalMessage(QStringLiteral("calibration failed: register write failed"));
+        calStop(true);
+        return;
+    }
+    if (m_calPhase != 0) {
+        calStageTick();
+        return;
+    }
+
+    if (m_calDwellState == 0) {
+        if (m_calClock.elapsed() < 250) return;
+        m_calDwellState = 1;
+        m_calClock.restart();
+        return;
+    }
+    if (m_calClock.elapsed() < 800) return;
+
+    const int *words = nullptr;
+    int count = 0, lna = 0, mix = 0;
+    calSegmentInfo(m_calSegment, &words, &count, &lna, &mix);
+    (void) lna; (void) mix;
+    const int word = words[m_calIndex];
+    const float level = m_windowRmsDbfs.load();
+    const float peak = m_windowPeakDbfs.load();
+    const float clip = m_windowClipPercent.load();
+    const bool valid = m_calApplyOk && std::isfinite(level) && level > -119.9f
+                    && clip <= 0.0f && peak <= -1.0f;
+
+    CalRow row;
+    row.segment = m_calSegment;
+    row.word = word;
+    row.levelDb = level;
+    row.peakDb = peak;
+    row.clipPct = clip;
+    row.valid = valid;
+    m_calRows.append(row);
+    if (valid && m_calCounts[m_calSegment] < kCalMaxWordsPerSeg) {
+        const int n = m_calCounts[m_calSegment]++;
+        m_calWords[m_calSegment][n] = word;
+        m_calLevel[m_calSegment][n] = level;
+    }
+    m_calProgress.fetch_add(1);
+    qDebug("RTLSDRThread::calTick seg %d word %d level %.2f peak %.2f clip %.3f valid %d",
+           m_calSegment, word, level, peak, clip, valid ? 1 : 0);
+    calNextPoint(valid);
+}
+
+void RTLSDRThread::calFinalize()
+{
+    QMap<int, float> segMaps[3];
+    for (int s = 0; s < 3; s++) {
+        for (int i = 0; i < m_calCounts[s]; i++) {
+            segMaps[s].insert(m_calWords[s][i], m_calLevel[s][i]);
+        }
+    }
+
+    auto overlapOffset = [&](const QMap<int, float> &highGain, const QMap<int, float> &lowGain,
+                             bool *ok) -> float {
+        QVector<QPair<float, float>> pts; // (lowGain level, high-low difference)
+        for (auto it = lowGain.constBegin(); it != lowGain.constEnd(); ++it) {
+            if (highGain.contains(it.key())) {
+                pts.append(qMakePair(it.value(), highGain.value(it.key()) - it.value()));
+            }
+        }
+        if (pts.isEmpty()) {
+            *ok = false;
+            return 0.0f;
+        }
+        std::sort(pts.begin(), pts.end(), [](const QPair<float, float> &a, const QPair<float, float> &b) {
+            return a.first > b.first;
+        });
+        const int n = qMin(5, (int) pts.size());
+        QVector<float> diffs;
+        for (int i = 0; i < n; i++) diffs.append(pts[i].second);
+        std::sort(diffs.begin(), diffs.end());
+        *ok = true;
+        return (n % 2) ? diffs[n / 2] : 0.5f * (diffs[n / 2 - 1] + diffs[n / 2]);
+    };
+
+    auto fail = [&](const QString &why) {
+        qWarning("RTLSDRThread::calFinalize: %s", why.toUtf8().constData());
+        setCalMessage(QStringLiteral("calibration failed: ") + why);
+        m_calOk.store(false);
+        m_calTimer.stop();
+        calStop(true);
+    };
+
+    if (segMaps[0].size() < 2 || segMaps[1].size() < 2) {
+        fail(QStringLiteral("not enough valid points in high/mid RF segments"));
+        return;
+    }
+    bool okHm = false;
+    const float offHm = overlapOffset(segMaps[0], segMaps[1], &okHm);
+    if (!okHm) {
+        fail(QStringLiteral("no overlap between high and mid RF segments"));
+        return;
+    }
+    bool okMl = false;
+    float offMl = 0.0f;
+    if (!segMaps[2].isEmpty()) {
+        offMl = overlapOffset(segMaps[1], segMaps[2], &okMl);
+    }
+
+    QMap<int, float> vals;
+    for (auto it = segMaps[1].constBegin(); it != segMaps[1].constEnd(); ++it) {
+        vals.insert(it.key(), it.value());
+    }
+    for (auto it = segMaps[0].constBegin(); it != segMaps[0].constEnd(); ++it) {
+        vals.insert(it.key(), it.value() - offHm);
+    }
+    if (okMl) {
+        for (auto it = segMaps[2].constBegin(); it != segMaps[2].constEnd(); ++it) {
+            if (!vals.contains(it.key())) {
+                vals.insert(it.key(), it.value() + offMl);
+            }
+        }
+    }
+
+    QVector<float> topVals, bottomVals;
+    for (auto it = vals.constBegin(); it != vals.constEnd(); ++it) {
+        if (it.key() >= 7000) topVals.append(it.value());
+        if (it.key() <= -6000) bottomVals.append(it.value());
+    }
+    if (topVals.isEmpty()) {
+        fail(QStringLiteral("top plateau not covered (signal too strong for all top-word segments)"));
+        return;
+    }
+    if (bottomVals.isEmpty()) {
+        fail(QStringLiteral("bottom plateau not covered (signal too weak or high-RF segment clipped)"));
+        return;
+    }
+    auto mean = [](const QVector<float> &v) {
+        double s = 0.0;
+        for (float x : v) s += x;
+        return (float) (s / v.size());
+    };
+    const float top = mean(topVals);
+    const float bottom = mean(bottomVals);
+    const float span = top - bottom;
+    if (span < 10.0f || span > 90.0f) {
+        fail(QStringLiteral("implausible measured VGA span %1 dB").arg((double) span, 0, 'f', 2));
+        return;
+    }
+
+    QVector<int> words;
+    QVector<float> gains;
+    float prevGain = 0.0f;
+    for (auto it = vals.constBegin(); it != vals.constEnd(); ++it) {
+        float g = qBound(0.0f, it.value() - bottom, span);
+        if (g < prevGain) g = prevGain;
+        prevGain = g;
+        words.append(it.key());
+        gains.append(g);
+    }
+    if (words.size() < 8) {
+        fail(QStringLiteral("too few stitched points (%1)").arg(words.size()));
+        return;
+    }
+
+    QJsonObject meta;
+    meta.insert(QStringLiteral("frequencyHz"), (double) m_settings.m_centerFrequency);
+    meta.insert(QStringLiteral("deviceSampleRate"), m_settings.m_devSampleRate);
+    meta.insert(QStringLiteral("createdUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    meta.insert(QStringLiteral("segments"), QStringLiteral("LNA15/MIX14, LNA8/MIX0, LNA4/MIX0"));
+    meta.insert(QStringLiteral("topPlateauDb"), (double) top);
+    meta.insert(QStringLiteral("bottomPlateauDb"), (double) bottom);
+    meta.insert(QStringLiteral("spanDb"), (double) span);
+    QString savedPath, error;
+    if (!rtlsdrCalibrationSave(words, gains, meta, &savedPath, &error)) {
+        fail(error);
+        return;
+    }
+
+    // Keep the raw accepted/rejected points next to the calibration file.
+    QJsonObject rawRoot;
+    rawRoot.insert(QStringLiteral("schema"), 1);
+    rawRoot.insert(QStringLiteral("meta"), meta);
+    rawRoot.insert(QStringLiteral("offsetHighMidDb"), (double) offHm);
+    rawRoot.insert(QStringLiteral("offsetMidLowDb"), (double) offMl);
+    QJsonArray rawPoints;
+    for (const CalRow &r : m_calRows) {
+        QJsonObject o;
+        o.insert(QStringLiteral("segment"), r.segment);
+        o.insert(QStringLiteral("word"), r.word);
+        o.insert(QStringLiteral("levelDb"), (double) r.levelDb);
+        o.insert(QStringLiteral("peakDb"), (double) r.peakDb);
+        o.insert(QStringLiteral("clipPct"), (double) r.clipPct);
+        o.insert(QStringLiteral("valid"), r.valid);
+        rawPoints.append(o);
+    }
+    rawRoot.insert(QStringLiteral("points"), rawPoints);
+    const QString rawPath = QFileInfo(savedPath).absolutePath()
+                          + QStringLiteral("/rtlsdr_vga_calibration_raw.json");
+    QFile rawFile(rawPath);
+    if (rawFile.open(QIODevice::WriteOnly)) {
+        rawFile.write(QJsonDocument(rawRoot).toJson(QJsonDocument::Indented));
+        rawFile.close();
+    }
+
+    qInfo("RTLSDRThread::calFinalize: saved VGA %s (%d points, span %.2f dB)",
+          savedPath.toUtf8().constData(), (int) words.size(), (double) span);
+    calStartStagePhase(1);
+    if (m_calRunning.load()) {
+        m_calTimer.start(20); // calNextPoint stopped the timer before calling calFinalize
+    }
+}
+
+bool RTLSDRThread::calApplyStageWord(int lna, int mix, int word)
+{
+    const uint8_t r05 = (uint8_t) ((m_calOrig05 & ~0x1fu) | 0x10u | (lna & 0x0f));
+    const uint8_t r07 = (uint8_t) ((m_calOrig07 & ~0x1fu) | (mix & 0x0f));
+    const uint8_t r0c = (uint8_t) ((m_calOrig0c & ~0x1fu) | 0x10u); // VAGC pin mode
+    const R82xxRegValue writes[3] = { { 0x05, r05 }, { 0x07, r07 }, { 0x0c, r0c } };
+    bool ok = r82xxApplyRegs(m_dev, writes, 3);
+    if (ok) {
+        m_reg05.store(r05);
+        m_reg07.store(r07);
+        m_reg0c.store(r0c);
+    }
+    const bool wordOk = swAgcApplyValue(word);
+    if (wordOk) m_agcIfVal.store(word);
+    m_calApplyOk = ok && wordOk;
+    if (!m_calApplyOk) {
+        qWarning("RTLSDRThread::calApplyStageWord: failed at lna %d mix %d word %d", lna, mix, word);
+    }
+    return m_calApplyOk;
+}
+
+void RTLSDRThread::calStartStagePhase(int phase)
+{
+    m_calPhase = phase;
+    m_calStageIndex = 0;
+    m_calStageWord = 0;
+    m_calStageAdjust = 0;
+    m_calStageState = 0;
+    for (int i = 0; i < 16; i++) {
+        m_calStageQ[i] = 0.0f;
+        m_calStageUsedWord[i] = 0;
+        m_calStageUsedLevel[i] = -120.0f;
+        m_calStageUsedPeak[i] = 0.0f;
+        m_calStageUsedClip[i] = 0.0f;
+        m_calStageValid[i] = false;
+    }
+    setCalMessage(phase == 1 ? QStringLiteral("calibrating LNA") : QStringLiteral("calibrating MIX"));
+    const int lna = (phase == 1) ? 0 : 8;
+    const int mix = (phase == 1) ? 0 : 0;
+    if (!calApplyStageWord(lna, mix, m_calStageWord)) {
+        setCalMessage(QStringLiteral("calibration failed: cannot write registers for stage sweep"));
+        calStop(true);
+        return;
+    }
+    m_calClock.restart();
+}
+
+void RTLSDRThread::calStageTick()
+{
+    if (m_calStopRequested.exchange(false)) {
+        setCalMessage(QStringLiteral("calibration stopped"));
+        calStop(true);
+        return;
+    }
+    if (!m_calApplyOk) {
+        setCalMessage(QStringLiteral("calibration failed: register write failed during stage sweep"));
+        calStop(true);
+        return;
+    }
+
+    const int lna = (m_calPhase == 1) ? m_calStageIndex : 8;
+    const int mix = (m_calPhase == 1) ? 0 : m_calStageIndex;
+
+    if (m_calStageState == 0) {
+        if (m_calClock.elapsed() < 150) return;
+        m_calStageState = 1;
+        m_calClock.restart();
+        return;
+    }
+
+    if (m_calStageState == 1) {
+        if (m_calClock.elapsed() < 150) return;
+        const float rms = m_rmsDbfs.load();
+        const float peak = m_peakDbfs.load();
+        const float clip = m_clipPercent.load();
+        const float targetDb = -25.0f;
+        const bool hot = (clip > 0.0f) || (peak > -1.5f);
+        const bool high = rms > -12.0f;
+        const bool low = rms < -35.0f;
+        if (!hot && !high && !low) {
+            m_calStageState = 2;
+            m_calClock.restart();
+            return;
+        }
+        if (m_calStageAdjust >= 4) {
+            m_calStageState = 2;
+            m_calClock.restart();
+            return;
+        }
+        const float curGain = r82xxIfAgcRawToGainDb(m_calStageWord);
+        float delta = targetDb - rms;
+        if (hot) delta = qMin(delta, -2.0f);
+        if (!std::isfinite(delta)) delta = hot ? -4.0f : 0.0f;
+        delta = qBound(-20.0f, delta, 20.0f);
+        const float minGain = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMin);
+        const float maxGain = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMax);
+        const float wantGain = qBound(minGain, curGain + delta, maxGain);
+        const int newWord = r82xxGainDbToIfAgcRaw(wantGain);
+        if (newWord == m_calStageWord) {
+            m_calStageState = 2;
+            m_calClock.restart();
+            return;
+        }
+        m_calStageWord = newWord;
+        m_calStageAdjust++;
+        if (!calApplyStageWord(lna, mix, m_calStageWord)) {
+            setCalMessage(QStringLiteral("calibration failed: register write failed during stage levelling"));
+            calStop(true);
+            return;
+        }
+        m_calStageState = 0;
+        m_calClock.restart();
+        return;
+    }
+
+    if (m_calStageState == 2) {
+        if (m_calClock.elapsed() < 250) return;
+        m_calStageState = 3;
+        m_calClock.restart();
+        return;
+    }
+
+    if (m_calStageState == 3) {
+        if (m_calClock.elapsed() < 800) return;
+        const float level = m_windowRmsDbfs.load();
+        const float peak = m_windowPeakDbfs.load();
+        const float clip = m_windowClipPercent.load();
+        const bool valid = m_calApplyOk && std::isfinite(level)
+                        && level > -45.0f && clip <= 0.0f && peak <= -1.0f;
+        const float vgaGain = r82xxIfAgcRawToGainDb(m_calStageWord);
+        const int idx = m_calStageIndex;
+        m_calStageUsedWord[idx] = m_calStageWord;
+        m_calStageUsedLevel[idx] = level;
+        m_calStageUsedPeak[idx] = peak;
+        m_calStageUsedClip[idx] = clip;
+        m_calStageQ[idx] = level - vgaGain;
+        m_calStageValid[idx] = valid;
+
+        StageRow row;
+        row.phase = m_calPhase;
+        row.index = idx;
+        row.lna = lna;
+        row.mix = mix;
+        row.word = m_calStageWord;
+        row.levelDb = level;
+        row.peakDb = peak;
+        row.clipPct = clip;
+        row.vgaGainDb = vgaGain;
+        row.qDb = m_calStageQ[idx];
+        row.valid = valid;
+        m_calStageRows.append(row);
+        m_calProgress.fetch_add(1);
+        qDebug("RTLSDRThread::calStage phase %d index %d lna %d mix %d word %d level %.2f vga %.2f q %.2f valid %d",
+               m_calPhase, idx, lna, mix, m_calStageWord, level, vgaGain, m_calStageQ[idx], valid ? 1 : 0);
+        if (!valid) {
+            setCalMessage(QStringLiteral("calibration failed at %1 index %2: level %3 dBFS peak %4 dBFS clip %5 % (signal clipped or below floor; tune a stronger steady signal)")
+                          .arg(m_calPhase == 1 ? QStringLiteral("LNA") : QStringLiteral("MIX"))
+                          .arg(idx).arg((double) level, 0, 'f', 1).arg((double) peak, 0, 'f', 1).arg((double) clip, 0, 'f', 2));
+            calStop(true);
+            return;
+        }
+        calStageNextIndex(true);
+    }
+}
+
+void RTLSDRThread::calStageNextIndex(bool valid)
+{
+    (void) valid; // invalid points stop the run immediately in calStageTick
+    if (m_calStageIndex + 1 < 16) {
+        m_calStageIndex++;
+        m_calStageAdjust = 0;
+        m_calStageState = 0;
+        const int lna = (m_calPhase == 1) ? m_calStageIndex : 8;
+        const int mix = (m_calPhase == 1) ? 0 : m_calStageIndex;
+        if (!calApplyStageWord(lna, mix, m_calStageWord)) {
+            setCalMessage(QStringLiteral("calibration failed: register write failed during stage sweep"));
+            calStop(true);
+            return;
+        }
+        m_calClock.restart();
+        return;
+    }
+    calFinishStages();
+}
+
+bool RTLSDRThread::calSaveStageRaw(const QString &calPath, const QJsonObject &meta)
+{
+    QJsonObject root;
+    root.insert(QStringLiteral("schema"), 1);
+    root.insert(QStringLiteral("meta"), meta);
+    QJsonArray pts;
+    for (const StageRow &r : m_calStageRows) {
+        QJsonObject o;
+        o.insert(QStringLiteral("phase"), r.phase == 1 ? QStringLiteral("LNA") : QStringLiteral("MIX"));
+        o.insert(QStringLiteral("index"), r.index);
+        o.insert(QStringLiteral("lna"), r.lna);
+        o.insert(QStringLiteral("mix"), r.mix);
+        o.insert(QStringLiteral("word"), r.word);
+        o.insert(QStringLiteral("levelDb"), (double) r.levelDb);
+        o.insert(QStringLiteral("peakDb"), (double) r.peakDb);
+        o.insert(QStringLiteral("clipPct"), (double) r.clipPct);
+        o.insert(QStringLiteral("vgaGainDb"), (double) r.vgaGainDb);
+        o.insert(QStringLiteral("qDb"), (double) r.qDb);
+        o.insert(QStringLiteral("valid"), r.valid);
+        pts.append(o);
+    }
+    root.insert(QStringLiteral("points"), pts);
+    const QString path = QFileInfo(calPath).absolutePath()
+                       + QStringLiteral("/rtlsdr_stage_calibration_raw.json");
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        qWarning("RTLSDRThread::calSaveStageRaw: cannot write %s: %s",
+                 path.toUtf8().constData(), f.errorString().toUtf8().constData());
+        return false;
+    }
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    f.close();
+    return true;
+}
+
+void RTLSDRThread::calFinishStages()
+{
+    if (m_calPhase == 1) {
+        for (int i = 0; i < 16; i++) {
+            m_calLnaResult[i] = m_calStageQ[i] - m_calStageQ[0];
+        }
+        calStartStagePhase(2);
+        return;
+    }
+
+    for (int i = 0; i < 16; i++) {
+        m_calMixResult[i] = m_calStageQ[i] - m_calStageQ[0];
+    }
+    QVector<float> lnaDb, mixDb;
+    for (int i = 0; i < 16; i++) {
+        lnaDb.append(m_calLnaResult[i]);
+        mixDb.append(m_calMixResult[i]);
+    }
+    QJsonObject meta;
+    meta.insert(QStringLiteral("frequencyHz"), (double) m_settings.m_centerFrequency);
+    meta.insert(QStringLiteral("deviceSampleRate"), m_settings.m_devSampleRate);
+    meta.insert(QStringLiteral("createdUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    meta.insert(QStringLiteral("lnaSweep"), QStringLiteral("MIX=0, LNA 0..15; VGA pin word auto-levelled near -25 dBFS"));
+    meta.insert(QStringLiteral("mixSweep"), QStringLiteral("LNA=8, MIX 0..15; VGA pin word auto-levelled near -25 dBFS"));
+    meta.insert(QStringLiteral("method"), QStringLiteral("relative stage gain from level - VGA gain using the calibrated VGA curve; index 0 reference = 0 dB"));
+    QString savedPath, error;
+    if (!rtlsdrCalibrationSaveStages(lnaDb, mixDb, meta, &savedPath, &error)) {
+        setCalMessage(QStringLiteral("calibration failed: %1").arg(error));
+        m_calOk.store(false);
+        calStop(true);
+        return;
+    }
+    const QString stageRawPath = QFileInfo(savedPath).absolutePath()
+                               + QStringLiteral("/rtlsdr_stage_calibration_raw.json");
+    calSaveStageRaw(savedPath, meta);
+    m_calOk.store(true);
+    m_calProgress.store(m_calTotal.load());
+    setCalMessage(QStringLiteral("calibration saved: VGA + LNA/MIX (%1); raw stage: %2")
+                  .arg(savedPath, stageRawPath));
+    qInfo("RTLSDRThread::calFinishStages: saved LNA/MIX calibration %s", savedPath.toUtf8().constData());
+    calStop(true);
+}
+
+void RTLSDRThread::calStop(bool restore)
+{
+    m_calTimer.stop();
+    m_calDwellState = 0;
+    const bool wasRunning = m_calRunning.exchange(false);
+    m_calStopRequested.store(false);
+
+    if (restore) {
+        const bool origPin = (m_calOrig0c & 0x10) != 0;
+        auto restoreIfAgc = [&]() {
+            if (m_calOrigIfAgcValid) {
+                if (!rtl2832SetIfAgcWord(m_dev, m_calOrigIfAgcWord, m_calOrigIfAgcEnabled)) {
+                    qWarning("RTLSDRThread::calStop: restoring IF_AGC state failed");
+                }
+            }
+        };
+        if (origPin) {
+            restoreIfAgc();
+        }
+        if (m_calOrigValid) {
+            const R82xxRegValue writes[3] = {
+                { 0x05, m_calOrig05 }, { 0x07, m_calOrig07 }, { 0x0c, m_calOrig0c }
+            };
+            if (!r82xxApplyRegs(m_dev, writes, 3)) {
+                qWarning("RTLSDRThread::calStop: restoring original R820T registers failed");
+            } else {
+                m_reg05.store(m_calOrig05);
+                m_reg07.store(m_calOrig07);
+                m_reg0c.store(m_calOrig0c);
+            }
+        }
+        if (!origPin) {
+            restoreIfAgc();
+        }
+        if (rtlsdr_set_agc_mode(m_dev, m_calOrigDagc ? 1 : 0) < 0) {
+            qWarning("RTLSDRThread::calStop: restoring DAGC state failed");
+        }
+        if (m_calRestoreSwAgc && m_settings.m_swAgc && !m_swAgcActive.load()) {
+            if (!swAgcStart()) {
+                qWarning("RTLSDRThread::calStop: restoring Software AGC failed");
+            }
+        }
+        readChipRegisters();
+        readRtl2832AgcRegisters();
+    }
+
+    if (wasRunning) {
+        m_calRan.store(true);
     }
 }
 

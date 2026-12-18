@@ -47,6 +47,14 @@ public:
     bool isDeRunning() const;
     void requestDeStart();
     void requestDeStop();
+    bool isCalRunning() const;
+    void requestCalStart();
+    void requestCalStop();
+    bool calRan() const;
+    bool calOk() const;
+    int getCalProgress() const;
+    int getCalTotal() const;
+    QString getCalMessage() const;
     bool deRan() const;
     int deResultVga() const;
     int deResultMix() const;

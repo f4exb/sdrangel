@@ -26,11 +26,13 @@
 #include <QWaitCondition>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QVector>
 #include <atomic>
 #include <rtl-sdr.h>
 
 #include "rtlsdrsettings.h"
 #include "rtlsdrfields.h"
+class QJsonObject;
 
 // True when all raw R82xx/RTL2832U register access exports are present in the loaded
 // librtlsdr; false with a stock librtlsdr (the plugin then falls back to the standard API).
@@ -69,6 +71,14 @@ public:
     bool deRunning() const { return m_deRunning.load(); }
     void requestDeStart();
     void requestDeStop();
+    bool calRunning() const { return m_calRunning.load(); }
+    void requestCalStart();
+    void requestCalStop();
+    bool calRan() const { return m_calRan.load(); }
+    bool calOk() const { return m_calOk.load(); }
+    int calProgress() const { return m_calProgress.load(); }
+    int calTotal() const { return m_calTotal.load(); }
+    QString calMessage() const;
     bool deRan() const { return m_deRan.load(); }
     int deResultVga() const { return m_deResVga.load(); }
     int deResultMix() const { return m_deResMix.load(); }
@@ -203,6 +213,85 @@ private:
     void deBeginStage(int stage);
     void deApplyStageCandidate(int index);
     bool deApplyCandidate(const int *v);
+    // Per-device VGA pin-word calibration sweep: three RF-gain segments, full signed 14-bit
+    // range, stitched through overlap words and saved/applied through rtlsdrcalibration.cpp.
+    static const int kCalMaxWordsPerSeg = 40;
+    struct CalRow {
+        int segment;
+        int word;
+        float levelDb;
+        float peakDb;
+        float clipPct;
+        bool valid;
+    };
+    struct StageRow {
+        int phase;      // 1 = LNA sweep, 2 = MIX sweep
+        int index;
+        int lna;
+        int mix;
+        int word;
+        float levelDb;
+        float peakDb;
+        float clipPct;
+        float vgaGainDb;
+        float qDb;      // levelDb - vgaGainDb (constant = input + stage gain)
+        bool valid;
+    };
+    QTimer m_calTimer;
+    QElapsedTimer m_calClock;
+    std::atomic<bool> m_calRunning{false};
+    std::atomic<bool> m_calStopRequested{false};
+    std::atomic<bool> m_calStartRequested{false};
+    std::atomic<bool> m_calRan{false};
+    std::atomic<bool> m_calOk{false};
+    std::atomic<int> m_calProgress{0};
+    std::atomic<int> m_calTotal{1};
+    int m_calSegment{0};
+    int m_calIndex{0};
+    int m_calDwellState{0};
+    bool m_calApplyOk{true};
+    int m_calWords[3][kCalMaxWordsPerSeg];
+    float m_calLevel[3][kCalMaxWordsPerSeg];
+    int m_calCounts[3]{0, 0, 0};
+    QVector<CalRow> m_calRows;
+    // Stage calibration phases (1 LNA, 2 MIX), using the calibrated VGA curve as a detector.
+    int m_calPhase{0};
+    int m_calStageIndex{0};
+    int m_calStageWord{0};
+    int m_calStageAdjust{0};
+    int m_calStageState{0}; // 0 adjust settle, 1 adjust measure, 2 final settle, 3 final measure
+    float m_calStageQ[16]{};
+    int m_calStageUsedWord[16]{};
+    float m_calStageUsedLevel[16]{};
+    float m_calStageUsedPeak[16]{};
+    float m_calStageUsedClip[16]{};
+    bool m_calStageValid[16]{};
+    float m_calLnaResult[16]{};
+    float m_calMixResult[16]{};
+    QVector<StageRow> m_calStageRows;
+    bool m_calOrigValid{false};
+    uint8_t m_calOrig05{0}, m_calOrig07{0}, m_calOrig0c{0};
+    bool m_calOrigIfAgcValid{false};
+    bool m_calOrigIfAgcEnabled{false};
+    int m_calOrigIfAgcWord{0};
+    bool m_calOrigDagc{false};
+    bool m_calRestoreSwAgc{false};
+    mutable QMutex m_calMsgMutex;
+    QString m_calMessage;
+    void calStart();
+    void calStop(bool restore);
+    void calTick();
+    bool calApplySegmentWord();
+    bool calApplyStageWord(int lna, int mix, int word);
+    void calNextPoint(bool valid);
+    void calFinalize();
+    void calStartStagePhase(int phase);
+    void calStageTick();
+    void calStageNextIndex(bool valid);
+    void calFinishStages();
+    bool calSaveStageRaw(const QString &calPath, const QJsonObject &meta);
+    void setCalMessage(const QString &msg);
+
     bool swAgcStart();
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
