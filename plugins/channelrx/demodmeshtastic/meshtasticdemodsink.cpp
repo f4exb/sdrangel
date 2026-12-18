@@ -186,6 +186,10 @@ void MeshtasticDemodSink::initSF(unsigned int sf, unsigned int deBits)
 
 void MeshtasticDemodSink::feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end)
 {
+    if ((m_channelSampleRate <= 0) || (m_bandwidth <= 0) || (m_interpolatorDistance <= 0.0f)) {
+        return;
+    }
+
 	Complex ci;
 
 	for (SampleVector::const_iterator it = begin; it < end; ++it)
@@ -1284,6 +1288,17 @@ void MeshtasticDemodSink::applyChannelSettings(int channelSampleRate, int bandwi
             << " channelSampleRate: " << channelSampleRate
             << " channelFrequencyOffset: " << channelFrequencyOffset
             << " bandwidth: " << bandwidth;
+
+    if ((channelSampleRate <= 0) || (bandwidth <= 0))
+    {
+        qDebug() << "MeshtasticDemodSink::applyChannelSettings: ignoring invalid settings";
+        m_channelSampleRate = channelSampleRate;
+        m_bandwidth = bandwidth;
+        m_channelFrequencyOffset = channelFrequencyOffset;
+        m_interpolatorDistance = 0;
+        m_sampleDistanceRemain = 0;
+        return;
+    }
 
     if ((channelFrequencyOffset != m_channelFrequencyOffset) ||
         (channelSampleRate != m_channelSampleRate) || force)
