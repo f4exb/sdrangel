@@ -17,7 +17,9 @@
 
 #include <QtGlobal>
 #include "util/simpleserializer.h"
+#include "rtlsdrfields.h"
 #include "rtlsdrsettings.h"
+#include "rtlsdrvgain.h"
 
 RTLSDRSettings::RTLSDRSettings()
 {
@@ -64,6 +66,66 @@ QList<QString> RTLSDRSettings::normalise()
 		qWarning("RTLSDRSettings: frequency position %d out of range, using centre", (int) m_fcPos);
 		m_fcPos = FC_POS_CENTER;
 		changed.append("fcPos");
+	}
+
+	// Register field widths are hard limits on the chip. Masking oversized values in the thread
+	// would silently turn a corrupt API/UI value into a different setting, so clamp them here
+	// and report the keys that changed.
+	{
+		const int oldLna = m_lnaGain;
+		const int oldMix = m_mixGain;
+		const int oldVga = m_vgaCode;
+		m_lnaGain = qBound(0, m_lnaGain, 15);
+		m_mixGain = qBound(0, m_mixGain, 15);
+		m_vgaCode = qBound(0, m_vgaCode, 15);
+		if (m_lnaGain != oldLna) changed.append("lnaGain");
+		if (m_mixGain != oldMix) changed.append("mixGain");
+		if (m_vgaCode != oldVga) changed.append("vgaCode");
+	}
+
+	// RTL2832U AGC fields are packed into a single string. Clamp every field to the range in
+	// kRtl2832AgcFields. The two halves of IF_AGC_MAN_VAL form one signed 14-bit word: clamp the
+	// combined word to the R820T's 0.6..2.5 V AGC input range so neither a loaded preset nor the
+	// API can drive the VAGC pin outside the tuner's specified input range. Order matters: the
+	// value bytes are written before the manual-enable bit by the thread.
+	{
+		const QMap<QString, int> parsed = parseFieldString(m_rtlAgc);
+		QMap<QString, int> fixed = parsed;
+		bool stringChanged = false;
+
+		for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+			const Rtl2832AgcField &sp = kRtl2832AgcFields[f];
+			const QString key = QString::fromLatin1(sp.key);
+			if (!fixed.contains(key)) continue;
+			const int v = qBound(sp.minVal, fixed.value(key), sp.maxVal);
+			if (v != fixed.value(key)) {
+				fixed.insert(key, v);
+				stringChanged = true;
+			}
+		}
+
+		const QString hiKey = QStringLiteral("if_agc_man_hi");
+		const QString loKey = QStringLiteral("if_agc_man_lo");
+		if (fixed.contains(hiKey) && fixed.contains(loKey)) {
+			int raw = ((fixed.value(hiKey) & 0x3f) << 8) | (fixed.value(loKey) & 0xff);
+			if (raw & 0x2000) raw -= 0x4000;
+			const int safe = r82xxClampIfAgcRaw(raw);
+			if (safe != raw) {
+				const int enc = safe & 0x3fff;
+				fixed.insert(hiKey, (enc >> 8) & 0x3f);
+				fixed.insert(loKey, enc & 0xff);
+				stringChanged = true;
+			}
+		}
+
+		if (stringChanged) {
+			QStringList parts;
+			for (QMap<QString, int>::const_iterator it = fixed.constBegin(); it != fixed.constEnd(); ++it) {
+				parts << QStringLiteral("%1=%2").arg(it.key()).arg(it.value());
+			}
+			m_rtlAgc = parts.join(QLatin1Char(';'));
+			changed.append("rtlAgc");
+		}
 	}
 
 	// AGC detector thresholds are 4-bit nibbles and hysteresis needs high > low. Values outside

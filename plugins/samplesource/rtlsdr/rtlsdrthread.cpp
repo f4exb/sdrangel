@@ -1496,9 +1496,9 @@ void RTLSDRThread::swAgcStart()
     // The loop owns the IF VGA: R820T R0C[4]=1 (VGA from the VAGC pin) and IF_AGC_MAN=1.
     r82xx_write_field(m_dev, 0x0c, 0x10, 0x10);
     // Start from the last control value (kept across off/on), or 0 on first use, instead of the
-    // bottom of the range: starting at -8192 dropped the gain severely and took many seconds
+    // bottom of the range: starting below the safe minimum only disabled the VGA and took many seconds
     // (with the damped loop) to climb back.
-    const int startVal = qBound(-8192, m_swAgcValue.load(), kR82xxIfAgcRawMax);
+    const int startVal = qBound(kR82xxIfAgcRawMin, m_swAgcValue.load(), kR82xxIfAgcRawMax);
     m_swAgcApplied.store(-99999);       // forces the first apply
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
@@ -1534,7 +1534,7 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // constant at the 20 ms control rate), mapped onto the nonlinear VAGC curve by the
     // dB->raw inverse spline. Clipping backs off at once; the deadband ignores noise.
     const int maxRawStep = 1000;
-    const int v = qBound(-8192, m_swAgcValue.load(), kR82xxIfAgcRawMax);
+    const int v = qBound(kR82xxIfAgcRawMin, m_swAgcValue.load(), kR82xxIfAgcRawMax);
     const float curGainDb = r82xxIfAgcRawToGainDb(v);
     float wantGainDb = curGainDb;
 
@@ -1556,9 +1556,9 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     int nv = v;
     if (wantGainDb != curGainDb) {
         nv = r82xxGainDbToIfAgcRaw(wantGainDb);
-        nv = qBound(qMax(-8192, v - maxRawStep), qMin(kR82xxIfAgcRawMax, v + maxRawStep), nv);
+        nv = qBound(qMax(kR82xxIfAgcRawMin, v - maxRawStep), qMin(kR82xxIfAgcRawMax, v + maxRawStep), nv);
     }
-    nv = qBound(-8192, nv, kR82xxIfAgcRawMax);
+    nv = qBound(kR82xxIfAgcRawMin, nv, kR82xxIfAgcRawMax);
     m_swAgcValue.store(nv);
 
     // This runs inside the librtlsdr callback (the libusb event thread); USB control transfers
@@ -1616,7 +1616,7 @@ void RTLSDRThread::centerTick()
         return;
     }
     const int driven = m_swAgcDriven.load();
-    if (driven < -8192) return;
+    if (driven < kR82xxIfAgcRawMin) return;
     // R820T VAGC code 7.5 (half of 0..15) is 15.6 dB, which is raw IF_AGC_MAN about -2300.
     // The code/dB curve is not linear in the raw value; centring on the raw midpoint (0) is
     // not the VGA code midpoint.
@@ -2054,7 +2054,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                     || settingsKeys.contains("rtlAgc") || force || wasActive;
             if (writeVga) {
                 int word = 0;
-                if (wasActive && frozenWord >= -8192) {
+                if (wasActive && frozenWord >= kR82xxIfAgcRawMin) {
                     word = frozenWord;
                 } else {
                     const QMap<QString, int> m = parseFieldString(settings.m_rtlAgc);

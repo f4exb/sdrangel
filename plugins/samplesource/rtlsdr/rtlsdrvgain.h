@@ -1,7 +1,10 @@
 // R820T IF VGA gain vs AGC control voltage, digitised from datasheet Figure 4-2
 // (R820T_datasheet, section 4.4, page 21). 31 equally spaced points, VAGC 0.0..3.0 V.
-// RTL2832U IF_AGC_MAN_VAL is mapped to VAGC as a 14-bit signed code over 0..3.3 V:
-// V = 3.3 * (code + 8192) / 16384.
+// The R820T datasheet gives the AGC input operating range as 0.6 V to 2.5 V. Do not drive the
+// IF_AGC pin outside that range: values below 0.6 V are in the dead band and values above
+// 2.5 V are outside the specified input range. The RTL2832U IF_AGC_MAN_VAL mapping is treated
+// as 14-bit signed over 0..3.3 V (the board-dependent scaling still needs bench calibration
+// against the actual pin voltage), and every raw value is clamped to the 0.6..2.5 V limits.
 // Cubic Hermite spline interpolation (finite-difference tangents) gives smooth, accurate
 // voltage-to-gain and inverse gain-to-code conversion for the VGA pin path.
 #ifndef INCLUDE_RTLSDRVGACURVE_H
@@ -9,11 +12,14 @@
 
 #include <cmath>
 
-// Highest useful IF_AGC_MAN word: the VAGC curve reaches its 49.2 dB ceiling at 2.9 V
-// (RTL2832U 14-bit signed word over 0..3.3 V: lround(2.9/3.3 * 16384) - 8192 = 6206).
-// Words above this drive the VAGC pin past the curve's flat top and produce no more VGA gain;
-// this is also the maximum output of r82xxGainDbToIfAgcRaw() and the SAGC loop.
-static const int kR82xxIfAgcRawMax = 6206;
+// R820T IF_AGC pin operating limits from the datasheet (0.6 V .. 2.5 V).
+static const float kR82xxVagcMinV = 0.6f;
+static const float kR82xxVagcMaxV = 2.5f;
+
+// RTL2832U 14-bit signed IF_AGC_MAN_VAL limits for those voltages:
+// lround(V / 3.3 * 16384) - 8192 -> -5213 at 0.6 V and 4220 at 2.5 V.
+static const int kR82xxIfAgcRawMin = -5213;
+static const int kR82xxIfAgcRawMax = 4220;
 static const int kR82xxVagcPoints = 31;
 static const float kR82xxVagcV[kR82xxVagcPoints] = {
     0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f,
@@ -31,11 +37,19 @@ static inline float r82xxClamp(float x, float lo, float hi)
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
+// Clamp a signed 14-bit IF_AGC_MAN_VAL word to the R820T's safe input voltage range.
+static inline int r82xxClampIfAgcRaw(int raw)
+{
+    return raw < kR82xxIfAgcRawMin ? kR82xxIfAgcRawMin
+         : (raw > kR82xxIfAgcRawMax ? kR82xxIfAgcRawMax : raw);
+}
+
 // Datasheet VAGC voltage (V) -> IF VGA gain (dB).
 static inline float r82xxVagcToGainDb(float v)
 {
-    if (v <= kR82xxVagcV[0]) return kR82xxVagcGainDb[0];
-    if (v >= kR82xxVagcV[kR82xxVagcPoints - 1]) return kR82xxVagcGainDb[kR82xxVagcPoints - 1];
+    v = r82xxClamp(v, kR82xxVagcMinV, kR82xxVagcMaxV);
+    if (v <= kR82xxVagcMinV) return kR82xxVagcGainDb[6]; // 0.6 V: bottom of the specified range
+    if (v >= kR82xxVagcMaxV) return kR82xxVagcGainDb[25]; // 2.5 V: top of the specified range
     int i = 0;
     while (i < kR82xxVagcPoints - 2 && v > kR82xxVagcV[i + 1]) i++;
     const float h = kR82xxVagcV[i + 1] - kR82xxVagcV[i];
@@ -62,8 +76,7 @@ static inline float r82xxVagcToGainDb(float v)
 
 static inline float r82xxIfAgcRawToVoltage(int raw)
 {
-    if (raw < -8192) raw = -8192;
-    if (raw > 8191) raw = 8191;
+    raw = r82xxClampIfAgcRaw(raw);
     return 3.3f * (float) (raw + 8192) / 16384.0f;
 }
 
@@ -75,22 +88,21 @@ static inline float r82xxIfAgcRawToGainDb(int raw)
 // Inverse: desired IF VGA gain (dB) -> signed 14-bit IF_AGC_MAN_VAL code.
 static inline int r82xxGainDbToIfAgcRaw(float gainDb)
 {
-    if (gainDb <= kR82xxVagcGainDb[0]) return -8192;
-    if (gainDb >= kR82xxVagcGainDb[kR82xxVagcPoints - 1]) {
-        // Saturated region: pick 2.9 V, where the curve reaches 49.2 dB.
-        return kR82xxIfAgcRawMax;
-    }
-    float lo = 0.0f;
-    float hi = 3.0f;
+    const float minGainDb = r82xxVagcToGainDb(kR82xxVagcMinV);
+    const float maxGainDb = r82xxVagcToGainDb(kR82xxVagcMaxV);
+
+    if (gainDb <= minGainDb) return kR82xxIfAgcRawMin;
+    if (gainDb >= maxGainDb) return kR82xxIfAgcRawMax;
+
+    float lo = kR82xxVagcMinV;
+    float hi = kR82xxVagcMaxV;
     for (int it = 0; it < 24; it++) {
         const float mid = 0.5f * (lo + hi);
         if (r82xxVagcToGainDb(mid) < gainDb) lo = mid;
         else hi = mid;
     }
-    int raw = (int) std::lround(0.5f * (lo + hi) / 3.3f * 16384.0f) - 8192;
-    if (raw < -8192) raw = -8192;
-    if (raw > 8191) raw = 8191;
-    return raw;
+    const int raw = (int) std::lround(0.5f * (lo + hi) / 3.3f * 16384.0f) - 8192;
+    return r82xxClampIfAgcRaw(raw);
 }
 
 #endif // INCLUDE_RTLSDRVGACURVE_H
