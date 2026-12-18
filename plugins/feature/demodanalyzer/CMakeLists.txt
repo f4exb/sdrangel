@@ -36,7 +36,11 @@ if(NOT SERVER_MODE)
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}featuredemodanalyzer)
-    set(TARGET_LIB Qt::Widgets Qt::OpenGL Qt::OpenGLWidgets)
+    set(TARGET_LIB Qt::Widgets Qt::OpenGL)
+    if (Qt6_FOUND)
+        # QOpenGLWidget moved into its own QtOpenGLWidgets module in Qt6
+        list(APPEND TARGET_LIB Qt::OpenGLWidgets)
+    endif()
     set(TARGET_LIB_GUI "sdrgui")
     set(INSTALL_FOLDER ${INSTALL_PLUGINS_DIR})
 else()
