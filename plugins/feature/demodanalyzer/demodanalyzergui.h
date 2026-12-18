@@ -35,13 +35,6 @@ class DemodAnalyzer;
 class Feature;
 class SpectrumVis;
 class ScopeVis;
-class AudioScopeCanvas;
-class QCheckBox;
-class QComboBox;
-class QDoubleSpinBox;
-class QLabel;
-class QSlider;
-class QSpinBox;
 class QTimer;
 
 namespace Ui {
@@ -76,14 +69,6 @@ private:
 	DemodAnalyzer* m_demodAnalyzer;
 	SpectrumVis* m_spectrumVis;
 	ScopeVis* m_scopeVis;
-	AudioScopeCanvas* m_audioScopeCanvas;
-	QComboBox* m_audioScopeMode;
-	QDoubleSpinBox* m_audioScopeZoom;
-	QSlider* m_audioScopeDecay;
-	QLabel* m_audioScopeDecayLabel;
-	QSpinBox* m_audioScopeSegmentMs;
-	QSpinBox* m_audioScopeGranularity;
-	QCheckBox* m_audioScopeSmooth;
 	QTimer* m_audioScopeTimer;
 	MessageQueue m_inputMessageQueue;
 	AvailableChannelOrFeatureList m_availableChannels;
@@ -96,8 +81,6 @@ private:
     void blockApplySettings(bool block);
 	void applySettings(bool force = false);
 	void displaySettings();
-	void setupAudioScope();
-	void displayAudioScopeSettings();
 	void applyRealSpectrum();
 	void displaySampleRate(int sampleRate);
 	void updateChannelList();

@@ -18,7 +18,7 @@
 #include <stdint.h>
 #include <vector>
 
-struct DemodAnalyzerSettings;
+class AudioScopeSettings;
 
 // Thread-safe stereo/mono audio to Lissajous point segment processor shared between
 // the DemodAnalyzerWorker (feed) and the GUI (advance/takeSegments).
@@ -29,7 +29,7 @@ public:
 
     void reset();
     void setSampleRate(int sampleRate);
-    void applySettings(const DemodAnalyzerSettings& settings, const QList<QString>& settingsKeys, bool force);
+    void setSettings(const AudioScopeSettings& settings);
     void feed(const int16_t* samples, int countFrames, bool stereo);
     void advanceTrace();
     void takeSegments(QVector<QVector<QPointF>>& segments);

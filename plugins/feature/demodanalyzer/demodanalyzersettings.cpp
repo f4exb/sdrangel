@@ -57,6 +57,7 @@ const QStringList DemodAnalyzerSettings::m_channelURIs = {
 DemodAnalyzerSettings::DemodAnalyzerSettings() :
     m_spectrumGUI(nullptr),
     m_scopeGUI(nullptr),
+    m_audioScopeGUI(nullptr),
     m_rollupState(nullptr)
 {
     resetToDefaults();
@@ -77,12 +78,6 @@ void DemodAnalyzerSettings::resetToDefaults()
     m_recordToFile = false;
     m_recordSilenceTime = 0;
     m_realSpectrum = false;
-    m_audioScopeMode = 0;
-    m_audioScopeZoom = 2.0;
-    m_audioScopeDecay = 50;
-    m_audioScopeSegmentMs = 21;
-    m_audioScopeGranularity = 1;
-    m_audioScopeSmooth = true;
 }
 
 QByteArray DemodAnalyzerSettings::serialize() const
@@ -95,6 +90,10 @@ QByteArray DemodAnalyzerSettings::serialize() const
 
     if (m_scopeGUI) {
         s.writeBlob(2, m_scopeGUI->serialize());
+    }
+
+    if (m_audioScopeGUI) {
+        s.writeBlob(25, m_audioScopeGUI->serialize());
     }
 
     s.writeS32(3, m_log2Decim);
@@ -116,12 +115,6 @@ QByteArray DemodAnalyzerSettings::serialize() const
     s.writeBool(16, m_recordToFile);
     s.writeS32(17, m_recordSilenceTime);
     s.writeBool(18, m_realSpectrum);
-    s.writeS32(19, m_audioScopeMode);
-    s.writeDouble(20, m_audioScopeZoom);
-    s.writeS32(21, m_audioScopeDecay);
-    s.writeS32(22, m_audioScopeSegmentMs);
-    s.writeS32(23, m_audioScopeGranularity);
-    s.writeBool(24, m_audioScopeSmooth);
 
     return s.final();
 }
@@ -154,6 +147,14 @@ bool DemodAnalyzerSettings::deserialize(const QByteArray& data)
             m_scopeGUI->deserialize(bytetmp);
         }
 
+        if (m_audioScopeGUI)
+        {
+            d.readBlob(25, &bytetmp);
+            if (!bytetmp.isEmpty()) {
+                m_audioScopeGUI->deserialize(bytetmp);
+            }
+        }
+
         d.readS32(3, &m_log2Decim, 0);
         d.readString(5, &m_title, "Demod Analyzer");
         d.readU32(6, &m_rgbColor, QColor(128, 128, 128).rgb());
@@ -184,18 +185,6 @@ bool DemodAnalyzerSettings::deserialize(const QByteArray& data)
         d.readBool(16, &m_recordToFile, false);
         d.readS32(17, &m_recordSilenceTime, 0);
         d.readBool(18, &m_realSpectrum, false);
-        d.readS32(19, &m_audioScopeMode, 0);
-        if (m_audioScopeMode < 0 || m_audioScopeMode > 1) m_audioScopeMode = 0;
-        d.readDouble(20, &m_audioScopeZoom, 2.0);
-        if (m_audioScopeZoom < 0.25) m_audioScopeZoom = 0.25;
-        if (m_audioScopeZoom > 8.0) m_audioScopeZoom = 8.0;
-        d.readS32(21, &m_audioScopeDecay, 50);
-        if (m_audioScopeDecay < 2 || m_audioScopeDecay > 98) m_audioScopeDecay = 50;
-        d.readS32(22, &m_audioScopeSegmentMs, 21);
-        if (m_audioScopeSegmentMs < 3 || m_audioScopeSegmentMs > 85) m_audioScopeSegmentMs = 21;
-        d.readS32(23, &m_audioScopeGranularity, 1);
-        if (m_audioScopeGranularity < 1 || m_audioScopeGranularity > 32) m_audioScopeGranularity = 1;
-        d.readBool(24, &m_audioScopeSmooth, true);
 
         return true;
     }
@@ -246,24 +235,6 @@ void DemodAnalyzerSettings::applySettings(const QStringList& settingsKeys, const
     }
     if (settingsKeys.contains("realSpectrum")) {
         m_realSpectrum = settings.m_realSpectrum;
-    }
-    if (settingsKeys.contains("audioScopeMode")) {
-        m_audioScopeMode = settings.m_audioScopeMode;
-    }
-    if (settingsKeys.contains("audioScopeZoom")) {
-        m_audioScopeZoom = settings.m_audioScopeZoom;
-    }
-    if (settingsKeys.contains("audioScopeDecay")) {
-        m_audioScopeDecay = settings.m_audioScopeDecay;
-    }
-    if (settingsKeys.contains("audioScopeSegmentMs")) {
-        m_audioScopeSegmentMs = settings.m_audioScopeSegmentMs;
-    }
-    if (settingsKeys.contains("audioScopeGranularity")) {
-        m_audioScopeGranularity = settings.m_audioScopeGranularity;
-    }
-    if (settingsKeys.contains("audioScopeSmooth")) {
-        m_audioScopeSmooth = settings.m_audioScopeSmooth;
     }
 }
 

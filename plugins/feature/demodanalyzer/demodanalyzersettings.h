@@ -41,14 +41,9 @@ struct DemodAnalyzerSettings
     bool m_recordToFile;
     int m_recordSilenceTime; //!< 100's ms
     bool m_realSpectrum;     //!< The signal is real (audio): show the positive frequencies only (SSB spectrum)
-    int m_audioScopeMode;    //!< Audio Scope mode: 0 = L/R, 1 = 90 degree Hilbert
-    double m_audioScopeZoom;
-    int m_audioScopeDecay;   //!< exponential brightness decay rate in s^-1 (2..98)
-    int m_audioScopeSegmentMs; //!< trace segment length in ms (3..85)
-    int m_audioScopeGranularity; //!< draw one point every N samples (1..32)
-    bool m_audioScopeSmooth;   //!< interpolate between samples with a Catmull-Rom spline
     Serializable *m_spectrumGUI;
     Serializable *m_scopeGUI;
+    Serializable *m_audioScopeGUI; //!< AudioScopeGUI serializable settings widget
     Serializable *m_rollupState;
     int m_workspaceIndex;
     QByteArray m_geometryBytes;
@@ -59,6 +54,7 @@ struct DemodAnalyzerSettings
     bool deserialize(const QByteArray& data);
     void setSpectrumGUI(Serializable *spectrumGUI) { m_spectrumGUI = spectrumGUI; }
     void setScopeGUI(Serializable *scopeGUI) { m_scopeGUI = scopeGUI; }
+    void setAudioScopeGUI(Serializable *audioScopeGUI) { m_audioScopeGUI = audioScopeGUI; }
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
     void applySettings(const QStringList& settingsKeys, const DemodAnalyzerSettings& settings);
     QString getDebugString(const QStringList& settingsKeys, bool force=false) const;

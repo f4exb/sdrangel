@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "demodanalyzersettings.h"
+#include "audioscopesettings.h"
 #include "audioscopeprocessor.h"
 
 static const int kMaxReadySegments = 64;
@@ -79,23 +79,14 @@ void AudioScopeProcessor::setSampleRate(int sampleRate)
     }
 }
 
-void AudioScopeProcessor::applySettings(const DemodAnalyzerSettings& settings, const QList<QString>& settingsKeys, bool force)
+void AudioScopeProcessor::setSettings(const AudioScopeSettings& settings)
 {
     QMutexLocker locker(&m_mutex);
-    bool modeChanged = false;
-    if (force || settingsKeys.contains("audioScopeMode")) {
-        const int mode = (settings.m_audioScopeMode == 1) ? 1 : 0;
-        if (mode != m_mode) {
-            m_mode = mode;
-            modeChanged = true;
-        }
-    }
-    if (force || settingsKeys.contains("audioScopeSegmentMs")) {
-        m_segmentMs = qBound(3, settings.m_audioScopeSegmentMs, 85);
-    }
-    if (force || settingsKeys.contains("audioScopeGranularity")) {
-        m_granularity = qBound(1, settings.m_audioScopeGranularity, 32);
-    }
+    const int mode = (settings.m_mode == 1) ? 1 : 0;
+    const bool modeChanged = (mode != m_mode);
+    m_mode = mode;
+    m_segmentMs = qBound(3, settings.m_segmentMs, 85);
+    m_granularity = qBound(1, settings.m_granularity, 32);
     if (modeChanged) {
         resetLocked();
     }

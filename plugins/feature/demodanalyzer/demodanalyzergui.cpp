@@ -41,6 +41,7 @@
 
 #include "ui_demodanalyzergui.h"
 #include "audioscopecanvas.h"
+#include "audioscopegui.h"
 #include "demodanalyzer.h"
 #include "demodanalyzergui.h"
 
@@ -58,6 +59,9 @@ void DemodAnalyzerGUI::destroy()
 void DemodAnalyzerGUI::resetToDefaults()
 {
     m_settings.resetToDefaults();
+    if (ui && ui->audioScopeGUI) {
+        ui->audioScopeGUI->resetToDefaults();
+    }
     displaySettings();
 	applySettings(true);
 }
@@ -99,6 +103,7 @@ bool DemodAnalyzerGUI::handleMessage(const Message& message)
         blockApplySettings(true);
         ui->spectrumGUI->updateSettings();
         ui->scopeGUI->updateSettings();
+        ui->audioScopeGUI->updateSettings();
         displaySettings();
         blockApplySettings(false);
         applyRealSpectrum();
@@ -161,14 +166,6 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
     m_featureUISet(featureUISet),
     m_sampleRate(48000),
 	m_doApplySettings(true),
-    m_audioScopeCanvas(nullptr),
-    m_audioScopeMode(nullptr),
-    m_audioScopeZoom(nullptr),
-    m_audioScopeDecay(nullptr),
-    m_audioScopeDecayLabel(nullptr),
-    m_audioScopeSegmentMs(nullptr),
-    m_audioScopeGranularity(nullptr),
-    m_audioScopeSmooth(nullptr),
     m_audioScopeTimer(nullptr),
     m_selectedChannel(nullptr)
 {
@@ -187,8 +184,9 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
     m_spectrumVis = m_demodAnalyzer->getSpectrumVis();
 	m_spectrumVis->setGLSpectrum(ui->glSpectrum);
     m_scopeVis->setSpectrumVis(m_spectrumVis);
-
-    setupAudioScope();
+    ui->audioScopeGUI->setBuddies(m_demodAnalyzer->getAudioScopeProcessor(), ui->audioScopeCanvas);
+    connect(ui->audioScopeCanvas, &AudioScopeCanvas::zoomRequested,
+            ui->audioScopeGUI, &AudioScopeGUI::setZoom);
 
     connect(this, SIGNAL(customContextMenuRequested(const QPoint &)), this, SLOT(onMenuDialogCalled(const QPoint &)));
     connect(getInputMessageQueue(), SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
@@ -208,7 +206,12 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
 
     m_settings.setSpectrumGUI(ui->spectrumGUI);
     m_settings.setScopeGUI(ui->scopeGUI);
+    m_settings.setAudioScopeGUI(ui->audioScopeGUI);
     m_settings.setRollupState(&m_rollupState);
+
+    m_audioScopeTimer = new QTimer(this);
+    connect(m_audioScopeTimer, &QTimer::timeout, this, &DemodAnalyzerGUI::updateAudioScope);
+    m_audioScopeTimer->start(33);
 
     displaySettings();
     applyRealSpectrum();
@@ -227,156 +230,9 @@ DemodAnalyzerGUI::~DemodAnalyzerGUI()
 	delete ui;
 }
 
-void DemodAnalyzerGUI::setupAudioScope()
-{
-    RollupContents *rollupContents = getRollupContents();
-    QWidget *audioScopeContainer = new QWidget(rollupContents);
-    audioScopeContainer->setObjectName("audioScopeContainer");
-    audioScopeContainer->setWindowTitle(tr("Audio Scope"));
-    audioScopeContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    QVBoxLayout *layout = new QVBoxLayout(audioScopeContainer);
-    layout->setContentsMargins(2, 2, 2, 2);
-    layout->setSpacing(3);
-
-    QHBoxLayout *row1 = new QHBoxLayout();
-    row1->setContentsMargins(0, 0, 0, 0);
-    row1->setSpacing(4);
-    row1->addWidget(new QLabel(tr("Mode"), audioScopeContainer));
-    m_audioScopeMode = new QComboBox(audioScopeContainer);
-    m_audioScopeMode->addItem(tr("L / R"));
-    m_audioScopeMode->addItem(tr("90° Hilbert"));
-    m_audioScopeMode->setToolTip(tr("L/R: X=left, Y=right. 90°: X=mid (L+R)/2, Y=90° phase-shifted mid via a constant-phase Hilbert FIR over the audio band."));
-    row1->addWidget(m_audioScopeMode);
-    row1->addSpacing(6);
-    row1->addWidget(new QLabel(tr("Zoom"), audioScopeContainer));
-    m_audioScopeZoom = new QDoubleSpinBox(audioScopeContainer);
-    m_audioScopeZoom->setRange(0.25, 8.0);
-    m_audioScopeZoom->setSingleStep(0.25);
-    m_audioScopeZoom->setDecimals(2);
-    m_audioScopeZoom->setFixedWidth(64);
-    m_audioScopeZoom->setToolTip(tr("Trace magnification (mouse wheel / two-finger drag on the scope also zooms)"));
-    row1->addWidget(m_audioScopeZoom);
-    row1->addSpacing(6);
-    row1->addWidget(new QLabel(tr("Decay"), audioScopeContainer));
-    m_audioScopeDecay = new QSlider(Qt::Horizontal, audioScopeContainer);
-    m_audioScopeDecay->setRange(2, 98);
-    m_audioScopeDecay->setSingleStep(1);
-    m_audioScopeDecay->setPageStep(10);
-    m_audioScopeDecay->setMinimumWidth(60);
-    m_audioScopeDecay->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_audioScopeDecay->setToolTip(tr("Brightness decay rate in s^-1: segments fade exponentially to zero. 50 s^-1 = 20 ms time constant."));
-    row1->addWidget(m_audioScopeDecay, 1);
-    m_audioScopeDecayLabel = new QLabel("50 /s", audioScopeContainer);
-    m_audioScopeDecayLabel->setMinimumWidth(44);
-    m_audioScopeDecayLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    row1->addWidget(m_audioScopeDecayLabel);
-    layout->addLayout(row1);
-
-    QHBoxLayout *row2 = new QHBoxLayout();
-    row2->setContentsMargins(0, 0, 0, 0);
-    row2->setSpacing(4);
-    row2->addWidget(new QLabel(tr("Length"), audioScopeContainer));
-    m_audioScopeSegmentMs = new QSpinBox(audioScopeContainer);
-    m_audioScopeSegmentMs->setRange(3, 85);
-    m_audioScopeSegmentMs->setSingleStep(1);
-    m_audioScopeSegmentMs->setSuffix(" ms");
-    m_audioScopeSegmentMs->setFixedWidth(86);
-    m_audioScopeSegmentMs->setToolTip(tr("How much audio each trace segment spans, in milliseconds (3..85 ms; default 21 ms)"));
-    row2->addWidget(m_audioScopeSegmentMs);
-    row2->addSpacing(6);
-    row2->addWidget(new QLabel(tr("Granularity"), audioScopeContainer));
-    m_audioScopeGranularity = new QSpinBox(audioScopeContainer);
-    m_audioScopeGranularity->setRange(1, 32);
-    m_audioScopeGranularity->setSingleStep(1);
-    m_audioScopeGranularity->setSuffix(" smp");
-    m_audioScopeGranularity->setFixedWidth(78);
-    m_audioScopeGranularity->setToolTip(tr("Draw one point every N audio samples (1 = every sample; higher = coarser with fewer segments)"));
-    row2->addWidget(m_audioScopeGranularity);
-    row2->addSpacing(6);
-    m_audioScopeSmooth = new QCheckBox(tr("Smooth"), audioScopeContainer);
-    m_audioScopeSmooth->setChecked(true);
-    m_audioScopeSmooth->setToolTip(tr("Cubic interpolation between samples (Catmull-Rom spline) for a smoother trace"));
-    row2->addWidget(m_audioScopeSmooth);
-    row2->addStretch(1);
-    layout->addLayout(row2);
-
-    m_audioScopeCanvas = new AudioScopeCanvas(audioScopeContainer);
-    layout->addWidget(m_audioScopeCanvas, 1);
-    rollupContents->arrangeRollups();
-
-    auto setKey = [this](const char *key) {
-        m_settingsKeys.append(key);
-        applySettings();
-    };
-    connect(m_audioScopeMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, setKey](int index) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeMode = (index == 1) ? 1 : 0;
-        m_audioScopeCanvas->clearTrace();
-        setKey("audioScopeMode");
-    });
-    connect(m_audioScopeZoom, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, setKey](double value) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeZoom = value;
-        m_audioScopeCanvas->clearTrace();
-        setKey("audioScopeZoom");
-    });
-    connect(m_audioScopeDecay, &QSlider::valueChanged, this, [this, setKey](int value) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeDecay = value;
-        m_audioScopeDecayLabel->setText(QString("%1 /s").arg(value));
-        setKey("audioScopeDecay");
-    });
-    connect(m_audioScopeSegmentMs, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, setKey](int value) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeSegmentMs = value;
-        m_audioScopeCanvas->clearTrace();
-        setKey("audioScopeSegmentMs");
-    });
-    connect(m_audioScopeGranularity, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, setKey](int value) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeGranularity = value;
-        m_audioScopeCanvas->clearTrace();
-        setKey("audioScopeGranularity");
-    });
-    connect(m_audioScopeSmooth, &QCheckBox::toggled, this, [this, setKey](bool checked) {
-        if (!m_doApplySettings) return;
-        m_settings.m_audioScopeSmooth = checked;
-        m_audioScopeCanvas->clearTrace();
-        setKey("audioScopeSmooth");
-    });
-    connect(m_audioScopeCanvas, &AudioScopeCanvas::zoomRequested, m_audioScopeZoom, &QDoubleSpinBox::setValue);
-
-    displayAudioScopeSettings();
-    m_audioScopeTimer = new QTimer(this);
-    connect(m_audioScopeTimer, &QTimer::timeout, this, &DemodAnalyzerGUI::updateAudioScope);
-    m_audioScopeTimer->start(33);
-}
-
-void DemodAnalyzerGUI::displayAudioScopeSettings()
-{
-    if (!m_audioScopeCanvas) {
-        return;
-    }
-    const QSignalBlocker bm(m_audioScopeMode);
-    const QSignalBlocker bz(m_audioScopeZoom);
-    const QSignalBlocker bd(m_audioScopeDecay);
-    const QSignalBlocker bl(m_audioScopeSegmentMs);
-    const QSignalBlocker bg(m_audioScopeGranularity);
-    const QSignalBlocker bs(m_audioScopeSmooth);
-    m_audioScopeMode->setCurrentIndex(qBound(0, m_settings.m_audioScopeMode, 1));
-    m_audioScopeZoom->setValue(qBound(0.25, m_settings.m_audioScopeZoom, 8.0));
-    const int decay = qBound(2, m_settings.m_audioScopeDecay, 98);
-    m_audioScopeDecay->setValue(decay);
-    m_audioScopeDecayLabel->setText(QString("%1 /s").arg(decay));
-    m_audioScopeSegmentMs->setValue(qBound(3, m_settings.m_audioScopeSegmentMs, 85));
-    m_audioScopeGranularity->setValue(qBound(1, m_settings.m_audioScopeGranularity, 32));
-    m_audioScopeSmooth->setChecked(m_settings.m_audioScopeSmooth);
-    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, decay, m_settings.m_audioScopeSmooth);
-}
-
 void DemodAnalyzerGUI::updateAudioScope()
 {
-    if (!m_audioScopeCanvas || !m_demodAnalyzer) {
+    if (!m_demodAnalyzer || !ui->audioScopeCanvas) {
         return;
     }
     AudioScopeProcessor *processor = m_demodAnalyzer->getAudioScopeProcessor();
@@ -384,9 +240,8 @@ void DemodAnalyzerGUI::updateAudioScope()
     QVector<QVector<QPointF>> segments;
     processor->takeSegments(segments);
     if (!segments.isEmpty()) {
-        m_audioScopeCanvas->addSegments(segments);
+        ui->audioScopeCanvas->addSegments(segments);
     }
-    m_audioScopeCanvas->setView(m_settings.m_audioScopeZoom, m_settings.m_audioScopeMode, m_settings.m_audioScopeDecay, m_settings.m_audioScopeSmooth);
 }
 
 void DemodAnalyzerGUI::blockApplySettings(bool block)
@@ -413,7 +268,6 @@ void DemodAnalyzerGUI::displaySettings()
     ui->showFileDialog->setEnabled(!m_settings.m_recordToFile);
     ui->recordSilenceTime->setValue(m_settings.m_recordSilenceTime);
     ui->recordSilenceText->setText(tr("%1").arg(m_settings.m_recordSilenceTime / 10.0, 0, 'f', 1));
-    displayAudioScopeSettings();
     getRollupContents()->restoreState(m_rollupState);
     blockApplySettings(false);
 }
@@ -498,8 +352,8 @@ void DemodAnalyzerGUI::on_startStop_toggled(bool checked)
 {
     if (m_doApplySettings)
     {
-        if (m_audioScopeCanvas) {
-            m_audioScopeCanvas->clearTrace();
+        if (ui->audioScopeCanvas) {
+            ui->audioScopeCanvas->clearTrace();
         }
         DemodAnalyzer::MsgStartStop *message = DemodAnalyzer::MsgStartStop::create(checked);
         m_demodAnalyzer->getInputMessageQueue()->push(message);
@@ -511,8 +365,8 @@ void DemodAnalyzerGUI::on_channels_currentIndexChanged(int index)
     if ((index >= 0) && (index < m_availableChannels.size()))
     {
         m_selectedChannel = m_availableChannels[index].m_object;
-        if (m_audioScopeCanvas) {
-            m_audioScopeCanvas->clearTrace();
+        if (ui->audioScopeCanvas) {
+            ui->audioScopeCanvas->clearTrace();
         }
         DemodAnalyzer::MsgSelectChannel *msg = DemodAnalyzer::MsgSelectChannel::create(m_selectedChannel);
         m_demodAnalyzer->getInputMessageQueue()->push(msg);

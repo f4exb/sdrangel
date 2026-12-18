@@ -7,6 +7,7 @@ set(demodanalyzer_SOURCES
     demodanalyzerworker.cpp
     demodanalyzerwebapiadapter.cpp
     audioscopeprocessor.cpp
+    audioscopesettings.cpp
 )
 
 set(demodanalyzer_HEADERS
@@ -16,6 +17,7 @@ set(demodanalyzer_HEADERS
     demodanalyzerworker.h
     demodanalyzerwebapiadapter.h
     audioscopeprocessor.h
+    audioscopesettings.h
 )
 
 include_directories(
@@ -28,11 +30,14 @@ if(NOT SERVER_MODE)
         demodanalyzergui.cpp
         demodanalyzergui.ui
         audioscopecanvas.cpp
+        audioscopegui.cpp
+        audioscopegui.ui
     )
     set(demodanalyzer_HEADERS
         ${demodanalyzer_HEADERS}
 	    demodanalyzergui.h
         audioscopecanvas.h
+        audioscopegui.h
     )
 
     set(TARGET_NAME ${PLUGINS_PREFIX}featuredemodanalyzer)

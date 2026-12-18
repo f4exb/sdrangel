@@ -309,8 +309,6 @@ void DemodAnalyzer::applySettings(const DemodAnalyzerSettings& settings, const Q
 {
     qDebug() << "DemodAnalyzer::applySettings:" << settings.getDebugString(settingsKeys, force) << " force: " << force;
 
-    m_audioScopeProcessor.applySettings(settings, settingsKeys, force);
-
     if (m_running)
     {
         DemodAnalyzerWorker::MsgConfigureDemodAnalyzerWorker *msg = DemodAnalyzerWorker::MsgConfigureDemodAnalyzerWorker::create(
