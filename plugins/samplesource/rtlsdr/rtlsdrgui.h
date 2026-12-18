@@ -152,7 +152,7 @@ private:
 	void displayReplayLength();
 	void displayReplayOffset();
 	void displayReplayStep();
-	void sendSettings();
+	void sendSettings(int intervalMs = 100);
 	void updateSampleRateAndFrequency();
 	void updateFrequencyLimits();
     void blockApplySettings(bool block);
