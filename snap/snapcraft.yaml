@@ -51,11 +51,14 @@
 
 name: sdrangel
 base: core26
+platforms:
+    amd64:
+    arm64:
 type: app
 adopt-info: sdrangel
 summary: SDRangel
 title: SDRangel
-description: SDRangel is an Open Source Qt 6 / OpenGL 3.0+ SDR and signal analyzer frontend to various hardware. SSE 4.2 required.
+description: SDRangel is an Open Source Qt 6 / OpenGL 3.0+ SDR and signal analyzer frontend to various hardware. On x86, SSE 4.2 required.
 confinement: strict
 grade: stable
 license: GPL-3.0
@@ -111,6 +114,7 @@ apps:
             VOCOSCODEC_MODEL_DIR: $SNAP/opt/install/sdrangel/share/vocoscodec/model
     sdrangelsrv:
         command: opt/install/sdrangel/bin/sdrangelsrv
+        extensions: [gpu]
         plugs:
             - network
             - network-bind
@@ -119,8 +123,9 @@ apps:
             - raw-usb
             - hardware-observe
             - removable-media
+            - avahi-control
         environment:
-            LD_LIBRARY_PATH: $LD_LIBRARY_PATH:$SNAP/opt/install/sdrangel/lib/sdrangel:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/openblas-pthread
+            LD_LIBRARY_PATH: $LD_LIBRARY_PATH:$SNAP/opt/install/sdrangel/lib/sdrangel:$SNAP/opt/install/sdrangel/lib:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/blas:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/lapack:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/openblas-pthread:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio
             PIPEWIRE_CONFIG_DIR: $SNAP/usr/share/pipewire
             PIPEWIRE_MODULE_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pipewire-0.3
             SPA_PLUGIN_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/spa-0.2
@@ -128,10 +133,10 @@ apps:
 
 
 layout:
-    /usr/lib/x86_64-linux-gnu/libproxy:
-        bind: $SNAP/usr/lib/x86_64-linux-gnu/libproxy
-    /usr/lib/x86_64-linux-gnu/qt6:
-        bind: $SNAP/usr/lib/x86_64-linux-gnu/qt6
+    /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libproxy:
+        bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/libproxy
+    /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6:
+        bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6
     /usr/share/qt6:
         bind: $SNAP/usr/share/qt6
 
@@ -166,12 +171,19 @@ parts:
 
     sdrangel:
         plugin: cmake
-        source: https://github.com/f4exb/sdrangel
-        source-type: git
+        source: .
         override-pull: |
             craftctl default
             craftctl set version="$(git describe --tags --abbrev=0 | sed 's/v//')"
         after: [apt, mbevocoder, vocoscodec, serialdv, codec2, sgp4, cspice, inmarsatc, libacars, cm265cc, fdkaac, libre, libmirisdr, airspy, rtlsdr, pluto, bladerf, hackrf, limesuite, airspyhf, uhd, uhdfpga, soapysdr, soapyremote]
+        # The snap runs on older CPUs than the build host: pin the baseline (nehalem on
+        # x86 so issue #2771 stays fixed, armv8-a for e.g. Raspberry Pi 4). The value is
+        # passed through build-environment because plugin parameters have no arch grammar.
+        build-environment:
+            - on amd64:
+                - SDRANGEL_ARCH_OPT: nehalem
+            - on arm64:
+                - SDRANGEL_ARCH_OPT: armv8-a
         cmake-parameters:
             - -DDEBUG_OUTPUT=OFF
             - -DBUILD_TYPE=RELEASE
@@ -203,7 +215,7 @@ parts:
             - -DMBEVOCODER_DIR=$CRAFT_STAGE/opt/install/sdrangel
             - -DVOCOSCODEC_DIR=$CRAFT_STAGE/opt/install/sdrangel
             - -DLIBRE_DIR=$CRAFT_STAGE/opt/install/sdrangel
-            - -DARCH_OPT=nehalem
+            - -DARCH_OPT=${SDRANGEL_ARCH_OPT}
         build-packages:
             - libfftw3-dev
             - libusb-1.0-0-dev
@@ -230,6 +242,7 @@ parts:
             - libfaad-dev
             - libflac-dev
             - zlib1g-dev
+            - libjitterentropy3-dev
             - libboost-all-dev
             - libasound2-dev
             - pulseaudio
@@ -413,7 +426,8 @@ parts:
             - libpq5
             - libpsl5t64
             - libqhull-r8.0
-            - libquadmath0
+            - on amd64:
+                - libquadmath0
             - libraw1394-11
             - librtmp1
             - librttopo1
@@ -685,9 +699,14 @@ parts:
             - libusb-1.0-0-dev
         stage-packages:
             - libstdc++6
+        build-environment:
+            - on amd64:
+                - LIMESUITE_SIMD_FLAGS: SSE4.2
+            - on arm64:
+                - LIMESUITE_SIMD_FLAGS: none
         cmake-parameters:
             - -DCMAKE_INSTALL_PREFIX=/opt/install/sdrangel
-            - -DENABLE_SIMD_FLAGS=SSE4.2
+            - -DENABLE_SIMD_FLAGS=${LIMESUITE_SIMD_FLAGS}
 
     airspyhf:
         plugin: cmake
