@@ -36,6 +36,7 @@
 
 class BasebandSampleSink;
 class ScopeVis;
+class AudioScopeProcessor;
 class ChannelAPI;
 class Feature;
 class WavFileRecord;
@@ -103,6 +104,7 @@ public:
 	double getMagSq() const { return m_magsq; }
 	double getMagSqAvg() const { return (double) m_channelPowerAvg; }
     void setScopeVis(ScopeVis* scopeVis) { m_scopeVis = scopeVis; }
+    void setAudioScopeProcessor(AudioScopeProcessor* processor) { m_audioScopeProcessor = processor; }
 
     static const unsigned int m_corrFFTLen;
     static const unsigned int m_ssbFftLen;
@@ -120,6 +122,7 @@ private:
     int m_sampleBufferSize;
 	MovingAverageUtil<double, double, 480> m_channelPowerAvg;
     ScopeVis* m_scopeVis;
+    AudioScopeProcessor* m_audioScopeProcessor;
     WavFileRecord* m_wavFileRecord;
     int m_recordSilenceNbSamples;
     int m_recordSilenceCount;

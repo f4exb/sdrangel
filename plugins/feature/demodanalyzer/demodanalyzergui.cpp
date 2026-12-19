@@ -18,6 +18,16 @@
 
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTimer>
+#include <QVBoxLayout>
 
 #include "feature/featureuiset.h"
 #include "dsp/spectrumvis.h"
@@ -30,6 +40,8 @@
 #include "maincore.h"
 
 #include "ui_demodanalyzergui.h"
+#include "audioscopecanvas.h"
+#include "audioscopegui.h"
 #include "demodanalyzer.h"
 #include "demodanalyzergui.h"
 
@@ -47,6 +59,9 @@ void DemodAnalyzerGUI::destroy()
 void DemodAnalyzerGUI::resetToDefaults()
 {
     m_settings.resetToDefaults();
+    if (ui && ui->audioScopeGUI) {
+        ui->audioScopeGUI->resetToDefaults();
+    }
     displaySettings();
 	applySettings(true);
 }
@@ -88,6 +103,7 @@ bool DemodAnalyzerGUI::handleMessage(const Message& message)
         blockApplySettings(true);
         ui->spectrumGUI->updateSettings();
         ui->scopeGUI->updateSettings();
+        ui->audioScopeGUI->updateSettings();
         displaySettings();
         blockApplySettings(false);
         applyRealSpectrum();
@@ -150,6 +166,7 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
     m_featureUISet(featureUISet),
     m_sampleRate(48000),
 	m_doApplySettings(true),
+    m_audioScopeTimer(nullptr),
     m_selectedChannel(nullptr)
 {
     m_feature = feature;
@@ -167,6 +184,9 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
     m_spectrumVis = m_demodAnalyzer->getSpectrumVis();
 	m_spectrumVis->setGLSpectrum(ui->glSpectrum);
     m_scopeVis->setSpectrumVis(m_spectrumVis);
+    ui->audioScopeGUI->setBuddies(m_demodAnalyzer->getAudioScopeProcessor(), ui->audioScopeCanvas);
+    connect(ui->audioScopeCanvas, &AudioScopeCanvas::zoomRequested,
+            ui->audioScopeGUI, &AudioScopeGUI::setZoom);
 
     connect(this, SIGNAL(customContextMenuRequested(const QPoint &)), this, SLOT(onMenuDialogCalled(const QPoint &)));
     connect(getInputMessageQueue(), SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
@@ -186,7 +206,12 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
 
     m_settings.setSpectrumGUI(ui->spectrumGUI);
     m_settings.setScopeGUI(ui->scopeGUI);
+    m_settings.setAudioScopeGUI(ui->audioScopeGUI);
     m_settings.setRollupState(&m_rollupState);
+
+    m_audioScopeTimer = new QTimer(this);
+    connect(m_audioScopeTimer, &QTimer::timeout, this, &DemodAnalyzerGUI::updateAudioScope);
+    m_audioScopeTimer->start(33);
 
     displaySettings();
     applyRealSpectrum();
@@ -199,7 +224,24 @@ DemodAnalyzerGUI::DemodAnalyzerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUI
 
 DemodAnalyzerGUI::~DemodAnalyzerGUI()
 {
+	if (m_audioScopeTimer) {
+		m_audioScopeTimer->stop();
+	}
 	delete ui;
+}
+
+void DemodAnalyzerGUI::updateAudioScope()
+{
+    if (!m_demodAnalyzer || !ui->audioScopeCanvas) {
+        return;
+    }
+    AudioScopeProcessor *processor = m_demodAnalyzer->getAudioScopeProcessor();
+    processor->advanceTrace();
+    QVector<QVector<QPointF>> segments;
+    processor->takeSegments(segments);
+    if (!segments.isEmpty()) {
+        ui->audioScopeCanvas->addSegments(segments);
+    }
 }
 
 void DemodAnalyzerGUI::blockApplySettings(bool block)
@@ -310,6 +352,9 @@ void DemodAnalyzerGUI::on_startStop_toggled(bool checked)
 {
     if (m_doApplySettings)
     {
+        if (ui->audioScopeCanvas) {
+            ui->audioScopeCanvas->clearTrace();
+        }
         DemodAnalyzer::MsgStartStop *message = DemodAnalyzer::MsgStartStop::create(checked);
         m_demodAnalyzer->getInputMessageQueue()->push(message);
     }
@@ -320,6 +365,9 @@ void DemodAnalyzerGUI::on_channels_currentIndexChanged(int index)
     if ((index >= 0) && (index < m_availableChannels.size()))
     {
         m_selectedChannel = m_availableChannels[index].m_object;
+        if (ui->audioScopeCanvas) {
+            ui->audioScopeCanvas->clearTrace();
+        }
         DemodAnalyzer::MsgSelectChannel *msg = DemodAnalyzer::MsgSelectChannel::create(m_selectedChannel);
         m_demodAnalyzer->getInputMessageQueue()->push(msg);
     }

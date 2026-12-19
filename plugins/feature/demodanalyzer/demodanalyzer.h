@@ -30,6 +30,7 @@
 #include "availablechannelorfeaturehandler.h"
 
 #include "demodanalyzersettings.h"
+#include "audioscopeprocessor.h"
 
 class WebAPIAdapterInterface;
 class DemodAnalyzerWorker;
@@ -156,6 +157,7 @@ public:
     virtual void destroy() { delete this; }
     SpectrumVis *getSpectrumVis() { return &m_spectrumVis; }
     ScopeVis *getScopeVis() { return &m_scopeVis; }
+    AudioScopeProcessor *getAudioScopeProcessor() { return &m_audioScopeProcessor; }
     double getMagSqAvg() const;
     virtual bool handleMessage(const Message& cmd);
 
@@ -207,6 +209,7 @@ private:
     DemodAnalyzerSettings m_settings;
     SpectrumVis m_spectrumVis;
     ScopeVis m_scopeVis;
+    AudioScopeProcessor m_audioScopeProcessor;
     AvailableChannelOrFeatureList m_availableChannels;
     AvailableChannelOrFeatureHandler m_availableChannelOrFeatureHandler;
     QObject *m_selectedChannel;

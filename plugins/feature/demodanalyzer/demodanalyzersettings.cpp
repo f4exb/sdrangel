@@ -57,6 +57,7 @@ const QStringList DemodAnalyzerSettings::m_channelURIs = {
 DemodAnalyzerSettings::DemodAnalyzerSettings() :
     m_spectrumGUI(nullptr),
     m_scopeGUI(nullptr),
+    m_audioScopeGUI(nullptr),
     m_rollupState(nullptr)
 {
     resetToDefaults();
@@ -89,6 +90,10 @@ QByteArray DemodAnalyzerSettings::serialize() const
 
     if (m_scopeGUI) {
         s.writeBlob(2, m_scopeGUI->serialize());
+    }
+
+    if (m_audioScopeGUI) {
+        s.writeBlob(25, m_audioScopeGUI->serialize());
     }
 
     s.writeS32(3, m_log2Decim);
@@ -140,6 +145,14 @@ bool DemodAnalyzerSettings::deserialize(const QByteArray& data)
         {
             d.readBlob(2, &bytetmp);
             m_scopeGUI->deserialize(bytetmp);
+        }
+
+        if (m_audioScopeGUI)
+        {
+            d.readBlob(25, &bytetmp);
+            if (!bytetmp.isEmpty()) {
+                m_audioScopeGUI->deserialize(bytetmp);
+            }
         }
 
         d.readS32(3, &m_log2Decim, 0);

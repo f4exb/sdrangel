@@ -43,6 +43,7 @@ struct DemodAnalyzerSettings
     bool m_realSpectrum;     //!< The signal is real (audio): show the positive frequencies only (SSB spectrum)
     Serializable *m_spectrumGUI;
     Serializable *m_scopeGUI;
+    Serializable *m_audioScopeGUI; //!< AudioScopeGUI serializable settings widget
     Serializable *m_rollupState;
     int m_workspaceIndex;
     QByteArray m_geometryBytes;
@@ -53,6 +54,7 @@ struct DemodAnalyzerSettings
     bool deserialize(const QByteArray& data);
     void setSpectrumGUI(Serializable *spectrumGUI) { m_spectrumGUI = spectrumGUI; }
     void setScopeGUI(Serializable *scopeGUI) { m_scopeGUI = scopeGUI; }
+    void setAudioScopeGUI(Serializable *audioScopeGUI) { m_audioScopeGUI = audioScopeGUI; }
     void setRollupState(Serializable *rollupState) { m_rollupState = rollupState; }
     void applySettings(const QStringList& settingsKeys, const DemodAnalyzerSettings& settings);
     QString getDebugString(const QStringList& settingsKeys, bool force=false) const;

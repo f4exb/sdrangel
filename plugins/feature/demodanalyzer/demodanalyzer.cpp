@@ -119,6 +119,7 @@ void DemodAnalyzer::start()
     );
 
     m_worker->setScopeVis(&m_scopeVis);
+    m_worker->setAudioScopeProcessor(&m_audioScopeProcessor);
     m_worker->setMessageQueueToFeature(getInputMessageQueue());
     m_worker->startWork();
     setState(StRunning);
@@ -260,6 +261,7 @@ void DemodAnalyzer::applyReportedSampleRate(int sampleRate)
 
     m_sampleRate = sampleRate;
     m_scopeVis.setLiveRate(m_sampleRate);
+    m_audioScopeProcessor.setSampleRate(m_sampleRate);
 
     if (m_running) {
         m_worker->applySampleRate(m_sampleRate);
@@ -420,6 +422,7 @@ void DemodAnalyzer::setChannel(QObject *selectedChannel)
     }
 
     m_selectedChannel = selectedChannel;
+    m_audioScopeProcessor.reset();
 }
 
 int DemodAnalyzer::webapiRun(bool run,

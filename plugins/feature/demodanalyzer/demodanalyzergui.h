@@ -35,6 +35,7 @@ class DemodAnalyzer;
 class Feature;
 class SpectrumVis;
 class ScopeVis;
+class QTimer;
 
 namespace Ui {
 	class DemodAnalyzerGUI;
@@ -68,6 +69,7 @@ private:
 	DemodAnalyzer* m_demodAnalyzer;
 	SpectrumVis* m_spectrumVis;
 	ScopeVis* m_scopeVis;
+	QTimer* m_audioScopeTimer;
 	MessageQueue m_inputMessageQueue;
 	AvailableChannelOrFeatureList m_availableChannels;
 	QObject *m_selectedChannel;
@@ -99,6 +101,7 @@ private slots:
     void on_recordSilenceTime_valueChanged(int value);
 	void updateFeatureState();
 	void tick();
+	void updateAudioScope();
 };
 
 

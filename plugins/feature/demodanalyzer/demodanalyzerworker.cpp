@@ -22,6 +22,7 @@
 #include "dsp/datafifo.h"
 #include "dsp/wavfilerecord.h"
 
+#include "audioscopeprocessor.h"
 #include "demodanalyzerworker.h"
 
 MESSAGE_CLASS_DEFINITION(DemodAnalyzerWorker::MsgConfigureDemodAnalyzerWorker, Message)
@@ -35,6 +36,7 @@ DemodAnalyzerWorker::DemodAnalyzerWorker() :
     m_magsq(0.0),
     m_sampleBufferSize(0),
     m_scopeVis(nullptr),
+    m_audioScopeProcessor(nullptr),
     m_wavFileRecord(nullptr),
     m_recordSilenceNbSamples(0),
     m_recordSilenceCount(0),
@@ -95,6 +97,14 @@ void DemodAnalyzerWorker::feedPart(
 
     m_nbBytes = nbBytes;
     int countSamples = (end - begin) / nbBytes;
+
+    if (m_audioScopeProcessor && (countSamples > 0)) {
+        m_audioScopeProcessor->feed(
+            reinterpret_cast<const int16_t*>(&(*begin)),
+            countSamples,
+            dataType == DataFifo::DataTypeCI16
+        );
+    }
 
     if (countSamples > m_sampleBufferSize)
     {
