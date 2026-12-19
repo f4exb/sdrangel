@@ -134,7 +134,7 @@ private:
         double magsqRaw = ci.real()*ci.real() + ci.imag()*ci.imag();
         return (Real)(magsqRaw / (SDR_RX_SCALED*SDR_RX_SCALED));
     }
-    void processOneSample(Real magsq);
+    void processOneSample(Real magsq, double& magsqSum, Real& magsqPeak, int& magsqCount);
     MessageQueue *getMessageQueueToGUI() { return m_messageQueueToGUI; }
     MessageQueue *getMessageQueueToWorker() { return m_messageQueueToWorker; }
 };

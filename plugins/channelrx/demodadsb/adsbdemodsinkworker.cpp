@@ -69,6 +69,21 @@ static int gillhamToFeet(int n)
     return -1200 + n500*500 + n100*100;
 }
 
+static int modeSFrameBits(int df, bool demodModeS)
+{
+    if ((df == 17) || (df == 18)) {
+        return ADS_B_ES_BITS;
+    }
+    if ((df == 0) || (df == 4) || (df == 5) || (df == 11)) {
+        return demodModeS ? 56 : 0;
+    }
+    if ((df == 16) || (df == 19) || (df == 20) || (df == 21) || (df == 22)
+        || ((df >= 24) && (df <= 27))) {
+        return demodModeS ? ADS_B_ES_BITS : 0;
+    }
+    return 0;
+}
+
 static int decodeModeSAltitude(const QByteArray& data)
 {
     int altitude = 0;   // Altitude in feet
@@ -304,43 +319,51 @@ void ADSBDemodSinkWorker::run()
          << " samplesPerBit: " << samplesPerBit
          << " correlationThreshold: " << m_settings.m_correlationThreshold;
 
+    const int preambleSamples = ADS_B_PREAMBLE_CHIPS * samplesPerChip;
+    double preambleWindowTotal = 0.0;
+    bool preambleWindowValid = false;
+
     int readIdx = m_sink->m_samplesPerFrame - 1;
 
     while (true)
     {
-        int startIdx = readIdx;
+        const Real *samples = m_sink->m_sampleBuffer[readBuffer];
+        const int scanIdx = readIdx;
 
         // Correlate received signal with expected preamble
         // chip+ indexes are 0, 2, 7, 9
-        Real preambleCorrelationOnes = 0.0;
-        Real preambleCorrelationZeros = 0.0;
-        Real preambleCorrelation = 0.0;
-        for (int i = 0; i < samplesPerChip; i++)
+        // The whole preamble window is contiguous, so keep its sum incrementally and compute
+        // only the four "one" chips directly; the "zero" chips are total minus ones.
+        if (!preambleWindowValid)
         {
-            preambleCorrelationOnes  += m_sink->m_sampleBuffer[readBuffer][startIdx +  0*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  1*samplesPerChip + i];
-
-            preambleCorrelationOnes  += m_sink->m_sampleBuffer[readBuffer][startIdx +  2*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  3*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  4*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  5*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  6*samplesPerChip + i];
-            preambleCorrelationOnes  += m_sink->m_sampleBuffer[readBuffer][startIdx +  7*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx +  8*samplesPerChip + i];
-            preambleCorrelationOnes  += m_sink->m_sampleBuffer[readBuffer][startIdx +  9*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 10*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 11*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 12*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 13*samplesPerChip + i];
-
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 14*samplesPerChip + i];
-            preambleCorrelationZeros += m_sink->m_sampleBuffer[readBuffer][startIdx + 15*samplesPerChip + i];
+            preambleWindowTotal = 0.0;
+            for (int i = 0; i < preambleSamples; i++) {
+                preambleWindowTotal += (double) samples[readIdx + i];
+            }
+            preambleWindowValid = true;
         }
+
+        const Real *p = samples + readIdx;
+        double preambleCorrelationOnes = 0.0;
+        if (samplesPerChip == 2)
+        {
+            preambleCorrelationOnes =
+                (double) p[0] + p[1] +
+                (double) p[4] + p[5] +
+                (double) p[14] + p[15] +
+                (double) p[18] + p[19];
+        }
+        else
+        {
+            for (int i = 0; i < samplesPerChip; i++)
+            {
+                preambleCorrelationOnes += (double) p[ 0*samplesPerChip + i];
+                preambleCorrelationOnes += (double) p[ 2*samplesPerChip + i];
+                preambleCorrelationOnes += (double) p[ 7*samplesPerChip + i];
+                preambleCorrelationOnes += (double) p[ 9*samplesPerChip + i];
+            }
+        }
+        const double preambleCorrelationZeros = preambleWindowTotal - preambleCorrelationOnes;
 
         // Use the ratio of ones power over zeros power, as we don't care how powerful the signal
         // is, just whether there is a good correlation with the preamble. The absolute value varies
@@ -353,15 +376,12 @@ void ADSBDemodSinkWorker::run()
         // The threshold accounts for the different number of zeros and ones in the preamble
         // If the sum of ones is exactly 0, it's probably no signal
 
-        if (preambleCorrelationZeros != 0.0)
+        if ((preambleCorrelationZeros > 0.0) && (preambleCorrelationOnes > 0.0)
+            && (preambleCorrelationOnes > (double) m_correlationThresholdLinear * preambleCorrelationZeros))
         {
-            // without one/zero ratio correction
-            preambleCorrelation = preambleCorrelationOnes/preambleCorrelationZeros;
-        }
-
-        if ((preambleCorrelation > m_correlationThresholdLinear) && (preambleCorrelationOnes != 0.0f))
-        {
+            int startIdx = readIdx;
             int firstIdx = startIdx;
+            const Real preambleCorrelation = (Real)(preambleCorrelationOnes / preambleCorrelationZeros);
 
             m_demodStats.m_correlatorMatches++;
 
@@ -369,14 +389,15 @@ void ADSBDemodSinkWorker::run()
             startIdx += samplesPerBit*ADS_B_PREAMBLE_BITS;
 
             // Demodulate waveform to bytes
-            unsigned char data[ADS_B_ES_BYTES];
+            unsigned char data[ADS_B_ES_BYTES] = {};
             int byteIdx = 0;
             int currentBit;
             unsigned char currentByte = 0;
-            int df;
+            int df = -1;
             int firstIndex = 0;
+            int frameBits = ADS_B_ES_BITS;
 
-            for (int bit = 0; bit < ADS_B_ES_BITS; bit++)
+            for (int bit = 0; bit < frameBits; bit++)
             {
                 // PPM (Pulse position modulation) - Each bit spreads to two chips, 1->10, 0->01
                 // Determine if bit is 1 or 0, by seeing which chip has largest combined energy over the sampling period
@@ -384,8 +405,8 @@ void ADSBDemodSinkWorker::run()
                 Real zeroSum = 0.0f;
                 for (int i = 0; i < samplesPerChip; i++)
                 {
-                    oneSum += m_sink->m_sampleBuffer[readBuffer][startIdx+i];
-                    zeroSum += m_sink->m_sampleBuffer[readBuffer][startIdx+samplesPerChip+i];
+                    oneSum += samples[startIdx+i];
+                    zeroSum += samples[startIdx+samplesPerChip+i];
                 }
                 currentBit = oneSum > zeroSum;
                 startIdx += samplesPerBit;
@@ -398,19 +419,25 @@ void ADSBDemodSinkWorker::run()
                     }
                     data[byteIdx++] = currentByte;
                     currentByte = 0;
-                    // Don't try to demodulate any further, if this isn't an ADS-B frame
-                    // to help reduce processing overhead
-                    if (!m_settings.m_demodModeS && (bit == 7))
+                    // The downlink format in the first byte gives the frame length. Stop early
+                    // for short (56-bit) Mode S frames and unsupported formats.
+                    if (bit == 7)
                     {
                         df = ((data[0] >> 3) & ADS_B_DF_MASK);
-                        if ((df != 17) && (df != 18))
+                        int detectedFrameBits = modeSFrameBits(df, m_settings.m_demodModeS);
+                        if (detectedFrameBits == 0) {
                             break;
+                        }
+                        frameBits = detectedFrameBits;
+                    }
+                    if (bit + 1 >= frameBits) {
+                        break;
                     }
                 }
             }
 
             Real preambleCorrelationScaled = preambleCorrelation * m_correlationScale;
-            Real correlationOnes = preambleCorrelationOnes / samplesPerChip;
+            Real correlationOnes = (Real)(preambleCorrelationOnes / samplesPerChip);
             QDateTime dateTime = rxDateTime(firstIdx, readBuffer);
 
             // Is ADS-B?
@@ -452,7 +479,7 @@ void ADSBDemodSinkWorker::run()
                 // Decode premable, as correlation alone results in too many false positives for Mode S frames
                 startIdx = readIdx;
                 unsigned short preamble = 0;
-                QVector<float> preambleChips(16);
+                float preambleChips[16];
 
                 for (int bit = 0; bit < ADS_B_PREAMBLE_BITS; bit++)
                 {
@@ -460,8 +487,8 @@ void ADSBDemodSinkWorker::run()
                     preambleChips[bit*2+1] = 0.0f;
                     for (int i = 0; i < samplesPerChip; i++)
                     {
-                        preambleChips[bit*2] += m_sink->m_sampleBuffer[readBuffer][startIdx+i];
-                        preambleChips[bit*2+1] += m_sink->m_sampleBuffer[readBuffer][startIdx+samplesPerChip+i];
+                        preambleChips[bit*2] += samples[startIdx+i];
+                        preambleChips[bit*2+1] += samples[startIdx+samplesPerChip+i];
                     }
 
                     startIdx += samplesPerBit;
@@ -594,6 +621,16 @@ void ADSBDemodSinkWorker::run()
             }
         }
 
+        if (readIdx == scanIdx)
+        {
+            if (preambleWindowValid) {
+                preambleWindowTotal += (double) samples[readIdx + preambleSamples] - (double) samples[readIdx];
+            }
+        }
+        else
+        {
+            preambleWindowValid = false;
+        }
         readIdx++;
         if (readIdx > m_sink->m_bufferSize - samplesPerFrame)
         {
@@ -638,6 +675,7 @@ void ADSBDemodSinkWorker::run()
                 m_sink->m_bufferWrite[readBuffer].release();
 
                 readBuffer = nextBuffer;
+                preambleWindowValid = false;
             }
             else
             {
