@@ -146,12 +146,14 @@ settled by an AGC as well as manual values `[code]`.
 - **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
   integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).
 - **SAGC loop constants** (`SwAgcProfile`, control period ~20 ms): FM broadcast
-  `60/250/350 ms` average/attack/release, deadband `0.5 dB`, max step `0.8 dB`, clip backoff
-  `0.7 dB`; NFM `80/220/400`, deadband `0.5`, max step `0.8`; AM broadcast `1000/400/900`,
-  deadband `0.75`, max step `0.7`; Ham SSB `100/180/500`, deadband `0.5`, max step `0.8`;
-  DAGC match `50/250/350`, deadband `0.5`, max step `0.8`. The older 45/80 ms and 3.5 dB/step
-  constants limit-cycled by about 15 dB because the gain write and level measurement path has
-  ~100-150 ms of latency `[measured]`.
+  `60/400/550 ms` average/attack/release, deadband `0.05 dB`, max step `0.8 dB`, clip backoff
+  `0.7 dB`; NFM `80/350/650`, deadband `0.05`, max step `0.8`; AM broadcast `1000/600/1100`,
+  deadband `0.10`, max step `0.7`; Ham SSB `100/300/700`, deadband `0.05`, max step `0.8`;
+  DAGC match `50/400/500`, deadband `0.05`, max step `0.8`. Percentage state is stored in
+  thousandths of a percent and each step is normalized by the local dB-per-percent slope of the
+  tandem ladder. The older 45/80 ms and 3.5 dB/step constants limit-cycled by about 15 dB
+  because the write/measure path has ~100-150 ms of latency; the 0.5 dB deadband and 0.1% step
+  also made tenths-of-a-dB target changes do nothing `[measured]`.
 - **`agcMode` enum**: code values are `0` off, `1` Software AGC, `2` Software AGC + 50 % VGA
   centring, `3` auto sweep, `4` ADS-B slow VGA, `5` Software AGC pin-only (the GUI SAGC toggle
   writes `5`).
@@ -758,10 +760,12 @@ raises all three stages together until RMS reaches the target. If hardware LNA/M
 on, SAGC only moves VGA (or whatever remains manual), and the slider readout includes the LNA/MIX
 indices read back from the tuner.
 
-The loop constants are deliberately slow (250/350 ms, max 0.8 dB per 20 ms step) because the
+The loop constants are deliberately slow (400/550 ms, max 0.8 dB per 20 ms step) because the
 queued USB gain write plus asynchronous sample path has ~100-150 ms of latency; faster constants
-made the loop oscillate across its full range. Keep the VGA word off its plateaus for headroom:
-the practical test is `windowClip == 0` with peak below full scale and audio quality good.
+made the loop oscillate across its full range. Deadband is 0.05 dB and percentage resolution is
+0.001%, so the SAGC target can be set in 0.1 dB steps and match the measured DAGC setpoint
+(-11.7 dBFS). Keep the VGA word off its plateaus for headroom: the practical test is
+`windowClip == 0` with peak below full scale and audio quality good.
 
 ### 12.3 What "VGA pegged" means, and whether it can damage the unit
 

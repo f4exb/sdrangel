@@ -355,7 +355,7 @@ private:
     // software AGC: measures the samples and drives the RTL2832U IF_AGC pin (IF_AGC_MAN value)
     std::atomic<bool> m_swAgcActive{false};
     std::atomic<int> m_swAgcValue{0};
-    std::atomic<int> m_swAgcPctTenths{0};
+    std::atomic<int> m_swAgcPctMilli{0}; // shared percentage in thousandths of a percent
     std::atomic<int> m_swAgcLnaTarget{0};
     std::atomic<int> m_swAgcMixTarget{0};
     std::atomic<int> m_swAgcLnaApplied{-1};

@@ -77,18 +77,22 @@ static const SwAgcProfile kSwAgcProfiles[] = {
     // lag. Time constants shorter than that, or a 3 dB/20 ms slew, make the loop limit-cycle
     // by +/-15 dB around the target. Keep the integral time constant well above the lag,
     // cap each step below 1 dB and spread the clip backoff over several steps.
-    // FM broadcast: constant envelope, moderate speed. Deadband 0.5 dB is above the
-    // smoothed RMS noise (~0.2 dB), so the control word stays still instead of chasing it.
-    {60.0f,   250.0f,  350.0f,  0.50f, 0.8f, 0.7f},
+    // The local dB-per-percent slope of the percentage-tandem ladder varies with position
+    // (the VGA curve is steeper in the middle), so the loop normalizes its step by the local
+    // slope. With a 0.05 dB deadband the integral time constants must stay long (400/550 ms)
+    // relative to the ~100-150 ms write/measure path or the loop hunts; the old 0.5 dB deadband
+    // hid this by freezing the output, which also made tenths target changes do nothing.
+    // FM broadcast: constant envelope.
+    {60.0f,   400.0f,  550.0f,  0.05f, 0.8f, 0.7f},
     // NFM voice: constant envelope, slower release
-    {80.0f,   220.0f,  400.0f,  0.50f, 0.8f, 0.7f},
+    {80.0f,   350.0f,  650.0f,  0.05f, 0.8f, 0.7f},
     // AM broadcast: programme envelope must not pump the loop
-    {1000.0f, 400.0f,  900.0f,  0.75f, 0.7f, 0.7f},
+    {1000.0f, 600.0f,  1100.0f, 0.10f, 0.7f, 0.7f},
     // Ham SSB: faster attack on speech peaks, slow release between syllables
-    {100.0f,  180.0f,  500.0f,  0.50f, 0.8f, 0.7f},
-    // DAGC match: measured on empty frequency, setpoint about -11.7 dBFS; deadband 0.5 dB
-    // keeps the external VGA word quiet while staying close to the measured DAGC level.
-    {50.0f,   250.0f,  350.0f,  0.50f, 0.8f, 0.7f}
+    {100.0f,  300.0f,  700.0f,  0.05f, 0.8f, 0.7f},
+    // DAGC match: measured setpoint about -11.7 dBFS; 0.05 dB deadband lets the SAGC output
+    // match that level with the target set to -11.7 dBFS.
+    {50.0f,   400.0f,  500.0f,  0.05f, 0.8f, 0.7f}
 };
 static const int kSwAgcProfileCount = (int) (sizeof(kSwAgcProfiles) / sizeof(kSwAgcProfiles[0]));
 
@@ -2740,8 +2744,8 @@ bool RTLSDRThread::swAgcStart()
         wordCur = r82xxClampIfAgcRaw(m_swAgcValue.load());
     }
     const int startPos = rtlSdrAgcLadderPosForStages(lnaCur, mixCur, wordCur);
-    const int startPctTenths = startPos * 10;
-    const RtlSdrGainStep start = rtlSdrGainStepForPercentTenths(startPctTenths);
+    const int startPctMilli = startPos * 1000;
+    const RtlSdrGainStep start = rtlSdrGainStepForPercentTenths(startPos * 10);
 
     // Apply the starting percentage-tandem stage values (unless a hardware AGC owns LNA or
     // MIX), then connect the R820T VAGC pin (R0C[4]=1).
@@ -2754,7 +2758,7 @@ bool RTLSDRThread::swAgcStart()
         return false;
     }
 
-    m_swAgcPctTenths.store(startPctTenths);
+    m_swAgcPctMilli.store(startPctMilli);
     m_swAgcLnaTarget.store(start.lna);
     m_swAgcMixTarget.store(start.mix);
     m_swAgcLnaApplied.store(start.lna);
@@ -2790,16 +2794,27 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     // changes that percentage; the resulting VGA word is the actual VGA control value.
     // Hardware LNA/MIX AGCs, when enabled, keep ownership of their stage (swAgcApplyStages
     // leaves those registers alone).
-    float lnaMax = 0.0f;
-    float mixMax = 0.0f;
-    for (int i = 0; i <= kRtlSdrGainMaxLnaIndex; i++) lnaMax = qMax(lnaMax, rtlsdrLnaGainDb(i));
-    for (int i = 0; i <= kRtlSdrGainMaxMixIndex; i++) mixMax = qMax(mixMax, rtlsdrMixGainDb(i));
-    const float vgaMax = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMax);
-    const float vgaMin = r82xxIfAgcRawToGainDb(kR82xxIfAgcRawMin);
-    const float totalRangeDb = qMax(1.0f, lnaMax + mixMax + (vgaMax - vgaMin));
+    // Local dB change of the percentage-tandem ladder around the current point: the VGA
+    // curve slope varies across its word range and LNA/MIX add discrete steps, so using one
+    // global totalRangeDb made the loop gain vary with the operating point.
+    auto totalDbAtPct = [](float p) -> float {
+        p = qBound(0.0f, p, 100.0f);
+        const float f = p / 100.0f;
+        const int l = qBound(0, (int) std::lround(f * (float) kRtlSdrGainMaxLnaIndex), kRtlSdrGainMaxLnaIndex);
+        const int m = qBound(0, (int) std::lround(f * (float) kRtlSdrGainMaxMixIndex), kRtlSdrGainMaxMixIndex);
+        const int w = qBound(kRtlSdrVgaRawMin,
+                             (int) std::lround((double) kRtlSdrVgaRawMin
+                                               + (double) f * (double) (kRtlSdrVgaRawMax - kRtlSdrVgaRawMin)),
+                             kRtlSdrVgaRawMax);
+        return rtlsdrLnaGainDb(l) + rtlsdrMixGainDb(m) + r82xxIfAgcRawToGainDb(w);
+    };
 
-    int pctTenths = qBound(0, m_swAgcPctTenths.load(), 1000);
-    const float pct = (float) pctTenths / 10.0f;
+    int pctMilli = qBound(0, m_swAgcPctMilli.load(), 100000);
+    const float pct = (float) pctMilli / 1000.0f;
+    const float slopeSpan = qMin(100.0f, pct + 0.5f) - qMax(0.0f, pct - 0.5f);
+    const float slopeDbPerPct = qBound(0.15f,
+        slopeSpan > 0.01f ? (totalDbAtPct(pct + 0.5f) - totalDbAtPct(pct - 0.5f)) / slopeSpan : 1.0f,
+        2.0f);
 
     // Only back off on sustained clipping, same threshold as before.
     const float clipThresholdPct = 0.1f;
@@ -2815,11 +2830,11 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
         }
     }
 
-    const float newPct = qBound(0.0f, pct + deltaTotalDb * 100.0f / totalRangeDb, 100.0f);
-    const int newPctTenths = qBound(0, (int) std::lround(newPct * 10.0f), 1000);
-    m_swAgcPctTenths.store(newPctTenths);
+    const float newPct = qBound(0.0f, pct + deltaTotalDb / slopeDbPerPct, 100.0f);
+    const int newPctMilli = qBound(0, (int) std::lround(newPct * 1000.0f), 100000);
+    m_swAgcPctMilli.store(newPctMilli);
 
-    const float targetPct = (float) newPctTenths / 10.0f;
+    const float targetPct = (float) newPctMilli / 1000.0f;
     auto chooseStageIndex = [&](int cur, int maxIdx) -> int {
         int cand = (int) std::lround(targetPct / 100.0f * (float) maxIdx);
         cand = qBound(0, cand, maxIdx);
