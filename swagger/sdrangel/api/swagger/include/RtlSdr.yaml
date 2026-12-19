@@ -64,11 +64,37 @@ RtlSdrSettings:
     swAgc:
       type: integer
       description: >
-        Software AGC plugin loop: drives the RTL2832U IF_AGC manual value into the R820T VAGC
-        pin to hold RMS near -15 dBFS, backing off on clipping. While enabled it forces
-        vgaMode=1 (VGA from the pin), so the manual vgaCode is ignored.
+        SAGC (software AGC) plugin loop: drives the RTL2832U 14-bit IF_AGC_MAN value into the
+        R820T VAGC pin to hold RMS at the adjustable target (default -10 dBFS), backing off on
+        clipping. While enabled it forces vgaMode=1 (VGA from the pin), so the manual vgaCode
+        is ignored.
       minimum: 0
       maximum: 1
+    swAgcTarget:
+      type: integer
+      description: >
+        SAGC RMS level target in dBFS (-60..0; default -10). The measured DAGC setpoint is
+        about -11.7 dBFS, so -12 is the closest target for the DAGC match profile.
+      minimum: -60
+      maximum: 0
+    swAgcProfile:
+      type: integer
+      description: >
+        SAGC loop constants profile: 0 FM broadcast (50 ms average, 45 ms attack, 80 ms
+        release), 1 NFM (60/35/180 ms), 2 AM broadcast (1 s average, 250 ms attack, 800 ms
+        release), 3 Ham SSB (100 ms average, 20 ms attack, 400 ms release), 4 DAGC match
+        (40 ms average, 45 ms attack, 75 ms release; measured DAGC setpoint about -11.7 dBFS).
+      minimum: 0
+      maximum: 4
+    agcMode:
+      type: integer
+      description: >
+        AGC algorithm selector: 0 Off (manual), 1 Software AGC (drives the VAGC pin using
+        swAgcTarget), 2 Software AGC 50% VGA (front-end auto-centred so VGA code settles near 7.5/8),
+        3 Auto sweep (peak/headroom), 4 ADS-B slow VGA (window-level slow loop).
+        Keeps every tested algorithm available side by side.
+      minimum: 0
+      maximum: 4
     rfFiltPwr:
       type: integer
       description: "RF tracking filter power (R820T register 0x19 bit 7, write-only): 1 on, 0 off."
@@ -94,6 +120,16 @@ RtlSdrSettings:
         to ~1.05 MHz, deeper rejection beyond 2.2 MHz). Requires raw register access.
       minimum: 0
       maximum: 1
+    rtlAgc:
+      type: string
+      description: >
+        Packed RTL2832U AGC/register field string: semicolon-separated key=value pairs
+        such as `en_dagc=0;if_agc_man=1;if_agc_man_hi=4;if_agc_man_lo=229`.
+        `if_agc_man` (page 1 0x0C bit 6) selects the manual IF_AGC output and
+        `if_agc_man_hi`/`if_agc_man_lo` are bits 13:8 / 7:0 of the signed 14-bit
+        IF_AGC_MAN_VAL word driving the R820T VAGC pin. Further adjustable RTL2832U
+        AGC fields are defined in plugins/samplesource/rtlsdr/rtlsdrfields.h; unknown
+        keys are ignored and every field is clamped to its documented range.
     noModMode:
       type: integer
       description: "No mod mode setting for Rtl sdr."
@@ -251,3 +287,30 @@ RtlSdrReport:
     reg0E:
       type: integer
       description: "Live R82xx register 0x0E (mixer AGC detector thresholds)."
+    agcIfVal:
+      type: integer
+      description: "Signed 14-bit IF AGC value: the manual IF_AGC_MAN word while SAGC is active, otherwise the AAGC status value."
+    agcRfVal:
+      type: integer
+      description: "Signed 14-bit RF AGC status value."
+    aagcLock:
+      type: integer
+      description: "RTL2832U analog AGC lock status (0 or 1)."
+    dagcVal:
+      type: integer
+      description: "RTL2832U digital AGC status register (page 3 0x05)."
+    p0_08:
+      type: integer
+      description: "RTL2832U page 0 register 0x08 (ADC enables)."
+    p0_19:
+      type: integer
+      description: "RTL2832U page 0 register 0x19 (stream/DAGC control)."
+    p1_b1:
+      type: integer
+      description: "RTL2832U page 1 register 0xB1 (zero-IF enable)."
+    p1_0c:
+      type: integer
+      description: "RTL2832U page 1 register 0x0C (IF AGC manual enable and value bits 13:8)."
+    p1_0e:
+      type: integer
+      description: "RTL2832U page 1 register 0x0E (RF AGC manual enable and value bits 13:8)."

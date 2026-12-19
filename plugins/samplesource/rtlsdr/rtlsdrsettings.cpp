@@ -17,7 +17,9 @@
 
 #include <QtGlobal>
 #include "util/simpleserializer.h"
+#include "rtlsdrfields.h"
 #include "rtlsdrsettings.h"
+#include "rtlsdrvgain.h"
 
 RTLSDRSettings::RTLSDRSettings()
 {
@@ -64,6 +66,66 @@ QList<QString> RTLSDRSettings::normalise()
 		qWarning("RTLSDRSettings: frequency position %d out of range, using centre", (int) m_fcPos);
 		m_fcPos = FC_POS_CENTER;
 		changed.append("fcPos");
+	}
+
+	// Register field widths are hard limits on the chip. Masking oversized values in the thread
+	// would silently turn a corrupt API/UI value into a different setting, so clamp them here
+	// and report the keys that changed.
+	{
+		const int oldLna = m_lnaGain;
+		const int oldMix = m_mixGain;
+		const int oldVga = m_vgaCode;
+		m_lnaGain = qBound(0, m_lnaGain, 15);
+		m_mixGain = qBound(0, m_mixGain, 15);
+		m_vgaCode = qBound(0, m_vgaCode, 15);
+		if (m_lnaGain != oldLna) changed.append("lnaGain");
+		if (m_mixGain != oldMix) changed.append("mixGain");
+		if (m_vgaCode != oldVga) changed.append("vgaCode");
+	}
+
+	// RTL2832U AGC fields are packed into a single string. Clamp every field to the range in
+	// kRtl2832AgcFields. The two halves of IF_AGC_MAN_VAL form one signed 14-bit word: keep the
+	// combined word inside the signed 14-bit encoding range (-8192..8191). The full range is
+	// supported by the measured R820T VGA response (rtlsdrvgain.h); there is no 0.6..2.5 V clamp.
+	// Order matters: the value bytes are written before the manual-enable bit by the thread.
+	{
+		const QMap<QString, int> parsed = parseFieldString(m_rtlAgc);
+		QMap<QString, int> fixed = parsed;
+		bool stringChanged = false;
+
+		for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+			const Rtl2832AgcField &sp = kRtl2832AgcFields[f];
+			const QString key = QString::fromLatin1(sp.key);
+			if (!fixed.contains(key)) continue;
+			const int v = qBound(sp.minVal, fixed.value(key), sp.maxVal);
+			if (v != fixed.value(key)) {
+				fixed.insert(key, v);
+				stringChanged = true;
+			}
+		}
+
+		const QString hiKey = QStringLiteral("if_agc_man_hi");
+		const QString loKey = QStringLiteral("if_agc_man_lo");
+		if (fixed.contains(hiKey) && fixed.contains(loKey)) {
+			int raw = ((fixed.value(hiKey) & 0x3f) << 8) | (fixed.value(loKey) & 0xff);
+			if (raw & 0x2000) raw -= 0x4000;
+			const int safe = r82xxClampIfAgcRaw(raw);
+			if (safe != raw) {
+				const int enc = safe & 0x3fff;
+				fixed.insert(hiKey, (enc >> 8) & 0x3f);
+				fixed.insert(loKey, enc & 0xff);
+				stringChanged = true;
+			}
+		}
+
+		if (stringChanged) {
+			QStringList parts;
+			for (QMap<QString, int>::const_iterator it = fixed.constBegin(); it != fixed.constEnd(); ++it) {
+				parts << QStringLiteral("%1=%2").arg(it.key()).arg(it.value());
+			}
+			m_rtlAgc = parts.join(QLatin1Char(';'));
+			changed.append("rtlAgc");
+		}
 	}
 
 	// AGC detector thresholds are 4-bit nibbles and hysteresis needs high > low. Values outside
@@ -130,6 +192,9 @@ void RTLSDRSettings::resetToDefaults()
 	m_rfFiltPwr = true;   // R25 as the driver leaves it: bit 7 set, signal path on
 	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
 	m_swAgc = false;
+	m_swAgcTargetDb = -10;
+	m_swAgcProfile = SWAGC_PROFILE_FM_BROADCAST;
+	m_agcMode = AGC_MODE_OFF;
 	m_showControls = SHOW_NORMAL;
 	m_firProfile = 0;
 	m_noModMode = false;
@@ -178,6 +243,9 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeBool(44, m_rfFiltPwr);
     s.writeBool(45, m_rfFiltBypass);
     s.writeBool(47, m_swAgc);
+    s.writeS32(51, m_swAgcTargetDb);
+    s.writeS32(52, m_swAgcProfile);
+    s.writeS32(50, m_agcMode);
     s.writeS32(48, m_showControls);
     s.writeS32(49, m_firProfile);
     s.writeBool(11, m_noModMode);
@@ -240,6 +308,20 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readBool(44, &m_rfFiltPwr, true);
         d.readBool(45, &m_rfFiltBypass, false);
         d.readBool(47, &m_swAgc, false);
+        d.readS32(51, &m_swAgcTargetDb, -10);
+        if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
+        if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
+        d.readS32(52, &m_swAgcProfile, SWAGC_PROFILE_FM_BROADCAST);
+        if (m_swAgcProfile < 0 || m_swAgcProfile >= SWAGC_PROFILE_COUNT) {
+            m_swAgcProfile = SWAGC_PROFILE_FM_BROADCAST;
+        }
+        d.readS32(50, &m_agcMode, -1);
+        if (m_agcMode < AGC_MODE_OFF || m_agcMode > AGC_MODE_SOFTWARE_PIN) {
+            // Older configs only stored the Software AGC checkbox.
+            m_agcMode = m_swAgc ? AGC_MODE_SOFTWARE : AGC_MODE_OFF;
+        }
+        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER
+                || m_agcMode == AGC_MODE_SOFTWARE_PIN);
         d.readS32(48, &m_showControls, SHOW_NORMAL);
         if (m_showControls > SHOW_WIDE) m_showControls = SHOW_WIDE;
         if (m_showControls < SHOW_NORMAL) m_showControls = SHOW_NORMAL;
@@ -354,8 +436,33 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
     if (settingsKeys.contains("rfFiltBypass")) {
         m_rfFiltBypass = settings.m_rfFiltBypass;
     }
-    if (settingsKeys.contains("swAgc")) {
+    if (settingsKeys.contains("swAgcTarget")) {
+        m_swAgcTargetDb = settings.m_swAgcTargetDb;
+        if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
+        if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
+    }
+    if (settingsKeys.contains("swAgcProfile")) {
+        m_swAgcProfile = settings.m_swAgcProfile;
+        if (m_swAgcProfile < 0 || m_swAgcProfile >= SWAGC_PROFILE_COUNT) {
+            m_swAgcProfile = SWAGC_PROFILE_FM_BROADCAST;
+        }
+    }
+    if (settingsKeys.contains("agcMode")) {
+        m_agcMode = settings.m_agcMode;
+        if (m_agcMode < AGC_MODE_OFF) m_agcMode = AGC_MODE_OFF;
+        if (m_agcMode > AGC_MODE_SOFTWARE_PIN) m_agcMode = AGC_MODE_SOFTWARE_PIN;
+        m_swAgc = (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER
+                || m_agcMode == AGC_MODE_SOFTWARE_PIN);
+    } else if (settingsKeys.contains("swAgc")) {
         m_swAgc = settings.m_swAgc;
+        if (m_swAgc) {
+            if (m_agcMode != AGC_MODE_SOFTWARE_CENTER && m_agcMode != AGC_MODE_SOFTWARE_PIN) {
+                m_agcMode = AGC_MODE_SOFTWARE;
+            }
+        } else if (m_agcMode == AGC_MODE_SOFTWARE || m_agcMode == AGC_MODE_SOFTWARE_CENTER
+                   || m_agcMode == AGC_MODE_SOFTWARE_PIN) {
+            m_agcMode = AGC_MODE_OFF;
+        }
     }
     if (settingsKeys.contains("showControls")) {
         m_showControls = settings.m_showControls;
@@ -491,6 +598,15 @@ QString RTLSDRSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("swAgc") || force) {
         ostr << " m_swAgc: " << m_swAgc;
+    }
+    if (settingsKeys.contains("swAgcTarget") || force) {
+        ostr << " m_swAgcTargetDb: " << m_swAgcTargetDb;
+    }
+    if (settingsKeys.contains("swAgcProfile") || force) {
+        ostr << " m_swAgcProfile: " << m_swAgcProfile;
+    }
+    if (settingsKeys.contains("agcMode") || force) {
+        ostr << " m_agcMode: " << m_agcMode;
     }
     if (settingsKeys.contains("showControls") || force) {
         ostr << " m_showControls: " << m_showControls;

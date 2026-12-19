@@ -26,11 +26,13 @@
 #include <QWaitCondition>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QVector>
 #include <atomic>
 #include <rtl-sdr.h>
 
 #include "rtlsdrsettings.h"
 #include "rtlsdrfields.h"
+class QJsonObject;
 
 // True when all raw R82xx/RTL2832U register access exports are present in the loaded
 // librtlsdr; false with a stock librtlsdr (the plugin then falls back to the standard API).
@@ -67,8 +69,16 @@ public:
     int appliedGain() const { return m_appliedGain.load(); }
     float snrDb() const { return m_snrDb.load(); }
     bool deRunning() const { return m_deRunning.load(); }
-    void requestDeStart(bool fixedVga = false);
+    void requestDeStart();
     void requestDeStop();
+    bool calRunning() const { return m_calRunning.load(); }
+    void requestCalStart();
+    void requestCalStop();
+    bool calRan() const { return m_calRan.load(); }
+    bool calOk() const { return m_calOk.load(); }
+    int calProgress() const { return m_calProgress.load(); }
+    int calTotal() const { return m_calTotal.load(); }
+    QString calMessage() const;
     bool deRan() const { return m_deRan.load(); }
     int deResultVga() const { return m_deResVga.load(); }
     int deResultMix() const { return m_deResMix.load(); }
@@ -90,6 +100,11 @@ public:
     int reg0e() const { return m_reg0e.load(); }
     int rtlAgcField(int i) const { return (i >= 0 && i < kRtl2832AgcFieldCount) ? m_rtlAgcVal[i].load() : -1; }
     int rtlAgcIfVal() const { return m_agcIfVal.load(); }
+    // Last 14-bit manual value actually written and read back on RTL2832U page 1 0x0C/0x0D.
+    // -99999 means none has been verified yet / Software AGC is off.
+    int swAgcDriven() const { return m_swAgcDriven.load(); }
+    // Software AGC loop output command before/independent of the verified pin readback.
+    int swAgcOutput() const { return m_swAgcValue.load(); }
     int rtlAgcRfVal() const { return m_agcRfVal.load(); }
     int aagcLock() const { return m_aagcLock.load(); }
     int dagcVal() const { return m_dagcVal.load(); }
@@ -165,13 +180,18 @@ private:
     std::atomic<int> m_deStageA{0};
     std::atomic<int> m_deStageBest{-1};
     std::atomic<int> m_deBestLna{-1};
-    int    m_deStage{0};        // 0 = LNA, 1 = VGA, 2 = mixer
+    int    m_deStage{0};        // 0 = LNA, 1 = mixer, 2 = VGA
     int    m_deStageStart{0};
     int    m_deStageEnd{kDeSteps - 1};
     int    m_deIdx{0};
-    float  m_deAccum{0.0f};
-    float  m_deMaxClip{0.0f};
-    int    m_deSamples{0};
+    // Worst sample/rail over the current sweep step, updated inside accumulateLevel for every
+    // block. Short ADS-B pulses are missed by sampling the instantaneous RMS at timer ticks;
+    // latching the peak over the whole dwell captures them.
+    std::atomic<float> m_dePeakHoldDbfs{-120.0f};
+    std::atomic<float> m_deClipHoldPercent{0.0f};
+    std::atomic<qint64> m_deDwellBytes{0};
+    bool   m_deMeasuring{false};
+    bool   m_deApplyOk{true};
     float  m_deScore[kDeSteps];
     bool   m_deValid[kDeSteps];
     int    m_deBest[3]{0, 0, 0};
@@ -184,19 +204,116 @@ private:
     uint8_t m_deBase07{0x60};
     uint8_t m_deBase0c{0x60};
     bool   m_deOrigValid{false};
-    bool   m_deFixedVga{false};  // Software AGC was on when A was pressed: VGA fixed at 50%
-    int    m_deVgaBase{4};
-    void deStart(bool fixedVga);
+    bool   m_deRestoreSwAgc{false}; // Software AGC was enabled when A was pressed: restore after sweep
+    int    m_deVgaBase{8};
+    void deStart();
     void deStop(bool restore);
     void deTick();
     void deFinalize();
     void deBeginStage(int stage);
     void deApplyStageCandidate(int index);
-    void deApplyCandidate(const int *v);
-    void swAgcStart();
+    bool deApplyCandidate(const int *v);
+    // Per-device VGA pin-word calibration sweep: three RF-gain segments, full signed 14-bit
+    // range, stitched through overlap words and saved/applied through rtlsdrcalibration.cpp.
+    static const int kCalMaxWordsPerSeg = 40;
+    struct CalRow {
+        int segment;
+        int word;
+        float levelDb;
+        float peakDb;
+        float clipPct;
+        bool valid;
+    };
+    struct StageRow {
+        int phase;      // 1 = LNA sweep, 2 = MIX sweep
+        int index;
+        int lna;
+        int mix;
+        int word;
+        float levelDb;
+        float peakDb;
+        float clipPct;
+        float vgaGainDb;
+        float qDb;      // levelDb - vgaGainDb (constant = input + stage gain)
+        bool valid;
+    };
+    QTimer m_calTimer;
+    QElapsedTimer m_calClock;
+    std::atomic<bool> m_calRunning{false};
+    std::atomic<bool> m_calStopRequested{false};
+    std::atomic<bool> m_calStartRequested{false};
+    std::atomic<bool> m_calRan{false};
+    std::atomic<bool> m_calOk{false};
+    std::atomic<int> m_calProgress{0};
+    std::atomic<int> m_calTotal{1};
+    int m_calSegment{0};
+    int m_calIndex{0};
+    int m_calDwellState{0};
+    bool m_calApplyOk{true};
+    int m_calWords[3][kCalMaxWordsPerSeg];
+    float m_calLevel[3][kCalMaxWordsPerSeg];
+    int m_calCounts[3]{0, 0, 0};
+    QVector<CalRow> m_calRows;
+    // Stage calibration phases (1 LNA, 2 MIX), using the calibrated VGA curve as a detector.
+    int m_calPhase{0};
+    int m_calStageIndex{0};
+    int m_calStageWord{0};
+    int m_calStageAdjust{0};
+    int m_calStageState{0}; // 0 adjust settle, 1 adjust measure, 2 final settle, 3 final measure
+    float m_calStageQ[16]{};
+    int m_calStageUsedWord[16]{};
+    float m_calStageUsedLevel[16]{};
+    float m_calStageUsedPeak[16]{};
+    float m_calStageUsedClip[16]{};
+    bool m_calStageValid[16]{};
+    float m_calLnaResult[16]{};
+    float m_calMixResult[16]{};
+    QVector<StageRow> m_calStageRows;
+    bool m_calOrigValid{false};
+    uint8_t m_calOrig05{0}, m_calOrig07{0}, m_calOrig0c{0};
+    bool m_calOrigIfAgcValid{false};
+    bool m_calOrigIfAgcEnabled{false};
+    int m_calOrigIfAgcWord{0};
+    bool m_calOrigDagc{false};
+    bool m_calRestoreSwAgc{false};
+    mutable QMutex m_calMsgMutex;
+    QString m_calMessage;
+    void calStart();
+    void calStop(bool restore);
+    void calTick();
+    bool calApplySegmentWord();
+    bool calApplyStageWord(int lna, int mix, int word);
+    void calNextPoint(bool valid);
+    void calFinalize();
+    void calStartStagePhase(int phase);
+    void calStageTick();
+    void calStageNextIndex(bool valid);
+    void calFinishStages();
+    bool calSaveStageRaw(const QString &calPath, const QJsonObject &meta);
+    void setCalMessage(const QString &msg);
+
+    bool swAgcStart();
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
+    bool swAgcApplyStages(int lna, int mix, int val);
     void swAgcStep(float rmsDb, float clipPct);
+    // AGC mode selector helpers: front-end centring for Software AGC 50% and the slow ADS-B
+    // VGA loop. Timers run in the thread object's event loop, where USB transfers work.
+    void centerTick();
+    void adsbAgcStart();
+    void adsbAgcStop();
+    void adsbAgcTick();
+    bool adsbAgcWriteVga(int code);
+    int  frontEndSliderPos() const;
+    bool applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut);
+    QTimer m_centerTimer;
+    QTimer m_adsbAgcTimer;
+    QElapsedTimer m_adsbAgcClock;
+    bool m_adsbAgcRunning{false};
+    int m_adsbAgcVga{8};
+    qint64 m_adsbAgcSettleUntil{0};
+    qint64 m_adsbAgcUpHoldUntil{0};
+    qint64 m_adsbAgcLowSince{-1};
 
     // Device-side SNR: signal power in the FM channel against the noise floor in the outer
     // passband, computed from the raw baseband samples. No demodulator data is involved.
@@ -224,6 +341,9 @@ private:
     std::atomic<int> m_firSumHalf{-1};    //!< sum of the 16 half-taps read back from page 1 0x1c..0x2f
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
     std::atomic<int> m_agcIfVal{-1};
+    std::atomic<int> m_swAgcDriven{-99999};
+    // Actual IF_AGC_MAN word currently written in the chip (manual pin value or AGC output).
+    std::atomic<int> m_pinWordActual{0};
     std::atomic<int> m_agcRfVal{-1};
     std::atomic<int> m_aagcLock{-1};
     std::atomic<int> m_dagcVal{-1};
@@ -235,7 +355,15 @@ private:
     // software AGC: measures the samples and drives the RTL2832U IF_AGC pin (IF_AGC_MAN value)
     std::atomic<bool> m_swAgcActive{false};
     std::atomic<int> m_swAgcValue{0};
+    std::atomic<int> m_swAgcPctTenths{0};
+    std::atomic<int> m_swAgcLnaTarget{0};
+    std::atomic<int> m_swAgcMixTarget{0};
+    std::atomic<int> m_swAgcLnaApplied{-1};
+    std::atomic<int> m_swAgcMixApplied{-1};
+    std::atomic<int> m_swAgcTargetDb{-10};
+    std::atomic<int> m_swAgcProfile{0};
     std::atomic<int> m_swAgcApplied{0};
+    std::atomic<bool> m_swAgcApplyPending{false};
     float m_swAgcRmsSmooth{-120.0f};
     int m_swAgcBlocks{0};
     void readChipRegisters();

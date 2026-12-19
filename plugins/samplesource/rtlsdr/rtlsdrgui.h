@@ -66,7 +66,8 @@ private:
     void setupRegisterPanel();
     void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
     void fitWindowHeight();
-    void autoGainStart();      // starts differential evolution
+    void autoGainStart();      // starts the one-shot gain sweep
+    void applyGainStaircase(int pos);
     void updateRegisterReadback();
     void updateSwAgcReadback();
     QSlider *m_sLnaGain = nullptr;
@@ -78,7 +79,6 @@ private:
     QSlider *m_sMixVthLow = nullptr;
     QCheckBox *m_cLnaMode = nullptr;
     QCheckBox *m_cMixMode = nullptr;
-    QCheckBox *m_cVgaMode = nullptr;
     QCheckBox *m_cRfFilt = nullptr;
     QLabel *m_rbLnaGain = nullptr;
     QLabel *m_rbMixGain = nullptr;
@@ -91,14 +91,19 @@ private:
     QComboBox *m_firCombo = nullptr;
     QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
-    QLabel *m_rbRfFilt = nullptr;
+    QPushButton *m_calButton = nullptr;
+    QLabel *m_rbCal = nullptr;
     QCheckBox *m_cSwAgc = nullptr;
     QLabel *m_rbSwAgc = nullptr;
+    QSlider *m_sSwAgcTarget = nullptr;
+    QLabel *m_rbSwAgcTarget = nullptr;
+    QComboBox *m_comboSwAgcProfile = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
     QTableWidget *m_levelTable = nullptr;
     QLabel *m_rawNotice = nullptr;
     bool m_rawAccess = true;
+    bool m_agcGainLadder = false;   // R820T/R828D: stage-ordered AGC-like gain ladder
     QCheckBox *m_cAgcExt = nullptr;
     QVector<QWidget*> m_wideWidgets;
     QScrollArea *m_regScroll = nullptr;
@@ -113,6 +118,10 @@ private:
     // Auto-gain sweep runs in the device thread; this timer only polls its progress
     QTimer m_autoTimer;
     QTimer m_swAgcTimer;
+    QElapsedTimer m_softAgcClock;
+    QElapsedTimer m_softAgcStepClock;
+    bool m_softAgcFilterInit = false;
+    float m_softAgcLevelDb = -120.0f;
     QElapsedTimer m_autoClock;
     bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
     // last register values seen, so a change made by something other than a slider can be
@@ -145,7 +154,7 @@ private:
 	void displayReplayLength();
 	void displayReplayOffset();
 	void displayReplayStep();
-	void sendSettings();
+	void sendSettings(int intervalMs = 100);
 	void updateSampleRateAndFrequency();
 	void updateFrequencyLimits();
     void blockApplySettings(bool block);

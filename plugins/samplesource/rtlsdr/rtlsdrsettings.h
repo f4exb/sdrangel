@@ -64,6 +64,27 @@ struct RTLSDRSettings {
 	bool m_rfFiltPwr;    //!< R25[7] PWD_RFFILT, RF tracking filter power (write-only)
 	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
+	int m_swAgcTargetDb; //!< Software AGC RMS target dBFS (adjustable, default -10)
+	typedef enum {
+		SWAGC_PROFILE_FM_BROADCAST = 0, //!< constant-envelope FM broadcast
+		SWAGC_PROFILE_NFM = 1,          //!< narrowband FM voice
+		SWAGC_PROFILE_AM_BROADCAST = 2, //!< AM broadcast (slow average to avoid modulation pumping)
+		SWAGC_PROFILE_SSB = 3,          //!< SSB voice (fast attack, slow release)
+		SWAGC_PROFILE_DAGC = 4,         //!< matches measured DAGC response (~45 ms attack, ~75 ms release)
+		SWAGC_PROFILE_COUNT = 5
+	} swAgcProfile_t;
+	int m_swAgcProfile;  //!< SAGC loop constants profile (swAgcProfile_t)
+	// AGC algorithm selector. Each algorithm we have tested stays available, so a mode that
+	// works for one signal (FM, ADS-B, weak or strong) never removes another.
+	typedef enum {
+		AGC_MODE_OFF = 0,              //!< manual gain
+		AGC_MODE_SOFTWARE = 1,         //!< SAGC: VGA pin loop, adjustable RMS target (default -10 dBFS)
+		AGC_MODE_SOFTWARE_CENTER = 2,  //!< Software AGC plus front-end centring at 50% VGA code
+		AGC_MODE_AUTO_SWEEP = 3,       //!< Auto gain sweep: highest peak below clipping
+		AGC_MODE_ADSB_SLOW = 4,        //!< ADS-B slow VGA loop from 500 ms window levels
+		AGC_MODE_SOFTWARE_PIN = 5      //!< Software AGC drives VGA pin only; LNA+MIX hardware AGCs on
+	} agcMode_t;
+	int m_agcMode;       //!< AGC algorithm selector (agcMode_t)
 	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)
 	int m_firProfile;    //!< RTL2832U IF FIR taps: 0 default DAB/FM, 1 wide flat (2.4 MS/s)
 	bool m_noModMode;

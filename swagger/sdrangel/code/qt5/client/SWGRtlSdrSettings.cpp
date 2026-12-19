@@ -92,8 +92,16 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_rfFiltBypass_isSet = false;
     swAgc = 0;
     m_swAgc_isSet = false;
+    swAgcTarget = -10;
+    m_swAgcTarget_isSet = false;
+    swAgcProfile = 0;
+    m_swAgcProfile_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
+    firProfile = 0;
+    m_firProfile_isSet = false;
+    agcMode = 0;
+    m_agcMode_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -178,8 +186,16 @@ SWGRtlSdrSettings::init() {
     m_rfFiltBypass_isSet = false;
     swAgc = 0;
     m_swAgc_isSet = false;
+    swAgcTarget = -10;
+    m_swAgcTarget_isSet = false;
+    swAgcProfile = 0;
+    m_swAgcProfile_isSet = false;
     showControls = 1;
     m_showControls_isSet = false;
+    firProfile = 0;
+    m_firProfile_isSet = false;
+    agcMode = 0;
+    m_agcMode_isSet = false;
     lna_vth = 0;
     m_lna_vth_isSet = false;
     mix_vth = 0;
@@ -287,7 +303,11 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&rfFiltPwr, pJson["rfFiltPwr"], "qint32", "");
     ::SWGSDRangel::setValue(&rfFiltBypass, pJson["rfFiltBypass"], "qint32", "");
     ::SWGSDRangel::setValue(&swAgc, pJson["swAgc"], "qint32", "");
+    ::SWGSDRangel::setValue(&swAgcTarget, pJson["swAgcTarget"], "qint32", "");
+    ::SWGSDRangel::setValue(&swAgcProfile, pJson["swAgcProfile"], "qint32", "");
     ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
+    ::SWGSDRangel::setValue(&firProfile, pJson["firProfile"], "qint32", "");
+    ::SWGSDRangel::setValue(&agcMode, pJson["agcMode"], "qint32", "");
     ::SWGSDRangel::setValue(&lna_vth, pJson["lnaVth"], "qint32", "");
     ::SWGSDRangel::setValue(&mix_vth, pJson["mixVth"], "qint32", "");
     
@@ -411,8 +431,20 @@ SWGRtlSdrSettings::asJsonObject() {
     if(m_swAgc_isSet){
         obj->insert("swAgc", QJsonValue(swAgc));
     }
+    if(m_swAgcTarget_isSet){
+        obj->insert("swAgcTarget", QJsonValue(swAgcTarget));
+    }
+    if(m_swAgcProfile_isSet){
+        obj->insert("swAgcProfile", QJsonValue(swAgcProfile));
+    }
     if(m_showControls_isSet){
         obj->insert("showControls", QJsonValue(showControls));
+    }
+    if(m_firProfile_isSet){
+        obj->insert("firProfile", QJsonValue(firProfile));
+    }
+    if(m_agcMode_isSet){
+        obj->insert("agcMode", QJsonValue(agcMode));
     }
     if(m_lna_vth_isSet){
         obj->insert("lnaVth", QJsonValue(lna_vth));
@@ -757,6 +789,26 @@ SWGRtlSdrSettings::setSwAgc(qint32 swAgc) {
 }
 
 qint32
+SWGRtlSdrSettings::getSwAgcTarget() {
+    return swAgcTarget;
+}
+void
+SWGRtlSdrSettings::setSwAgcTarget(qint32 swAgcTarget) {
+    this->swAgcTarget = swAgcTarget;
+    this->m_swAgcTarget_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getSwAgcProfile() {
+    return swAgcProfile;
+}
+void
+SWGRtlSdrSettings::setSwAgcProfile(qint32 swAgcProfile) {
+    this->swAgcProfile = swAgcProfile;
+    this->m_swAgcProfile_isSet = true;
+}
+
+qint32
 SWGRtlSdrSettings::getShowControls() {
     return showControls;
 }
@@ -764,6 +816,26 @@ void
 SWGRtlSdrSettings::setShowControls(qint32 showControls) {
     this->showControls = showControls;
     this->m_showControls_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getFirProfile() {
+    return firProfile;
+}
+void
+SWGRtlSdrSettings::setFirProfile(qint32 firProfile) {
+    this->firProfile = firProfile;
+    this->m_firProfile_isSet = true;
+}
+
+qint32
+SWGRtlSdrSettings::getAgcMode() {
+    return agcMode;
+}
+void
+SWGRtlSdrSettings::setAgcMode(qint32 agcMode) {
+    this->agcMode = agcMode;
+    this->m_agcMode_isSet = true;
 }
 
 qint32
@@ -927,7 +999,19 @@ SWGRtlSdrSettings::isSet(){
         if(m_swAgc_isSet){
             isObjectUpdated = true; break;
         }
+        if(m_swAgcTarget_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_swAgcProfile_isSet){
+            isObjectUpdated = true; break;
+        }
         if(m_showControls_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_firProfile_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agcMode_isSet){
             isObjectUpdated = true; break;
         }
         if(m_lna_vth_isSet){

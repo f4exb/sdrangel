@@ -137,8 +137,20 @@ public:
     qint32 getSwAgc();
     void setSwAgc(qint32 swAgc);
 
+    qint32 getSwAgcTarget();
+    void setSwAgcTarget(qint32 swAgcTarget);
+
+    qint32 getSwAgcProfile();
+    void setSwAgcProfile(qint32 swAgcProfile);
+
     qint32 getShowControls();
     void setShowControls(qint32 showControls);
+
+    qint32 getFirProfile();
+    void setFirProfile(qint32 firProfile);
+
+    qint32 getAgcMode();
+    void setAgcMode(qint32 agcMode);
 
     qint32 getLnaVth();
     void setLnaVth(qint32 lna_vth);
@@ -258,8 +270,19 @@ private:
     qint32 swAgc;
     bool m_swAgc_isSet;
 
+    qint32 swAgcTarget;
+    bool m_swAgcTarget_isSet;
+
+    qint32 swAgcProfile;
+    bool m_swAgcProfile_isSet;
+
     qint32 showControls;
     bool m_showControls_isSet;
+
+    qint32 firProfile;
+    bool m_firProfile_isSet;
+    qint32 agcMode;
+    bool m_agcMode_isSet;
 
     qint32 lna_vth;
     bool m_lna_vth_isSet;

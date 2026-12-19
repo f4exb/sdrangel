@@ -45,8 +45,16 @@ public:
     // Live R82xx readback straight from the chip (one 16 byte block read covers R00..R0F)
     float getSnrDb() const;
     bool isDeRunning() const;
-    void requestDeStart(bool fixedVga = false);
+    void requestDeStart();
     void requestDeStop();
+    bool isCalRunning() const;
+    void requestCalStart();
+    void requestCalStop();
+    bool calRan() const;
+    bool calOk() const;
+    int getCalProgress() const;
+    int getCalTotal() const;
+    QString getCalMessage() const;
     bool deRan() const;
     int deResultVga() const;
     int deResultMix() const;
@@ -71,6 +79,8 @@ public:
     int getReg0e() const;
     int getRtlAgcField(int index) const;
     int getRtlAgcIfVal() const;
+    int getSwAgcDriven() const;
+    int getSwAgcOutput() const;
     int getRtlAgcRfVal() const;
     int getRtlAgcLock() const;
     int getRtlAgcDagcVal() const;
