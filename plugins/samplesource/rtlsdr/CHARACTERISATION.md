@@ -736,3 +736,99 @@ routine now rejects:
   baseline points touch other bands).
 - A "correct" stage order for the composite gain slider; the current MIX-then-LNA ladder is an
   implementation choice and is documented as such, not as a hardware mandate.
+
+## 12. Gain distribution advice: main Gain slider, VGA and SAGC
+
+### 12.1 What each control actually controls
+
+- **Main Gain slider** sets only the manual **LNA + MIX** front-end ladder (`lnaGain`,
+  `mixGain`), not the VGA and not the final output level. Its number is the calibrated
+  front-end sum in dB (on this unit's 94.7 MHz calibration: 0 dB at LNA0/MIX0, ~13.2 dB at
+  LNA0/MIX9, ~17.3 dB at LNA0/MIX14, ~39.6 dB at LNA8/MIX14, ~50 dB at LNA15/MIX14).
+- **VGA** is the R820T IF gain stage after the mixer. In pin mode it is controlled by the
+  signed 14-bit `IF_AGC_MAN_VAL` word (`rtlAgc`): `-8192` is the bottom plateau (~0 dB),
+  `+8191` is the top plateau (~50 dB on this unit). It is a digital control word, not a power
+  switch.
+- **SAGC** is a single software loop around the **VGA only**. It measures the 500 ms sample RMS
+  and clip percentage and moves the VGA word to hold the sampler at `swAgcTarget` (currently
+  -12 dBFS). It does not change LNA or MIX.
+
+### 12.2 Why the rest of the Gain slider looks useless with SAGC on
+
+With SAGC on, moving the main Gain slider changes **where the gain comes from**, not the output
+level. Raise the slider: LNA/MIX gain goes up and the SAGC moves the VGA down to hold the same
+RMS target. Lower the slider: LNA/MIX gain goes down and SAGC moves the VGA up. The level stays
+near target until the VGA reaches a rail; only then does the level change. This is the intended
+meaning of a gain-distribution control, not a volume control.
+
+Reasons to set it higher (within the non-pegged range):
+
+- It puts more gain in the LNA (the first stage), which usually lowers the overall noise figure
+  and preserves ADC resolution by running the VGA lower; this is the main reason to raise it
+  for weak or medium signals.
+- It leaves SAGC headroom **upward** (VGA off the top rail) so the loop can still compensate
+  when the signal fades, and headroom **downward** so it can back off on signal peaks.
+
+Reasons not to set it arbitrarily high: the LNA/mixer are the RF front end and can be driven
+into overload/intermodulation by strong signals or strong adjacent carriers; front-end gain
+cannot undo that later. The measured data does not establish one universal optimum for every
+antenna/environment: use zero clipping (`windowClip == 0`), peak comfortably below full scale,
+and the SNR/audio quality while keeping the VGA off both rails.
+
+### 12.3 What "VGA pegged" means, and whether it can damage the unit
+
+| VGA word state | Meaning | Consequence |
+|---|---|---|
+| Top rail (`+8191`, gain ~50 dB) | SAGC wants more VGA gain than the stage can give; total gain is at the bottom of its budget for the current target. | SAGC can still reduce gain if the signal gets stronger, but cannot raise it on a fade; RMS falls below target and the ADC uses fewer bits. **No overvoltage/overpower condition.** |
+| Bottom rail (`-8192`, gain ~0 dB) | SAGC wants less VGA gain than the stage can give; the signal is too hot for the selected front-end gain and target. | Risk of ADC clipping; check `windowClip == 0` and peak; lower the main Gain slider, narrow RF bandwidth, or attenuate. |
+| Sloped middle (roughly `-5000..+5500`, best kept inside about `-2000..+4000`) | Loop has gain range both ways. | Normal control headroom. |
+
+**Does a pegged VGA damage the dongle?** There is no damage mechanism in a pegged gain word:
+the R820T VGA is an IF variable-gain stage and the 14-bit word is its control input, not a
+power setting. This unit's full word range `-8192..+8191` was exercised during the calibration
+sweeps without failure (section 4). The relevant stress indicators are the actual signal
+levels: `windowClip == 0` and a peak below full scale are healthy; a top-rail VGA word at
+-12 dBFS RMS with 0 % clip is not an overload condition. The reason to avoid pegging is loss
+of SAGC headroom and poorer use of the ADC, not fear of hardware damage. (The one real
+precaution remains normal RF practice: do not feed excessive RF power/DC into the antenna
+input.)
+
+### 12.4 Practical procedure
+
+1. Pick the SAGC target: **-12 dBFS** leaves about 5 dB peak headroom on a typical FM
+   broadcast peak/RMS ratio (current live peak is -5.7 dBFS at -12.7 dBFS RMS); -10 dBFS is
+   closer to full scale; watch `windowPeak` and `clip`.
+2. With SAGC on, raise the main Gain slider until the VGA word is comfortably inside its
+   sloped range (well below +7000, well above -6500; e.g. roughly -2000..+4000) while
+   `clip == 0`. Do not stop at the lowest slider setting that merely reaches the RMS target:
+   that is exactly the point where the VGA sits on the top rail with no upward headroom.
+3. If the VGA is on the **top** rail: raise the main Gain slider (more LNA/MIX). If it is on
+   the **bottom** rail or clipping: lower the main Gain slider, reduce RF bandwidth, or add
+   attenuation.
+4. For a weak signal, favour LNA/MIX gain (higher slider) for SNR; for a strong local
+   station with strong neighbours, prefer lower RF gain while keeping the VGA off the top
+   rail, and use the RF filter/bandwidth to reject neighbours. The RFBW/tracking filter is
+   the tool for nearby strong stations; the gain slider is not a filter.
+
+### 12.5 Worked example: live state at 94.7 MHz (2026-12-18)
+
+Observed live: main slider `13.0` (`LNA 0/MIX 9`, calibrated front-end 13.2 dB), SAGC on
+target -12 dBFS, VGA word **8191** (top rail, ~49.85 dB), window RMS **-12.7 dBFS**, peak
+**-5.7 dBFS**, clip **0 %**. Total analog gain is about 63 dB. The stopper is not "too much
+signal" — it is that with a 50 dB maximum VGA and this front-end setting the chain is about
+0.7 dB short of the -12 dBFS target, so SAGC rests on the top rail. Lowering the slider
+further only lowers the level while keeping the VGA pegged. Raising it moves the difference
+into LNA/MIX and lets SAGC bring the VGA down. Predicted from the active 94.7 MHz calibration
+(not yet re-measured live):
+
+| Main slider | LNA/MIX | Front-end dB | Approx. VGA word to hold -12 dBFS |
+|---:|---|---:|---:|
+| 13.2 | 0/9 | 13.2 | 8191 (pegged) |
+| 14.7 | 0/10 | 14.7 | ~6100 |
+| 16.2 | 0/11 | 16.2 | ~5400 |
+| 20.9 | 1/14 | 20.9 | ~4040 |
+| 24.8 | 2/14 | 24.8 | ~3210 |
+| 27.8 | 3/14 | 27.8 | ~2720 |
+
+So at 94.7 MHz a slider around **20–25 dB** is the practical range that leaves the VGA
+clearly off the top plateau while keeping the same -12 dBFS output.
