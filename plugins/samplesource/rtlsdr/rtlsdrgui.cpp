@@ -1134,7 +1134,7 @@ void RTLSDRGui::setupRegisterPanel()
     rfRowLayout->setSpacing(2);
     m_cRfFilt = new QCheckBox(rfRow);
     m_cRfFilt->setChecked(m_settings.m_rfFiltBypass);
-    m_cRfFilt->setToolTip(tr("Bypass the RF tracking filter (R26[7:6]). Checked = bypass, unchecked = filter in path. Write-only: shows what was written."));
+    m_cRfFilt->setToolTip(tr("RF filter bypass (R26[7:6]). Automatically follows the tuner's original band table when tuning: tracking filter in circuit below 310 MHz, bypassed at 310 MHz and above. Checked = bypass, unchecked = filter in path; toggling overrides the current setting. Write-only; the box shows the setting."));
     rfRowLayout->addWidget(m_cRfFilt);
     // SAGC switch: when on, its 14-bit output is routed to the VGA input; when off, the VGA
     // slider determines the VGA input. Output readout is always shown.

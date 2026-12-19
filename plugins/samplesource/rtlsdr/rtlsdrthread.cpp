@@ -3805,11 +3805,12 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         }
     }
     // R26 (0x1A) bits 7:6 RFMUX: 00 = tracking filter in circuit, 01 = bypass, bits 1:0 are
-    // the polymux selector the driver chooses per frequency band (02 below 310 MHz, 01 for
-    // 310-588 MHz, 00 above). The driver rewrites R26 for the band on every retune, so only
-    // restore the user's bypass choice after a retune or when that control changes. 0x28 keeps
-    // the driver's 60 Hz AGC clock (bit 5) and PLL 8 kHz autotune (bit 3) settings; a bare
-    // 0x20 here used to clear the PLL autotune bit on every settings message.
+    // the polymux selector. Use the exact band table from librtlsdr tuner_r82xx.c freq_ranges[]
+    // (see rtlSdrDefaultRfMuxPloe): < 310 MHz filter in circuit, >= 310 MHz bypass. The switch
+    // state is auto-set to that band default when tuning and is still explicitly settable:
+    // checked forces bypass (bit 6), unchecked forces filter in circuit (earlier design).
+    // 0x28 keeps the driver's 60 Hz AGC clock (bit 5) and PLL 8 kHz autotune (bit 3)
+    // settings; a bare 0x20 here used to clear the PLL autotune bit on every settings message.
     if (rawOk && (settingsKeys.contains("rfFiltBypass") || retuned || force))
     {
         const qint64 deviceFreq = DeviceSampleSource::calculateDeviceCenterFrequency(
@@ -3820,8 +3821,8 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 settings.m_devSampleRate,
                 DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
                 settings.m_transverterMode);
-        const qint64 mhz = deviceFreq / 1000000;
-        const uint8_t polymux = (mhz >= 588) ? 0x00 : ((mhz >= 310) ? 0x01 : 0x02);
+        const uint8_t driverMux = rtlSdrDefaultRfMuxPloe((quint64) deviceFreq);
+        const uint8_t polymux = driverMux & 0x03;
         const uint8_t r26 = (uint8_t) (0x28 | polymux | (settings.m_rfFiltBypass ? 0x40 : 0x00));
         if (r82xxWriteForced(m_dev, 0x1a, r26)) {
             chipTouched = true;

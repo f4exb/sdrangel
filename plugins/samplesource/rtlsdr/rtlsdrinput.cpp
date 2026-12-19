@@ -660,10 +660,41 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     // response. The Web API accepts whatever JSON it is given, and an out of range sample rate
     // used to travel all the way through: the driver refused it, the DSP was told rate=-1, the
     // spectrum was built with a negative span, and the channel stayed unusable afterwards.
-    const QList<QString> normalisedKeys = settings.normalise();
+    QList<QString> normalisedKeys = settings.normalise();
     QStringList effectiveKeys(settingsKeys);
     for (const QString &key : normalisedKeys) {
         if (!effectiveKeys.contains(key)) effectiveKeys.append(key);
+    }
+
+    // Follow the original librtlsdr R820T band table whenever the frequency is chosen (or on a
+    // forced load): the tracking filter is in circuit below 310 MHz and bypassed at 310 MHz
+    // and above. Put the effective state into the setting so the RF filter bypass switch shows
+    // it automatically; the user can still toggle the switch afterwards to override it.
+    if (force || settingsKeys.contains("centerFrequency")
+        || settingsKeys.contains("transverterMode")
+        || settingsKeys.contains("transverterDeltaFrequency"))
+    {
+        const qint64 deviceFreq = DeviceSampleSource::calculateDeviceCenterFrequency(
+                settings.m_centerFrequency,
+                settings.m_transverterDeltaFrequency,
+                settings.m_log2Decim,
+                (DeviceSampleSource::fcPos_t) settings.m_fcPos,
+                settings.m_devSampleRate,
+                DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+                settings.m_transverterMode);
+        const bool bandBypass = rtlSdrDefaultRfFilterBypass((quint64) deviceFreq);
+
+        if (settings.m_rfFiltBypass != bandBypass)
+        {
+            settings.m_rfFiltBypass = bandBypass;
+
+            if (!normalisedKeys.contains(QStringLiteral("rfFiltBypass"))) {
+                normalisedKeys.append(QStringLiteral("rfFiltBypass"));
+            }
+            if (!effectiveKeys.contains(QStringLiteral("rfFiltBypass"))) {
+                effectiveKeys.append(QStringLiteral("rfFiltBypass"));
+            }
+        }
     }
 
     // The GUI keeps its own copy of the settings. If a restored configuration carried a value the

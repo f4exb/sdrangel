@@ -190,7 +190,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_mixVthHigh = 7;       // R0E as the driver leaves it: 0x75
 	m_mixVthLow = 5;
 	m_rfFiltPwr = true;   // R25 as the driver leaves it: bit 7 set, signal path on
-	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
+	m_rfFiltBypass = false;  // set from the driver band table on tune: bypass >= 310 MHz, filter in circuit below
 	m_swAgc = false;
 	m_swAgcTargetDb = -10;
 	m_swAgcTargetTenths = -100;

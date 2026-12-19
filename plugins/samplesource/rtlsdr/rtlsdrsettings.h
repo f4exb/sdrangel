@@ -62,7 +62,7 @@ struct RTLSDRSettings {
 	int m_mixVthHigh;    //!< R0E[7:4] mixer agc detector threshold, high
 	int m_mixVthLow;     //!< R0E[3:0] mixer agc detector threshold, low
 	bool m_rfFiltPwr;    //!< R25[7] PWD_RFFILT, RF tracking filter power (write-only)
-	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
+	bool m_rfFiltBypass; //!< force R26[7:6] RFMUX bypass (write-only); set to the driver band default on tune
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
 	int m_swAgcTargetDb; //!< Software AGC RMS target dBFS, whole-dB value for WebAPI compatibility
 	int m_swAgcTargetTenths; //!< Software AGC RMS target in tenths of dBFS (default -100 = -10.0)
@@ -118,6 +118,29 @@ struct RTLSDRSettings {
     void applySettings(const QStringList& settingsKeys, const RTLSDRSettings& settings);
     QString getDebugString(const QStringList& settingsKeys, bool force=false) const;
 };
+
+// Original R820T RF-mux/polymux values from librtlsdr tuner_r82xx.c freq_ranges[]:
+//   < 310 MHz   tracking filter in circuit: RFMUX=00, polymux=02 -> 0x02
+//   310..587    bypass:                     RFMUX=01, polymux=01 -> 0x41
+//   >= 588 MHz  bypass:                     RFMUX=01, polymux=00 -> 0x40
+// The driver re-applies this table on every frequency change; the plugin follows it and
+// mirrors the resulting bypass state in the RF filter bypass switch (still user-overridable).
+static inline quint8 rtlSdrDefaultRfMuxPloe(quint64 frequencyHz)
+{
+    const quint64 mhz = frequencyHz / 1000000ULL;
+    if (mhz < 310) {
+        return 0x02;
+    }
+    if (mhz < 588) {
+        return 0x41;
+    }
+    return 0x40;
+}
+
+static inline bool rtlSdrDefaultRfFilterBypass(quint64 frequencyHz)
+{
+    return (rtlSdrDefaultRfMuxPloe(frequencyHz) & 0x40) != 0;
+}
 
 
 
