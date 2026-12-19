@@ -708,6 +708,30 @@ void ADSBDemodSinkWorker::run()
                             }
                             else
                             {
+                                // DF11 parity is CRC XOR interrogator code in the low 7 bits.
+                                // Correct a single bit error if the remaining 17 syndrome bits
+                                // identify exactly one bit position, then revalidate the frame.
+                                uint32_t syndrome = (parity ^ crc) & 0xffff80;
+                                if (syndrome != 0)
+                                {
+                                    int errorBit = adsbCrcSyndromes().findSingleBitError(56, syndrome, 0xffff80);
+                                    if (errorBit >= 0)
+                                    {
+                                        data[errorBit / 8] ^= (unsigned char) (1u << (7 - (errorBit & 7)));
+                                        m_crc.init();
+                                        m_crc.calculate(data, bytes-3);
+                                        crc = m_crc.get();
+                                        parity = (data[bytes-3] << 16) | (data[bytes-2] << 8) | data[bytes-1];
+                                        if ((((parity ^ crc) & 0xffff80) != 0) || modeSValid(data, df)) {
+                                            data[errorBit / 8] ^= (unsigned char) (1u << (7 - (errorBit & 7)));
+                                            m_crc.init();
+                                            m_crc.calculate(data, bytes-3);
+                                            crc = m_crc.get();
+                                            parity = (data[bytes-3] << 16) | (data[bytes-2] << 8) | data[bytes-1];
+                                        }
+                                    }
+                                }
+
                                 // Ignore IC bits
                                 parity &= 0xffff80;
                                 crc &= 0xffff80;
@@ -728,10 +752,6 @@ void ADSBDemodSinkWorker::run()
                                     {
                                         m_demodStats.m_icaoFails++;
                                     }
-                                }
-                                else
-                                {
-                                    m_demodStats.m_crcFails++;
                                 }
                             }
                             if (forward)
