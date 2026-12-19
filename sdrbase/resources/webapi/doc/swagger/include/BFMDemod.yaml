@@ -83,7 +83,7 @@ BFMDemodSettings:
     softMuteCNR:
       type: number
       format: float
-      description: "Soft mute below this CNR (dB, at most 15)."
+      description: "Soft mute below this CNR (dB, at most 18)."
     blendAttack:
       type: number
       format: float

@@ -90,6 +90,7 @@
 #include "gui/configurationsdialog.h"
 #include "gui/dialogpositioner.h"
 #include "gui/welcomedialog.h"
+#include "gui/wheelguard.h"
 #include "gui/profiledialog.h"
 #include "util/profiler.h"
 #include "dsp/dspengine.h"
@@ -157,6 +158,10 @@ MainWindow::MainWindow(qtwebapp::LoggerWithFile *logger, const MainParser& parse
 
 	qDebug() << "MainWindow::MainWindow: start";
     setWindowTitle("SDRangel");
+
+    // Stop wheel events over value controls from accidentally scrolling the
+    // workspace or a device window's scroll area.
+    WheelGuard::installForApplication();
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
 

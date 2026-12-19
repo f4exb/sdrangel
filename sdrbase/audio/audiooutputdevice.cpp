@@ -238,7 +238,7 @@ void AudioOutputDevice::stop()
 
     QMutexLocker mutexLocker(&m_mutex);
     logStatus();
-    m_audioOutput->stop();
+    m_audioOutput->reset();
     QIODevice::close();
     delete m_audioNetSink;
     m_audioNetSink = nullptr;

@@ -15,6 +15,7 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <cmath>
 
 #include "bfmcnr.h"
@@ -26,6 +27,9 @@ BFMCNR::BFMCNR() :
     m_bands(),
     m_nbBands(0),
     m_powA(0.0),
+    m_powASlow(0.0),
+    m_fs(1.0),
+    m_fastCount(0),
     m_count(0),
     m_updatePeriod(1),
     m_valid(false),
@@ -65,8 +69,24 @@ void BFMCNR::configure(double fs, double flat)
     }
 
     m_powA = 1.0 - std::exp(-1.0 / (0.2 * fs));
+    m_powASlow = m_powA;
+    m_fs = fs;
+    m_fastCount = 0;
     m_count = 0;
     m_updatePeriod = (int) (fs / 1000.0); // 1 ms
+    m_valid = false;
+}
+
+// The band filters keep running (they settle in about 1 ms); the power average restarts with a
+// 5 ms time constant during `fast`, then the normal 0.2 s one
+void BFMCNR::reset(double fast)
+{
+    for (int b = 0; b < m_nbBands; b++) {
+        m_bands[b].pow = 0.0;
+    }
+
+    m_powA = 1.0 - std::exp(-1.0 / (0.005 * m_fs));
+    m_fastCount = std::max(1, (int) (fast * m_fs));
     m_valid = false;
 }
 

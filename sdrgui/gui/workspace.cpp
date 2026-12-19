@@ -31,6 +31,7 @@
 #include <QMenu>
 #include <QAction>
 #include <QActionGroup>
+#include <QScrollBar>
 
 #include "gui/samplingdevicedialog.h"
 #include "gui/rollupcontents.h"
@@ -522,6 +523,13 @@ void Workspace::stackVerticalSubWindows()
     unmaximizeSubWindows();
     m_mdi->setViewMode(QMdiArea::SubWindowView);
 
+    // QMdiArea scrolls by moving the viewport contents (and therefore the subwindow
+    // coordinates). Reset the offsets before placing windows, so move(x=0) lands at the
+    // workspace's left edge. Qt's own resizeToMinimumTileSize resets the bars before
+    // arranging in the same way; resetting after placing them shifts the fresh layout.
+    m_mdi->horizontalScrollBar()->setValue(0);
+    m_mdi->verticalScrollBar()->setValue(0);
+
     // Spacing between windows
     const int spacing = 2;
 
@@ -613,6 +621,7 @@ void Workspace::stackVerticalSubWindows()
         window->resize(mdiSize.width(), window->minimumSizeHint().height() + extra);
         y += window->size().height() + spacing;
     }
+
 }
 
 void Workspace::orderByIndex(QList<ChannelGUI *> &list)
@@ -684,6 +693,10 @@ void Workspace::stackSubWindows()
     m_stacking = true;
 
     m_mdi->setViewMode(QMdiArea::SubWindowView);
+
+    // Zero the scroll offset before moving windows (see stackVerticalSubWindows).
+    m_mdi->horizontalScrollBar()->setValue(0);
+    m_mdi->verticalScrollBar()->setValue(0);
 
     // Categorise windows according to type
     QList<QMdiSubWindow *> windows = m_mdi->subWindowList(QMdiArea::CreationOrder);
