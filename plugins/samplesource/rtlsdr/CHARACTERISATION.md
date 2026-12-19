@@ -161,11 +161,22 @@ settled by an AGC as well as manual values `[code]`.
   `60/400/550 ms` average/attack/release, deadband `0.05 dB`, max step `0.8 dB`, clip backoff
   `0.7 dB`; NFM `80/350/650`, deadband `0.05`, max step `0.8`; AM broadcast `1000/600/1100`,
   deadband `0.10`, max step `0.7`; Ham SSB `100/300/700`, deadband `0.05`, max step `0.8`;
-  DAGC match `50/400/500`, deadband `0.05`, max step `0.8`. Percentage state is stored in
-  thousandths of a percent and each step is normalized by the local dB-per-percent slope of the
-  tandem ladder. The older 45/80 ms and 3.5 dB/step constants limit-cycled by about 15 dB
-  because the write/measure path has ~100-150 ms of latency; the 0.5 dB deadband and 0.1% step
-  also made tenths-of-a-dB target changes do nothing `[measured]`.
+  DAGC match `50/400/500`, deadband `0.05`, max step `0.8`; ADS-B clip guard (index 5)
+  ignores the RMS target entirely: it starts/holds 100% tandem gain and backs off by 2 dB
+  when block clip > 0 or block peak >= -1.0 dBFS, with a 25-step (~0.5 s) holdoff after each
+  backoff and a +0.5 dB probe after 500 clean steps (~10 s). The backoff converts the dB drop
+  to a shared-percentage drop through the calibrated tandem ladder, so VGA top-plateau steps
+  do not silently absorb the reduction. Percentage state is stored in thousandths of a percent
+  and each step is normalized by the local dB-per-percent slope of the tandem ladder. The older
+  45/80 ms and 3.5 dB/step constants limit-cycled by about 15 dB because the write/measure path
+  has ~100-150 ms of latency; the 0.5 dB deadband and 0.1% step also made tenths-of-a-dB target
+  changes do nothing `[measured]`.
+- **ADS-B clip guard code**: the state machine is in `rtlsdrclipguard.h` so it can be tested
+  independently of USB hardware. An offline test of the exact header passed all cases (max-gain
+  hold, 2 dB backoff on clip, near-full-scale peak trigger, below-guard peak ignored, 0.5 s
+  holdoff, persistent-clip re-backoff, 10 s upward probe, clamping at 100%, and plateau-aware
+  percentage conversion). It has not been live-tested with real aircraft clipping because the
+  local ADS-B traffic is too weak to clip at maximum analog gain `[unit test]`.
 - **`agcMode` enum**: code values are `0` off, `1` Software AGC, `2` Software AGC + 50 % VGA
   centring, `3` auto sweep, `4` ADS-B slow VGA, `5` Software AGC pin-only (the GUI SAGC toggle
   writes `5`).
