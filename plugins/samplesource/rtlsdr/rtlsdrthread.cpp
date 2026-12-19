@@ -129,16 +129,34 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
         m_rtlAgcVal[f].store(-1);
     }
-    applySettings(settings, QStringList(), true);
-    connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
+
+    // Keep all USB control-plane work off the DSP engine thread (which consumes the sample
+    // FIFO) and off the librtlsdr read-loop thread (where control transfers do not land).
+    m_controlThread = new QThread();
+    m_controlThread->setObjectName("RTLSDRControl");
+    m_controlContext = new QObject();
+    m_controlContext->moveToThread(m_controlThread);
+    m_deTimer.moveToThread(m_controlThread);
+    m_calTimer.moveToThread(m_controlThread);
+    m_centerTimer.moveToThread(m_controlThread);
+    m_adsbAgcTimer.moveToThread(m_controlThread);
+    m_agcProbeTimer.moveToThread(m_controlThread);
+    m_controlThread->start();
+
+    connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, m_controlContext, [this]() { handleInputMessages(); });
     m_deTimer.setTimerType(Qt::PreciseTimer);
-    connect(&m_deTimer, &QTimer::timeout, this, [this]() { deTick(); });
+    connect(&m_deTimer, &QTimer::timeout, m_controlContext, [this]() { deTick(); });
     m_calTimer.setTimerType(Qt::PreciseTimer);
-    connect(&m_calTimer, &QTimer::timeout, this, [this]() { calTick(); });
-    connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
-    connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
+    connect(&m_calTimer, &QTimer::timeout, m_controlContext, [this]() { calTick(); });
+    connect(&m_centerTimer, &QTimer::timeout, m_controlContext, [this]() { centerTick(); });
+    connect(&m_adsbAgcTimer, &QTimer::timeout, m_controlContext, [this]() { adsbAgcTick(); });
     m_agcProbeTimer.setTimerType(Qt::PreciseTimer);
-    connect(&m_agcProbeTimer, &QTimer::timeout, this, [this]() { agcProbeTick(); });
+    connect(&m_agcProbeTimer, &QTimer::timeout, m_controlContext, [this]() { agcProbeTick(); });
+
+    // Initial settings already include USB register writes; run them in the control thread.
+    QMetaObject::invokeMethod(m_controlContext, [this, settings]() {
+        applySettings(settings, QStringList(), true);
+    }, Qt::BlockingQueuedConnection);
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -147,11 +165,32 @@ RTLSDRThread::~RTLSDRThread()
     if (m_running) {
         stopWork();
     }
+    if (m_controlThread) {
+        auto stopTimers = [this]() {
+            m_deTimer.stop();
+            m_calTimer.stop();
+            m_centerTimer.stop();
+            m_adsbAgcTimer.stop();
+            m_agcProbeTimer.stop();
+        };
+        if (m_controlContext && m_controlThread->isRunning()) {
+            if (QThread::currentThread() == m_controlThread) {
+                stopTimers();
+            } else {
+                QMetaObject::invokeMethod(m_controlContext, stopTimers, Qt::BlockingQueuedConnection);
+            }
+        }
+        m_controlThread->quit();
+        m_controlThread->wait();
+        delete m_controlContext;
+        m_controlContext = nullptr;
+        delete m_controlThread;
+        m_controlThread = nullptr;
+    }
 }
 
 void RTLSDRThread::startWork()
 {
-    connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
     m_startWaitMutex.lock();
     start();
     while (!m_running) {
@@ -163,14 +202,26 @@ void RTLSDRThread::startWork()
 void RTLSDRThread::stopWork()
 {
     m_deRunning.store(false);   // a run cannot continue without samples
-    m_calTimer.stop();
     m_calRunning.store(false);
-    m_centerTimer.stop();
-    adsbAgcStop();
+    auto stopTimers = [this]() {
+        m_deTimer.stop();
+        m_calTimer.stop();
+        m_centerTimer.stop();
+        m_agcProbeTimer.stop();
+        adsbAgcStop();
+    };
+    if (m_controlThread && m_controlContext && m_controlThread->isRunning()) {
+        if (QThread::currentThread() == m_controlThread) {
+            stopTimers();
+        } else {
+            QMetaObject::invokeMethod(m_controlContext, stopTimers, Qt::BlockingQueuedConnection);
+        }
+    } else {
+        stopTimers();
+    }
 
     if (m_running)
     {
-        disconnect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, this, &RTLSDRThread::handleInputMessages);
         m_running = false; // Cause run() to finish
 #ifndef __EMSCRIPTEN__
         // Cancel from this side as well. The callback also cancels, but that only
@@ -1388,7 +1439,7 @@ void RTLSDRThread::deBeginStage(int stage)
 void RTLSDRThread::requestDeStart()
 {
     m_deStartRequested.store(true);
-    QMetaObject::invokeMethod(this, [this]() {
+    QMetaObject::invokeMethod(m_controlContext, [this]() {
         if (m_deStartRequested.exchange(false) && !m_deRunning.load()) {
             deStart();
         }
@@ -1398,7 +1449,7 @@ void RTLSDRThread::requestDeStart()
 void RTLSDRThread::requestDeStop()
 {
     m_deStopRequested.store(true);
-    QMetaObject::invokeMethod(this, [this]() {
+    QMetaObject::invokeMethod(m_controlContext, [this]() {
         if (m_deStopRequested.exchange(false) && m_deRunning.load()) {
             deStop(true);
         }
@@ -1729,7 +1780,7 @@ void RTLSDRThread::setCalMessage(const QString &msg)
 void RTLSDRThread::requestCalStart()
 {
     m_calStartRequested.store(true);
-    QMetaObject::invokeMethod(this, [this]() {
+    QMetaObject::invokeMethod(m_controlContext, [this]() {
         if (m_calStartRequested.exchange(false) && !m_calRunning.load() && !m_deRunning.load()) {
             calStart();
         }
@@ -1739,7 +1790,7 @@ void RTLSDRThread::requestCalStart()
 void RTLSDRThread::requestCalStop()
 {
     m_calStopRequested.store(true);
-    QMetaObject::invokeMethod(this, [this]() {
+    QMetaObject::invokeMethod(m_controlContext, [this]() {
         if (m_calStopRequested.exchange(false) && m_calRunning.load()) {
             calStop(true);
         }
@@ -2881,7 +2932,7 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct, float peakDb)
                            || (mix != m_swAgcMixApplied.load())
                            || (vgaWord != m_swAgcApplied.load());
     if (m_swAgcActive.load() && stageChanged && !m_swAgcApplyPending.exchange(true)) {
-        QMetaObject::invokeMethod(this, [this]() {
+        QMetaObject::invokeMethod(m_controlContext, [this]() {
             m_swAgcApplyPending.store(false);
             if (!m_swAgcActive.load()) {
                 return;
@@ -2911,7 +2962,7 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct, float peakDb)
 void RTLSDRThread::requestAgcGainProbe()
 {
     m_agcProbeRequested.store(true);
-    QMetaObject::invokeMethod(this, [this]() {
+    QMetaObject::invokeMethod(m_controlContext, [this]() {
         if (!m_agcProbeRequested.exchange(false)) {
             return;
         }

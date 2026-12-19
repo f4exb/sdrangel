@@ -132,6 +132,11 @@ private:
 
 	RTLSDRSettings m_settings;
 	MessageQueue m_inputMessageQueue;  //!< Queue for asynchronous inbound communication
+	// Dedicated control-plane thread. Device settings, raw register writes, SAGC updates and
+	// timers must not run on the DSP engine thread (stalls sample FIFO consumption) nor on the
+	// librtlsdr read-loop thread (control transfers do not complete there).
+	QThread *m_controlThread = nullptr;
+	QObject *m_controlContext = nullptr;
 
     // Incremented by applySettings() when a control transfer to the device fails.
     // A device that has left the bus accepts the calls but they all fail; the input
