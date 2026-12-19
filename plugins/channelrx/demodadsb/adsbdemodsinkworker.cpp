@@ -16,6 +16,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <algorithm>
 #include <cstring>
 
 #include "util/db.h"
@@ -135,6 +136,30 @@ struct AdsBCrcSyndromes
                     return -1;
                 }
                 found = bit;
+            }
+        }
+        return found;
+    }
+
+    // Search for a unique two-bit error among the least-confident demodulated bits.
+    bool findTwoBitError(int msgBits, uint32_t syndrome, const int *bits, int numBits, int& bitA, int& bitB) const
+    {
+        const uint32_t *table = (msgBits == ADS_B_ES_BITS) ? m_bits112 : m_bits56;
+        bool found = false;
+
+        for (int i = 0; i < numBits; i++)
+        {
+            for (int j = i + 1; j < numBits; j++)
+            {
+                if ((table[bits[i]] ^ table[bits[j]]) == syndrome)
+                {
+                    if (found) {
+                        return false;
+                    }
+                    bitA = bits[i];
+                    bitB = bits[j];
+                    found = true;
+                }
             }
         }
         return found;
@@ -459,6 +484,7 @@ void ADSBDemodSinkWorker::run()
             int df = -1;
             int firstIndex = 0;
             int frameBits = ADS_B_ES_BITS;
+            float bitConfidence[ADS_B_ES_BITS] = {};
 
             for (int bit = 0; bit < frameBits; bit++)
             {
@@ -471,6 +497,10 @@ void ADSBDemodSinkWorker::run()
                     oneSum += samples[startIdx+i];
                     zeroSum += samples[startIdx+samplesPerChip+i];
                 }
+                const Real pairSum = oneSum + zeroSum;
+                bitConfidence[bit] = (pairSum > 0.0f)
+                    ? (oneSum > zeroSum ? oneSum - zeroSum : zeroSum - oneSum) / pairSum
+                    : 0.0f;
                 currentBit = oneSum > zeroSum;
                 startIdx += samplesPerBit;
                 // Convert bit to bytes - MSB first
@@ -515,9 +545,11 @@ void ADSBDemodSinkWorker::run()
 
                 if (!crcOk)
                 {
+                    const uint32_t syndrome = parity ^ crc;
+
                     // ADS-B extended squitters carry a plain CRC, so a non-zero syndrome that
                     // matches one bit position can be corrected with very low false-positive risk.
-                    int errorBit = adsbCrcSyndromes().findSingleBitError(ADS_B_ES_BITS, parity ^ crc, 0xffffff);
+                    int errorBit = adsbCrcSyndromes().findSingleBitError(ADS_B_ES_BITS, syndrome, 0xffffff);
                     if (errorBit >= 0)
                     {
                         data[errorBit / 8] ^= (unsigned char) (1u << (7 - (errorBit & 7)));
@@ -526,6 +558,40 @@ void ADSBDemodSinkWorker::run()
                         crc = m_crc.get();
                         parity = (data[11] << 16) | (data[12] << 8) | data[13];
                         crcOk = (parity == crc) && (((data[0] >> 3) & ADS_B_DF_MASK) == df);
+                        if (!crcOk) {
+                            data[errorBit / 8] ^= (unsigned char) (1u << (7 - (errorBit & 7)));
+                        }
+                    }
+
+                    if (!crcOk)
+                    {
+                        // Try two-bit correction only among the six least-confident decisions.
+                        // This keeps the search tiny and avoids turning noise into valid-looking frames.
+                        const int maxCandidates = 6;
+                        int bitOrder[ADS_B_ES_BITS];
+                        for (int i = 0; i < ADS_B_ES_BITS; i++) {
+                            bitOrder[i] = i;
+                        }
+                        std::partial_sort(bitOrder, bitOrder + maxCandidates, bitOrder + ADS_B_ES_BITS,
+                            [&bitConfidence](int a, int b) { return bitConfidence[a] < bitConfidence[b]; });
+
+                        int bitA = -1;
+                        int bitB = -1;
+                        if (adsbCrcSyndromes().findTwoBitError(ADS_B_ES_BITS, syndrome, bitOrder, maxCandidates, bitA, bitB))
+                        {
+                            data[bitA / 8] ^= (unsigned char) (1u << (7 - (bitA & 7)));
+                            data[bitB / 8] ^= (unsigned char) (1u << (7 - (bitB & 7)));
+                            m_crc.init();
+                            m_crc.calculate(data, ADS_B_ES_BYTES-3);
+                            crc = m_crc.get();
+                            parity = (data[11] << 16) | (data[12] << 8) | data[13];
+                            crcOk = (parity == crc) && (((data[0] >> 3) & ADS_B_DF_MASK) == df);
+                            if (!crcOk)
+                            {
+                                data[bitA / 8] ^= (unsigned char) (1u << (7 - (bitA & 7)));
+                                data[bitB / 8] ^= (unsigned char) (1u << (7 - (bitB & 7)));
+                            }
+                        }
                     }
                 }
 
