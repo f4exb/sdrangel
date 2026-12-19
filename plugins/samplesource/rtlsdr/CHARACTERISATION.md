@@ -50,7 +50,7 @@ Important measurement caveats:
   point is not a linear gain measurement. Example: at 94.7 MHz, LNA15/MIX14, VGA word -500 had
   `18.24 %` clipped samples while word -1000 had `0 %`.
 - **Static repeatability at fixed settings** was good (window RMS repeat samples varied by about
-  `0.02–0.1 dB` in quiet conditions). Sweeps still show occasional 0.3–0.6 dB variation from
+  `0.02ΓÇô0.1 dB` in quiet conditions). Sweeps still show occasional 0.3ΓÇô0.6 dB variation from
   signal fading or environment, so the VGA curve is an average across runs/frequencies.
 - **No calibrated signal generator, power meter, or pin-voltage probe was used.** Absolute gains
   are anchored, not independently measured (see section 4.2).
@@ -255,7 +255,7 @@ Key concrete points on this unit:
 ### 4.3 What is and is not known about the VGA response
 
 - **Relative shape is well measured** at four FM-band frequencies on this unit, within about
-  `0.6 dB` across 90.7–107.5 MHz over the valid range.
+  `0.6 dB` across 90.7ΓÇô107.5 MHz over the valid range.
 - **Absolute dB is anchored, not measured.** No calibrated RF source or power meter was available.
   The `0..50 dB` anchor came from fitting the digitised old Figure 4-2 curve with a corrected
   linear voltage map (best-fit RMS residual `0.79 dB`, max `1.13 dB`; implied top plateau
@@ -347,7 +347,7 @@ Cross-check against the independent channel-power overlap measurements in sectio
 
 This confirms both that the nominal LNA/MIX tables are significantly off on this unit (by up to
 ~3 dB and ~2.4 dB respectively) and that the built-in stage calibration agrees with the
-independent measurement. Note that the measured MIX indices 12–15 are nearly flat on this unit
+independent measurement. Note that the measured MIX indices 12ΓÇô15 are nearly flat on this unit
 (`17.40, 17.32, 17.34, 17.35 dB`), which is preserved from the measurement rather than the nominal
 table's 15.3 dB drop at index 15.
 
@@ -497,7 +497,7 @@ Clipping rows:
 
 Concrete observations from this sweep:
 
-- **Bottom-gain floor is flat across the whole 25–1766 MHz range** on this unit:
+- **Bottom-gain floor is flat across the whole 25ΓÇô1766 MHz range** on this unit:
   `min_0_0_vgaMin` window RMS is `-46.8..-47.4 dBFS` and channel power `-52.6..-53.4 dB` at every
   non-FM frequency; at 94.7 MHz the strong local station still raises the output to
   `RMS -42.4`, `ch -41.1` even at minimum gain. This is a useful observed datum: at LNA0/MIX0/VGA
@@ -505,7 +505,7 @@ Concrete observations from this sweep:
 - `lna0_mix0_vga4220` is also flat outside the FM band: window RMS `-38.0..-38.7 dBFS`, channel
   power `-42.0..-42.4 dB` at all non-FM frequencies, with strong stations at 94.7
   (`RMS -27.4, ch -24.8`) and 98.5 (`RMS -33.5, ch -41.6`).
-- At `LNA15/MIX14/VGA -8192` the **FM band is heavily active** (88–107.5 MHz; e.g. 94.7 RMS
+- At `LNA15/MIX14/VGA -8192` the **FM band is heavily active** (88ΓÇô107.5 MHz; e.g. 94.7 RMS
   `-20.1`, 98.5 `-14.9`, 107.5 `-23.1`), and many other frequencies show ambient/interference
   bursts (e.g. 25, 50, 70, 88, 120, 174, 250, 300, 500, 550, 600, 700, 750, 800, 900, 950, 1000,
   1090, 1400, 1500, 1766) while channel power away from those bands stays around `-56..-66 dB`.
@@ -637,7 +637,7 @@ What the routine does `[code]`:
   sweep or the low-gain overlap was noise-floor dominated, and the run is rejected. The stitched
   curve must cover the bottom plateau (words `<= -6000`) and top plateau (words `>= 7000`); it is
   anchored bottom = `0 dB` with top = the measured span, gains are made monotone, and the result
-  must have a 35–65 dB span and at least 8 points. Runtime interpolation and the SAGC inverse use
+  must have a 35ΓÇô65 dB span and at least 8 points. Runtime interpolation and the SAGC inverse use
   PCHIP monotone cubic Hermite, so a non-decreasing table cannot overshoot or produce multiple
   inverse branches.
 - Saves (schema 2, same file):
@@ -654,7 +654,7 @@ What the routine does `[code]`:
 - If the VGA phase succeeds, the routine immediately runs two further sweeps without restoring
   the hardware in between:
   - **LNA calibration**: fixed `MIX=0`; `LNA=0..15`. For each index the VGA pin word is adjusted
-    adaptively (using the just-calibrated VGA curve) to target `-25 dBFS` within `±5 dB`, with
+    adaptively (using the just-calibrated VGA curve) to target `-25 dBFS` within `┬▒5 dB`, with
     peak `<= -1.5 dB` and no clip, and only inside the VGA linear word range `-5000..5500` (off
     both flat plateaus). If levelling does not converge, or the signal is too weak/strong to
     settle in that word range, the run fails with the stage/index/word reason. After a final
@@ -665,8 +665,8 @@ What the routine does `[code]`:
     measurement and `q` calculation. The MIX table is `q[i] - q[0]` (index 0 = 0 dB reference).
     `MIX=15` is measured as well, so the slight drop at index 15 on R820T is preserved rather
     than forced monotone.
-  - Before saving, stage tables are checked for plausibility: LNA span 20–60 dB, MIX span
-    8–30 dB, no entry below -1 dB and no drop greater than 1 dB between adjacent indices. The
+  - Before saving, stage tables are checked for plausibility: LNA span 20ΓÇô60 dB, MIX span
+    8ΓÇô30 dB, no entry below -1 dB and no drop greater than 1 dB between adjacent indices. The
     same checks are applied when loading a saved file, so an implausible saved table is ignored
     in favour of the built-in nominal table.
   - The stage sweep uses `level - VGA_gain` so it does not require the VGA loop to hold an exact
@@ -705,9 +705,9 @@ routine now rejects:
 - **Segment overlap drift**: high/mid overlap differences drifted from about `16.0` to `26.5 dB`
   across the overlap words (spread `10.5 dB`), and mid/low overlap spread was `3.5 dB`, versus
   `0.5 dB` on the valid 94.7 run. The stitched curve came out at a compressed `43.29 dB` span
-  with a flat spot around words 2500–3000 (`31.40 -> 31.66 dB`). Because the curve was nearly
+  with a flat spot around words 2500ΓÇô3000 (`31.40 -> 31.66 dB`). Because the curve was nearly
   flat there, the SAGC inverse jumped between branches when the loop operated in that region,
-  producing the observed rapid word oscillation (about 2400–3200 counts) at certain main-gain
+  producing the observed rapid word oscillation (about 2400ΓÇô3200 counts) at certain main-gain
   ladder positions on 93.3 MHz.
 - **Stage sweep on the VGA top plateau**: the 96.5 LNA sweep sat at word `8191` for all 16 LNA
   indices (levels `-32` to `-16 dBFS`). LNA gain measured only `16.2 dB` instead of the usual
@@ -720,7 +720,7 @@ routine now rejects:
 
 - It calibrates VGA + LNA + MIX at the **single currently tuned frequency and signal plate**. It
   does not yet average across several frequencies, calibrate the interaction of every
-  LNA×MIX×frequency combination, or capture the full frequency×gain 3-D matrix automatically.
+  LNA├ùMIX├ùfrequency combination, or capture the full frequency├ùgain 3-D matrix automatically.
   The dense frequency-response dataset in `doc/data/` was captured with the external sweep
   procedure in `doc/data/README.md`. Because LNA/MIX offset measurements here varied with
   frequency (section 5.2), a user should run the routine at the frequency band of interest (and
@@ -743,7 +743,7 @@ routine now rejects:
   band/tracking-filter setting and per gain stage.
 - DAGC transfer curve/step response in this session; R828D or other tuner variants; other units.
 - Temperature/voltage dependence and long-term drift.
-- VGA response outside 90.7–107.5 MHz (only the bottom/top frequency sweep and 5 no-antenna
+- VGA response outside 90.7ΓÇô107.5 MHz (only the bottom/top frequency sweep and 5 no-antenna
   baseline points touch other bands).
 - A universal "correct" stage order; the implementation now uses a simple percentage-of-range
   tandem across LNA/MIX/VGA, not a datasheet-mandated order.
@@ -819,3 +819,83 @@ converged and held at shared percentage ~59%: LNA index 9 (`R05=0x99`), MIX inde
 Earlier tests with the old equal-dB ladder and a VGA-only SAGC showed the slider/basis mismatch
 and loop limit cycle documented in sections 7 and 8; those observations are historical, not the
 current control model.
+
+## 13. Percentage-tandem control, SAGC stability and AGC probe findings (2026-12-18)
+
+### 13.1 Gain slider and Total gain
+
+- Main Gain slider is 0..100% with LNA index `0..15`, MIX index `0..14` and VGA pin word
+  `-8192..+8191` each mapped linearly in its own range (not equal dB). WebAPI `gain` 0..496
+  maps linearly to 0..100%.
+- SAGC drives the same shared percentage for manual stages. If a stage's hardware LNA/MIX AGC
+  is on, SAGC leaves that stage to the hardware AGC and moves only the remaining manual stages
+  (VGA only when both hardware AGCs are on).
+- Total gain is the calibrated sum of the live LNA + MIX + active VGA stage gains: VGA uses the
+  pin-word curve when VGA pin mode is active and the VGA code table in code mode. When a
+  hardware AGC owns a stage whose gain has not been measured it is prefixed `~`.
+- Main Gain slider readout is the same calibrated total in dB (not a percentage). LNA/MIX/VGA
+  rows show index, calibrated dB and percentage of each stage's range; after a `T` probe the AGC
+  row snaps the deduced dB to the nearest calibrated LNA/MIX step and shows that range percentage.
+- SW AGC target supports 0.1 dB steps (`-60.0..0.0 dBFS`) via slider plus editable spin box;
+  internal settings field is stored in tenths (serialization key 53); WebAPI `swAgcTarget`
+  remains whole dB for compatibility and rounds when read.
+
+### 13.2 SAGC loop findings
+
+- Earlier fast constants (FM 45/80 ms attack/release, 3.5 dB max step, 0.5 dB deadband) caused
+  a ±15 dB limit cycle because write/measure latency is about 100-150 ms. Slow constants
+  (FM 400/550 ms; NFM 350/650; AM 600/1100; SSB 300/700; DAGC 400/500), max step 0.8 dB
+  (clip backoff 0.7 dB), slope-normalized steps and 0.001% percentage resolution removed the
+  cycle.
+- Deadband is 0.05 dB (0.10 dB AM). With the old 0.5 dB deadband + 0.1% step, tenths-of-a-dB
+  target changes did not move VAGC at all (word parked at e.g. 1650 while target was changed).
+- Each loop step computes the local dB-per-percent slope of the percentage ladder so loop gain
+  stays consistent across the VGA curve and discrete LNA/MIX steps.
+- Verified 93.3 MHz FM broadcast, SAGC target -12.0 dBFS: settled word 1654, LNA 9, MIX 8,
+  window RMS -12.3..-12.5 dBFS, clip 0. Target -11.7 dBFS settled at -11.7 dBFS (word 1687 at
+  93.3 MHz) within acceptable margin.
+- At 96.1 MHz with both hardware AGCs on and SAGC on, target -11.6 dBFS, VAGC dithers around
+  2266..2321 counts while window RMS moves about ±0.25 dB; this is normal loop dithering.
+
+### 13.3 T AGC gain probe: methods and defects found/fixed
+
+- The `T` button appears on the Total gain line whenever LNA AGC or MIX AGC is on (one or both).
+  With SAGC on it uses the VAGC word difference while SAGC holds the output level. With SAGC
+  off (and DAGC off) it takes over the VAGC pin temporarily, levels the output to a fixed
+  `-24 dBFS` reference using the calibrated VGA curve, re-levels to that same output RMS for
+  each AGC phase (all manual, LNA AGC only, MIX AGC only), and derives the AGC gain from the
+  calibrated VGA word difference. It restores the original AGC mode bits, R0C mode, and cached
+  IF_AGC_MAN fields/word on completion or failure.
+- **Defect 1 — raw RMS dBFS difference (SAGC off):** using the dBFS RMS change across arbitrary
+  gain-slider positions was non-linear with signal level (quantisation low, compression/clipping
+  high), so deduced AGC gains changed with the gain slider. Replaced by fixed-reference
+  calibrated VGA leveling. With that method at 104.3 MHz, SAGC off/DAGC off: 50% slider gave
+  LNA AGC 32.6 dB, MIX AGC 16.8 dB; 77% slider gave LNA AGC 31.9 dB, MIX AGC 17.2 dB (spread
+  ~0.7/0.4 dB from discrete steps/measurement, versus the buggy 32.7 vs 27.6 dB before).
+- **Defect 2 — stale 500 ms window:** the probe could accept the window that existed before
+  the AGC-mode change (4 x 120 ms ticks can finish before the next 500 ms window updates),
+  returning the old manual value or a random mix depending on slider position. Fixed with a
+  window sequence counter `m_windowSeq`; every phase/leveling step requires fresh windows after
+  the change.
+- **Defect 3 — SAGC-on settle too strict:** requiring VAGC word within 6 counts and RMS within
+  0.20 dB on every 120 ms tick never passed on a noisy station (dither ±30 counts/±0.25 dB),
+  so `T` timed out at 96.1 MHz. Fixed by averaging four fresh 500 ms windows and accepting RMS
+  within 0.8 dB of target; SAGC-off leveling tolerance also loosened to 0.15 dB.
+- **Defect 4 — VGA row not restored after SAGC-off probe:** the probe restored the chip word
+  but not the cached IF_AGC_MAN fields, leaving the VGA row showing the last levelled word.
+  Fixed to update the cached `if_agc_man`/`hi`/`lo` fields and pin word on restore.
+- Measured probe results with the fixed SAGC-on method:
+  - 107.5 MHz, SAGC target -11.6 dBFS, LNA AGC on, MIX manual: LNA AGC 33.0 dB, MIX 10
+    (14.5 dB), VGA 3334 (39.3 dB), Total 86.7 dB.
+  - 104.3 MHz, SAGC target -11.6 dBFS, LNA AGC on: LNA AGC 32.3 dB (100%), MIX 10
+    (14.5 dB), VGA 3512 (40.2 dB), Total 87.0 dB.
+  - 96.1 MHz, SAGC target -11.6 dBFS, LNA+MIX AGC both on: LNA AGC 32.8 dB (100%),
+    MIX AGC 16.9 dB (86%), VGA 2309 (32.6 dB), Total 82.3 dB, window RMS -11.6 dBFS, clip 0.
+
+### 13.4 UI regression fixes
+
+- Wide panel no longer shows a horizontal scrollbar that covered the Gain mode/Total gain row
+  above the level table; sliders can shrink and the level table shows all four columns
+  (Window/Pk/RMS/Clip) within the dock width at 364 px.
+- Main Gain readout and Total gain use dB; VGA row includes its range percentage; AGC rows
+  include index/percentage then deduced dB+percentage after `T`; SAGC target uses tenths spin box.
