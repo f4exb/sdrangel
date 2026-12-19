@@ -77,7 +77,12 @@ public:
 
     QWidget *getContents() { return m_contents; }
     void sizeToContents();
-    void setMaximumHeightToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents);
+    //! Size the window to its contents, using scrollArea's contents to limit
+    //! the maximum window height. scrollContents defaults to QScrollArea's
+    //! widget() when scrollArea is a QScrollArea. Pass nullptr for both to
+    //! stop limiting the height.
+    //! See devicegui-sizing.md for a usage guide and examples.
+    void sizeToContents(QAbstractScrollArea *scrollArea, QWidget *scrollContents = nullptr);
     void setDeviceType(DeviceType type);
     DeviceType getDeviceType() const { return m_deviceType; }
     QColor getDeviceTypeColor() const;
@@ -97,15 +102,11 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
-    void leaveEvent(QEvent *event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
     void resetContextMenuType() { m_contextMenuType = ContextMenuNone; }
-    int getAdditionalHeight() const { return 22 + 22; }
     void setStatus(const QString &status) { m_statusLabel->setText(status); }
     void updateMaximumHeight();
     void scheduleSizeUpdate();
+    void updateWorkspaceConnection();
     void updateScreenGeometryConnection();
 
     DeviceUISet* m_deviceUISet;
@@ -116,14 +117,13 @@ protected:
     QString m_helpURL;
     QWidget *m_contents;
     ContextMenuType m_contextMenuType;
-    FramelessWindowResizer m_resizer;
 
 protected slots:
     void shrinkWindow();
     void maximizeWindow();
 
 private:
-    bool isOnMovingPad();
+    bool isOnMovingPad() const override;
     QString getDeviceTypeTag();
 
     QLabel *m_indexLabel;
@@ -155,8 +155,6 @@ private:
     QMetaObject::Connection m_screenGeometryConnection;
     QMetaObject::Connection m_screenOrientationConnection;
     bool m_sizeUpdatePending;
-    bool m_drag;
-    QPoint m_DragPosition;
     int m_currentDeviceIndex; //!< Index in device plugins registrations
     ChannelAddDialog m_channelAddDialog;
 

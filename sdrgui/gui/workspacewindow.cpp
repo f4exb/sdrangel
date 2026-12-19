@@ -17,6 +17,7 @@
 
 #include <QShowEvent>
 #include <QHideEvent>
+#include <QMouseEvent>
 
 #include "maincore.h"
 #include "workspace.h"
@@ -24,6 +25,8 @@
 
 WorkspaceWindow::WorkspaceWindow(QWidget *parent) :
     QMdiSubWindow(parent),
+    m_resizer(this),
+    m_drag(false),
     m_windowOwner(nullptr)
 {
 }
@@ -89,4 +92,52 @@ void WorkspaceWindow::hideEvent(QHideEvent *event)
     if (!event->spontaneous()) {
         publishWindowState();
     }
+}
+
+void WorkspaceWindow::mousePressEvent(QMouseEvent* event)
+{
+    // Start moving the window when pressing on its moving pad; otherwise let
+    // the resizer start a border resize if applicable.
+    if ((event->button() == Qt::LeftButton) && isOnMovingPad())
+    {
+        m_drag = true;
+        m_DragPosition = event->globalPos() - pos();
+        event->accept();
+    }
+    else
+    {
+        m_resizer.mousePressEvent(event);
+    }
+}
+
+void WorkspaceWindow::mouseReleaseEvent(QMouseEvent* event)
+{
+    // Stop moving once the left button is released, and let the resizer clear
+    // any resize it had started.
+    if (event->button() == Qt::LeftButton) {
+        m_drag = false;
+    }
+    m_resizer.mouseReleaseEvent(event);
+}
+
+void WorkspaceWindow::mouseMoveEvent(QMouseEvent* event)
+{
+    // Follow the mouse only while a left-button drag started on the moving pad
+    // is active; otherwise update border resizing or the resize cursor.
+    if ((event->buttons() & Qt::LeftButton) && isOnMovingPad())
+    {
+        move(event->globalPos() - m_DragPosition);
+        event->accept();
+    }
+    else
+    {
+        m_resizer.mouseMoveEvent(event);
+    }
+}
+
+void WorkspaceWindow::leaveEvent(QEvent* event)
+{
+    // Restore the cursor and forward the event to the base window.
+    m_resizer.leaveEvent(event);
+    QMdiSubWindow::leaveEvent(event);
 }

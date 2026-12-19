@@ -44,8 +44,6 @@ FeatureGUI::FeatureGUI(QWidget *parent) :
     m_feature(nullptr),
     m_featureIndex(0),
     m_contextMenuType(ContextMenuNone),
-    m_resizer(this),
-    m_drag(false),
     m_disableResize(false),
     m_mdi(nullptr)
 {
@@ -228,44 +226,6 @@ void FeatureGUI::closeEvent(QCloseEvent *event)
     qDebug("FeatureGUI::closeEvent");
     emit closing();
     event->accept();
-}
-
-void FeatureGUI::mousePressEvent(QMouseEvent* event)
-{
-    if ((event->button() == Qt::LeftButton) && isOnMovingPad())
-    {
-        m_drag = true;
-        m_DragPosition = event->globalPos() - pos();
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mousePressEvent(event);
-    }
-}
-
-void FeatureGUI::mouseReleaseEvent(QMouseEvent* event)
-{
-    m_resizer.mouseReleaseEvent(event);
-}
-
-void FeatureGUI::mouseMoveEvent(QMouseEvent* event)
-{
-    if ((event->buttons() & Qt::LeftButton) && isOnMovingPad())
-    {
-        move(event->globalPos() - m_DragPosition);
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mouseMoveEvent(event);
-    }
-}
-
-void FeatureGUI::leaveEvent(QEvent* event)
-{
-    m_resizer.leaveEvent(event);
-    QMdiSubWindow::leaveEvent(event);
 }
 
 void FeatureGUI::activateSettingsDialog()
@@ -452,7 +412,7 @@ QString FeatureGUI::getTitle() const
     return m_titleLabel->text();
 }
 
-bool FeatureGUI::isOnMovingPad()
+bool FeatureGUI::isOnMovingPad() const
 {
     return m_indexLabel->underMouse() || m_titleLabel->underMouse() || m_statusLabel->underMouse();
 }

@@ -75,13 +75,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
     void resetContextMenuType() { m_contextMenuType = ContextMenuNone; }
-    int getAdditionalHeight() const { return 22 + 22; } // height of top and bottom bars
-    int gripSize() { return m_resizer.m_gripSize; } // size in pixels of resize grip around the window
+    int gripSize() const { return m_resizer.m_gripSize; } // size in pixels of resize grip around the window
     void updateStartStopButton(QAbstractButton *startStopButton);
 
     Feature *m_feature;
@@ -90,14 +85,13 @@ protected:
     RollupContents m_rollupContents;
     ContextMenuType m_contextMenuType;
     QString m_displayedName;
-    FramelessWindowResizer m_resizer;
 
 protected slots:
     void shrinkWindow();
     void maximizeWindow();
 
 private:
-    bool isOnMovingPad();
+    bool isOnMovingPad() const override;
 
     QLabel *m_indexLabel;
     QPushButton *m_settingsButton;
@@ -114,8 +108,6 @@ private:
     QHBoxLayout *m_centerLayout;
     QHBoxLayout *m_bottomLayout;
     QSizeGrip *m_sizeGripBottomRight;
-    bool m_drag;
-    QPoint m_DragPosition;
     QMap<QWidget*, int> m_heightsMap;
     bool m_disableResize;
     QMdiArea *m_mdi;                    // Saved pointer to MDI when in full screen mode

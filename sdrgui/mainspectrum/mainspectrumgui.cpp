@@ -41,8 +41,6 @@ MainSpectrumGUI::MainSpectrumGUI(GLSpectrum *spectrum, GLSpectrumGUI *spectrumGU
     m_spectrumGUI(spectrumGUI),
     m_deviceType(DeviceRx),
     m_deviceSetIndex(0),
-    m_drag(false),
-    m_resizer(this),
     m_mdi(nullptr)
 {
     qDebug("MainSpectrumGUI::MainSpectrumGUI: %p", parent);
@@ -199,44 +197,6 @@ void MainSpectrumGUI::closeEvent(QCloseEvent *event)
     event->accept();
 }
 
-void MainSpectrumGUI::mousePressEvent(QMouseEvent* event)
-{
-    if ((event->button() == Qt::LeftButton) && isOnMovingPad())
-    {
-        m_drag = true;
-        m_DragPosition = event->globalPos() - pos();
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mousePressEvent(event);
-    }
-}
-
-void MainSpectrumGUI::mouseReleaseEvent(QMouseEvent* event)
-{
-    m_resizer.mouseReleaseEvent(event);
-}
-
-void MainSpectrumGUI::mouseMoveEvent(QMouseEvent* event)
-{
-    if ((event->buttons() & Qt::LeftButton) && isOnMovingPad())
-    {
-        move(event->globalPos() - m_DragPosition);
-        event->accept();
-    }
-    else
-    {
-        m_resizer.mouseMoveEvent(event);
-    }
-}
-
-void MainSpectrumGUI::leaveEvent(QEvent* event)
-{
-    m_resizer.leaveEvent(event);
-    QMdiSubWindow::leaveEvent(event);
-}
-
 void MainSpectrumGUI::showHelp()
 {
     if (m_helpURL.isEmpty()) {
@@ -323,7 +283,7 @@ QString MainSpectrumGUI::getTitle() const
     return m_titleLabel->text();
 }
 
-bool MainSpectrumGUI::isOnMovingPad()
+bool MainSpectrumGUI::isOnMovingPad() const
 {
     return m_indexLabel->underMouse() ||
         m_spacerLabel->underMouse() ||

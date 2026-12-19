@@ -88,22 +88,15 @@ private:
     QHBoxLayout *m_spectrumGUILayout;
     QHBoxLayout *m_bottomLayout;
     QSizeGrip *m_sizeGripBottomRight;
-    bool m_drag;
-    QPoint m_DragPosition;
-    FramelessWindowResizer m_resizer;
     QMdiArea *m_mdi;                    // Saved pointer to MDI when in full screen mode
     static const int m_MinimumWidth = 380;
     static const int m_MinimumHeight = 200 + 20 + 10 + 6*22 + 5;
 
 protected:
     void closeEvent(QCloseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
 
 private:
-    bool isOnMovingPad();
+    bool isOnMovingPad() const override;
     QString getDeviceTypeColor();
     QString getDeviceTypeTag();
 
