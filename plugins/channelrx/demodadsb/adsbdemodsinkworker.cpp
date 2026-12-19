@@ -16,6 +16,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <cstring>
 
 #include "util/db.h"
 #include "util/profiler.h"
@@ -82,6 +83,68 @@ static int modeSFrameBits(int df, bool demodModeS)
         return demodModeS ? ADS_B_ES_BITS : 0;
     }
     return 0;
+}
+
+struct AdsBCrcSyndromes
+{
+    uint32_t m_bits112[ADS_B_ES_BITS];
+    uint32_t m_bits56[56];
+
+    AdsBCrcSyndromes()
+    {
+        fill(m_bits112, ADS_B_ES_BITS);
+        fill(m_bits56, 56);
+    }
+
+    void fill(uint32_t *table, int msgBits)
+    {
+        const int dataBits = msgBits - 24;
+        const int dataBytes = dataBits / 8;
+        crcadsb crc;
+        unsigned char data[ADS_B_ES_BYTES];
+
+        for (int bit = 0; bit < msgBits; bit++)
+        {
+            if (bit < dataBits)
+            {
+                memset(data, 0, sizeof(data));
+                data[bit / 8] = (unsigned char) (1u << (7 - (bit & 7)));
+                crc.init();
+                crc.calculate(data, dataBytes);
+                table[bit] = crc.get();
+            }
+            else
+            {
+                const int parityBit = bit - dataBits;
+                table[bit] = 1u << (23 - parityBit);
+            }
+        }
+    }
+
+    // Return the bit position if the syndrome maps to exactly one single-bit error.
+    int findSingleBitError(int msgBits, uint32_t syndrome, uint32_t mask) const
+    {
+        const uint32_t *table = (msgBits == ADS_B_ES_BITS) ? m_bits112 : m_bits56;
+        int found = -1;
+
+        for (int bit = 0; bit < msgBits; bit++)
+        {
+            if (((table[bit] & mask) ^ syndrome) == 0)
+            {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = bit;
+            }
+        }
+        return found;
+    }
+};
+
+static const AdsBCrcSyndromes& adsbCrcSyndromes()
+{
+    static const AdsBCrcSyndromes syndromes;
+    return syndromes;
 }
 
 static int decodeModeSAltitude(const QByteArray& data)
@@ -445,10 +508,28 @@ void ADSBDemodSinkWorker::run()
             if ((df == 17) || (df == 18))
             {
                 m_crc.init();
-                unsigned int parity = (data[11] << 16) | (data[12] << 8) | data[13]; // Parity / CRC
-
                 m_crc.calculate(data, ADS_B_ES_BYTES-3);
-                if (parity == m_crc.get())
+                unsigned int crc = m_crc.get();
+                unsigned int parity = (data[11] << 16) | (data[12] << 8) | data[13]; // Parity / CRC
+                bool crcOk = (parity == crc);
+
+                if (!crcOk)
+                {
+                    // ADS-B extended squitters carry a plain CRC, so a non-zero syndrome that
+                    // matches one bit position can be corrected with very low false-positive risk.
+                    int errorBit = adsbCrcSyndromes().findSingleBitError(ADS_B_ES_BITS, parity ^ crc, 0xffffff);
+                    if (errorBit >= 0)
+                    {
+                        data[errorBit / 8] ^= (unsigned char) (1u << (7 - (errorBit & 7)));
+                        m_crc.init();
+                        m_crc.calculate(data, ADS_B_ES_BYTES-3);
+                        crc = m_crc.get();
+                        parity = (data[11] << 16) | (data[12] << 8) | data[13];
+                        crcOk = (parity == crc) && (((data[0] >> 3) & ADS_B_DF_MASK) == df);
+                    }
+                }
+
+                if (crcOk)
                 {
                     // Get 24-bit ICAO
                     unsigned icao = ((data[1] & 0xff) << 16) | ((data[2] & 0xff) << 8) | (data[3] & 0xff);
@@ -462,7 +543,7 @@ void ADSBDemodSinkWorker::run()
                         // Don't try to re-demodulate the same frame
                         // We could possibly allow a partial overlap here
                         readIdx += (ADS_B_ES_BITS+ADS_B_PREAMBLE_BITS)*ADS_B_CHIPS_PER_BIT*samplesPerChip - 1;
-                        forwardFrame(data, sizeof(data), preambleCorrelationScaled, correlationOnes, dateTime, m_crc.get());
+                        forwardFrame(data, sizeof(data), preambleCorrelationScaled, correlationOnes, dateTime, crc);
                     }
                     else
                     {
