@@ -22,9 +22,12 @@ RtlSdrSettings:
     gain:
       type: integer
       description: >
-        Tuner gain in tenths of a dB, so 496 means 49.6 dB. Only the discrete values the tuner
-        supports can be used; they are listed in the gains field of RtlSdrReport, which must be
-        read from the device report before setting this. Ignored unless agc is disabled.
+        Composite tuner gain in tenths of a dB, so 496 means 49.6 dB. Only the discrete values
+        the tuner supports can be used; they are listed in the gains field of RtlSdrReport,
+        which must be read from the device report before setting this. Writing gain selects
+        the LNA and mixer indices with the driver's interleaved step table, sets both to manual
+        and fixes the VGA code at 8 (50%); it is the same mapping as the Normal-view gain
+        slider. For direct stage control use lnaGain, mixGain and vgaCode instead.
     loPpmCorrection:
       type: integer
       description: "Local-oscillator correction in parts per million."
@@ -53,9 +56,88 @@ RtlSdrSettings:
       maximum: 1
     agc:
       type: integer
-      description: "Enable automatic gain control (1 enabled, 0 disabled)."
+      description: >
+        RTL2832U fixed +18 dB digital gain after the FIR (page 0 0x19 bit 5): 1 enabled,
+        0 disabled. This is not an AGC loop and not a tuner gain stage.
       minimum: 0
       maximum: 1
+    swAgc:
+      type: integer
+      description: >
+        SAGC (software AGC) plugin loop: drives the RTL2832U 14-bit IF_AGC_MAN value into the
+        R820T VAGC pin to hold RMS at the adjustable target (default -10 dBFS), backing off on
+        clipping. While enabled it forces vgaMode=1 (VGA from the pin), so the manual vgaCode
+        is ignored.
+      minimum: 0
+      maximum: 1
+    swAgcTarget:
+      type: integer
+      description: >
+        SAGC RMS level target in dBFS (-60..0; default -10). The measured DAGC setpoint is
+        about -11.7 dBFS, so -12 is the closest target for the DAGC match profile.
+      minimum: -60
+      maximum: 0
+    swAgcProfile:
+      type: integer
+      description: >
+        SAGC loop constants profile: 0 FM broadcast (60 ms average, 400 ms attack, 550 ms
+        release), 1 NFM (80/350/650 ms), 2 AM broadcast (1 s average, 600 ms attack, 1100 ms
+        release), 3 Ham SSB (100 ms average, 300 ms attack, 700 ms release), 4 DAGC match
+        (50 ms average, 400 ms attack, 500 ms release), 5 ADS-B clip guard (ignores the RMS
+        target, holds maximum gain and backs off only on clipping/near-full-scale peaks).
+      minimum: 0
+      maximum: 5
+    agcMode:
+      type: integer
+      description: >
+        AGC algorithm selector: 0 Off (manual), 1 Software AGC (drives the VAGC pin using
+        swAgcTarget), 2 Software AGC 50% VGA (front-end auto-centred so VGA code settles near 7.5/8),
+        3 Auto sweep (peak/headroom), 4 ADS-B slow VGA (window-level slow loop).
+        Keeps every tested algorithm available side by side.
+      minimum: 0
+      maximum: 4
+    rfFiltPwr:
+      type: integer
+      description: "RF tracking filter power (R820T register 0x19 bit 7, write-only): 1 on, 0 off."
+      minimum: 0
+      maximum: 1
+    rfFiltBypass:
+      type: integer
+      description: >
+        RF tracking filter bypass (R820T register 0x1A bits 7:6, write-only): 1 bypass the
+        tracking filter, 0 put it in the signal path, written explicitly for the current band.
+      minimum: 0
+      maximum: 1
+    showControls:
+      type: integer
+      description: "GUI view: 0 Normal (stock RTL-SDR panel), 1 Wide (extra controls shown)."
+      minimum: 0
+      maximum: 1
+    firProfile:
+      type: integer
+      description: >
+        RTL2832U 32-tap IF FIR low-pass taps (page 1 registers 0x1C..0x2F, running at
+        28.8 MHz): 0 = stock DAB/FM default taps, 1 = wide flat profile for 2.4 MS/s (flatter
+        to ~1.05 MHz, deeper rejection beyond 2.2 MHz), 2 = custom using firTaps. Requires raw
+        register access.
+      minimum: 0
+      maximum: 2
+    firTaps:
+      type: string
+      description: >
+        Custom RTL2832U IF FIR half-taps for firProfile=2: 16 signed integers from outer to
+        inner (taps 0..7 in -128..127, taps 8..15 in -2048..2047), comma-separated. The chip
+        mirrors them into a 32-tap filter. Values outside the hardware ranges are clamped.
+    rtlAgc:
+      type: string
+      description: >
+        Packed RTL2832U AGC/register field string: semicolon-separated key=value pairs
+        such as `en_dagc=0;if_agc_man=1;if_agc_man_hi=4;if_agc_man_lo=229`.
+        `if_agc_man` (page 1 0x0C bit 6) selects the manual IF_AGC output and
+        `if_agc_man_hi`/`if_agc_man_lo` are bits 13:8 / 7:0 of the signed 14-bit
+        IF_AGC_MAN_VAL word driving the R820T VAGC pin. Further adjustable RTL2832U
+        AGC fields are defined in plugins/samplesource/rtlsdr/rtlsdrfields.h; unknown
+        keys are ignored and every field is clamped to its documented range.
     noModMode:
       type: integer
       description: "No mod mode setting for Rtl sdr."
@@ -92,23 +174,48 @@ RtlSdrSettings:
         Bias tee
           * 0 - inactive
           * 1 - active
-    replayOffset:
-      type: number
-      format: float
-      description: "Replay offset in seconds: 0 is live, more replays the buffer from that many seconds ago."
-    replayLength:
-      type: number
-      format: float
-      description: "Replay buffer length in seconds (0 disables replay and frees the buffer)."
-    replayStep:
-      type: number
-      format: float
-      description: "Replay forward/back step in seconds."
-    replayLoop:
+    lnaGain:
       type: integer
-      description: "Replay the buffer repeatedly without recording new data (1 loop, 0 normal)."
+      minimum: 0
+      maximum: 15
+      description: "LNA gain index, R82xx register 0x05 bits 3:0 (0..15)."
+    lnaGainMode:
+      type: integer
       minimum: 0
       maximum: 1
+      description: "R82xx register 0x05 bit 4: 1 = manual LNA gain, 0 = LNA AGC."
+    mixGain:
+      type: integer
+      minimum: 0
+      maximum: 15
+      description: "Mixer gain index, R82xx register 0x07 bits 3:0 (0..14 useful; index 15 is 0.8 dB lower than 14)."
+    mixGainMode:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "R82xx register 0x07 bit 4: 1 = mixer AGC, 0 = manual mixer gain."
+    vgaCode:
+      type: integer
+      minimum: 0
+      maximum: 15
+      description: "IF VGA gain code, R82xx register 0x0C bits 3:0 (0..15; 8 is 50%, 16.3 dB)."
+    vgaMode:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "R82xx register 0x0C bit 4: 1 = IF gain from the VAGC pin, 0 = from vgaCode."
+    mixVthLow:
+      type: integer
+      description: "Mixer agc detector threshold low, R82xx register 0x0E bits 3:0 (0..15)."
+    mixVthHigh:
+      type: integer
+      description: "Mixer agc detector threshold high, R82xx register 0x0E bits 7:4 (0..15)."
+    lnaVthLow:
+      type: integer
+      description: "LNA agc detector threshold low, R82xx register 0x0D bits 3:0 (0..15)."
+    lnaVthHigh:
+      type: integer
+      description: "LNA agc detector threshold high, R82xx register 0x0D bits 7:4 (0..15)."
     useReverseAPI:
       description: Synchronize with reverse API (1 for yes, 0 for no)
       type: integer
@@ -137,7 +244,81 @@ RtlSdrReport:
     tunerType:
       type: string
       description: "Reported tuner type."
-    replayBufferBytes:
+    peakTenthsDbfs:
       type: integer
-      format: int64
-      description: "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
+      description: "Peak level of the last block in tenths of a dBFS (10 = 1.0 dBFS)."
+    rmsTenthsDbfs:
+      type: integer
+      description: "RMS level of the last block in tenths of a dBFS."
+    clipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail in the last block, in hundredths of a percent."
+    rawRegisterAccess:
+      type: integer
+      description: "1 if the loaded librtlsdr provides raw R82xx/RTL2832U register access; 0 with stock librtlsdr, where the raw-register controls are unavailable."
+    windowPeakTenthsDbfs:
+      type: integer
+      description: "Peak level over the last complete 500 ms window, in tenths of a dBFS. Published when the window completes and held until the next one completes."
+    windowRmsTenthsDbfs:
+      type: integer
+      description: "RMS level over the last complete 500 ms window, in tenths of a dBFS."
+    windowClipHundredths:
+      type: integer
+      description: "Percentage of samples at a rail over the last complete 500 ms window, in hundredths of a percent."
+    snrTenthsDb:
+      type: integer
+      description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."
+    reg01:
+      type: integer
+      description: "Live R82xx register 0x01 (status)."
+    reg02:
+      type: integer
+      description: "Live R82xx register 0x02: bit 6 VCO_LOCK, bits 6:0 VCO indicator (AGC/PLL state)."
+    reg03:
+      type: integer
+      description: "Live R82xx register 0x03: RF indicator - the gain the AGC has actually selected."
+    reg04:
+      type: integer
+      description: "Live R82xx register 0x04 (status / filter calibration result)."
+    reg05:
+      type: integer
+      description: "Live R82xx register 0x05 (LNA gain mode and index)."
+    reg07:
+      type: integer
+      description: "Live R82xx register 0x07 (mixer gain mode and index)."
+    reg0C:
+      type: integer
+      description: "Live R82xx register 0x0C (VGA mode and code)."
+    reg0D:
+      type: integer
+      description: "Live R82xx register 0x0D (LNA AGC detector thresholds)."
+    reg0E:
+      type: integer
+      description: "Live R82xx register 0x0E (mixer AGC detector thresholds)."
+    agcIfVal:
+      type: integer
+      description: "Signed 14-bit IF AGC value: the manual IF_AGC_MAN word while SAGC is active, otherwise the AAGC status value."
+    agcRfVal:
+      type: integer
+      description: "Signed 14-bit RF AGC status value."
+    aagcLock:
+      type: integer
+      description: "RTL2832U analog AGC lock status (0 or 1)."
+    dagcVal:
+      type: integer
+      description: "RTL2832U digital AGC status register (page 3 0x05)."
+    p0_08:
+      type: integer
+      description: "RTL2832U page 0 register 0x08 (ADC enables)."
+    p0_19:
+      type: integer
+      description: "RTL2832U page 0 register 0x19 (stream/DAGC control)."
+    p1_b1:
+      type: integer
+      description: "RTL2832U page 1 register 0xB1 (zero-IF enable)."
+    p1_0c:
+      type: integer
+      description: "RTL2832U page 1 register 0x0C (IF AGC manual enable and value bits 13:8)."
+    p1_0e:
+      type: integer
+      description: "RTL2832U page 1 register 0x0E (RF AGC manual enable and value bits 13:8)."

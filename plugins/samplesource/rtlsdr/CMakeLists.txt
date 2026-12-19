@@ -1,6 +1,7 @@
 project(rtlsdr)
 
 set(rtlsdr_SOURCES
+    rtlsdrcalibration.cpp
     rtlsdrinput.cpp
     rtlsdrplugin.cpp
     rtlsdrsettings.cpp
@@ -9,6 +10,8 @@ set(rtlsdr_SOURCES
 )
 
 set(rtlsdr_HEADERS
+    rtlsdrcalibration.h
+    rtlsdrfir.h
     rtlsdrinput.h
     rtlsdrplugin.h
     rtlsdrsettings.h

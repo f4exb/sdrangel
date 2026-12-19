@@ -24,7 +24,19 @@
 
 #include <device/devicegui.h>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
+#include <QVector>
+#include <QSlider>
+#include <QCheckBox>
+#include <QLabel>
+class QComboBox;
+class QDoubleSpinBox;
+class QPushButton;
+class QTableWidget;
+class QScrollArea;
+class QToolButton;
+class QContextMenuEvent;
 
 #include "util/messagequeue.h"
 
@@ -52,6 +64,77 @@ public:
     void setReplayTime(float time) override;
 
 private:
+    void setupRegisterPanel();
+    void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
+    void fitWindowHeight();
+    void autoGainStart();      // starts the one-shot gain sweep
+    void applyGainStaircase(int pos);
+    void updateRegisterReadback();
+    void updateSwAgcReadback();
+    QSlider *m_sLnaGain = nullptr;
+    QSlider *m_sMixGain = nullptr;
+    QSlider *m_sVgaCode = nullptr;
+    QSlider *m_sLnaVthHigh = nullptr;
+    QSlider *m_sLnaVthLow = nullptr;
+    QSlider *m_sMixVthHigh = nullptr;
+    QSlider *m_sMixVthLow = nullptr;
+    QCheckBox *m_cLnaMode = nullptr;
+    QCheckBox *m_cMixMode = nullptr;
+    QCheckBox *m_cRfFilt = nullptr;
+    QLabel *m_rbLnaGain = nullptr;
+    QLabel *m_rbMixGain = nullptr;
+    QLabel *m_rbVgaCode = nullptr;
+    QLabel *m_rbLnaVth = nullptr;
+    QLabel *m_rbLnaVthLow = nullptr;
+    QLabel *m_rbMixVth = nullptr;
+    QLabel *m_rbMixVthLow = nullptr;
+    QLabel *m_rbIfBw = nullptr;
+    QComboBox *m_firCombo = nullptr;
+    QPushButton *m_firEditButton = nullptr;
+    QLabel *m_rbFir = nullptr;
+    QLabel *m_rbTotal = nullptr;
+    QPushButton *m_agcTestButton = nullptr;
+    QPushButton *m_calButton = nullptr;
+    QLabel *m_rbCal = nullptr;
+    QCheckBox *m_cSwAgc = nullptr;
+    QLabel *m_rbSwAgc = nullptr;
+    QSlider *m_sSwAgcTarget = nullptr;
+    QDoubleSpinBox *m_sSwAgcTargetBox = nullptr;
+    QComboBox *m_comboSwAgcProfile = nullptr;
+    QPushButton *m_autoButton = nullptr;
+    // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
+    QTableWidget *m_levelTable = nullptr;
+    QLabel *m_rawNotice = nullptr;
+    bool m_rawAccess = true;
+    bool m_agcGainLadder = false;   // R820T/R828D: stage-ordered AGC-like gain ladder
+    QCheckBox *m_cAgcExt = nullptr;
+    QVector<QWidget*> m_wideWidgets;
+    QScrollArea *m_regScroll = nullptr;
+    QWidget *m_regPanel = nullptr;
+    QToolButton *m_wideToggle = nullptr;
+    int m_appliedShowLevel = -1;
+    // set when the user moves a register control; the chip readback stops adopting chip values
+    // into the controls for a short time so a lagging or intermediate chip value cannot drag a
+    // slider or flip an AGC checkbox back under the user's hand
+    QElapsedTimer m_regEditHold;
+    bool m_regPanelSeeded = false;
+    // Auto-gain sweep runs in the device thread; this timer only polls its progress
+    QTimer m_autoTimer;
+    QTimer m_swAgcTimer;
+    QElapsedTimer m_softAgcClock;
+    QElapsedTimer m_softAgcStepClock;
+    bool m_softAgcFilterInit = false;
+    float m_softAgcLevelDb = -120.0f;
+    QElapsedTimer m_autoClock;
+    bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
+    // last register values seen, so a change made by something other than a slider can be
+    // told apart from a value still travelling back from the user's own change
+    int m_lastR05 = -1;
+    int m_lastR07 = -1;
+    int m_lastR0c = -1;
+    int m_lastR0d = -1;
+    int m_lastR0e = -1;
+
 	Ui::RTLSDRGui* ui;
 
     bool m_doApplySettings;
@@ -60,6 +143,7 @@ private:
     QList<QString> m_settingsKeys;
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
 	QTimer m_updateTimer;
+	QTimer m_levelTimer;
 	std::vector<int> m_gains;
 	RTLSDRInput* m_sampleSource;
     int m_sampleRate;
@@ -73,7 +157,7 @@ private:
 	void displayReplayLength();
 	void displayReplayOffset();
 	void displayReplayStep();
-	void sendSettings();
+	void sendSettings(int intervalMs = 100);
 	void updateSampleRateAndFrequency();
 	void updateFrequencyLimits();
     void blockApplySettings(bool block);
@@ -108,6 +192,7 @@ private slots:
     void openDeviceSettingsDialog(const QPoint& p);
 	void updateHardware();
 	void updateStatus();
+	void updateLevel();
 };
 
 #endif // INCLUDE_RTLSDRGUI_H

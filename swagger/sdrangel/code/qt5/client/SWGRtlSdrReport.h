@@ -50,8 +50,76 @@ public:
     QString* getTunerType();
     void setTunerType(QString* tuner_type);
 
-    qint64 getReplayBufferBytes();
-    void setReplayBufferBytes(qint64 replay_buffer_bytes);
+    qint32 getPeakTenthsDbfs();
+    void setPeakTenthsDbfs(qint32 peak_tenths_dbfs);
+
+    qint32 getRmsTenthsDbfs();
+    void setRmsTenthsDbfs(qint32 rms_tenths_dbfs);
+
+    qint32 getClipHundredths();
+    void setClipHundredths(qint32 clip_hundredths);
+
+    qint32 getRawRegisterAccess();
+    void setRawRegisterAccess(qint32 raw_register_access);
+
+    qint32 getWindowPeakTenthsDbfs();
+    void setWindowPeakTenthsDbfs(qint32 window_peak_tenths_dbfs);
+
+    qint32 getWindowRmsTenthsDbfs();
+    void setWindowRmsTenthsDbfs(qint32 window_rms_tenths_dbfs);
+
+    qint32 getWindowClipHundredths();
+    void setWindowClipHundredths(qint32 window_clip_hundredths);
+
+    qint32 getSnrTenthsDb();
+    void setSnrTenthsDb(qint32 snr_tenths_db);
+
+    qint32 getReg01();
+    void setReg01(qint32 reg01);
+
+    qint32 getReg02();
+    void setReg02(qint32 reg02);
+
+    qint32 getReg03();
+    void setReg03(qint32 reg03);
+
+    qint32 getReg04();
+    void setReg04(qint32 reg04);
+
+    qint32 getReg05();
+    void setReg05(qint32 reg05);
+
+    qint32 getReg07();
+    void setReg07(qint32 reg07);
+
+    qint32 getReg0C();
+    void setReg0C(qint32 reg0c);
+
+    qint32 getReg0D();
+    void setReg0D(qint32 reg0d);
+
+    qint32 getReg0E();
+    void setReg0E(qint32 reg0e);
+
+    qint32 getAgcIfVal();
+    void setAgcIfVal(qint32 agc_if_val);
+    qint32 getAgcRfVal();
+    void setAgcRfVal(qint32 agc_rf_val);
+    qint32 getAagcLock();
+    void setAagcLock(qint32 aagc_lock);
+    qint32 getDagcVal();
+    void setDagcVal(qint32 dagc_val);
+    qint32 getP0_08();
+    void setP0_08(qint32 p0_08);
+    qint32 getP0_19();
+    void setP0_19(qint32 p0_19);
+    qint32 getP1_b1();
+    void setP1_b1(qint32 p1_b1);
+    qint32 getP1_0c();
+    void setP1_0c(qint32 p1_0c);
+    qint32 getP1_0e();
+    void setP1_0e(qint32 p1_0e);
+
 
 
     virtual bool isSet() override;
@@ -63,8 +131,76 @@ private:
     QString* tuner_type;
     bool m_tuner_type_isSet;
 
-    qint64 replay_buffer_bytes;
-    bool m_replay_buffer_bytes_isSet;
+    qint32 peak_tenths_dbfs;
+    bool m_peak_tenths_dbfs_isSet;
+
+    qint32 rms_tenths_dbfs;
+    bool m_rms_tenths_dbfs_isSet;
+
+    qint32 clip_hundredths;
+    bool m_clip_hundredths_isSet;
+
+    qint32 raw_register_access;
+    bool m_raw_register_access_isSet;
+
+    qint32 window_peak_tenths_dbfs;
+    bool m_window_peak_tenths_dbfs_isSet;
+
+    qint32 window_rms_tenths_dbfs;
+    bool m_window_rms_tenths_dbfs_isSet;
+
+    qint32 window_clip_hundredths;
+    bool m_window_clip_hundredths_isSet;
+
+    qint32 snr_tenths_db;
+    bool m_snr_tenths_db_isSet;
+
+    qint32 reg01;
+    bool m_reg01_isSet;
+
+    qint32 reg02;
+    bool m_reg02_isSet;
+
+    qint32 reg03;
+    bool m_reg03_isSet;
+
+    qint32 reg04;
+    bool m_reg04_isSet;
+
+    qint32 reg05;
+    bool m_reg05_isSet;
+
+    qint32 reg07;
+    bool m_reg07_isSet;
+
+    qint32 reg0c;
+    bool m_reg0c_isSet;
+
+    qint32 reg0d;
+    bool m_reg0d_isSet;
+
+    qint32 reg0e;
+    bool m_reg0e_isSet;
+
+    qint32 agc_if_val;
+    bool m_agc_if_val_isSet;
+    qint32 agc_rf_val;
+    bool m_agc_rf_val_isSet;
+    qint32 aagc_lock;
+    bool m_aagc_lock_isSet;
+    qint32 dagc_val;
+    bool m_dagc_val_isSet;
+    qint32 p0_08;
+    bool m_p0_08_isSet;
+    qint32 p0_19;
+    bool m_p0_19_isSet;
+    qint32 p1_b1;
+    bool m_p1_b1_isSet;
+    qint32 p1_0c;
+    bool m_p1_0c_isSet;
+    qint32 p1_0e;
+    bool m_p1_0e_isSet;
+
 
 };
 
