@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "rtlsdrcalibration.h"
+#include "rtlsdrvgain.h"
 
 // R820T/R828D stage gain tables (dB, cumulative from index 0), from the tuner's measured
 // step tables used by librtlsdr. Index 15 of the mixer is 0.8 dB below index 14 on the
@@ -34,33 +35,89 @@ static const float kRtlSdrMixGainDb[16] = {
     10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
 };
 
-// The R820T has two independent AGC loops: the LNA AGC moves only the LNA index and is the
-// primary RF level control (datasheet section 4.4: input power increase attenuates internal
-// LNA gain), while the MIX AGC moves only the mixer index to hold its downstream detector and
-// compensates LNA gain changes. The manual Gain slider follows that stage order instead of
-// librtlsdr's interleaved LNA/MIX tandem table:
-//   - from minimum gain up: mixer climbs 0..14 with the LNA at 0 (low-gain tail), then the
-//     LNA climbs 0..15 with the mixer held at maximum;
-//   - from maximum gain down: the LNA is reduced across its range first (mixer at maximum),
-//     then the mixer covers the remaining low-gain range.
-// This keeps the mixer at high gain while the LNA is the principal gain-control stage, the
-// behaviour measured from the LNA-only, MIX-only and joint AGC tests.
-struct RtlSdrGainPair
+// The main Gain slider runs the three gain stages in parallel, trying to give each stage the
+// same dB gain at every position (water-filling when a stage reaches its maximum):
+//   - LNA and MIX use the nearest calibrated gain index to the target stage gain;
+//   - VGA (VAGC pin word) uses the calibrated inverse curve for the same dB target;
+//   - with SAGC on, VGA is left to the SAGC loop and only the LNA/MIX pair is set from the
+//     same equalisation schedule.
+// Choosing each stage independently by nearest dB keeps the stage gains equal in the low and
+// middle range; once the mixer reaches its maximum (~16-17 dB) the LNA and VGA continue
+// together at the same target. The ladder has one position per dB of target stage gain.
+struct RtlSdrGainStep
 {
     int lna;
     int mix;
+    int vgaWord;
+    int lnaTenths;
+    int mixTenths;
+    int vgaTenths;
+    int frontEndTenths;
 };
 
-static const RtlSdrGainPair kRtlSdrAgcLadder[30] = {
-    { 0, 0 }, { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 0, 5 },
-    { 0, 6 }, { 0, 7 }, { 0, 8 }, { 0, 9 }, { 0, 10 }, { 0, 11 },
-    { 0, 12 }, { 0, 13 }, { 0, 14 },
-    { 1, 14 }, { 2, 14 }, { 3, 14 }, { 4, 14 }, { 5, 14 }, { 6, 14 },
-    { 7, 14 }, { 8, 14 }, { 9, 14 }, { 10, 14 }, { 11, 14 }, { 12, 14 },
-    { 13, 14 }, { 14, 14 }, { 15, 14 }
-};
+static const int kRtlSdrAgcLadderSize = 35; // target stage gain 0..34 dB
 
-static const int kRtlSdrAgcLadderSize = (int) (sizeof(kRtlSdrAgcLadder) / sizeof(kRtlSdrAgcLadder[0]));
+static inline int rtlSdrNearestLnaIndex(float targetDb)
+{
+    int bestIdx = 0;
+    float bestGain = rtlsdrLnaGainDb(0);
+    float maxSeen = bestGain;
+    float bestDiff = std::fabs(bestGain - targetDb);
+
+    for (int i = 1; i < 16; i++) {
+        const float g = rtlsdrLnaGainDb(i);
+        if (g <= maxSeen + 1e-4f) continue; // skip non-increasing measured steps
+        maxSeen = g;
+        const float d = std::fabs(g - targetDb);
+        if (d < bestDiff - 1e-4f) {
+            bestDiff = d;
+            bestIdx = i;
+            bestGain = g;
+        }
+    }
+    return bestIdx;
+}
+
+static inline int rtlSdrNearestMixIndex(float targetDb)
+{
+    int bestIdx = 0;
+    float bestGain = rtlsdrMixGainDb(0);
+    float maxSeen = bestGain;
+    float bestDiff = std::fabs(bestGain - targetDb);
+
+    for (int i = 1; i < 16; i++) {
+        const float g = rtlsdrMixGainDb(i);
+        if (g <= maxSeen + 1e-4f) continue; // skip non-increasing measured steps
+        maxSeen = g;
+        const float d = std::fabs(g - targetDb);
+        if (d < bestDiff - 1e-4f) {
+            bestDiff = d;
+            bestIdx = i;
+            bestGain = g;
+        }
+    }
+    return bestIdx;
+}
+
+static inline RtlSdrGainStep rtlSdrAgcLadderEntry(int pos)
+{
+    pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
+    const float targetDb = (float) pos;
+
+    RtlSdrGainStep step;
+    step.lna = rtlSdrNearestLnaIndex(targetDb);
+    step.mix = rtlSdrNearestMixIndex(targetDb);
+    step.vgaWord = r82xxGainDbToIfAgcRaw(targetDb);
+
+    const float lnaDb = rtlsdrLnaGainDb(step.lna);
+    const float mixDb = rtlsdrMixGainDb(step.mix);
+    const float vgaDb = r82xxIfAgcRawToGainDb(step.vgaWord);
+    step.lnaTenths = (int) std::lround(lnaDb * 10.0f);
+    step.mixTenths = (int) std::lround(mixDb * 10.0f);
+    step.vgaTenths = (int) std::lround(vgaDb * 10.0f);
+    step.frontEndTenths = step.lnaTenths + step.mixTenths;
+    return step;
+}
 
 static inline int rtlSdrGainTenths(int lna, int mix)
 {
@@ -69,18 +126,34 @@ static inline int rtlSdrGainTenths(int lna, int mix)
     return (int) std::lround((rtlsdrLnaGainDb(lna) + rtlsdrMixGainDb(mix)) * 10.0f);
 }
 
-static inline int rtlSdrAgcLadderGainTenths(int pos)
+static inline int rtlSdrAgcLadderTargetTenths(int pos)
 {
     pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
-    return rtlSdrGainTenths(kRtlSdrAgcLadder[pos].lna, kRtlSdrAgcLadder[pos].mix);
+    return pos * 10;
+}
+
+static inline int rtlSdrAgcLadderGainTenths(int pos)
+{
+    return rtlSdrAgcLadderTargetTenths(pos);
+}
+
+static inline int rtlSdrAgcLadderFrontEndTenths(int pos)
+{
+    return rtlSdrAgcLadderEntry(pos).frontEndTenths;
 }
 
 static inline int rtlSdrAgcLadderPosForGain(int gainTenths)
 {
+    const int targetDb = (int) std::lround((float) gainTenths / 10.0f);
+    return targetDb < 0 ? 0 : (targetDb >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : targetDb);
+}
+
+static inline int rtlSdrAgcLadderPosForFrontEnd(int frontEndTenths)
+{
     int pos = 0;
     int best = 1000000;
     for (int i = 0; i < kRtlSdrAgcLadderSize; i++) {
-        const int d = std::abs(rtlSdrAgcLadderGainTenths(i) - gainTenths);
+        const int d = std::abs(rtlSdrAgcLadderFrontEndTenths(i) - frontEndTenths);
         if (d < best) {
             best = d;
             pos = i;
@@ -89,13 +162,15 @@ static inline int rtlSdrAgcLadderPosForGain(int gainTenths)
     return pos;
 }
 
-// Composite stock/WebAPI gain (tenths of a dB) -> R820T LNA/MIX manual indices on the
-// AGC-parallel ladder (nearest ladder step).
-static inline void rtlSdrGainToIndices(int gainTenths, int *lnaIdx, int *mixIdx)
+// Composite stock/WebAPI gain (tenths of a dB of per-stage target gain) -> equalised
+// ladder step.
+static inline void rtlSdrGainToStages(int gainTenths, int *lnaIdx, int *mixIdx, int *vgaWord)
 {
     const int pos = rtlSdrAgcLadderPosForGain(gainTenths);
-    *lnaIdx = kRtlSdrAgcLadder[pos].lna;
-    *mixIdx = kRtlSdrAgcLadder[pos].mix;
+    const RtlSdrGainStep step = rtlSdrAgcLadderEntry(pos);
+    if (lnaIdx) *lnaIdx = step.lna;
+    if (mixIdx) *mixIdx = step.mix;
+    if (vgaWord) *vgaWord = step.vgaWord;
 }
 
 #endif // INCLUDE_RTLSDRGAINMAP_H

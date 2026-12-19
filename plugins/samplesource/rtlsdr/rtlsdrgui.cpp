@@ -355,13 +355,13 @@ void RTLSDRGui::displayGains()
 {
     if (m_agcGainLadder)
     {
-        // R820T/R828D: the Gain slider walks the stage-ordered AGC-like ladder (LNA primary,
-        // mixer high-gain tail). The label is the ladder step's dB value.
+        // R820T/R828D: the Gain slider runs LNA/MIX/VGA in parallel with equal target stage
+        // gains; the label is that common per-stage target in dB.
         const int lna = m_settings.m_lnaGain & 0x0f;
         const int mix = m_settings.m_mixGain & 0x0f;
-        const int gainTenths = rtlSdrGainTenths(lna, mix);
-        const int pos = rtlSdrAgcLadderPosForGain(gainTenths);
-        const int ladderGain = rtlSdrAgcLadderGainTenths(pos);
+        const int frontEndTenths = rtlSdrGainTenths(lna, mix);
+        const int pos = rtlSdrAgcLadderPosForFrontEnd(frontEndTenths);
+        const int ladderGain = rtlSdrAgcLadderTargetTenths(pos);
         const QSignalBlocker b(ui->gain);
         ui->gainText->setText(tr("%1.%2").arg(ladderGain / 10).arg(abs(ladderGain % 10)));
         ui->gain->setMaximum(kRtlSdrAgcLadderSize - 1);
@@ -552,13 +552,15 @@ void RTLSDRGui::on_ppm_valueChanged(int value)
 
 void RTLSDRGui::applyGainStaircase(int pos)
 {
-    int gain = 0, lna = 0, mix = 0;
+    int gain = 0, lna = 0, mix = 0, vgaWord = 0;
     if (m_agcGainLadder)
     {
         if (pos < 0 || pos >= kRtlSdrAgcLadderSize) return;
-        lna = kRtlSdrAgcLadder[pos].lna;
-        mix = kRtlSdrAgcLadder[pos].mix;
-        gain = rtlSdrAgcLadderGainTenths(pos);
+        const RtlSdrGainStep step = rtlSdrAgcLadderEntry(pos);
+        lna = step.lna;
+        mix = step.mix;
+        vgaWord = step.vgaWord;
+        gain = rtlSdrAgcLadderTargetTenths(pos);
     }
     else
     {
@@ -590,6 +592,19 @@ void RTLSDRGui::applyGainStaircase(int pos)
     m_settingsKeys.append("lnaGainMode");
     m_settingsKeys.append("mixGain");
     m_settingsKeys.append("mixGainMode");
+    if (m_agcGainLadder && !m_settings.m_swAgc)
+    {
+        // Manual mode: the main Gain slider also drives the VGA pin word in tandem.
+        m_settings.m_vgaMode = true;
+        m_settings.m_rtlAgc = pinWordString(m_settings.m_rtlAgc, vgaWord);
+        if (m_sVgaCode) {
+            const QSignalBlocker b(m_sVgaCode);
+            m_sVgaCode->setRange(kR82xxIfAgcRawMin, kR82xxIfAgcRawMax);
+            m_sVgaCode->setValue(vgaWord);
+        }
+        m_settingsKeys.append("vgaMode");
+        m_settingsKeys.append("rtlAgc");
+    }
     sendSettings(200);
 }
 
@@ -1471,9 +1486,11 @@ void RTLSDRGui::setupRegisterPanel()
         sendSettings(200);
     });
 
-    // The outcome of the three gain controls, so the sliders are not a puzzle
+    // How the three gain stages are currently controlled. The old summed "total gain"
+    // readout was misleading because the stage dB tables are relative/anchored differently
+    // and VGA can be owned by SAGC; show the actual control relationship instead.
     bucket = nullptr;
-    name(tr("Total gain"));
+    name(tr("Gain mode"));
     m_rbTotal = new QLabel(QStringLiteral("--"), box);
     m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
     grid->addWidget(m_rbTotal, row, 1, 1, 4);
@@ -1513,7 +1530,7 @@ void RTLSDRGui::setupRegisterPanel()
         m_sMixVthLow->setToolTip(tr("Mixer AGC detector threshold, low nibble (register 0E)."));
     }
     if (m_rbTotal) {
-        m_rbTotal->setToolTip(tr("LNA + mixer + VGA manual gains. DAGC is a digital loop after the ADC and is not counted as fixed gain. A stage on AGC or the VGA pin has no readable gain and is left out."));
+        m_rbTotal->setToolTip(tr("Which stages the main Gain slider controls: manual mode moves LNA, MIX and VGA together at equal target dB; with SAGC on, SAGC owns VGA and the slider sets LNA/MIX."));
     }
 
     // The RTL2832U's own AAGC loop registers and state are API-only diagnostics: those loops
@@ -1948,26 +1965,13 @@ void RTLSDRGui::updateRegisterReadback()
         m_sVgaCode->setEnabled(!m_settings.m_swAgc);
     }
 
-    // Sum of the readable analog stages only. DAGC is a digital loop after the ADC, not a
-    // fixed stage gain. A stage on AGC or the VGA pin has an unreadable gain and is left out.
-    if (r05 >= 0 && r07 >= 0 && r0c >= 0 && m_rbTotal && !deRunning) {
-        const int hiIdx = rtlAgcFieldIndex("if_agc_man_hi");
-        const int loIdx = rtlAgcFieldIndex("if_agc_man_lo");
-        const int hi = hiIdx >= 0 ? m_sampleSource->getRtlAgcField(hiIdx) : -1;
-        const int lo = loIdx >= 0 ? m_sampleSource->getRtlAgcField(loIdx) : -1;
-        int word = 0;
-        if (hi >= 0 && lo >= 0) {
-            word = ((hi & 0x3f) << 8) | (lo & 0xff);
-            if (word & 0x2000) word -= 0x4000;
-        }
-        const float vgaDb = r82xxIfAgcRawToGainDb(word);
-        if (lnaAgc || mixAgc) {
-            m_rbTotal->setText(tr("%1 dB + AGC stages").arg(
-                (lnaAgc ? 0.0f : s_lnaGainDb(r05 & 0x0f)) +
-                (mixAgc ? 0.0f : s_mixGainDb(r07 & 0x0f)) + vgaDb, 0, 'f', 1));
+    if (m_rbTotal && !deRunning) {
+        if (m_settings.m_swAgc) {
+            m_rbTotal->setText(tr("SAGC owns VGA; slider sets LNA/MIX"));
+        } else if (lnaAgc || mixAgc) {
+            m_rbTotal->setText(tr("Hardware AGC active; check LNA/MIX rows"));
         } else {
-            const float total = s_lnaGainDb(r05 & 0x0f) + s_mixGainDb(r07 & 0x0f) + vgaDb;
-            m_rbTotal->setText(tr("%1 dB").arg(total, 0, 'f', 1));
+            m_rbTotal->setText(tr("Slider sets LNA/MIX/VGA equally"));
         }
     }
     if (r0d >= 0) {

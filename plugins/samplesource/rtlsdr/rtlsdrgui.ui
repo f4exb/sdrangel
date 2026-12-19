@@ -604,7 +604,7 @@
         <bool>false</bool>
        </property>
        <property name="toolTip">
-        <string>LNA amplification (dB)</string>
+        <string>Manual gain: LNA, MIX and VGA run in parallel with equal target stage gains; with SAGC on, VGA is left to SAGC.</string>
        </property>
        <property name="maximum">
         <number>0</number>

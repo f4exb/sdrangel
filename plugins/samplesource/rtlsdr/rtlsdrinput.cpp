@@ -38,6 +38,7 @@
 
 #include "rtlsdrinput.h"
 #include "device/deviceapi.h"
+#include "rtlsdrfields.h"
 #include "rtlsdrgainmap.h"
 #include "rtlsdrthread.h"
 #include "dsp/dspcommands.h"
@@ -829,10 +830,19 @@ int RTLSDRInput::webapiSettingsGet(
     return 200;
 }
 
-// The stock Web API gain value (tenths of a dB) maps onto the R820T stages with the same
-// stage-ordered AGC-like ladder as the GUI Gain slider (rtlsdrgainmap.h): LNA primary with
-// the mixer held high, then the mixer low-gain tail. LNA and mixer are left in manual mode.
-// VGA code is fixed at 8 (50%) for compatibility with old API clients.
+// The stock Web API gain value (tenths of a dB of common per-stage target gain) maps onto
+// the R820T stages with the same parallel equalised ladder as the GUI Gain slider
+// (rtlsdrgainmap.h). With SAGC on, only LNA and MIX are set and the VGA is left to SAGC.
+
+static QString rtlsdrPinWordString(const QString &s, int word)
+{
+    word = qBound(kR82xxIfAgcRawMin, word, kR82xxIfAgcRawMax);
+    const int raw = word & 0x3fff;
+    QString out = fieldStringSet(s, QStringLiteral("if_agc_man"), 1);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_hi"), (raw >> 8) & 0x3f);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_lo"), raw & 0xff);
+    return out;
+}
 
 int RTLSDRInput::webapiSettingsPutPatch(
                 bool force,
@@ -849,15 +859,20 @@ int RTLSDRInput::webapiSettingsPutPatch(
     // the GUI/API response shows the resulting LNA, mixer and VGA values.
     if (keys.contains("gain"))
     {
-        int lnaIdx = 0, mixIdx = 0;
-        rtlSdrGainToIndices(settings.m_gain, &lnaIdx, &mixIdx);
+        int lnaIdx = 0, mixIdx = 0, vgaWord = 0;
+        rtlSdrGainToStages(settings.m_gain, &lnaIdx, &mixIdx, &vgaWord);
         if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
         if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
         if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
         if (!keys.contains("mixGainMode")) settings.m_mixGainMode = false;
-        if (!keys.contains("vgaCode")) settings.m_vgaCode = 8;
-        if (!keys.contains("vgaMode")) settings.m_vgaMode = false;
-        for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode", "vgaCode", "vgaMode"}) {
+        if (!(settings.m_swAgc && !settings.m_agc)) {
+            if (!keys.contains("vgaMode")) settings.m_vgaMode = true;
+            if (!keys.contains("rtlAgc")) settings.m_rtlAgc = rtlsdrPinWordString(settings.m_rtlAgc, vgaWord);
+            for (const QString &k : QStringList{"vgaMode", "rtlAgc"}) {
+                if (!keys.contains(k)) keys.append(k);
+            }
+        }
+        for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode"}) {
             if (!keys.contains(k)) keys.append(k);
         }
     }

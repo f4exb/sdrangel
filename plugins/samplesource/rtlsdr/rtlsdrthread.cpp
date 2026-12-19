@@ -2801,14 +2801,15 @@ int RTLSDRThread::frontEndSliderPos() const
 {
     const int lna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : (m_settings.m_lnaGain & 0x0f);
     const int mix = m_reg07.load() >= 0 ? (m_reg07.load() & 0x0f) : (m_settings.m_mixGain & 0x0f);
-    return rtlSdrAgcLadderPosForGain(rtlSdrGainTenths(lna, mix));
+    return rtlSdrAgcLadderPosForFrontEnd(rtlSdrGainTenths(lna, mix));
 }
 
 bool RTLSDRThread::applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut)
 {
     pos = qBound(0, pos, kRtlSdrAgcLadderSize - 1);
-    const int lna = kRtlSdrAgcLadder[pos].lna;
-    const int mix = kRtlSdrAgcLadder[pos].mix;
+    const RtlSdrGainStep step = rtlSdrAgcLadderEntry(pos);
+    const int lna = step.lna;
+    const int mix = step.mix;
     if (lnaOut) *lnaOut = lna;
     if (mixOut) *mixOut = mix;
     if (dryRun) return true;
@@ -2853,13 +2854,13 @@ void RTLSDRThread::centerTick()
     const float errorCounts = (float) driven - target;
     if (std::fabs(errorCounts) <= (float) band) return;
     const int pos = frontEndSliderPos();
-    const float fCurrDb = (float) rtlSdrAgcLadderGainTenths(pos) / 10.0f;
-    const float maxDb = (float) rtlSdrAgcLadderGainTenths(kRtlSdrAgcLadderSize - 1) / 10.0f;
+    const float fCurrDb = (float) rtlSdrAgcLadderFrontEndTenths(pos) / 10.0f;
+    const float maxDb = (float) rtlSdrAgcLadderFrontEndTenths(kRtlSdrAgcLadderSize - 1) / 10.0f;
     const float fNewDb = qBound(0.0f, fCurrDb + errorCounts / slopeCountsPerDb, maxDb);
     int newPos = pos;
     float best = 1e9f;
     for (int i = 0; i < kRtlSdrAgcLadderSize; i++) {
-        const float d = std::fabs((float) rtlSdrAgcLadderGainTenths(i) / 10.0f - fNewDb);
+        const float d = std::fabs((float) rtlSdrAgcLadderFrontEndTenths(i) / 10.0f - fNewDb);
         if (d < best) {
             best = d;
             newPos = i;
