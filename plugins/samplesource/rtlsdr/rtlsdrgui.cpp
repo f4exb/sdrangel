@@ -389,16 +389,24 @@ void RTLSDRGui::displayGains()
             if (driven >= kR82xxIfAgcRawMin) vgaWord = driven;
         }
         const int pos = rtlSdrAgcLadderPosForStages(lna, mix, vgaWord);
-        const float totalDb = s_lnaGainDb(qBound(0, lna, 15))
-                            + s_mixGainDb(qBound(0, mix, 15))
-                            + r82xxIfAgcRawToGainDb(vgaWord);
+        float lnaDb = s_lnaGainDb(qBound(0, lna, 15));
+        float mixDb = s_mixGainDb(qBound(0, mix, 15));
         bool approx = false;
         if (m_sampleSource) {
             const int r05 = m_sampleSource->getReg05();
             const int r07 = m_sampleSource->getReg07();
-            approx = ((r05 >= 0) && ((r05 & 0x10) == 0))
-                  || ((r07 >= 0) && ((r07 & 0x10) != 0));
+            const bool lnaAgc = (r05 >= 0) && ((r05 & 0x10) == 0);
+            const bool mixAgc = (r07 >= 0) && ((r07 & 0x10) != 0);
+            const int pLna = m_sampleSource->getAgcProbeLnaDbTenths();
+            const int pMix = m_sampleSource->getAgcProbeMixDbTenths();
+            if (lnaAgc) {
+                if (pLna > -90000) lnaDb = pLna / 10.0f; else approx = true;
+            }
+            if (mixAgc) {
+                if (pMix > -90000) mixDb = pMix / 10.0f; else approx = true;
+            }
         }
+        const float totalDb = lnaDb + mixDb + r82xxIfAgcRawToGainDb(vgaWord);
         const QSignalBlocker b(ui->gain);
         ui->gainText->setText(tr("%1%2 dB").arg(approx ? QStringLiteral("~") : QString())
                                           .arg(totalDb, 0, 'f', 1));
@@ -1558,9 +1566,27 @@ void RTLSDRGui::setupRegisterPanel()
     // and VGA can be owned by SAGC; show the actual control relationship instead.
     bucket = nullptr;
     name(tr("Total gain"));
-    m_rbTotal = new QLabel(QStringLiteral("--"), box);
-    m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
-    grid->addWidget(m_rbTotal, row, 1, 1, 4);
+    {
+        QWidget *totalRow = new QWidget(box);
+        QHBoxLayout *totalLayout = new QHBoxLayout(totalRow);
+        totalLayout->setContentsMargins(0, 0, 0, 0);
+        totalLayout->setSpacing(4);
+        m_rbTotal = new QLabel(QStringLiteral("--"), totalRow);
+        m_rbTotal->setFont(QFont(QStringLiteral("Liberation Mono"), 9, QFont::Bold));
+        m_rbTotal->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        totalLayout->addWidget(m_rbTotal, 1);
+        // Shown only when a hardware LNA or MIX AGC is on: runs the VAGC-difference probe to
+        // measure the AGC stage gain(s) and make Total gain accurate.
+        m_agcTestButton = new QPushButton(tr("T"), totalRow);
+        m_agcTestButton->setFixedSize(22, 20);
+        m_agcTestButton->setToolTip(tr("Test for AGC gain: temporarily switches the LNA/MIX AGC(s) off and back on while SAGC holds the level, measures the VAGC word difference, and calculates the AGC gain for an accurate Total gain."));
+        m_agcTestButton->setVisible(false);
+        totalLayout->addWidget(m_agcTestButton);
+        connect(m_agcTestButton, &QPushButton::clicked, this, [this]() {
+            if (m_sampleSource) m_sampleSource->requestAgcGainProbe();
+        });
+        grid->addWidget(totalRow, row, 1, 1, 4);
+    }
     row++;
     bucket = nullptr;
 
@@ -2010,21 +2036,49 @@ void RTLSDRGui::updateRegisterReadback()
     const bool lnaAgc = (r05 >= 0) && ((r05 & 0x10) == 0);
     const bool mixAgc = (r07 >= 0) && ((r07 & 0x10) != 0);
     const bool vgaPin = (r0c >= 0) && ((r0c & 0x10) != 0);
+    const int probeState = m_sampleSource ? m_sampleSource->getAgcProbeState() : 0;
+    const int probeLnaTenths = m_sampleSource ? m_sampleSource->getAgcProbeLnaDbTenths() : -99999;
+    const int probeMixTenths = m_sampleSource ? m_sampleSource->getAgcProbeMixDbTenths() : -99999;
+    const bool probeLnaValid = probeLnaTenths > -90000;
+    const bool probeMixValid = probeMixTenths > -90000;
 
-    // The register index is the last value written to the gain field. When a stage is on its
-    // AGC loop or on the VGA pin the actual gain in use is not readable, so no dB figure is
-    // derived for it; only the manual stages show their gain.
     if (r05 >= 0) {
         const int idx = r05 & 0x0f;
         const int pct = (idx * 100 + 7) / 15;
-        m_rbLnaGain->setText(lnaAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
-                                    : tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb(idx), 0, 'f', 1).arg(pct));
+        if (lnaAgc) {
+            m_rbLnaGain->setText(probeLnaValid ? tr("AGC %1dB").arg(probeLnaTenths / 10.0, 0, 'f', 1)
+                                               : tr("%1 AGC").arg(idx));
+        } else {
+            m_rbLnaGain->setText(tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb(idx), 0, 'f', 1).arg(pct));
+        }
     }
     if (r07 >= 0) {
         const int idx = r07 & 0x0f;
         const int pct = (idx * 100 + 7) / 14;
-        m_rbMixGain->setText(mixAgc ? tr("%1 AGC %2%").arg(idx).arg(pct)
-                                    : tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb(idx), 0, 'f', 1).arg(pct));
+        if (mixAgc) {
+            m_rbMixGain->setText(probeMixValid ? tr("AGC %1dB").arg(probeMixTenths / 10.0, 0, 'f', 1)
+                                               : tr("%1 AGC").arg(idx));
+        } else {
+            m_rbMixGain->setText(tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb(idx), 0, 'f', 1).arg(pct));
+        }
+    }
+    if (m_agcTestButton) {
+        const bool showTest = lnaAgc || mixAgc;
+        m_agcTestButton->setVisible(showTest);
+        m_agcTestButton->setEnabled(showTest && m_rawAccess && m_settings.m_swAgc && probeState != 1);
+        m_agcTestButton->setText(probeState == 1 ? tr("...") : tr("T"));
+        if (probeState == 1) {
+            m_agcTestButton->setToolTip(tr("Testing AGC gain: switching the stage(s) off and on and waiting for SAGC to settle..."));
+        } else if (!m_settings.m_swAgc) {
+            m_agcTestButton->setToolTip(tr("Test for AGC gain requires SAGC on to hold the level while the stage gain is measured."));
+        } else if (probeState == 3) {
+            m_agcTestButton->setToolTip(tr("AGC gain test failed or timed out. Keep SAGC settled and click T to retry."));
+        } else if (probeState == 2 && probeLnaValid && probeMixValid) {
+            m_agcTestButton->setToolTip(tr("Deduced AGC gain: LNA %1 dB, MIX %2 dB. Click T to test again.")
+                .arg(probeLnaTenths / 10.0, 0, 'f', 1).arg(probeMixTenths / 10.0, 0, 'f', 1));
+        } else {
+            m_agcTestButton->setToolTip(tr("Test for AGC gain: temporarily switches the LNA/MIX AGC(s) off and back on while SAGC holds the level, measures the VAGC word difference, and calculates the AGC gain for an accurate Total gain."));
+        }
     }
     float activeVgaDb = 0.0f;
     const int vgaCodeIdx = qBound(0, r0c >= 0 ? (r0c & 0x0f) : (m_settings.m_vgaCode & 0x0f), 15);
@@ -2063,10 +2117,18 @@ void RTLSDRGui::updateRegisterReadback()
     if (m_rbTotal && !deRunning) {
         const int lnaIdx = r05 >= 0 ? (r05 & 0x0f) : (m_settings.m_lnaGain & 0x0f);
         const int mixIdx = r07 >= 0 ? (r07 & 0x0f) : (m_settings.m_mixGain & 0x0f);
-        const float totalDb = s_lnaGainDb(qBound(0, lnaIdx, 15))
-                            + s_mixGainDb(qBound(0, mixIdx, 15))
-                            + activeVgaDb;
-        const bool approximate = lnaAgc || mixAgc;
+        float lnaDb = s_lnaGainDb(qBound(0, lnaIdx, 15));
+        float mixDb = s_mixGainDb(qBound(0, mixIdx, 15));
+        bool approximate = false;
+        if (lnaAgc) {
+            if (probeLnaValid) lnaDb = probeLnaTenths / 10.0f;
+            else approximate = true;
+        }
+        if (mixAgc) {
+            if (probeMixValid) mixDb = probeMixTenths / 10.0f;
+            else approximate = true;
+        }
+        const float totalDb = lnaDb + mixDb + activeVgaDb;
         m_rbTotal->setText(tr("%1%2 dB").arg(approximate ? QStringLiteral("~") : QString())
                                        .arg(totalDb, 0, 'f', 1));
     }

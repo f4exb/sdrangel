@@ -141,7 +141,12 @@ settled by an AGC as well as manual values `[code]`.
   percentage. Outside SAGC, moving it moves all three stages in tandem `[code]`.
 - **Total gain row**: sums the live LNA + MIX + active VGA stage gains in dB using the calibrated
   tables, choosing the VGA pin-word curve in pin mode and the VGA code table in code mode; `~`
-  prefixes the value when a hardware AGC owns a stage whose internal gain is not register-readable.
+  prefixes the value when a hardware AGC owns a stage whose internal gain has not been measured.
+  When LNA AGC or MIX AGC is on, a small **T** button on the Total gain line runs the AGC gain
+  probe (requires SAGC on): the thread temporarily sets the stage(s) manual, lets SAGC settle,
+  enables the AGC in turn, lets SAGC settle again, and solves the AGC gain from the VAGC word
+  difference plus the measured RMS residual. The deduced dB replaces the stale register index
+  on the AGC stage row and makes Total gain exact (no `~`).
   The LNA/MIX/VGA rows show index, dB and percentage of each stage's range.
 - **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
   integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).

@@ -134,6 +134,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_calTimer, &QTimer::timeout, this, [this]() { calTick(); });
     connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
     connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
+    m_agcProbeTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_agcProbeTimer, &QTimer::timeout, this, [this]() { agcProbeTick(); });
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -2887,6 +2889,161 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
     }
 }
 
+// ---- AGC gain probe --------------------------------------------------------------------
+// Switch a hardware LNA/MIX AGC to manual, let SAGC settle, then switch it back on and let
+// SAGC settle again. SAGC holds the output RMS target, so the VAGC word difference (corrected
+// for the small RMS residual) is the gain difference between the hardware AGC choice and the
+// manual index. Doing all-manual, LNA-AGC-only and MIX-AGC-only in turn yields each AGC gain.
+
+void RTLSDRThread::requestAgcGainProbe()
+{
+    m_agcProbeRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (!m_agcProbeRequested.exchange(false)) {
+            return;
+        }
+        if (m_agcProbeState.load() == 1) {
+            return;
+        }
+        if (!m_swAgcActive.load() || m_deRunning.load() || m_calRunning.load() || !r82xxRawApi().available()) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        uint8_t block[16];
+        if (!r82xxReadBlock(m_dev, block)) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        m_agcProbeOrig05 = block[0x05];
+        m_agcProbeOrig07 = block[0x07];
+        const bool lnaAgc = (m_agcProbeOrig05 & 0x10) == 0;
+        const bool mixAgc = (m_agcProbeOrig07 & 0x10) != 0;
+        if (!lnaAgc && !mixAgc) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        m_agcProbeLnaDbTenths.store(-99999);
+        m_agcProbeMixDbTenths.store(-99999);
+        m_agcProbePhase = 0;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = 0;
+        if (!agcProbeWriteModes(false, false)) { // baseline: both stages manual
+            m_agcProbeState.store(3);
+            return;
+        }
+        m_agcProbeState.store(1);
+        m_agcProbeClock.restart();
+        m_agcProbeTimer.start(120);
+    }, Qt::QueuedConnection);
+}
+
+bool RTLSDRThread::agcProbeWriteModes(bool lnaAgc, bool mixAgc)
+{
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        return false;
+    }
+    const uint8_t r05 = (uint8_t) ((block[0x05] & ~0x10) | (lnaAgc ? 0x00 : 0x10));
+    const uint8_t r07 = (uint8_t) ((block[0x07] & ~0x10) | (mixAgc ? 0x10 : 0x00));
+    R82xxRegValue writes[2];
+    int count = 0;
+    if (r05 != block[0x05]) writes[count++] = { 0x05, r05 };
+    if (r07 != block[0x07]) writes[count++] = { 0x07, r07 };
+    if (count > 0 && !r82xxApplyRegs(m_dev, writes, count)) {
+        return false;
+    }
+    m_reg05.store((int) r05);
+    m_reg07.store((int) r07);
+    return true;
+}
+
+void RTLSDRThread::agcProbeFinish(bool ok)
+{
+    m_agcProbeTimer.stop();
+    if (!ok) {
+        qWarning("RTLSDRThread::agcProbeFinish: AGC gain probe failed or timed out");
+    }
+    const bool origLnaAgc = (m_agcProbeOrig05 & 0x10) == 0;
+    const bool origMixAgc = (m_agcProbeOrig07 & 0x10) != 0;
+    agcProbeWriteModes(origLnaAgc, origMixAgc);
+    readChipRegisters();
+    m_agcProbeState.store(ok ? 2 : 3);
+}
+
+void RTLSDRThread::agcProbeTick()
+{
+    if (!m_swAgcActive.load()) {
+        agcProbeFinish(false);
+        return;
+    }
+    const float target = (float) m_swAgcTargetTenths.load() / 10.0f;
+    const float winRms = m_windowRmsDbfs.load();
+    const int driven = m_swAgcDriven.load();
+    const int word = (driven >= kR82xxIfAgcRawMin) ? driven : m_swAgcValue.load();
+    const qint64 elapsed = m_agcProbeClock.elapsed();
+
+    const bool stable = (elapsed >= 800)
+        && (winRms > -100.0f)
+        && (std::fabs(winRms - target) <= 0.20f)
+        && (std::abs(word - m_agcProbeLastWord) <= 6);
+    m_agcProbeLastWord = word;
+    if (stable) {
+        m_agcProbeStableTicks++;
+    } else {
+        m_agcProbeStableTicks = 0;
+    }
+    if (m_agcProbeStableTicks < 4) {
+        if (elapsed > 12000) {
+            agcProbeFinish(false);
+        }
+        return;
+    }
+
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        agcProbeFinish(false);
+        return;
+    }
+    const int r05 = block[0x05];
+    const int r07 = block[0x07];
+
+    if (m_agcProbePhase == 0) {
+        m_agcProbeRefDb = rtlsdrLnaGainDb(r05 & 0x0f)
+                        + rtlsdrMixGainDb(r07 & 0x0f)
+                        + r82xxIfAgcRawToGainDb(word);
+        m_agcProbeRefRmsDb = winRms;
+        if (!agcProbeWriteModes(true, false)) { // LNA AGC on, MIX manual
+            agcProbeFinish(false);
+            return;
+        }
+        m_agcProbePhase = 1;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = word;
+        m_agcProbeClock.restart();
+    } else if (m_agcProbePhase == 1) {
+        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+        const float mixDb = rtlsdrMixGainDb(r07 & 0x0f);
+        const float vgaDb = r82xxIfAgcRawToGainDb(word);
+        const float lnaDb = totalDb - mixDb - vgaDb;
+        m_agcProbeLnaDbTenths.store((int) std::lround(lnaDb * 10.0f));
+        if (!agcProbeWriteModes(false, true)) { // LNA manual, MIX AGC on
+            agcProbeFinish(false);
+            return;
+        }
+        m_agcProbePhase = 2;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = word;
+        m_agcProbeClock.restart();
+    } else {
+        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+        const float lnaDb = rtlsdrLnaGainDb(r05 & 0x0f);
+        const float vgaDb = r82xxIfAgcRawToGainDb(word);
+        const float mixDb = totalDb - lnaDb - vgaDb;
+        m_agcProbeMixDbTenths.store((int) std::lround(mixDb * 10.0f));
+        agcProbeFinish(true);
+    }
+}
+
 // ---- AGC mode helpers -----------------------------------------------------------------
 // "Software AGC 50% VGA" walks the shared R820T AGC-like gain ladder (rtlsdrgainmap.h) while
 // the VGA pin loop runs, so the VGA settles at the middle of its 0..15 code range instead of
@@ -3062,6 +3219,21 @@ void RTLSDRThread::adsbAgcTick()
 bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force)
 {
     qDebug() << "RTLSDRThread::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
+
+    if (m_agcProbeState.load() == 1 && (settingsKeys.contains("lnaGainMode")
+            || settingsKeys.contains("mixGainMode") || settingsKeys.contains("swAgc")
+            || settingsKeys.contains("agcMode") || force)) {
+        m_agcProbeTimer.stop();
+        m_agcProbeState.store(3);
+    }
+    if (settingsKeys.contains("lnaGainMode") || settingsKeys.contains("mixGainMode")
+            || settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force) {
+        m_agcProbeLnaDbTenths.store(-99999);
+        m_agcProbeMixDbTenths.store(-99999);
+        if (m_agcProbeState.load() != 1) {
+            m_agcProbeState.store(0);
+        }
+    }
 
     const bool rawOk = r82xxRawApi().available();
 

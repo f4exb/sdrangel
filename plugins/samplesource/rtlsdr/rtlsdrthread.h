@@ -113,6 +113,10 @@ public:
     int p1_b1() const { return m_p1_b1.load(); }
     int p1_0c() const { return m_p1_0c.load(); }
     int p1_0e() const { return m_p1_0e.load(); }
+    void requestAgcGainProbe();
+    int agcProbeState() const { return m_agcProbeState.load(); } // 0 idle, 1 running, 2 done, 3 failed
+    int agcProbeLnaDbTenths() const { return m_agcProbeLnaDbTenths.load(); } // -99999 = unknown
+    int agcProbeMixDbTenths() const { return m_agcProbeMixDbTenths.load(); }
 
 private:
 	QMutex m_startWaitMutex;
@@ -297,6 +301,25 @@ private:
     bool swAgcApplyValue(int val);
     bool swAgcApplyStages(int lna, int mix, int val);
     void swAgcStep(float rmsDb, float clipPct);
+    // One-shot probe of the hardware LNA/MIX AGC gains: temporarily makes the stages manual,
+    // lets SAGC settle, enables each hardware AGC in turn, and derives its actual gain from the
+    // VAGC word change while SAGC holds the output level.
+    QTimer m_agcProbeTimer;
+    QElapsedTimer m_agcProbeClock;
+    std::atomic<bool> m_agcProbeRequested{false};
+    std::atomic<int> m_agcProbeState{0};
+    std::atomic<int> m_agcProbeLnaDbTenths{-99999};
+    std::atomic<int> m_agcProbeMixDbTenths{-99999};
+    int m_agcProbePhase{0};
+    int m_agcProbeStableTicks{0};
+    int m_agcProbeLastWord{0};
+    float m_agcProbeRefDb{0.0f};
+    float m_agcProbeRefRmsDb{0.0f};
+    uint8_t m_agcProbeOrig05{0};
+    uint8_t m_agcProbeOrig07{0};
+    void agcProbeTick();
+    bool agcProbeWriteModes(bool lnaAgc, bool mixAgc);
+    void agcProbeFinish(bool ok);
     // AGC mode selector helpers: front-end centring for Software AGC 50% and the slow ADS-B
     // VGA loop. Timers run in the thread object's event loop, where USB transfers work.
     void centerTick();
