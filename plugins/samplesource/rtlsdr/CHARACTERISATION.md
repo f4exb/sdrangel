@@ -139,9 +139,12 @@ settled by an AGC as well as manual values `[code]`.
   (`rtlAgc`) `[code]`.
 - **Main Gain slider with SAGC on**: the slider is locked because SAGC owns the shared
   percentage. Outside SAGC, moving it moves all three stages in tandem `[code]`.
-- **Gain mode row**: the old summed "Total gain" readout was removed because it added pin-word
-  dB even in VGA code mode and mixed incompatible stage tables. The row now states which stages
-  are driven by the slider/SAGC or by hardware AGC.
+- **Total gain row**: sums the live LNA + MIX + active VGA stage gains in dB using the calibrated
+  tables, choosing the VGA pin-word curve in pin mode and the VGA code table in code mode; `~`
+  prefixes the value when a hardware AGC owns a stage whose internal gain is not register-readable.
+  The LNA/MIX/VGA rows show index, dB and percentage of each stage's range.
+- **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
+  integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).
 - **SAGC loop constants** (`SwAgcProfile`, control period ~20 ms): FM broadcast
   `60/250/350 ms` average/attack/release, deadband `0.5 dB`, max step `0.8 dB`, clip backoff
   `0.7 dB`; NFM `80/220/400`, deadband `0.5`, max step `0.8`; AM broadcast `1000/400/900`,
@@ -552,8 +555,9 @@ dBFS`); the slower profile constants above removed the cycle `[measured]`.
    last driven VGA word into `rtlAgc`.
 4. **Slider display** follows the live LNA/MIX register indices and VGA word, so it shows the
    position of stages settled by an AGC as well as manual settings.
-5. **Gain mode row** replaces the removed summed Total gain readout.
+5. **Total gain row** is the calibrated sum of the live LNA + MIX + active VGA stage gains.
 6. **`agcMode=5`** is used by the SAGC checkbox (the WebAPI schema description should list it).
+7. **SW AGC target** is adjustable in 0.1 dB steps in the GUI (slider + spin box); WebAPI stays whole dB.
 
 ## 9. Other observed hardware/register behaviour
 

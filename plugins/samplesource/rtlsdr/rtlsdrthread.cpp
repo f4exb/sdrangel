@@ -2782,7 +2782,7 @@ void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
-    const float target = (float) m_swAgcTargetDb.load(); // adjustable dBFS RMS target
+    const float target = (float) m_swAgcTargetTenths.load() / 10.0f; // adjustable dBFS RMS target
     const SwAgcProfile &prof = swAgcProfileFor(m_swAgcProfile.load());
 
     // Gain-domain SAGC on one shared percentage of range: LNA index (0..15), MIX index
@@ -3518,7 +3518,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
-    m_swAgcTargetDb.store(qBound(-60, settings.m_swAgcTargetDb, 0));
+    m_swAgcTargetTenths.store(qBound(-600, settings.m_swAgcTargetTenths, 0));
     m_swAgcProfile.store(qBound(0, settings.m_swAgcProfile, kSwAgcProfileCount - 1));
 
     return true;

@@ -360,7 +360,7 @@ private:
     std::atomic<int> m_swAgcMixTarget{0};
     std::atomic<int> m_swAgcLnaApplied{-1};
     std::atomic<int> m_swAgcMixApplied{-1};
-    std::atomic<int> m_swAgcTargetDb{-10};
+    std::atomic<int> m_swAgcTargetTenths{-100}; // target in tenths of dBFS (-600..0)
     std::atomic<int> m_swAgcProfile{0};
     std::atomic<int> m_swAgcApplied{0};
     std::atomic<bool> m_swAgcApplyPending{false};

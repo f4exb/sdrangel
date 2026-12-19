@@ -604,7 +604,7 @@
         <bool>false</bool>
        </property>
        <property name="toolTip">
-        <string>Gain: LNA, MIX and VGA move in parallel by the same percentage of their control ranges. With SAGC on, SAGC controls all three stages.</string>
+        <string>Gain: LNA, MIX and VGA move in parallel by percentage of each control range; the readout is their total gain in dB. With SAGC on, SAGC controls the stages (except any stage with its hardware AGC on).</string>
        </property>
        <property name="maximum">
         <number>0</number>
@@ -634,7 +634,7 @@
       <widget class="QLabel" name="gainText">
        <property name="minimumSize">
         <size>
-         <width>40</width>
+         <width>60</width>
          <height>0</height>
         </size>
        </property>

@@ -996,6 +996,8 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
         settings.m_swAgcTargetDb = response.getRtlSdrSettings()->getSwAgcTarget();
         if (settings.m_swAgcTargetDb < -60) settings.m_swAgcTargetDb = -60;
         if (settings.m_swAgcTargetDb > 0) settings.m_swAgcTargetDb = 0;
+        // The WebAPI field is whole dB; the GUI/internal field keeps tenths.
+        settings.m_swAgcTargetTenths = settings.m_swAgcTargetDb * 10;
     }
     if (deviceSettingsKeys.contains("swAgcProfile")) {
         settings.m_swAgcProfile = response.getRtlSdrSettings()->getSwAgcProfile();

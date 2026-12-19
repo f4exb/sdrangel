@@ -193,6 +193,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_rfFiltBypass = false;  // driver's setting for 88-108 MHz: tracking filter in circuit
 	m_swAgc = false;
 	m_swAgcTargetDb = -10;
+	m_swAgcTargetTenths = -100;
 	m_swAgcProfile = SWAGC_PROFILE_FM_BROADCAST;
 	m_agcMode = AGC_MODE_OFF;
 	m_showControls = SHOW_NORMAL;
@@ -245,6 +246,7 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeBool(47, m_swAgc);
     s.writeS32(51, m_swAgcTargetDb);
     s.writeS32(52, m_swAgcProfile);
+    s.writeS32(53, m_swAgcTargetTenths);
     s.writeS32(50, m_agcMode);
     s.writeS32(48, m_showControls);
     s.writeS32(49, m_firProfile);
@@ -311,6 +313,11 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         d.readS32(51, &m_swAgcTargetDb, -10);
         if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
         if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
+        d.readS32(53, &m_swAgcTargetTenths, -9999);
+        if (m_swAgcTargetTenths < -600 || m_swAgcTargetTenths > 0) {
+            m_swAgcTargetTenths = m_swAgcTargetDb * 10; // older config: integer dB only
+        }
+        m_swAgcTargetDb = (m_swAgcTargetTenths >= 0) ? 0 : (m_swAgcTargetTenths - 5) / 10;
         d.readS32(52, &m_swAgcProfile, SWAGC_PROFILE_FM_BROADCAST);
         if (m_swAgcProfile < 0 || m_swAgcProfile >= SWAGC_PROFILE_COUNT) {
             m_swAgcProfile = SWAGC_PROFILE_FM_BROADCAST;
@@ -437,9 +444,10 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
         m_rfFiltBypass = settings.m_rfFiltBypass;
     }
     if (settingsKeys.contains("swAgcTarget")) {
-        m_swAgcTargetDb = settings.m_swAgcTargetDb;
-        if (m_swAgcTargetDb < -60) m_swAgcTargetDb = -60;
-        if (m_swAgcTargetDb > 0) m_swAgcTargetDb = 0;
+        m_swAgcTargetTenths = settings.m_swAgcTargetTenths;
+        if (m_swAgcTargetTenths < -600) m_swAgcTargetTenths = -600;
+        if (m_swAgcTargetTenths > 0) m_swAgcTargetTenths = 0;
+        m_swAgcTargetDb = (m_swAgcTargetTenths >= 0) ? 0 : (m_swAgcTargetTenths - 5) / 10;
     }
     if (settingsKeys.contains("swAgcProfile")) {
         m_swAgcProfile = settings.m_swAgcProfile;
