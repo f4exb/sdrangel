@@ -170,6 +170,7 @@ struct ADSBDemodSettings
 
     int m_columnIndexes[ADSBDEMOD_COLUMNS];//!< How the columns are ordered in the table
     int m_columnSizes[ADSBDEMOD_COLUMNS];  //!< Size of the coumns in the table
+    bool m_columnHideIfEmpty[ADSBDEMOD_COLUMNS]; //!< Hide the column when no aircraft has a value for it
 
     Serializable *m_channelMarker;
 
