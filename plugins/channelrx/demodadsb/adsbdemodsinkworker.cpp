@@ -606,9 +606,9 @@ void ADSBDemodSinkWorker::run()
                         m_demodStats.m_adsbFrames++;
                         // Save in hash of ICAOs that have been seen
                         m_icaos.insert(icao, dateTime.toMSecsSinceEpoch());
-                        // Don't try to re-demodulate the same frame
-                        // We could possibly allow a partial overlap here
-                        readIdx += (ADS_B_ES_BITS+ADS_B_PREAMBLE_BITS)*ADS_B_CHIPS_PER_BIT*samplesPerChip - 1;
+                        // Skip only the preamble so the same preamble cannot trigger again,
+                        // while allowing a later overlapping frame to still be detected.
+                        readIdx += ADS_B_PREAMBLE_BITS*ADS_B_CHIPS_PER_BIT*samplesPerChip - 1;
                         forwardFrame(data, sizeof(data), preambleCorrelationScaled, correlationOnes, dateTime, crc);
                     }
                     else
@@ -757,9 +757,9 @@ void ADSBDemodSinkWorker::run()
                             if (forward)
                             {
                                 m_demodStats.m_modesFrames++;
-                                // Don't try to re-demodulate the same frame
-                                // We could possibly allow a partial overlap here
-                                readIdx += ((bytes*8)+ADS_B_PREAMBLE_BITS)*ADS_B_CHIPS_PER_BIT*samplesPerChip - 1;
+                                // Skip only the preamble: another frame may overlap later in
+                                // this message, while the same preamble cannot trigger again.
+                                readIdx += ADS_B_PREAMBLE_BITS*ADS_B_CHIPS_PER_BIT*samplesPerChip - 1;
                                 forwardFrame(data, bytes, preambleCorrelationScaled, correlationOnes, dateTime, m_crc.get());
                             }
                             else
