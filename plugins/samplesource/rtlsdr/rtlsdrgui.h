@@ -31,6 +31,7 @@
 #include <QCheckBox>
 #include <QLabel>
 class QComboBox;
+class QDoubleSpinBox;
 class QPushButton;
 class QTableWidget;
 class QScrollArea;
@@ -91,12 +92,13 @@ private:
     QComboBox *m_firCombo = nullptr;
     QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
+    QPushButton *m_agcTestButton = nullptr;
     QPushButton *m_calButton = nullptr;
     QLabel *m_rbCal = nullptr;
     QCheckBox *m_cSwAgc = nullptr;
     QLabel *m_rbSwAgc = nullptr;
     QSlider *m_sSwAgcTarget = nullptr;
-    QLabel *m_rbSwAgcTarget = nullptr;
+    QDoubleSpinBox *m_sSwAgcTargetBox = nullptr;
     QComboBox *m_comboSwAgcProfile = nullptr;
     QPushButton *m_autoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)

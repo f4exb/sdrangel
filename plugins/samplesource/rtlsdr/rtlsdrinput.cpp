@@ -859,21 +859,18 @@ int RTLSDRInput::webapiSettingsPutPatch(
     // the GUI/API response shows the resulting LNA, mixer and VGA values.
     if (keys.contains("gain"))
     {
-        int lnaIdx = 0, mixIdx = 0, vgaWord = 0;
-        rtlSdrGainToStages(settings.m_gain, &lnaIdx, &mixIdx, &vgaWord);
-        if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
-        if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
-        if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
-        if (!keys.contains("mixGainMode")) settings.m_mixGainMode = false;
         if (!(settings.m_swAgc && !settings.m_agc)) {
+            int lnaIdx = 0, mixIdx = 0, vgaWord = 0;
+            rtlSdrGainToStages(settings.m_gain, &lnaIdx, &mixIdx, &vgaWord);
+            if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
+            if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
+            if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
+            if (!keys.contains("mixGainMode")) settings.m_mixGainMode = false;
             if (!keys.contains("vgaMode")) settings.m_vgaMode = true;
             if (!keys.contains("rtlAgc")) settings.m_rtlAgc = rtlsdrPinWordString(settings.m_rtlAgc, vgaWord);
-            for (const QString &k : QStringList{"vgaMode", "rtlAgc"}) {
+            for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode", "vgaMode", "rtlAgc"}) {
                 if (!keys.contains(k)) keys.append(k);
             }
-        }
-        for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode"}) {
-            if (!keys.contains(k)) keys.append(k);
         }
     }
     // The GUI message and the API response must carry the same values the backend will use, or
@@ -999,6 +996,8 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
         settings.m_swAgcTargetDb = response.getRtlSdrSettings()->getSwAgcTarget();
         if (settings.m_swAgcTargetDb < -60) settings.m_swAgcTargetDb = -60;
         if (settings.m_swAgcTargetDb > 0) settings.m_swAgcTargetDb = 0;
+        // The WebAPI field is whole dB; the GUI/internal field keeps tenths.
+        settings.m_swAgcTargetTenths = settings.m_swAgcTargetDb * 10;
     }
     if (deviceSettingsKeys.contains("swAgcProfile")) {
         settings.m_swAgcProfile = response.getRtlSdrSettings()->getSwAgcProfile();
@@ -1379,6 +1378,10 @@ int RTLSDRInput::getRtlAgcField(int index) const { return m_rtlSDRThread ? m_rtl
 int RTLSDRInput::getRtlAgcIfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcIfVal() : -1; }
 int RTLSDRInput::getSwAgcDriven() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcDriven() : -99999; }
 int RTLSDRInput::getSwAgcOutput() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcOutput() : -99999; }
+void RTLSDRInput::requestAgcGainProbe() { if (m_rtlSDRThread) m_rtlSDRThread->requestAgcGainProbe(); }
+int RTLSDRInput::getAgcProbeState() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeState() : 0; }
+int RTLSDRInput::getAgcProbeLnaDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeLnaDbTenths() : -99999; }
+int RTLSDRInput::getAgcProbeMixDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeMixDbTenths() : -99999; }
 int RTLSDRInput::getRtlAgcRfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcRfVal() : -1; }
 int RTLSDRInput::getRtlAgcLock() const { return m_rtlSDRThread ? m_rtlSDRThread->aagcLock() : -1; }
 int RTLSDRInput::getRtlAgcDagcVal() const { return m_rtlSDRThread ? m_rtlSDRThread->dagcVal() : -1; }

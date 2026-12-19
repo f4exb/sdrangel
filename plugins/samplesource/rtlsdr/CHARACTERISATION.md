@@ -101,58 +101,74 @@ MIX index gain (dB): `0.0, 0.5, 1.5, 2.5, 4.4, 5.3, 6.3, 8.8, 10.5, 11.5, 12.3, 
 VGA code gain table used when `vgaMode=false` (dB): `-4.7, -2.1, 0.5, 3.5, 7.7, 11.2, 13.6, 14.9, 16.3, 19.5, 23.1, 26.5, 30.0, 33.7, 37.2, 40.8`.
 `vgaCode=8` is the driver/default datum (`16.3 dB` on this table).
 
-### 3.3 Current composite Gain slider: exact stage order `[code]`
+### 3.3 Current composite Gain slider: percentage-of-range tandem `[code]`
 
-The wide/raw panel and the main panel expose different controls. The main Gain slider currently
-walks this fixed 30-step ladder (ascending from minimum):
+The main Gain slider is a 0..100% control. Each position maps in parallel to each stage's own
+control range:
 
-| Ladder positions | LNA, MIX | Nominal dB from code tables |
+| Stage | Control range | Mapping |
 |---|---|---|
-| 0..14 | `(0,0), (0,1), ... (0,14)` | `0.0, 0.5, 1.5, ... 16.1` |
-| 15..29 | `(1,14), (2,14), ... (15,14)` | `17.0, 18.3, 22.3, ... 49.6` |
+| LNA | index `0..15` | linear in percentage |
+| MIX | index `0..14` (index 15 is 0.8 dB lower) | linear in percentage |
+| VGA (pin mode) | signed word `-8192..+8191` | linear in percentage |
 
-So moving the slider **up from minimum raises MIX first** (`0..14` with LNA stuck at `0`), reaching
-`16.1 dB` before LNA moves at all; from maximum down it reduces LNA first. That is the current
-implementation; it is not a claim about an optimal hardware order. The main Gain slider does not
-include the VGA stage at all. Moving it sets LNA/MIX into manual mode (`lnaGainMode=1`,
-`mixGainMode=0`) and updates `gain` `[code]`.
+At 50% all three sit half-way through their own ranges; at 100% all three reach their maximum
+control value. This is **not** equal dB per stage: the LNA index step is up to 3.5 dB, the mixer
+step about 1 dB and the VGA word is a ~49 dB calibrated pin curve. The WebAPI `gain` field keeps
+its stock `0..496` (0.0..49.6 dB) scale and maps it linearly to the 0..100% position `[code]`.
 
-The separate raw LNA, MIX and VGA controls are independent manual writes; moving the raw LNA/MIX
-sliders does not change the main slider's mapping except that the readback snaps to the nearest
-ladder position `[code]`.
+Moving the slider puts LNA/MIX into manual mode (`lnaGainMode=1`, `mixGainMode=0`) and sets
+`vgaMode=true` with the VGA pin word in `rtlAgc`. The separate raw LNA, MIX and VGA sliders remain
+independent manual writes. The main slider's displayed position is computed from the live LNA
+and MIX indices read back from the chip (`R05`/`R07`) and the VGA word, so it reflects stages
+settled by an AGC as well as manual values `[code]`.
 
 ### 3.4 VGA state, SAGC and current coupling facts `[code]`
 
 - **VGA code mode** (`vgaMode=false`): R820T `0x0C[3:0]` selects one of 16 VGA codes; `vgaCode=8`
-  default is 16.3 dB on the plugin table. The wide VGA slider does not directly edit `vgaCode`:
-  moving that slider sets `vgaMode=true` and writes the signed 14-bit pin word into `rtlAgc`.
+  default is 16.3 dB on the plugin table. Moving the wide VGA slider sets `vgaMode=true` and
+  writes the signed 14-bit pin word into `rtlAgc`.
 - **VGA pin mode** (`vgaMode=true`): R820T `VGA_MODE=1`; the IF VGA gain is set by the
   `IF_AGC_MAN_VAL` word (manual `rtlAgc` or SAGC loop).
-- **SAGC on**: the plugin loop updates the 14-bit word continuously from the measured sample RMS
-  and clip percentage, starting from a target in dBFS (`swAgcTarget`, default -10; current saved
-  FM config uses -12). In the saved FM config the loop settles word `3221`, which is about
-  `38.8 dB` on the measured pin curve; with LNA15/MIX14 nominal `49.6 dB` this is roughly
-  `88.4 dB` nominal analog gain.
-- **SAGC off (current quirk)**: the GUI toggle freezes the loop's **last driven word** into the
-  manual VGA setting (`rtlAgc`). That makes the manual VGA datum depend on when SAGC was last
-  switched off, and is a source of the "floating VGA" behaviour. The saved FM config currently
-  contains both a manual word (`hi=4, lo=229` -> word `1253`) and SAGC; switching SAGC off through
-  the current GUI replaces `1253` with the frozen loop word.
-- **SAGC while changing the main Gain slider**: the main slider still changes LNA/MIX (manual),
-  while the SAGC loop compensates with VGA toward the same RMS target. Until the VGA hits a rail,
-  moving the main gain slider does not change the output level; it changes front-end gain/noise
-  distribution. That is real hardware/loop behaviour, not a display bug.
-- **Total-gain readout quirk**: `updateRegisterReadback()` computes VGA dB from the `rtlAgc` pin
-  word even when `vgaMode=false`, whereas the hardware in code mode uses `vgaCode` and the VGA
-  code table. The readout can therefore disagree with the active stage in code mode.
-- **SAGC target tuning**: SAGC uses one of five profiles (`SwAgcProfile`): FM broadcast
-  `50/45/80 ms` average/attack/release, deadband `0.5 dB`, max step `3.5 dB`, clip backoff `2.9 dB`;
-  NFM `60/35/180`; AM `1000/250/800`, deadband `0.75`, max step `2.0`; SSB `100/20/400`;
-  DAGC match `40/45/75`, deadband `0.5`, max step `3.5`, clip backoff `2.9`. Loop control period
-  is about 20 ms; inner word step is capped at 1000 counts per update `[code]`.
+- **SAGC on**: one software loop drives a shared percentage; it moves LNA, MIX and the VGA pin
+  word together by percentage of each range, like the manual slider. If the LNA AGC or MIX AGC
+  checkbox is on, that stage is left to the tuner hardware AGC and SAGC moves only the stages
+  that remain manual (VGA only if both are on). The loop measures sample RMS and clip and holds
+  the `swAgcTarget` RMS target (default -10 dBFS; saved FM config uses -12 dBFS) `[code]`.
+- **SAGC off**: the GUI toggle freezes the loop's last driven word into the manual VGA setting
+  (`rtlAgc`) `[code]`.
+- **Main Gain slider with SAGC on**: the slider is locked because SAGC owns the shared
+  percentage. Outside SAGC, moving it moves all three stages in tandem `[code]`.
+- **Total gain row**: sums the live LNA + MIX + active VGA stage gains in dB using the calibrated
+  tables, choosing the VGA pin-word curve in pin mode and the VGA code table in code mode; `~`
+  prefixes the value when a hardware AGC owns a stage whose internal gain has not been measured.
+  When LNA AGC or MIX AGC is on, a small **T** button on the Total gain line runs the AGC gain
+  probe: the thread temporarily sets the stage(s) manual, enables each AGC in turn, and solves
+  the AGC gain. With SAGC on it uses the VAGC word difference plus the measured RMS residual;
+  with SAGC off (and DAGC off) it takes over the VAGC pin to level the output to a fixed
+  reference RMS, then re-levels to that same output for each AGC phase and uses the calibrated
+  VGA word difference, so the starting VGA/gain-slider position cannot bias the result. Every
+  phase requires fresh 500 ms windows after a mode or VGA change (stale windows caused wrong
+  manual-looking values in an earlier version). With SAGC on the probe averages four fresh
+  windows and accepts RMS within 0.8 dB of target, because the SAGC word normally dithers by
+  tens of counts; the earlier tight per-tick test timed out on a noisy 96.1 MHz station. The
+  deduced dB and range percentage replace the stale register index on the AGC stage row and
+  make Total gain exact (no `~`).
+  The LNA/MIX/VGA rows show index, dB and percentage of each stage's range.
+- **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
+  integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).
+- **SAGC loop constants** (`SwAgcProfile`, control period ~20 ms): FM broadcast
+  `60/400/550 ms` average/attack/release, deadband `0.05 dB`, max step `0.8 dB`, clip backoff
+  `0.7 dB`; NFM `80/350/650`, deadband `0.05`, max step `0.8`; AM broadcast `1000/600/1100`,
+  deadband `0.10`, max step `0.7`; Ham SSB `100/300/700`, deadband `0.05`, max step `0.8`;
+  DAGC match `50/400/500`, deadband `0.05`, max step `0.8`. Percentage state is stored in
+  thousandths of a percent and each step is normalized by the local dB-per-percent slope of the
+  tandem ladder. The older 45/80 ms and 3.5 dB/step constants limit-cycled by about 15 dB
+  because the write/measure path has ~100-150 ms of latency; the 0.5 dB deadband and 0.1% step
+  also made tenths-of-a-dB target changes do nothing `[measured]`.
 - **`agcMode` enum**: code values are `0` off, `1` Software AGC, `2` Software AGC + 50 % VGA
   centring, `3` auto sweep, `4` ADS-B slow VGA, `5` Software AGC pin-only (the GUI SAGC toggle
-  writes `5`). The WebAPI schema currently documents `0..4`; `5` exists in the code/config.
+  writes `5`).
 - **Tune/reset quirk**: `r82xx_set_freq()` overwrites R820T `0x0C` with the driver's fixed VGA code
   8; the plugin re-applies the user's VGA fields after a retune `[code]`.
 
@@ -535,32 +551,27 @@ Closed-loop check on the deployed final build (FM config, 90.7 MHz, antenna conn
 target -12 dBFS, LNA15/MIX14): loop settled at word `3221` (`~38.8 dB` on the measured VGA curve),
 window RMS `-12.0 dBFS`, peak `-2.0 dBFS`, clip `0 %`, channel power `-9.8 dB`, pilot locked.
 
-## 8. Control-model facts that make the current UI confusing `[code]`
+Percentage-tandem SAGC check on the deployed build (FM config, 93.3 MHz, antenna connected, SAGC
+on, target -12 dBFS, FM broadcast profile): loop converged and stayed still at shared percentage
+~59%, word `1654`, LNA index `9` (`R05=0x99`), MIX index `8` (`R07=0x68`), window RMS
+`-12.3..-12.5 dBFS`, clip `0 %`. With the previous 45/80 ms, 3.5 dB/step constants the same
+signal limit-cycled between words about `-1700` and `+5500` (RMS swinging roughly `-7` to `-40
+dBFS`); the slower profile constants above removed the cycle `[measured]`.
 
-These are recorded here so the behaviour is not mistaken for an undocumented hardware rule:
+## 8. Current control model `[code]`
 
-1. **Main Gain slider order:** from minimum up it raises **MIX** 0→14 first with LNA at 0, then
-   raises LNA with MIX at 14. There is no datasheet/manual justification in this repo for calling
-   that the "correct" order; it is the current ladder.
-2. **VGA is not part of the main Gain slider.** VGA code mode has a fixed `vgaCode` (default 8 =
-   16.3 dB on the plugin table); VGA pin mode uses the 14-bit word, and SAGC can drive it across
-   its full ~0–50 dB measured range. Moving the main gain slider does not move VGA unless SAGC
-   happens to be running; manually set VGA can therefore dominate or defeat the main slider.
-3. **SAGC off freezes the loop's last word** into `rtlAgc`; manual VGA after SAGC is not the
-   previous manual datum. The manual word already in the saved FM config is `1253`, but toggling
-   SAGC off through the current GUI replaces it with the frozen loop output.
-4. **Wide VGA row is the 14-bit pin word, not the VGA code.** It always sets `vgaMode=true` when
-   moved; there is no direct code slider in the wide panel.
-5. **Total gain readout lies in code mode** because it adds the pin word gain even when
-   `vgaMode=false` and the hardware is actually using `vgaCode`/the code table.
-6. **`agcMode=5` is used by the SAGC checkbox** but the current WebAPI schema description lists
-   `0..4`.
-7. **With SAGC on, the main Gain slider is not a level control** until the VGA loop reaches a
-   rail; it changes front-end gain/noise distribution while VGA compensates. Without a stable
-   datum on exit, the displayed/actual gain is chaotic.
-
-These are facts to fix or define explicitly in the control model; they are not hidden in code
-comments any more.
+1. **Main Gain slider:** 0..100% maps linearly to LNA 0..15, MIX 0..14 and VGA word
+   -8192..+8191 in parallel (percentage of each range, not equal dB).
+2. **VGA is part of the main Gain slider** in manual mode. The wide VGA row is the 14-bit pin
+   word; moving it sets `vgaMode=true` and writes `rtlAgc`.
+3. **SAGC** drives the same shared percentage for LNA, MIX and VGA at once, except that a stage
+   whose hardware LNA AGC or MIX AGC checkbox is on is left to that AGC. SAGC off freezes the
+   last driven VGA word into `rtlAgc`.
+4. **Slider display** follows the live LNA/MIX register indices and VGA word, so it shows the
+   position of stages settled by an AGC as well as manual settings.
+5. **Total gain row** is the calibrated sum of the live LNA + MIX + active VGA stage gains.
+6. **`agcMode=5`** is used by the SAGC checkbox (the WebAPI schema description should list it).
+7. **SW AGC target** is adjustable in 0.1 dB steps in the GUI (slider + spin box); WebAPI stays whole dB.
 
 ## 9. Other observed hardware/register behaviour
 
@@ -734,46 +745,39 @@ routine now rejects:
 - Temperature/voltage dependence and long-term drift.
 - VGA response outside 90.7–107.5 MHz (only the bottom/top frequency sweep and 5 no-antenna
   baseline points touch other bands).
-- A "correct" stage order for the composite gain slider; the current MIX-then-LNA ladder is an
-  implementation choice and is documented as such, not as a hardware mandate.
+- A universal "correct" stage order; the implementation now uses a simple percentage-of-range
+  tandem across LNA/MIX/VGA, not a datasheet-mandated order.
 
 ## 12. Gain distribution advice: main Gain slider, VGA and SAGC
 
 ### 12.1 What each control actually controls
 
-- **Main Gain slider** sets only the manual **LNA + MIX** front-end ladder (`lnaGain`,
-  `mixGain`), not the VGA and not the final output level. Its number is the calibrated
-  front-end sum in dB (on this unit's 94.7 MHz calibration: 0 dB at LNA0/MIX0, ~13.2 dB at
-  LNA0/MIX9, ~17.3 dB at LNA0/MIX14, ~39.6 dB at LNA8/MIX14, ~50 dB at LNA15/MIX14).
+- **Main Gain slider** is a 0..100% control that moves **LNA, MIX and VGA together**, each by
+  the same percentage of its own control range: LNA index 0..15, MIX index 0..14 and VGA pin
+  word -8192..+8191. It does not equalise dB between stages.
 - **VGA** is the R820T IF gain stage after the mixer. In pin mode it is controlled by the
   signed 14-bit `IF_AGC_MAN_VAL` word (`rtlAgc`): `-8192` is the bottom plateau (~0 dB),
   `+8191` is the top plateau (~50 dB on this unit). It is a digital control word, not a power
   switch.
-- **SAGC** is a single software loop around the **VGA only**. It measures the 500 ms sample RMS
-  and clip percentage and moves the VGA word to hold the sampler at `swAgcTarget` (currently
-  -12 dBFS). It does not change LNA or MIX.
+- **SAGC** is a software loop on the same shared percentage: it moves manual LNA, MIX and VGA
+  together to hold `swAgcTarget` RMS (currently -12 dBFS). Any stage whose hardware LNA/MIX AGC
+  checkbox is on is left to that hardware AGC; SAGC then moves only the remaining stages.
+- **Gain slider readout** is derived from the live LNA/MIX chip indices and the VGA word, so it
+  shows the common percentage including stages settled by a hardware AGC.
 
-### 12.2 Why the rest of the Gain slider looks useless with SAGC on
+### 12.2 SAGC and the gain slider
 
-With SAGC on, moving the main Gain slider changes **where the gain comes from**, not the output
-level. Raise the slider: LNA/MIX gain goes up and the SAGC moves the VGA down to hold the same
-RMS target. Lower the slider: LNA/MIX gain goes down and SAGC moves the VGA up. The level stays
-near target until the VGA reaches a rail; only then does the level change. This is the intended
-meaning of a gain-distribution control, not a volume control.
+With SAGC on, the main Gain slider is locked: SAGC owns the shared percentage and reduces or
+raises all three stages together until RMS reaches the target. If hardware LNA/MIX AGC is switched
+on, SAGC only moves VGA (or whatever remains manual), and the slider readout includes the LNA/MIX
+indices read back from the tuner.
 
-Reasons to set it higher (within the non-pegged range):
-
-- It puts more gain in the LNA (the first stage), which usually lowers the overall noise figure
-  and preserves ADC resolution by running the VGA lower; this is the main reason to raise it
-  for weak or medium signals.
-- It leaves SAGC headroom **upward** (VGA off the top rail) so the loop can still compensate
-  when the signal fades, and headroom **downward** so it can back off on signal peaks.
-
-Reasons not to set it arbitrarily high: the LNA/mixer are the RF front end and can be driven
-into overload/intermodulation by strong signals or strong adjacent carriers; front-end gain
-cannot undo that later. The measured data does not establish one universal optimum for every
-antenna/environment: use zero clipping (`windowClip == 0`), peak comfortably below full scale,
-and the SNR/audio quality while keeping the VGA off both rails.
+The loop constants are deliberately slow (400/550 ms, max 0.8 dB per 20 ms step) because the
+queued USB gain write plus asynchronous sample path has ~100-150 ms of latency; faster constants
+made the loop oscillate across its full range. Deadband is 0.05 dB and percentage resolution is
+0.001%, so the SAGC target can be set in 0.1 dB steps and match the measured DAGC setpoint
+(-11.7 dBFS). Keep the VGA word off its plateaus for headroom: the practical test is
+`windowClip == 0` with peak below full scale and audio quality good.
 
 ### 12.3 What "VGA pegged" means, and whether it can damage the unit
 
@@ -795,40 +799,23 @@ input.)
 
 ### 12.4 Practical procedure
 
-1. Pick the SAGC target: **-12 dBFS** leaves about 5 dB peak headroom on a typical FM
-   broadcast peak/RMS ratio (current live peak is -5.7 dBFS at -12.7 dBFS RMS); -10 dBFS is
-   closer to full scale; watch `windowPeak` and `clip`.
-2. With SAGC on, raise the main Gain slider until the VGA word is comfortably inside its
-   sloped range (well below +7000, well above -6500; e.g. roughly -2000..+4000) while
-   `clip == 0`. Do not stop at the lowest slider setting that merely reaches the RMS target:
-   that is exactly the point where the VGA sits on the top rail with no upward headroom.
-3. If the VGA is on the **top** rail: raise the main Gain slider (more LNA/MIX). If it is on
-   the **bottom** rail or clipping: lower the main Gain slider, reduce RF bandwidth, or add
-   attenuation.
-4. For a weak signal, favour LNA/MIX gain (higher slider) for SNR; for a strong local
-   station with strong neighbours, prefer lower RF gain while keeping the VGA off the top
-   rail, and use the RF filter/bandwidth to reject neighbours. The RFBW/tracking filter is
-   the tool for nearby strong stations; the gain slider is not a filter.
+1. Pick the SAGC target: **-12 dBFS** leaves headroom on FM; watch `windowPeak` and `clip`.
+2. With SAGC on, the main Gain slider is locked. Let SAGC settle, then check the displayed
+   percentage and the VGA word: the VGA should sit inside its sloped range (roughly
+   `-2000..+4000`) with `clip == 0`.
+3. If the VGA is on the **top** rail while RMS is below target: switch SAGC off, raise the
+   main Gain slider (it raises all three stages), and switch SAGC back on. If the VGA is on the
+   **bottom** rail or clipping: lower the slider, reduce RF bandwidth, or add attenuation.
+4. For weak signals, a higher shared percentage gives more LNA/mixer gain; for strong local
+   stations lower it and use the RF filter/bandwidth to reject neighbours. If hardware LNA/MIX
+   AGCs are enabled, SAGC leaves those stages to them and moves only VGA.
 
-### 12.5 Worked example: live state at 94.7 MHz (2026-12-18)
+### 12.5 Worked example: 93.3 MHz (2026-12-18)
 
-Observed live: main slider `13.0` (`LNA 0/MIX 9`, calibrated front-end 13.2 dB), SAGC on
-target -12 dBFS, VGA word **8191** (top rail, ~49.85 dB), window RMS **-12.7 dBFS**, peak
-**-5.7 dBFS**, clip **0 %**. Total analog gain is about 63 dB. The stopper is not "too much
-signal" — it is that with a 50 dB maximum VGA and this front-end setting the chain is about
-0.7 dB short of the -12 dBFS target, so SAGC rests on the top rail. Lowering the slider
-further only lowers the level while keeping the VGA pegged. Raising it moves the difference
-into LNA/MIX and lets SAGC bring the VGA down. Predicted from the active 94.7 MHz calibration
-(not yet re-measured live):
+SAGC on, FM broadcast profile, target -12 dBFS, antenna connected. The percentage-tandem loop
+converged and held at shared percentage ~59%: LNA index 9 (`R05=0x99`), MIX index 8
+(`R07=0x68`), VGA word **1654**, window RMS **-12.3..-12.5 dBFS**, clip **0 %**.
 
-| Main slider | LNA/MIX | Front-end dB | Approx. VGA word to hold -12 dBFS |
-|---:|---|---:|---:|
-| 13.2 | 0/9 | 13.2 | 8191 (pegged) |
-| 14.7 | 0/10 | 14.7 | ~6100 |
-| 16.2 | 0/11 | 16.2 | ~5400 |
-| 20.9 | 1/14 | 20.9 | ~4040 |
-| 24.8 | 2/14 | 24.8 | ~3210 |
-| 27.8 | 3/14 | 27.8 | ~2720 |
-
-So at 94.7 MHz a slider around **20–25 dB** is the practical range that leaves the VGA
-clearly off the top plateau while keeping the same -12 dBFS output.
+Earlier tests with the old equal-dB ladder and a VGA-only SAGC showed the slider/basis mismatch
+and loop limit cycle documented in sections 7 and 8; those observations are historical, not the
+current control model.

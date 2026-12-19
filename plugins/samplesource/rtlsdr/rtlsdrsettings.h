@@ -64,7 +64,8 @@ struct RTLSDRSettings {
 	bool m_rfFiltPwr;    //!< R25[7] PWD_RFFILT, RF tracking filter power (write-only)
 	bool m_rfFiltBypass; //!< R26[7:6] RFMUX, 01 = bypass the tracking filter (write-only)
 	bool m_swAgc;        //!< software AGC: plugin loop drives the RTL2832U IF_AGC pin (IF_AGC_MAN)
-	int m_swAgcTargetDb; //!< Software AGC RMS target dBFS (adjustable, default -10)
+	int m_swAgcTargetDb; //!< Software AGC RMS target dBFS, whole-dB value for WebAPI compatibility
+	int m_swAgcTargetTenths; //!< Software AGC RMS target in tenths of dBFS (default -100 = -10.0)
 	typedef enum {
 		SWAGC_PROFILE_FM_BROADCAST = 0, //!< constant-envelope FM broadcast
 		SWAGC_PROFILE_NFM = 1,          //!< narrowband FM voice

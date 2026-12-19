@@ -25,7 +25,7 @@
 
 // R820T/R828D stage gain tables (dB, cumulative from index 0), from the tuner's measured
 // step tables used by librtlsdr. Index 15 of the mixer is 0.8 dB below index 14 on the
-// R820T, so the mixer maximum is index 14.
+// R820T, so the mixer useful range is indices 0..14.
 static const float kRtlSdrLnaGainDb[16] = {
     0.0f, 0.9f, 2.2f, 6.2f, 10.0f, 11.3f, 14.4f, 16.6f,
     19.2f, 22.3f, 24.9f, 26.3f, 28.2f, 28.7f, 32.2f, 33.5f
@@ -35,15 +35,18 @@ static const float kRtlSdrMixGainDb[16] = {
     10.5f, 11.5f, 12.3f, 13.9f, 15.2f, 15.8f, 16.1f, 15.3f
 };
 
-// The main Gain slider runs the three gain stages in parallel, trying to give each stage the
-// same dB gain at every position (water-filling when a stage reaches its maximum):
-//   - LNA and MIX use the nearest calibrated gain index to the target stage gain;
-//   - VGA (VAGC pin word) uses the calibrated inverse curve for the same dB target;
-//   - with SAGC on, VGA is left to the SAGC loop and only the LNA/MIX pair is set from the
-//     same equalisation schedule.
-// Choosing each stage independently by nearest dB keeps the stage gains equal in the low and
-// middle range; once the mixer reaches its maximum (~16-17 dB) the LNA and VGA continue
-// together at the same target. The ladder has one position per dB of target stage gain.
+// The main Gain slider and SAGC use percentage-of-range tandem scaling, NOT equal dB:
+//   - LNA index 0..15 scales linearly with the percentage;
+//   - MIX index 0..14 scales linearly with the percentage;
+//   - VGA pin word -8192..+8191 scales linearly with the percentage.
+// At 50% all three controls sit at 50% of their own control range; at 100% all three reach
+// their maximum control value (with the VGA top plateau at the end of its word range).
+static const int kRtlSdrAgcLadderSize = 101; // slider 0..100 percent
+static const int kRtlSdrGainMaxLnaIndex = 15;
+static const int kRtlSdrGainMaxMixIndex = 14;
+static const int kRtlSdrVgaRawMin = -8192;
+static const int kRtlSdrVgaRawMax = 8191;
+
 struct RtlSdrGainStep
 {
     int lna;
@@ -55,59 +58,20 @@ struct RtlSdrGainStep
     int frontEndTenths;
 };
 
-static const int kRtlSdrAgcLadderSize = 35; // target stage gain 0..34 dB
-
-static inline int rtlSdrNearestLnaIndex(float targetDb)
+static inline RtlSdrGainStep rtlSdrGainStepForPercentTenths(int percentTenths)
 {
-    int bestIdx = 0;
-    float bestGain = rtlsdrLnaGainDb(0);
-    float maxSeen = bestGain;
-    float bestDiff = std::fabs(bestGain - targetDb);
-
-    for (int i = 1; i < 16; i++) {
-        const float g = rtlsdrLnaGainDb(i);
-        if (g <= maxSeen + 1e-4f) continue; // skip non-increasing measured steps
-        maxSeen = g;
-        const float d = std::fabs(g - targetDb);
-        if (d < bestDiff - 1e-4f) {
-            bestDiff = d;
-            bestIdx = i;
-            bestGain = g;
-        }
-    }
-    return bestIdx;
-}
-
-static inline int rtlSdrNearestMixIndex(float targetDb)
-{
-    int bestIdx = 0;
-    float bestGain = rtlsdrMixGainDb(0);
-    float maxSeen = bestGain;
-    float bestDiff = std::fabs(bestGain - targetDb);
-
-    for (int i = 1; i < 16; i++) {
-        const float g = rtlsdrMixGainDb(i);
-        if (g <= maxSeen + 1e-4f) continue; // skip non-increasing measured steps
-        maxSeen = g;
-        const float d = std::fabs(g - targetDb);
-        if (d < bestDiff - 1e-4f) {
-            bestDiff = d;
-            bestIdx = i;
-            bestGain = g;
-        }
-    }
-    return bestIdx;
-}
-
-static inline RtlSdrGainStep rtlSdrAgcLadderEntry(int pos)
-{
-    pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
-    const float targetDb = (float) pos;
+    percentTenths = percentTenths < 0 ? 0 : (percentTenths > 1000 ? 1000 : percentTenths);
+    const float fraction = (float) percentTenths / 1000.0f;
 
     RtlSdrGainStep step;
-    step.lna = rtlSdrNearestLnaIndex(targetDb);
-    step.mix = rtlSdrNearestMixIndex(targetDb);
-    step.vgaWord = r82xxGainDbToIfAgcRaw(targetDb);
+    step.lna = (int) std::lround(fraction * (float) kRtlSdrGainMaxLnaIndex);
+    step.mix = (int) std::lround(fraction * (float) kRtlSdrGainMaxMixIndex);
+    step.lna = step.lna < 0 ? 0 : (step.lna > kRtlSdrGainMaxLnaIndex ? kRtlSdrGainMaxLnaIndex : step.lna);
+    step.mix = step.mix < 0 ? 0 : (step.mix > kRtlSdrGainMaxMixIndex ? kRtlSdrGainMaxMixIndex : step.mix);
+    step.vgaWord = (int) std::lround((double) kRtlSdrVgaRawMin
+                                     + (double) fraction * (double) (kRtlSdrVgaRawMax - kRtlSdrVgaRawMin));
+    step.vgaWord = step.vgaWord < kRtlSdrVgaRawMin ? kRtlSdrVgaRawMin
+                 : (step.vgaWord > kRtlSdrVgaRawMax ? kRtlSdrVgaRawMax : step.vgaWord);
 
     const float lnaDb = rtlsdrLnaGainDb(step.lna);
     const float mixDb = rtlsdrMixGainDb(step.mix);
@@ -119,6 +83,14 @@ static inline RtlSdrGainStep rtlSdrAgcLadderEntry(int pos)
     return step;
 }
 
+static inline RtlSdrGainStep rtlSdrAgcLadderEntry(int pos)
+{
+    pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
+    return rtlSdrGainStepForPercentTenths(pos * 10);
+}
+
+// WebAPI gain remains a 0..496 (0.0..49.6 dB) stock-scale composite value mapped linearly to
+// the 0..100% tandem slider position.
 static inline int rtlSdrGainTenths(int lna, int mix)
 {
     lna = lna < 0 ? 0 : (lna > 15 ? 15 : lna);
@@ -126,15 +98,10 @@ static inline int rtlSdrGainTenths(int lna, int mix)
     return (int) std::lround((rtlsdrLnaGainDb(lna) + rtlsdrMixGainDb(mix)) * 10.0f);
 }
 
-static inline int rtlSdrAgcLadderTargetTenths(int pos)
-{
-    pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
-    return pos * 10;
-}
-
 static inline int rtlSdrAgcLadderGainTenths(int pos)
 {
-    return rtlSdrAgcLadderTargetTenths(pos);
+    pos = pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
+    return (int) std::lround((float) pos * 496.0f / 100.0f);
 }
 
 static inline int rtlSdrAgcLadderFrontEndTenths(int pos)
@@ -144,25 +111,25 @@ static inline int rtlSdrAgcLadderFrontEndTenths(int pos)
 
 static inline int rtlSdrAgcLadderPosForGain(int gainTenths)
 {
-    const int targetDb = (int) std::lround((float) gainTenths / 10.0f);
-    return targetDb < 0 ? 0 : (targetDb >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : targetDb);
+    int pos = (int) std::lround((float) gainTenths * 100.0f / 496.0f);
+    return pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
 }
 
-static inline int rtlSdrAgcLadderPosForFrontEnd(int frontEndTenths)
+static inline int rtlSdrAgcLadderPosForStages(int lna, int mix, int vgaWord)
 {
-    int pos = 0;
-    int best = 1000000;
-    for (int i = 0; i < kRtlSdrAgcLadderSize; i++) {
-        const int d = std::abs(rtlSdrAgcLadderFrontEndTenths(i) - frontEndTenths);
-        if (d < best) {
-            best = d;
-            pos = i;
-        }
-    }
-    return pos;
+    lna = lna < 0 ? 0 : (lna > kRtlSdrGainMaxLnaIndex ? kRtlSdrGainMaxLnaIndex : lna);
+    mix = mix < 0 ? 0 : (mix > kRtlSdrGainMaxMixIndex ? kRtlSdrGainMaxMixIndex : mix);
+    vgaWord = vgaWord < kRtlSdrVgaRawMin ? kRtlSdrVgaRawMin
+            : (vgaWord > kRtlSdrVgaRawMax ? kRtlSdrVgaRawMax : vgaWord);
+    const float fLna = (float) lna / (float) kRtlSdrGainMaxLnaIndex;
+    const float fMix = (float) mix / (float) kRtlSdrGainMaxMixIndex;
+    const float fVga = (float) (vgaWord - kRtlSdrVgaRawMin)
+                     / (float) (kRtlSdrVgaRawMax - kRtlSdrVgaRawMin);
+    int pos = (int) std::lround((fLna + fMix + fVga) * (100.0f / 3.0f));
+    return pos < 0 ? 0 : (pos >= kRtlSdrAgcLadderSize ? kRtlSdrAgcLadderSize - 1 : pos);
 }
 
-// Composite stock/WebAPI gain (tenths of a dB of per-stage target gain) -> equalised
+// Composite stock/WebAPI gain (tenths of a dB on the 0..49.6 scale) -> tandem percentage
 // ladder step.
 static inline void rtlSdrGainToStages(int gainTenths, int *lnaIdx, int *mixIdx, int *vgaWord)
 {

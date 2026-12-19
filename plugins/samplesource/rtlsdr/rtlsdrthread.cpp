@@ -72,19 +72,27 @@ struct SwAgcProfile
 };
 
 static const SwAgcProfile kSwAgcProfiles[] = {
-    // FM broadcast: constant envelope, moderate speed. Deadband 0.5 dB is above the
-    // smoothed RMS noise (~0.2 dB), so the VGA control word stays still instead of chasing it.
-    {50.0f,   45.0f,   80.0f,   0.50f, 3.5f, 2.9f},
+    // The gain update reaches the tuner through a queued USB register write and the level is
+    // measured through the asynchronous sample path, so the loop has roughly 100-150 ms of
+    // lag. Time constants shorter than that, or a 3 dB/20 ms slew, make the loop limit-cycle
+    // by +/-15 dB around the target. Keep the integral time constant well above the lag,
+    // cap each step below 1 dB and spread the clip backoff over several steps.
+    // The local dB-per-percent slope of the percentage-tandem ladder varies with position
+    // (the VGA curve is steeper in the middle), so the loop normalizes its step by the local
+    // slope. With a 0.05 dB deadband the integral time constants must stay long (400/550 ms)
+    // relative to the ~100-150 ms write/measure path or the loop hunts; the old 0.5 dB deadband
+    // hid this by freezing the output, which also made tenths target changes do nothing.
+    // FM broadcast: constant envelope.
+    {60.0f,   400.0f,  550.0f,  0.05f, 0.8f, 0.7f},
     // NFM voice: constant envelope, slower release
-    {60.0f,   35.0f,   180.0f,  0.50f, 3.5f, 2.9f},
+    {80.0f,   350.0f,  650.0f,  0.05f, 0.8f, 0.7f},
     // AM broadcast: programme envelope must not pump the loop
-    {1000.0f, 250.0f,  800.0f,  0.75f, 2.0f, 2.9f},
-    // Ham SSB: fast attack on speech peaks, slow release between syllables
-    {100.0f,  20.0f,   400.0f,  0.50f, 3.5f, 2.9f},
-    // DAGC match: measured on empty frequency, setpoint about -11.7 dBFS; step response
-    // ~45 ms attack (output too high) and ~75 ms release (output too low). Deadband 0.5 dB
-    // keeps the external VGA word quiet while staying close to the measured DAGC level.
-    {40.0f,   45.0f,   75.0f,   0.50f, 3.5f, 2.9f}
+    {1000.0f, 600.0f,  1100.0f, 0.10f, 0.7f, 0.7f},
+    // Ham SSB: faster attack on speech peaks, slow release between syllables
+    {100.0f,  300.0f,  700.0f,  0.05f, 0.8f, 0.7f},
+    // DAGC match: measured setpoint about -11.7 dBFS; 0.05 dB deadband lets the SAGC output
+    // match that level with the target set to -11.7 dBFS.
+    {50.0f,   400.0f,  500.0f,  0.05f, 0.8f, 0.7f}
 };
 static const int kSwAgcProfileCount = (int) (sizeof(kSwAgcProfiles) / sizeof(kSwAgcProfiles[0]));
 
@@ -126,6 +134,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_calTimer, &QTimer::timeout, this, [this]() { calTick(); });
     connect(&m_centerTimer, &QTimer::timeout, this, [this]() { centerTick(); });
     connect(&m_adsbAgcTimer, &QTimer::timeout, this, [this]() { adsbAgcTick(); });
+    m_agcProbeTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_agcProbeTimer, &QTimer::timeout, this, [this]() { agcProbeTick(); });
 }
 
 RTLSDRThread::~RTLSDRThread()
@@ -1166,6 +1176,7 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
         m_windowPeakDbfs.store(winPeakDb);
         m_windowRmsDbfs.store(winRmsDb);
         m_windowClipPercent.store(winClipPct);
+        m_windowSeq.fetch_add(1, std::memory_order_relaxed);
         m_windowBlockPeak = 0;
         m_windowSumSq = 0.0;
         m_windowSamples = 0;
@@ -2688,6 +2699,38 @@ bool RTLSDRThread::swAgcApplyValue(int val)
     return true;
 }
 
+bool RTLSDRThread::swAgcApplyStages(int lna, int mix, int val)
+{
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        return false;
+    }
+
+    // LNA/MIX manual mode is R05[4]=1 / R07[4]=0. If a hardware AGC is switched on for a
+    // stage, leave that stage's index alone and let the hardware AGC loop own it; SAGC only
+    // sets the stages that are in manual mode.
+    R82xxRegValue writes[2];
+    int count = 0;
+    uint8_t r05 = block[0x05];
+    if ((r05 & 0x10) != 0) {
+        r05 = (uint8_t) ((r05 & ~0x0f) | (lna & 0x0f));
+        if (r05 != block[0x05]) writes[count++] = { 0x05, r05 };
+    }
+    uint8_t r07 = block[0x07];
+    if ((r07 & 0x10) == 0) {
+        r07 = (uint8_t) ((r07 & ~0x0f) | (mix & 0x0f));
+        if (r07 != block[0x07]) writes[count++] = { 0x07, r07 };
+    }
+    if (count > 0) {
+        if (!r82xxApplyRegs(m_dev, writes, count)) {
+            return false;
+        }
+        if ((block[0x05] & 0x10) != 0) m_reg05.store((int) r05);
+        if ((block[0x07] & 0x10) == 0) m_reg07.store((int) r07);
+    }
+    return swAgcApplyValue(val);
+}
+
 bool RTLSDRThread::swAgcStart()
 {
     if (!r82xxRawApi().available()) {
@@ -2696,12 +2739,21 @@ bool RTLSDRThread::swAgcStart()
     if (m_swAgcActive.load()) {
         return true;
     }
-    const int startVal = r82xxClampIfAgcRaw(m_swAgcValue.load());
 
-    // Load the safe manual word first, while the tuner still uses its code input, then connect
-    // the R820T VAGC pin (R0C[4]=1). This ordering means the pin never sees a stale word.
-    if (!swAgcApplyValue(startVal)) {
-        qWarning("RTLSDRThread::swAgcStart: could not write IF_AGC manual value");
+    const int lnaCur = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : (m_settings.m_lnaGain & 0x0f);
+    const int mixCur = m_reg07.load() >= 0 ? (m_reg07.load() & 0x0f) : (m_settings.m_mixGain & 0x0f);
+    int wordCur = m_pinWordActual.load();
+    if (wordCur < kR82xxIfAgcRawMin || wordCur > kR82xxIfAgcRawMax) {
+        wordCur = r82xxClampIfAgcRaw(m_swAgcValue.load());
+    }
+    const int startPos = rtlSdrAgcLadderPosForStages(lnaCur, mixCur, wordCur);
+    const int startPctMilli = startPos * 1000;
+    const RtlSdrGainStep start = rtlSdrGainStepForPercentTenths(startPos * 10);
+
+    // Apply the starting percentage-tandem stage values (unless a hardware AGC owns LNA or
+    // MIX), then connect the R820T VAGC pin (R0C[4]=1).
+    if (!swAgcApplyStages(start.lna, start.mix, start.vgaWord)) {
+        qWarning("RTLSDRThread::swAgcStart: could not write starting gain stages");
         return false;
     }
     if (!r82xxWriteField(m_dev, 0x0c, 0x10, 0x10)) {
@@ -2709,12 +2761,17 @@ bool RTLSDRThread::swAgcStart()
         return false;
     }
 
-    m_swAgcValue.store(startVal);
-    m_swAgcApplied.store(startVal);
+    m_swAgcPctMilli.store(startPctMilli);
+    m_swAgcLnaTarget.store(start.lna);
+    m_swAgcMixTarget.store(start.mix);
+    m_swAgcLnaApplied.store(start.lna);
+    m_swAgcMixApplied.store(start.mix);
+    m_swAgcValue.store(start.vgaWord);
+    m_swAgcApplied.store(start.vgaWord);
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
-    m_swAgcDriven.store(startVal);
-    m_agcIfVal.store(startVal);
+    m_swAgcDriven.store(start.vgaWord);
+    m_agcIfVal.store(start.vgaWord);
     m_swAgcActive.store(true);
     readChipRegisters();
     return true;
@@ -2732,64 +2789,446 @@ void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 
 void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
 {
-    const float target = (float) m_swAgcTargetDb.load(); // adjustable dBFS RMS target
+    const float target = (float) m_swAgcTargetTenths.load() / 10.0f; // adjustable dBFS RMS target
     const SwAgcProfile &prof = swAgcProfileFor(m_swAgcProfile.load());
-    // Gain-domain SAGC. The loop keeps its own output state m_swAgcValue (raw 14-bit VGA
-    // word); only when the SAGC switch is on is that output routed to the VGA pin
-    // (swAgcApplyValue). With the switch off the output continues to run and display so it can
-    // be compared with the manual VGA input. The error is in dBFS; the correction is a
-    // fraction of the error (first-order step equivalent to the profile's attack/release time
-    // constant at the 20 ms control rate), mapped onto the nonlinear VAGC curve by the
-    // dB->raw inverse spline. Clipping backs off at once; the deadband ignores noise.
-    const int maxRawStep = 1000;
-    const int v = qBound(kR82xxIfAgcRawMin, m_swAgcValue.load(), kR82xxIfAgcRawMax);
-    const float curGainDb = r82xxIfAgcRawToGainDb(v);
-    float wantGainDb = curGainDb;
 
-    // Only back off on sustained clipping. Isolated rail samples at ~-12 dBFS FM peaks were
-    // crossing the old 0.02% threshold every few control steps and producing a 2.9 dB
-    // down-step / slow-release sawtooth (rapid control-voltage wiggle with programme peaks).
+    // Gain-domain SAGC on one shared percentage of range: LNA index (0..15), MIX index
+    // (0..14) and VGA pin word (-8192..8191) all move by the same percentage. The RMS error
+    // changes that percentage; the resulting VGA word is the actual VGA control value.
+    // Hardware LNA/MIX AGCs, when enabled, keep ownership of their stage (swAgcApplyStages
+    // leaves those registers alone).
+    // Local dB change of the percentage-tandem ladder around the current point: the VGA
+    // curve slope varies across its word range and LNA/MIX add discrete steps, so using one
+    // global totalRangeDb made the loop gain vary with the operating point.
+    auto totalDbAtPct = [](float p) -> float {
+        p = qBound(0.0f, p, 100.0f);
+        const float f = p / 100.0f;
+        const int l = qBound(0, (int) std::lround(f * (float) kRtlSdrGainMaxLnaIndex), kRtlSdrGainMaxLnaIndex);
+        const int m = qBound(0, (int) std::lround(f * (float) kRtlSdrGainMaxMixIndex), kRtlSdrGainMaxMixIndex);
+        const int w = qBound(kRtlSdrVgaRawMin,
+                             (int) std::lround((double) kRtlSdrVgaRawMin
+                                               + (double) f * (double) (kRtlSdrVgaRawMax - kRtlSdrVgaRawMin)),
+                             kRtlSdrVgaRawMax);
+        return rtlsdrLnaGainDb(l) + rtlsdrMixGainDb(m) + r82xxIfAgcRawToGainDb(w);
+    };
+
+    int pctMilli = qBound(0, m_swAgcPctMilli.load(), 100000);
+    const float pct = (float) pctMilli / 1000.0f;
+    const float slopeSpan = qMin(100.0f, pct + 0.5f) - qMax(0.0f, pct - 0.5f);
+    const float slopeDbPerPct = qBound(0.15f,
+        slopeSpan > 0.01f ? (totalDbAtPct(pct + 0.5f) - totalDbAtPct(pct - 0.5f)) / slopeSpan : 1.0f,
+        2.0f);
+
+    // Only back off on sustained clipping, same threshold as before.
     const float clipThresholdPct = 0.1f;
+    float deltaTotalDb = 0.0f;
     if (clipPct > clipThresholdPct) {
-        wantGainDb = curGainDb - prof.clipBackoffDb;
+        deltaTotalDb = -prof.clipBackoffDb;
     } else {
         const float err = target - m_swAgcRmsSmooth;
         if (std::fabs(err) > prof.deadbandDb) {
             const float tauMs = (err < 0.0f) ? prof.attackTauMs : prof.releaseTauMs;
             const float coeff = 1.0f - std::exp(-20.0f / std::max(1.0f, tauMs));
-            wantGainDb = curGainDb + qBound(-prof.maxStepDb, coeff * err, prof.maxStepDb);
+            deltaTotalDb = qBound(-prof.maxStepDb, coeff * err, prof.maxStepDb);
         }
     }
 
-    int nv = v;
-    if (wantGainDb != curGainDb) {
-        nv = r82xxGainDbToIfAgcRaw(wantGainDb);
-        nv = qBound(qMax(kR82xxIfAgcRawMin, v - maxRawStep), qMin(kR82xxIfAgcRawMax, v + maxRawStep), nv);
-    }
-    nv = qBound(kR82xxIfAgcRawMin, nv, kR82xxIfAgcRawMax);
-    m_swAgcValue.store(nv);
+    const float newPct = qBound(0.0f, pct + deltaTotalDb / slopeDbPerPct, 100.0f);
+    const int newPctMilli = qBound(0, (int) std::lround(newPct * 1000.0f), 100000);
+    m_swAgcPctMilli.store(newPctMilli);
+
+    const float targetPct = (float) newPctMilli / 1000.0f;
+    auto chooseStageIndex = [&](int cur, int maxIdx) -> int {
+        int cand = (int) std::lround(targetPct / 100.0f * (float) maxIdx);
+        cand = qBound(0, cand, maxIdx);
+        if (cur >= 0 && cur <= maxIdx) {
+            const float curCentre = 100.0f * (float) cur / (float) maxIdx;
+            const float candCentre = 100.0f * (float) cand / (float) maxIdx;
+            if (std::fabs(targetPct - curCentre) <= std::fabs(targetPct - candCentre) + 1.5f) {
+                return cur; // 1.5% hysteresis to stop dither at index boundaries
+            }
+        }
+        return cand;
+    };
+    const int lna = chooseStageIndex(m_swAgcLnaApplied.load(), kRtlSdrGainMaxLnaIndex);
+    const int mix = chooseStageIndex(m_swAgcMixApplied.load(), kRtlSdrGainMaxMixIndex);
+    int vgaWord = (int) std::lround((double) kRtlSdrVgaRawMin
+                                    + (double) targetPct / 100.0 * (double) (kRtlSdrVgaRawMax - kRtlSdrVgaRawMin));
+    vgaWord = qBound(kRtlSdrVgaRawMin, vgaWord, kRtlSdrVgaRawMax);
+
+    m_swAgcLnaTarget.store(lna);
+    m_swAgcMixTarget.store(mix);
+    m_swAgcValue.store(vgaWord);
 
     // This runs inside the librtlsdr callback (the libusb event thread); USB control transfers
     // issued from there do not land. Hand the write to the thread that owns this object, which
     // is where settings are applied and where transfers work. Coalesce pending writes so a
     // slow USB transfer cannot build up a queue of stale SAGC values. If the write fails,
-    // applied is left unchanged so the next step retries it instead of silently losing it.
-    if (m_swAgcActive.load() && m_swAgcValue.load() != m_swAgcApplied.load()
-        && !m_swAgcApplyPending.exchange(true)) {
+    // applied values are left unchanged so the next step retries instead of losing it.
+    const bool stageChanged = (lna != m_swAgcLnaApplied.load())
+                           || (mix != m_swAgcMixApplied.load())
+                           || (vgaWord != m_swAgcApplied.load());
+    if (m_swAgcActive.load() && stageChanged && !m_swAgcApplyPending.exchange(true)) {
         QMetaObject::invokeMethod(this, [this]() {
             m_swAgcApplyPending.store(false);
             if (!m_swAgcActive.load()) {
                 return;
             }
+            const int l = m_swAgcLnaTarget.load();
+            const int m = m_swAgcMixTarget.load();
             const int w = r82xxClampIfAgcRaw(m_swAgcValue.load());
-            if (w != m_swAgcApplied.load()) {
-                if (swAgcApplyValue(w)) {
+            if (l != m_swAgcLnaApplied.load() || m != m_swAgcMixApplied.load() || w != m_swAgcApplied.load()) {
+                if (swAgcApplyStages(l, m, w)) {
+                    m_swAgcLnaApplied.store(l);
+                    m_swAgcMixApplied.store(m);
                     m_swAgcApplied.store(w);
-                    m_agcIfVal.store(w);   // signed 14-bit value the loop just commanded
-                    m_swAgcDriven.store(w); // verified against page 1 0x0C/0x0D readback
+                    m_agcIfVal.store(w);
+                    m_swAgcDriven.store(w);
                 }
             }
         }, Qt::QueuedConnection);
+    }
+}
+
+// ---- AGC gain probe --------------------------------------------------------------------
+// Switch a hardware LNA/MIX AGC to manual, let SAGC settle, then switch it back on and let
+// SAGC settle again. SAGC holds the output RMS target, so the VAGC word difference (corrected
+// for the small RMS residual) is the gain difference between the hardware AGC choice and the
+// manual index. Doing all-manual, LNA-AGC-only and MIX-AGC-only in turn yields each AGC gain.
+
+void RTLSDRThread::requestAgcGainProbe()
+{
+    m_agcProbeRequested.store(true);
+    QMetaObject::invokeMethod(this, [this]() {
+        if (!m_agcProbeRequested.exchange(false)) {
+            return;
+        }
+        if (m_agcProbeState.load() == 1) {
+            return;
+        }
+        if (m_deRunning.load() || m_calRunning.load() || !r82xxRawApi().available()) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        const bool useVgaProbe = m_swAgcActive.load();
+        if (!useVgaProbe && m_settings.m_agc) {
+            // DAGC holds the RMS setpoint digitally, which would hide the analog AGC change.
+            m_agcProbeState.store(3);
+            return;
+        }
+        uint8_t block[16];
+        if (!r82xxReadBlock(m_dev, block)) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        m_agcProbeOrig05 = block[0x05];
+        m_agcProbeOrig07 = block[0x07];
+        m_agcProbeOrig0c = block[0x0c];
+        const bool lnaAgc = (m_agcProbeOrig05 & 0x10) == 0;
+        const bool mixAgc = (m_agcProbeOrig07 & 0x10) != 0;
+        if (!lnaAgc && !mixAgc) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        m_agcProbeLnaDbTenths.store(-99999);
+        m_agcProbeMixDbTenths.store(-99999);
+        m_agcProbeUseVga = useVgaProbe;
+        m_agcProbePhase = 0;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = 0;
+        m_agcProbeLastRms = -120.0f;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
+        m_agcProbeOrigPinWord = m_pinWordActual.load();
+        {
+            uint8_t h = 0, l = 0;
+            if (rtl2832ReadReg(m_dev, 1, 0x0C, &h) && rtl2832ReadReg(m_dev, 1, 0x0D, &l)) {
+                int raw = ((int) (h & 0x3f) << 8) | l;
+                if (raw & 0x2000) raw -= 0x4000;
+                m_agcProbeOrigIfAgcWord = raw;
+                m_agcProbeOrigIfAgcEnabled = (h & 0x40) != 0;
+            } else {
+                m_agcProbeOrigIfAgcWord = m_agcProbeOrigPinWord;
+                m_agcProbeOrigIfAgcEnabled = false;
+            }
+        }
+        if (!agcProbeWriteModes(false, false)) { // baseline: both stages manual
+            m_agcProbeState.store(3);
+            return;
+        }
+        if (!useVgaProbe) {
+            // SAGC-off probe: take over the VGA pin (R0C[4]=1) so the calibrated VGA word
+            // can hold the ADC output at a fixed reference level during each AGC phase.
+            if (!r82xxWriteField(m_dev, 0x0c, 0x10, 0x10)) {
+                agcProbeRestoreVga();
+                m_agcProbeState.store(3);
+                return;
+            }
+            m_reg0c.store((m_agcProbeOrig0c & ~0x10) | 0x10);
+            m_agcProbeAdjustClock.invalidate();
+            m_agcProbeLastWindowSeq = m_windowSeq.load();
+        }
+        m_agcProbeState.store(1);
+        m_agcProbeClock.restart();
+        m_agcProbeTimer.start(120);
+    }, Qt::QueuedConnection);
+}
+
+bool RTLSDRThread::agcProbeWriteModes(bool lnaAgc, bool mixAgc)
+{
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        return false;
+    }
+    const uint8_t r05 = (uint8_t) ((block[0x05] & ~0x10) | (lnaAgc ? 0x00 : 0x10));
+    const uint8_t r07 = (uint8_t) ((block[0x07] & ~0x10) | (mixAgc ? 0x10 : 0x00));
+    R82xxRegValue writes[2];
+    int count = 0;
+    if (r05 != block[0x05]) writes[count++] = { 0x05, r05 };
+    if (r07 != block[0x07]) writes[count++] = { 0x07, r07 };
+    if (count > 0 && !r82xxApplyRegs(m_dev, writes, count)) {
+        return false;
+    }
+    m_reg05.store((int) r05);
+    m_reg07.store((int) r07);
+    return true;
+}
+
+void RTLSDRThread::agcProbeRestoreVga()
+{
+    if (m_agcProbeUseVga) {
+        return;
+    }
+    uint8_t block[16];
+    if (r82xxReadBlock(m_dev, block)) {
+        const uint8_t r0c = (uint8_t) ((block[0x0c] & ~0x10) | (m_agcProbeOrig0c & 0x10));
+        if (r0c != block[0x0c]) {
+            const R82xxRegValue wr = { 0x0c, r0c };
+            r82xxApplyRegs(m_dev, &wr, 1);
+        }
+    }
+    rtl2832SetIfAgcWord(m_dev, m_agcProbeOrigIfAgcWord, m_agcProbeOrigIfAgcEnabled);
+    // Keep the cached RTL2832U field values in step with the restored register, otherwise
+    // the VGA row keeps showing the last word the probe levelled to.
+    const int enc = m_agcProbeOrigIfAgcWord & 0x3fff;
+    for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
+        const QString key = QString::fromLatin1(kRtl2832AgcFields[f].key);
+        if (key == QLatin1String("if_agc_man")) {
+            m_rtlAgcVal[f].store(m_agcProbeOrigIfAgcEnabled ? 1 : 0);
+        } else if (key == QLatin1String("if_agc_man_hi")) {
+            m_rtlAgcVal[f].store((enc >> 8) & 0x3f);
+        } else if (key == QLatin1String("if_agc_man_lo")) {
+            m_rtlAgcVal[f].store(enc & 0xff);
+        }
+    }
+    m_pinWordActual.store(m_agcProbeOrigIfAgcWord);
+    m_reg0c.store(m_agcProbeOrig0c);
+}
+
+void RTLSDRThread::agcProbeFinish(bool ok)
+{
+    m_agcProbeTimer.stop();
+    if (!ok) {
+        qWarning("RTLSDRThread::agcProbeFinish: AGC gain probe failed or timed out");
+    }
+    const bool origLnaAgc = (m_agcProbeOrig05 & 0x10) == 0;
+    const bool origMixAgc = (m_agcProbeOrig07 & 0x10) != 0;
+    agcProbeWriteModes(origLnaAgc, origMixAgc);
+    agcProbeRestoreVga();
+    readChipRegisters();
+    m_agcProbeState.store(ok ? 2 : 3);
+}
+
+// SAGC-off probe helper: move the VAGC pin word until the 500 ms window RMS settles on
+// targetDb. Returns 1 when settled, 0 while still moving, -1 on failure/timeout. The same
+// output RMS is used as the reference in every AGC phase, so ADC level dependence cancels.
+int RTLSDRThread::agcProbeLevel(float targetDb, int *wordOut, float *rmsOut)
+{
+    const qint64 elapsed = m_agcProbeClock.elapsed();
+    if (elapsed > 15000) {
+        return -1;
+    }
+    // Only act on a fresh 500 ms window. Acting on the previous window made a phase finish
+    // before the AGC change had appeared in the measurement, yielding the old manual value.
+    const quint32 seq = m_windowSeq.load();
+    if (seq == m_agcProbeLastWindowSeq) {
+        return 0;
+    }
+    m_agcProbeLastWindowSeq = seq;
+    const float winRms = m_windowRmsDbfs.load();
+    const float clipPct = m_windowClipPercent.load();
+    const int word = m_pinWordActual.load();
+    if (winRms < -100.0f) {
+        m_agcProbeStableTicks = 0;
+        return 0;
+    }
+    const float err = targetDb - winRms;
+    if (std::fabs(err) <= 0.15f && clipPct <= 0.10f) {
+        m_agcProbeStableTicks++;
+        if (m_agcProbeStableTicks >= 2) {
+            if (wordOut) *wordOut = word;
+            if (rmsOut) *rmsOut = winRms;
+            return 1;
+        }
+        return 0;
+    }
+    m_agcProbeStableTicks = 0;
+    const float curDb = r82xxIfAgcRawToGainDb(word);
+    int newWord = r82xxGainDbToIfAgcRaw(curDb + err);
+    newWord = r82xxClampIfAgcRaw(newWord);
+    if (newWord == word) {
+        if (std::fabs(err) > 0.30f) {
+            // Rail reached before the target: not a usable linear reference.
+            return -1;
+        }
+        return 0;
+    }
+    if (!swAgcApplyValue(newWord)) {
+        return -1;
+    }
+    m_agcProbeAdjustClock.restart();
+    return 0;
+}
+
+void RTLSDRThread::agcProbeTick()
+{
+    if (m_agcProbeUseVga && !m_swAgcActive.load()) {
+        agcProbeFinish(false);
+        return;
+    }
+    const float target = (float) m_swAgcTargetTenths.load() / 10.0f;
+    float winRms = m_windowRmsDbfs.load();
+    const int driven = m_swAgcDriven.load();
+    int word = (driven >= kR82xxIfAgcRawMin) ? driven : m_swAgcValue.load();
+    const qint64 elapsed = m_agcProbeClock.elapsed();
+
+    if (m_agcProbeUseVga) {
+        // SAGC on: average four fresh 500 ms windows. The loop dithers the word by tens of
+        // counts on a noisy station, so a tight per-tick stability test never passed.
+        const quint32 seq = m_windowSeq.load();
+        if (seq == m_agcProbeLastWindowSeq) {
+            return;
+        }
+        m_agcProbeLastWindowSeq = seq;
+        if (elapsed < 1200 || winRms < -100.0f || std::fabs(winRms - target) > 0.80f) {
+            m_agcProbeWordSum = 0.0;
+            m_agcProbeRmsSum = 0.0;
+            m_agcProbeSampleCount = 0;
+            if (elapsed > 15000) agcProbeFinish(false);
+            return;
+        }
+        m_agcProbeWordSum += (double) word;
+        m_agcProbeRmsSum += (double) winRms;
+        m_agcProbeSampleCount++;
+        if (m_agcProbeSampleCount < 4) {
+            return;
+        }
+        winRms = (float) (m_agcProbeRmsSum / (double) m_agcProbeSampleCount);
+        word = (int) std::lround(m_agcProbeWordSum / (double) m_agcProbeSampleCount);
+    } else {
+        // SAGC off: hold a fixed reference output level with the calibrated VGA pin word.
+        int levelWord = 0;
+        float levelRms = 0.0f;
+        const float levelTarget = (m_agcProbePhase == 0) ? -24.0f : m_agcProbeRefRmsDb;
+        const int lr = agcProbeLevel(levelTarget, &levelWord, &levelRms);
+        if (lr < 0) {
+            agcProbeFinish(false);
+            return;
+        }
+        if (lr == 0) {
+            return;
+        }
+        uint8_t block[16];
+        if (!r82xxReadBlock(m_dev, block)) {
+            agcProbeFinish(false);
+            return;
+        }
+        const int r05 = block[0x05];
+        const int r07 = block[0x07];
+        if (m_agcProbePhase == 0) {
+            m_agcProbeRefLnaIdx = r05 & 0x0f;
+            m_agcProbeRefMixIdx = r07 & 0x0f;
+            m_agcProbeRefRmsDb = levelRms;
+            m_agcProbeRefVgaDb = r82xxIfAgcRawToGainDb(levelWord);
+            if (!agcProbeWriteModes(true, false)) { // LNA AGC on, MIX manual
+                agcProbeFinish(false);
+                return;
+            }
+            m_agcProbePhase = 1;
+            m_agcProbeStableTicks = 0;
+            m_agcProbeAdjustClock.invalidate();
+            m_agcProbeLastWindowSeq = m_windowSeq.load();
+            m_agcProbeClock.restart();
+        } else if (m_agcProbePhase == 1) {
+            const float lnaDb = rtlsdrLnaGainDb(m_agcProbeRefLnaIdx)
+                              + m_agcProbeRefVgaDb - r82xxIfAgcRawToGainDb(levelWord);
+            m_agcProbeLnaDbTenths.store((int) std::lround(lnaDb * 10.0f));
+            if (!agcProbeWriteModes(false, true)) { // LNA manual, MIX AGC on
+                agcProbeFinish(false);
+                return;
+            }
+            m_agcProbePhase = 2;
+            m_agcProbeStableTicks = 0;
+            m_agcProbeAdjustClock.invalidate();
+            m_agcProbeLastWindowSeq = m_windowSeq.load();
+            m_agcProbeClock.restart();
+        } else {
+            const float mixDb = rtlsdrMixGainDb(m_agcProbeRefMixIdx)
+                              + m_agcProbeRefVgaDb - r82xxIfAgcRawToGainDb(levelWord);
+            m_agcProbeMixDbTenths.store((int) std::lround(mixDb * 10.0f));
+            agcProbeFinish(true);
+        }
+        return;
+    }
+
+    uint8_t block[16];
+    if (!r82xxReadBlock(m_dev, block)) {
+        agcProbeFinish(false);
+        return;
+    }
+    const int r05 = block[0x05];
+    const int r07 = block[0x07];
+
+    if (m_agcProbePhase == 0) {
+        m_agcProbeRefDb = rtlsdrLnaGainDb(r05 & 0x0f)
+                        + rtlsdrMixGainDb(r07 & 0x0f)
+                        + r82xxIfAgcRawToGainDb(word);
+        m_agcProbeRefRmsDb = winRms;
+        if (!agcProbeWriteModes(true, false)) { // LNA AGC on, MIX manual
+            agcProbeFinish(false);
+            return;
+        }
+        m_agcProbePhase = 1;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = word;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
+        m_agcProbeClock.restart();
+    } else if (m_agcProbePhase == 1) {
+        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+        const float lnaDb = totalDb - rtlsdrMixGainDb(r07 & 0x0f) - r82xxIfAgcRawToGainDb(word);
+        m_agcProbeLnaDbTenths.store((int) std::lround(lnaDb * 10.0f));
+        if (!agcProbeWriteModes(false, true)) { // LNA manual, MIX AGC on
+            agcProbeFinish(false);
+            return;
+        }
+        m_agcProbePhase = 2;
+        m_agcProbeStableTicks = 0;
+        m_agcProbeLastWord = word;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
+        m_agcProbeClock.restart();
+    } else {
+        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+        const float mixDb = totalDb - rtlsdrLnaGainDb(r05 & 0x0f) - r82xxIfAgcRawToGainDb(word);
+        m_agcProbeMixDbTenths.store((int) std::lround(mixDb * 10.0f));
+        agcProbeFinish(true);
     }
 }
 
@@ -2801,7 +3240,8 @@ int RTLSDRThread::frontEndSliderPos() const
 {
     const int lna = m_reg05.load() >= 0 ? (m_reg05.load() & 0x0f) : (m_settings.m_lnaGain & 0x0f);
     const int mix = m_reg07.load() >= 0 ? (m_reg07.load() & 0x0f) : (m_settings.m_mixGain & 0x0f);
-    return rtlSdrAgcLadderPosForFrontEnd(rtlSdrGainTenths(lna, mix));
+    const int vgaWord = m_pinWordActual.load();
+    return rtlSdrAgcLadderPosForStages(lna, mix, vgaWord);
 }
 
 bool RTLSDRThread::applyFrontEndSliderPos(int pos, bool dryRun, int *lnaOut, int *mixOut)
@@ -2967,6 +3407,21 @@ void RTLSDRThread::adsbAgcTick()
 bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force)
 {
     qDebug() << "RTLSDRThread::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
+
+    if (m_agcProbeState.load() == 1 && (settingsKeys.contains("lnaGainMode")
+            || settingsKeys.contains("mixGainMode") || settingsKeys.contains("swAgc")
+            || settingsKeys.contains("agcMode") || force)) {
+        m_agcProbeTimer.stop();
+        m_agcProbeState.store(3);
+    }
+    if (settingsKeys.contains("lnaGainMode") || settingsKeys.contains("mixGainMode")
+            || settingsKeys.contains("swAgc") || settingsKeys.contains("agcMode") || force) {
+        m_agcProbeLnaDbTenths.store(-99999);
+        m_agcProbeMixDbTenths.store(-99999);
+        if (m_agcProbeState.load() != 1) {
+            m_agcProbeState.store(0);
+        }
+    }
 
     const bool rawOk = r82xxRawApi().available();
 
@@ -3438,7 +3893,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     } else {
         m_settings.applySettings(settingsKeys, settings);
     }
-    m_swAgcTargetDb.store(qBound(-60, settings.m_swAgcTargetDb, 0));
+    m_swAgcTargetTenths.store(qBound(-600, settings.m_swAgcTargetTenths, 0));
     m_swAgcProfile.store(qBound(0, settings.m_swAgcProfile, kSwAgcProfileCount - 1));
 
     return true;

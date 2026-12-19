@@ -81,6 +81,10 @@ public:
     int getRtlAgcIfVal() const;
     int getSwAgcDriven() const;
     int getSwAgcOutput() const;
+    void requestAgcGainProbe();
+    int getAgcProbeState() const;
+    int getAgcProbeLnaDbTenths() const;
+    int getAgcProbeMixDbTenths() const;
     int getRtlAgcRfVal() const;
     int getRtlAgcLock() const;
     int getRtlAgcDagcVal() const;
