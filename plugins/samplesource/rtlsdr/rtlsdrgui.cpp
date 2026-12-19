@@ -2046,8 +2046,19 @@ void RTLSDRGui::updateRegisterReadback()
         const int idx = r05 & 0x0f;
         const int pct = (idx * 100 + 7) / 15;
         if (lnaAgc) {
-            m_rbLnaGain->setText(probeLnaValid ? tr("AGC %1dB").arg(probeLnaTenths / 10.0, 0, 'f', 1)
-                                               : tr("%1 AGC").arg(idx));
+            if (probeLnaValid) {
+                const float db = probeLnaTenths / 10.0f;
+                int bestIdx = 0;
+                float bestDist = 1e9f;
+                for (int i = 0; i <= 15; i++) {
+                    const float d = std::fabs(s_lnaGainDb(i) - db);
+                    if (d < bestDist) { bestDist = d; bestIdx = i; }
+                }
+                const int agcPct = (bestIdx * 100 + 7) / 15;
+                m_rbLnaGain->setText(tr("AGC %1dB %2%").arg(db, 0, 'f', 1).arg(agcPct));
+            } else {
+                m_rbLnaGain->setText(tr("%1 AGC").arg(idx));
+            }
         } else {
             m_rbLnaGain->setText(tr("%1 %2dB %3%").arg(idx).arg(s_lnaGainDb(idx), 0, 'f', 1).arg(pct));
         }
@@ -2056,8 +2067,19 @@ void RTLSDRGui::updateRegisterReadback()
         const int idx = r07 & 0x0f;
         const int pct = (idx * 100 + 7) / 14;
         if (mixAgc) {
-            m_rbMixGain->setText(probeMixValid ? tr("AGC %1dB").arg(probeMixTenths / 10.0, 0, 'f', 1)
-                                               : tr("%1 AGC").arg(idx));
+            if (probeMixValid) {
+                const float db = probeMixTenths / 10.0f;
+                int bestIdx = 0;
+                float bestDist = 1e9f;
+                for (int i = 0; i <= 14; i++) {
+                    const float d = std::fabs(s_mixGainDb(i) - db);
+                    if (d < bestDist) { bestDist = d; bestIdx = i; }
+                }
+                const int agcPct = (bestIdx * 100 + 7) / 14;
+                m_rbMixGain->setText(tr("AGC %1dB %2%").arg(db, 0, 'f', 1).arg(agcPct));
+            } else {
+                m_rbMixGain->setText(tr("%1 AGC").arg(idx));
+            }
         } else {
             m_rbMixGain->setText(tr("%1 %2dB %3%").arg(idx).arg(s_mixGainDb(idx), 0, 'f', 1).arg(pct));
         }
