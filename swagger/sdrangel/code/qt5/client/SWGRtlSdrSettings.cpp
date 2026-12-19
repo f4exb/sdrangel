@@ -100,6 +100,8 @@ SWGRtlSdrSettings::SWGRtlSdrSettings() {
     m_showControls_isSet = false;
     firProfile = 0;
     m_firProfile_isSet = false;
+    fir_taps = nullptr;
+    m_firTaps_isSet = false;
     agcMode = 0;
     m_agcMode_isSet = false;
     lna_vth = 0;
@@ -194,6 +196,8 @@ SWGRtlSdrSettings::init() {
     m_showControls_isSet = false;
     firProfile = 0;
     m_firProfile_isSet = false;
+    fir_taps = new QString("");
+    m_firTaps_isSet = false;
     agcMode = 0;
     m_agcMode_isSet = false;
     lna_vth = 0;
@@ -217,6 +221,9 @@ SWGRtlSdrSettings::cleanup() {
     }
     if(rtl_agc != nullptr) {
         delete rtl_agc;
+    }
+    if(fir_taps != nullptr) {
+        delete fir_taps;
     }
 
 
@@ -307,6 +314,7 @@ SWGRtlSdrSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&swAgcProfile, pJson["swAgcProfile"], "qint32", "");
     ::SWGSDRangel::setValue(&showControls, pJson["showControls"], "qint32", "");
     ::SWGSDRangel::setValue(&firProfile, pJson["firProfile"], "qint32", "");
+    ::SWGSDRangel::setValue(&fir_taps, pJson["firTaps"], "QString", "QString");
     ::SWGSDRangel::setValue(&agcMode, pJson["agcMode"], "qint32", "");
     ::SWGSDRangel::setValue(&lna_vth, pJson["lnaVth"], "qint32", "");
     ::SWGSDRangel::setValue(&mix_vth, pJson["mixVth"], "qint32", "");
@@ -442,6 +450,9 @@ SWGRtlSdrSettings::asJsonObject() {
     }
     if(m_firProfile_isSet){
         obj->insert("firProfile", QJsonValue(firProfile));
+    }
+    if(fir_taps != nullptr && *fir_taps != QString("")){
+        toJsonValue(QString("firTaps"), fir_taps, obj, QString("QString"));
     }
     if(m_agcMode_isSet){
         obj->insert("agcMode", QJsonValue(agcMode));
@@ -828,6 +839,16 @@ SWGRtlSdrSettings::setFirProfile(qint32 firProfile) {
     this->m_firProfile_isSet = true;
 }
 
+QString*
+SWGRtlSdrSettings::getFirTaps() {
+    return fir_taps;
+}
+void
+SWGRtlSdrSettings::setFirTaps(QString* fir_taps) {
+    this->fir_taps = fir_taps;
+    this->m_firTaps_isSet = true;
+}
+
 qint32
 SWGRtlSdrSettings::getAgcMode() {
     return agcMode;
@@ -1009,6 +1030,9 @@ SWGRtlSdrSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_firProfile_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(fir_taps && *fir_taps != QString("")){
             isObjectUpdated = true; break;
         }
         if(m_agcMode_isSet){

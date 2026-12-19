@@ -33,6 +33,7 @@
 #endif
 
 #include "rtlsdrthread.h"
+#include "rtlsdrfir.h"
 #include "rtlsdrgainmap.h"
 #include "rtlsdrvgain.h"
 
@@ -108,15 +109,6 @@ static const SwAgcProfile& swAgcProfileFor(int idx)
 // RTL2832U 32-tap symmetric baseband FIR (16 unique taps, outer to inner) running at 28.8 MHz.
 // Default is librtlsdr's DAB/FM set; Wide flat trades some stopband at 2 MHz for a flatter
 // passband to ~1.05 MHz and deeper rejection beyond 2.2 MHz (sum 2048, ±0.9 dB to 1.05 MHz).
-static const int kFirDefault[16] = {
-    -54, -36, -41, -40, -32, -14, 14, 53,
-    101, 156, 215, 273, 327, 372, 404, 421
-};
-static const int kFirWide[16] = {
-    -26, -40, -52, -59, -58, -46, -21, 18,
-    70, 134, 204, 276, 343, 400, 442, 463
-};
-
 RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* parent) :
 	QThread(parent),
 	m_running(false),
@@ -128,6 +120,9 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     setObjectName("RTLSDR");
     for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
         m_rtlAgcVal[f].store(-1);
+    }
+    for (int i = 0; i < RtlSdrFir::kTapCount; i++) {
+        m_firTaps[i].store(RtlSdrFir::kInvalidTap);
     }
 
     // Keep all USB control-plane work off the DSP engine thread (which consumes the sample
@@ -2695,13 +2690,28 @@ bool RTLSDRThread::writeFirTaps(const int *taps)
     return false;
 }
 
+bool RTLSDRThread::firTaps(int taps[16]) const
+{
+    bool ok = true;
+    for (int i = 0; i < RtlSdrFir::kTapCount; i++) {
+        const int v = m_firTaps[i].load();
+        if (v == RtlSdrFir::kInvalidTap) ok = false;
+        taps[i] = v;
+    }
+    return ok;
+}
+
 void RTLSDRThread::readFirTaps()
 {
     uint8_t buf[20];
+    int taps[RtlSdrFir::kTapCount];
 
     for (int i = 0; i < 20; i++) {
         if (!rtl2832ReadReg(m_dev, 1, 0x1c + i, &buf[i])) {
             m_firSumHalf.store(-1);
+            for (int t = 0; t < RtlSdrFir::kTapCount; t++) {
+                m_firTaps[t].store(RtlSdrFir::kInvalidTap);
+            }
             return;
         }
     }
@@ -2710,6 +2720,7 @@ void RTLSDRThread::readFirTaps()
     for (int i = 0; i < 8; i++) {
         int v = buf[i];
         if (v >= 128) v -= 256;
+        taps[i] = v;
         sum += v;
     }
     for (int i = 0; i < 8; i += 2) {
@@ -2718,7 +2729,12 @@ void RTLSDRThread::readFirTaps()
         int v1 = ((((int) buf[off + 1] & 0x0f) << 8) | buf[off + 2]) & 0xfff;
         if (v0 >= 2048) v0 -= 4096;
         if (v1 >= 2048) v1 -= 4096;
+        taps[8 + i] = v0;
+        taps[8 + i + 1] = v1;
         sum += v0 + v1;
+    }
+    for (int t = 0; t < RtlSdrFir::kTapCount; t++) {
+        m_firTaps[t].store(taps[t]);
     }
     m_firSumHalf.store(sum);
 }
@@ -3924,8 +3940,19 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         }
     }
 
-    if (rawOk && (settingsKeys.contains("firProfile") || force)) {
-        const int *taps = (settings.m_firProfile == 1) ? kFirWide : kFirDefault;
+    if (rawOk && (settingsKeys.contains("firProfile") || settingsKeys.contains("firTaps") || force)) {
+        int custom[RtlSdrFir::kTapCount];
+        const int *taps = RtlSdrFir::kDefaultTaps;
+        if (settings.m_firProfile == 1) {
+            taps = RtlSdrFir::kWideTaps;
+        } else if (settings.m_firProfile == 2) {
+            if (RtlSdrFir::parseTapsExact(settings.m_firTaps, custom)) {
+                taps = custom;
+            } else {
+                qWarning("RTLSDRThread::applySettings: invalid custom FIR taps, using default");
+                taps = RtlSdrFir::kDefaultTaps;
+            }
+        }
         if (!writeFirTaps(taps)) {
             qWarning("RTLSDRThread::applySettings: FIR tap write failed");
         }

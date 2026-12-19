@@ -11,6 +11,7 @@ set(rtlsdr_SOURCES
 
 set(rtlsdr_HEADERS
     rtlsdrcalibration.h
+    rtlsdrfir.h
     rtlsdrinput.h
     rtlsdrplugin.h
     rtlsdrsettings.h

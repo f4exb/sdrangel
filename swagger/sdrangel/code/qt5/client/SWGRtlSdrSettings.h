@@ -149,6 +149,9 @@ public:
     qint32 getFirProfile();
     void setFirProfile(qint32 firProfile);
 
+    QString* getFirTaps();
+    void setFirTaps(QString* fir_taps);
+
     qint32 getAgcMode();
     void setAgcMode(qint32 agcMode);
 
@@ -281,6 +284,10 @@ private:
 
     qint32 firProfile;
     bool m_firProfile_isSet;
+
+    QString* fir_taps;
+    bool m_firTaps_isSet;
+
     qint32 agcMode;
     bool m_agcMode_isSet;
 

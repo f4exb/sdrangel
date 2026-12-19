@@ -1046,7 +1046,11 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("firProfile")) {
         settings.m_firProfile = response.getRtlSdrSettings()->getFirProfile();
         if (settings.m_firProfile < 0) settings.m_firProfile = 0;
-        if (settings.m_firProfile > 1) settings.m_firProfile = 1;
+        if (settings.m_firProfile > 2) settings.m_firProfile = 2;
+    }
+    if (deviceSettingsKeys.contains("firTaps")) {
+        QString *v = response.getRtlSdrSettings()->getFirTaps();
+        settings.m_firTaps = v ? *v : QString();
     }
     if (deviceSettingsKeys.contains("rtlAgc")) {
         QString *v = response.getRtlSdrSettings()->getRtlAgc();
@@ -1106,6 +1110,11 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setAgcMode(settings.m_agcMode);
     response.getRtlSdrSettings()->setShowControls(settings.m_showControls);
     response.getRtlSdrSettings()->setFirProfile(settings.m_firProfile);
+    if (response.getRtlSdrSettings()->getFirTaps()) {
+        *response.getRtlSdrSettings()->getFirTaps() = settings.m_firTaps;
+    } else {
+        response.getRtlSdrSettings()->setFirTaps(new QString(settings.m_firTaps));
+    }
     response.getRtlSdrSettings()->setRtlAgc(new QString(settings.m_rtlAgc));
     response.getRtlSdrSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getRtlSdrSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
@@ -1297,6 +1306,9 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     if (deviceSettingsKeys.contains("firProfile") || force) {
         swgRtlSdrSettings->setFirProfile(settings.m_firProfile);
     }
+    if (deviceSettingsKeys.contains("firTaps") || force) {
+        swgRtlSdrSettings->setFirTaps(new QString(settings.m_firTaps));
+    }
     if (deviceSettingsKeys.contains("rtlAgc") || force) {
         swgRtlSdrSettings->setRtlAgc(new QString(settings.m_rtlAgc));
     }
@@ -1382,6 +1394,7 @@ int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread
 int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
 int RTLSDRInput::getIfBandwidthHz() const { return m_rtlSDRThread ? m_rtlSDRThread->ifBandwidthHz() : -1; }
 int RTLSDRInput::getFirSumHalf() const { return m_rtlSDRThread ? m_rtlSDRThread->firSumHalf() : -1; }
+bool RTLSDRInput::getFirTaps(int taps[16]) const { return m_rtlSDRThread ? m_rtlSDRThread->firTaps(taps) : false; }
 bool RTLSDRInput::hasRawRegisterAccess() const { return rtlsdrRawRegisterAccessAvailable(); }
 void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeResult(); }
 void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }

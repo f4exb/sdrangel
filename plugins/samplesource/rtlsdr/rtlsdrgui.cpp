@@ -43,8 +43,17 @@
 #include <QFile>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QDialog>
+#include <QSpinBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QTimer>
+#include <QSignalBlocker>
+#include <QTextStream>
+#include <functional>
 
 #include "rtlsdrgui.h"
+#include "rtlsdrfir.h"
 
 #include "device/deviceapi.h"
 #include "device/deviceuiset.h"
@@ -133,6 +142,470 @@ static QString pinWordString(const QString &s, int word)
     out = fieldStringSet(out, QStringLiteral("if_agc_man_lo"), raw & 0xff);
     return out;
 }
+
+namespace {
+
+class FirResponsePlot : public QWidget
+{
+public:
+    explicit FirResponsePlot(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setMinimumSize(500, 290);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        int taps[RtlSdrFir::kTapCount];
+        for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kDefaultTaps[i];
+        setTaps(taps);
+    }
+
+    void setTaps(const int taps[RtlSdrFir::kTapCount])
+    {
+        const int points = 577;
+        m_db.resize(points);
+        double maxDb = -1000.0;
+        double minDb = 1000.0;
+        for (int i = 0; i < points; i++) {
+            const double f = (double) i * (RtlSdrFir::kSampleRateHz * 0.5) / (double) (points - 1);
+            const double v = RtlSdrFir::magnitudeDb(taps, f);
+            m_db[i] = v;
+            maxDb = qMax(maxDb, v);
+            minDb = qMin(minDb, v);
+        }
+        m_maxDb = qMax(6.0, std::ceil(qMin(maxDb, 60.0) / 10.0) * 10.0);
+        m_minDb = qMin(-60.0, std::floor(qMax(minDb, -140.0) / 10.0) * 10.0);
+        if (m_maxDb - m_minDb > 120.0) m_minDb = m_maxDb - 120.0;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.fillRect(rect(), QColor(32, 32, 32));
+
+        const QRectF plot(54.0, 14.0, qMax(10.0, (double) width() - 68.0),
+                          qMax(10.0, (double) height() - 48.0));
+        p.fillRect(plot, QColor(22, 22, 22));
+        p.setPen(QPen(QColor(95, 95, 95), 1.0));
+        p.drawRect(plot);
+
+        const double dbSpan = qMax(10.0, m_maxDb - m_minDb);
+        const double dbStep = dbSpan > 100.0 ? 20.0 : 10.0;
+        p.setFont(QFont(p.font().family(), qMax(7, p.font().pointSize() - 1)));
+        for (double db = std::ceil(m_minDb / dbStep) * dbStep; db <= m_maxDb + 1e-6; db += dbStep) {
+            const double y = plot.bottom() - (db - m_minDb) / dbSpan * plot.height();
+            if (std::fabs(db) < 1e-9) {
+                p.setPen(QPen(QColor(130, 130, 130), 1.0, Qt::DashLine));
+            } else {
+                p.setPen(QPen(QColor(62, 62, 62), 1.0));
+            }
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
+            p.setPen(QColor(200, 200, 200));
+            const QString lbl = QString::number((int) std::lround(db)) + QStringLiteral(" dB");
+            p.drawText(QRectF(0.0, y - 8.0, plot.left() - 6.0, 16.0),
+                       Qt::AlignRight | Qt::AlignVCenter, lbl);
+        }
+
+        const double nyquistMHz = RtlSdrFir::kSampleRateHz * 0.5 / 1e6;
+        for (int mhz = 0; mhz <= 14; mhz += 2) {
+            const double x = plot.left() + ((double) mhz / nyquistMHz) * plot.width();
+            p.setPen(QPen(QColor(62, 62, 62), 1.0));
+            p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+            p.setPen(QColor(200, 200, 200));
+            p.drawText(QRectF(x - 18.0, plot.bottom() + 3.0, 36.0, 16.0),
+                       Qt::AlignHCenter | Qt::AlignTop, QString::number(mhz));
+        }
+        p.setPen(QColor(170, 170, 170));
+        p.drawText(QRectF(plot.left(), plot.bottom() + 19.0, plot.width(), 16.0),
+                   Qt::AlignHCenter | Qt::AlignTop, tr("Frequency (MHz)"));
+        p.drawText(QRectF(4.0, 0.0, 120.0, 13.0), Qt::AlignLeft | Qt::AlignVCenter,
+                   tr("dB re 4096"));
+
+        QPainterPath path;
+        const int points = m_db.size();
+        const double yMaxClamp = m_maxDb + (dbSpan * 2.0);
+        const double yMinClamp = m_minDb - (dbSpan * 2.0);
+        for (int i = 0; i < points; i++) {
+            double v = qBound(yMinClamp, m_db[i], yMaxClamp);
+            const double x = plot.left() + ((double) i / (double) (points - 1)) * plot.width();
+            const double y = plot.bottom() - (v - m_minDb) / dbSpan * plot.height();
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        p.save();
+        p.setClipRect(plot);
+        p.setPen(QPen(QColor(80, 200, 255), 1.8));
+        p.drawPath(path);
+        p.restore();
+    }
+
+private:
+    QVector<double> m_db;
+    double m_maxDb = 10.0;
+    double m_minDb = -80.0;
+};
+
+static bool loadFirTapsFile(const QString &path, int taps[RtlSdrFir::kTapCount], QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (error) *error = file.errorString();
+        return false;
+    }
+    QStringList tokens;
+    const QRegularExpression numberRe(QStringLiteral("[-+]?\\d+"));
+    QTextStream in(&file);
+    while (!in.atEnd()) {
+        QString line = in.readLine();
+        const int hash = line.indexOf(QLatin1Char('#'));
+        if (hash >= 0) line.truncate(hash);
+        auto it = numberRe.globalMatch(line);
+        while (it.hasNext()) tokens << it.next().captured(0);
+    }
+    if (tokens.size() != RtlSdrFir::kTapCount) {
+        if (error) *error = QObject::tr("Expected 16 taps, found %1").arg(tokens.size());
+        return false;
+    }
+    for (int i = 0; i < RtlSdrFir::kTapCount; i++) {
+        bool ok = false;
+        const int v = tokens[i].toInt(&ok);
+        if (!ok || v < RtlSdrFir::tapMin(i) || v > RtlSdrFir::tapMax(i)) {
+            if (error) *error = QObject::tr("Tap %1 value '%2' is outside %3..%4")
+                    .arg(i).arg(tokens[i]).arg(RtlSdrFir::tapMin(i)).arg(RtlSdrFir::tapMax(i));
+            return false;
+        }
+        taps[i] = v;
+    }
+    return true;
+}
+
+class FirEditorDialog : public QDialog
+{
+public:
+    FirEditorDialog(RTLSDRInput *source,
+                    const int initialTaps[RtlSdrFir::kTapCount],
+                    bool rawAccess,
+                    std::function<void(const int *)> applyFn,
+                    QWidget *parent = nullptr)
+        : QDialog(parent), m_source(source), m_apply(std::move(applyFn)), m_rawAccess(rawAccess)
+    {
+        setWindowTitle(tr("RTL-SDR IF FIR Editor"));
+        setModal(true);
+        resize(1050, 640);
+
+        QVBoxLayout *root = new QVBoxLayout(this);
+
+        QHBoxLayout *mainRow = new QHBoxLayout();
+        root->addLayout(mainRow, 1);
+
+        QVBoxLayout *left = new QVBoxLayout();
+        mainRow->addLayout(left, 0);
+
+        QGroupBox *tapBox = new QGroupBox(tr("RTL2832U IF FIR — 16 half-taps (outer → centre)"), this);
+        QGridLayout *tapGrid = new QGridLayout(tapBox);
+        tapGrid->setHorizontalSpacing(8);
+        tapGrid->setVerticalSpacing(4);
+        for (int i = 0; i < RtlSdrFir::kTapCount; i++) {
+            const int row = i % 8;
+            const int group = i / 8;
+            QLabel *lbl = new QLabel(i == 15 ? tr("t15 (centre)") : tr("t%1").arg(i), tapBox);
+            QSpinBox *sb = new QSpinBox(tapBox);
+            sb->setRange(RtlSdrFir::tapMin(i), RtlSdrFir::tapMax(i));
+            sb->setValue(initialTaps[i]);
+            sb->setMinimumWidth(76);
+            sb->setToolTip(i < 8
+                ? tr("Half-tap %1 (outer half, signed 8-bit: -128..127).").arg(i)
+                : tr("Half-tap %1 (inner half, signed 12-bit: -2048..2047).").arg(i));
+            connect(sb, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+                if (!m_updating) updateSummary();
+            });
+            tapGrid->addWidget(lbl, row, group * 2);
+            tapGrid->addWidget(sb, row, group * 2 + 1);
+            m_spin[i] = sb;
+        }
+        left->addWidget(tapBox);
+
+        QLabel *tapNote = new QLabel(tr("t0 is the outermost half-tap and t15 is the centre pair. The chip mirrors "
+                                        "these 16 values to build the 32-tap filter."), this);
+        tapNote->setWordWrap(true);
+        tapNote->setStyleSheet(QStringLiteral("QLabel { color: rgb(170, 170, 170); }"));
+        left->addWidget(tapNote);
+
+        QGroupBox *statBox = new QGroupBox(tr("Response summary"), this);
+        QGridLayout *statGrid = new QGridLayout(statBox);
+        statGrid->setHorizontalSpacing(8);
+        statGrid->setVerticalSpacing(3);
+        m_sumLabel = new QLabel(QStringLiteral("--"), statBox);
+        m_dcLabel = new QLabel(QStringLiteral("--"), statBox);
+        m_cut3Label = new QLabel(QStringLiteral("--"), statBox);
+        m_cut40Label = new QLabel(QStringLiteral("--"), statBox);
+        statGrid->addWidget(new QLabel(tr("Half-tap sum (full)"), statBox), 0, 0);
+        statGrid->addWidget(m_sumLabel, 0, 1);
+        statGrid->addWidget(new QLabel(tr("DC gain"), statBox), 1, 0);
+        statGrid->addWidget(m_dcLabel, 1, 1);
+        statGrid->addWidget(new QLabel(tr("-3 dB cutoff"), statBox), 2, 0);
+        statGrid->addWidget(m_cut3Label, 2, 1);
+        statGrid->addWidget(new QLabel(tr("-40 dB cutoff"), statBox), 3, 0);
+        statGrid->addWidget(m_cut40Label, 3, 1);
+        left->addWidget(statBox);
+
+        QGroupBox *designBox = new QGroupBox(tr("Low-pass designer (32-tap windowed sinc)"), this);
+        QGridLayout *designGrid = new QGridLayout(designBox);
+        designGrid->setHorizontalSpacing(6);
+        designGrid->setVerticalSpacing(4);
+        m_cutoffSpin = new QDoubleSpinBox(designBox);
+        m_cutoffSpin->setRange(0.10, 12.0);
+        m_cutoffSpin->setDecimals(3);
+        m_cutoffSpin->setSingleStep(0.05);
+        m_cutoffSpin->setValue(1.2);
+        m_cutoffSpin->setSuffix(tr(" MHz"));
+        m_windowCombo = new QComboBox(designBox);
+        m_windowCombo->addItem(tr("Blackman"));
+        m_windowCombo->addItem(tr("Hamming"));
+        m_windowCombo->addItem(tr("Hann"));
+        m_windowCombo->addItem(tr("Rectangular"));
+        QPushButton *designButton = new QPushButton(tr("Design"), designBox);
+        designButton->setToolTip(tr("Build a normalized 32-tap windowed-sinc low-pass with the chosen cutoff and window, then clamp/round to the chip's integer ranges."));
+        QPushButton *normButton = new QPushButton(tr("Normalize DC=2048"), designBox);
+        normButton->setToolTip(tr("Scale all 16 half-taps so their sum is 2048 (full DC sum 4096, unity gain)."));
+        designGrid->addWidget(new QLabel(tr("Cutoff"), designBox), 0, 0);
+        designGrid->addWidget(m_cutoffSpin, 0, 1);
+        designGrid->addWidget(new QLabel(tr("Window"), designBox), 1, 0);
+        designGrid->addWidget(m_windowCombo, 1, 1);
+        designGrid->addWidget(designButton, 0, 2);
+        designGrid->addWidget(normButton, 1, 2);
+        left->addWidget(designBox);
+        left->addStretch(1);
+
+        QVBoxLayout *right = new QVBoxLayout();
+        mainRow->addLayout(right, 1);
+        m_plot = new FirResponsePlot(this);
+        right->addWidget(m_plot, 1);
+
+        QLabel *info = new QLabel(tr("RTL2832U page 1 registers 0x1C..0x2F, 32 symmetric taps at 28.8 MHz. "
+                                     "The response plot is the actual integer-tap magnitude in dB relative to "
+                                     "4096 (the unity DC sum of the Wide flat profile)."), this);
+        info->setWordWrap(true);
+        info->setStyleSheet(QStringLiteral("QLabel { color: rgb(170, 170, 170); }"));
+        right->addWidget(info);
+
+        QGroupBox *utilBox = new QGroupBox(tr("Presets and files"), this);
+        QHBoxLayout *utilLayout = new QHBoxLayout(utilBox);
+        QPushButton *defaultButton = new QPushButton(tr("Default DAB/FM"), utilBox);
+        QPushButton *wideButton = new QPushButton(tr("Wide flat 2.4 MS/s"), utilBox);
+        QPushButton *readButton = new QPushButton(tr("Read chip"), utilBox);
+        QPushButton *loadButton = new QPushButton(tr("Load..."), utilBox);
+        QPushButton *saveButton = new QPushButton(tr("Save..."), utilBox);
+        utilLayout->addWidget(defaultButton);
+        utilLayout->addWidget(wideButton);
+        utilLayout->addWidget(readButton);
+        utilLayout->addStretch(1);
+        utilLayout->addWidget(loadButton);
+        utilLayout->addWidget(saveButton);
+        root->addWidget(utilBox);
+
+        m_statusLabel = new QLabel(QStringLiteral(" "), this);
+        m_statusLabel->setWordWrap(true);
+        m_statusLabel->setStyleSheet(QStringLiteral("QLabel { color: rgb(220, 200, 120); }"));
+        root->addWidget(m_statusLabel);
+
+        QHBoxLayout *bottom = new QHBoxLayout();
+        m_chipLabel = new QLabel(tr("Chip readback: checking..."), this);
+        m_chipLabel->setStyleSheet(QStringLiteral("QLabel { color: rgb(180, 180, 180); }"));
+        m_chipLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        bottom->addWidget(m_chipLabel, 1);
+        m_writeButton = new QPushButton(tr("Write to chip (Custom)"), this);
+        m_writeButton->setEnabled(m_rawAccess);
+        if (!m_rawAccess) {
+            m_writeButton->setToolTip(tr("Requires a librtlsdr build with raw register access exports."));
+        }
+        QPushButton *closeButton = new QPushButton(tr("Close"), this);
+        bottom->addWidget(m_writeButton);
+        bottom->addWidget(closeButton);
+        root->addLayout(bottom);
+
+        connect(defaultButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            for (int i = 0; i < RtlSdrFir::kTapCount; i++) t[i] = RtlSdrFir::kDefaultTaps[i];
+            setTaps(t);
+            setStatus(tr("Loaded the stock DAB/FM default taps."));
+        });
+        connect(wideButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            for (int i = 0; i < RtlSdrFir::kTapCount; i++) t[i] = RtlSdrFir::kWideTaps[i];
+            setTaps(t);
+            setStatus(tr("Loaded the Wide flat 2.4 MS/s taps."));
+        });
+        connect(readButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            if (m_source && m_source->getFirTaps(t)) {
+                setTaps(t);
+                setStatus(tr("Loaded the 16 half-taps read back from the chip."));
+            } else {
+                setStatus(tr("Chip tap readback is not available yet."));
+            }
+            refreshChip();
+        });
+        connect(loadButton, &QPushButton::clicked, this, [this]() {
+            const QString path = QFileDialog::getOpenFileName(
+                this, tr("Load FIR taps"), QString(),
+                tr("FIR tap files (*.txt *.csv);;All files (*)"));
+            if (path.isEmpty()) return;
+            int t[RtlSdrFir::kTapCount];
+            QString err;
+            if (loadFirTapsFile(path, t, &err)) {
+                setTaps(t);
+                setStatus(tr("Loaded %1 taps from %2").arg(RtlSdrFir::kTapCount).arg(path));
+            } else {
+                setStatus(tr("Load failed: %1").arg(err));
+            }
+        });
+        connect(saveButton, &QPushButton::clicked, this, [this]() {
+            const QString path = QFileDialog::getSaveFileName(
+                this, tr("Save FIR taps"), QString(),
+                tr("FIR tap files (*.txt *.csv);;All files (*)"));
+            if (path.isEmpty()) return;
+            int t[RtlSdrFir::kTapCount];
+            readTaps(t);
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                setStatus(tr("Save failed: %1").arg(file.errorString()));
+                return;
+            }
+            QTextStream out(&file);
+            out << "# RTL2832U IF FIR half-taps, outer to inner (16 signed integers)\n";
+            out << "# taps 0..7: -128..127, taps 8..15: -2048..2047, sample rate 28.8 MHz\n";
+            for (int row = 0; row < 2; row++) {
+                for (int col = 0; col < 8; col++) {
+                    if (col) out << ", ";
+                    out << t[row * 8 + col];
+                }
+                out << "\n";
+            }
+            setStatus(tr("Saved 16 taps to %1").arg(path));
+        });
+        connect(designButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            bool clamped = false;
+            RtlSdrFir::designLowpass(m_cutoffSpin->value() * 1e6, m_windowCombo->currentIndex(), t, &clamped);
+            setTaps(t);
+            setStatus(clamped
+                ? tr("Designed low-pass, but some taps were clamped to the chip's bit ranges.")
+                : tr("Designed a normalized 32-tap low-pass at %1 MHz.").arg(m_cutoffSpin->value(), 0, 'f', 3));
+        });
+        connect(normButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            readTaps(t);
+            bool clamped = false;
+            if (RtlSdrFir::normalizeTaps(t, &clamped)) {
+                setTaps(t);
+                setStatus(clamped
+                    ? tr("Normalized to DC sum 2048, but some taps were clamped to the chip's bit ranges.")
+                    : tr("Normalized to DC sum 2048 (full sum 4096)."));
+            } else {
+                setStatus(tr("Cannot normalize: the half-tap sum must be positive."));
+            }
+        });
+        connect(m_writeButton, &QPushButton::clicked, this, [this]() {
+            int t[RtlSdrFir::kTapCount];
+            readTaps(t);
+            if (!RtlSdrFir::tapsValid(t)) {
+                setStatus(tr("Invalid taps: values are outside the chip ranges."));
+                return;
+            }
+            if (m_apply) m_apply(t);
+            setStatus(tr("Custom FIR write requested. The chip readback will update when the device thread completes it."));
+            refreshChip();
+        });
+        connect(closeButton, &QPushButton::clicked, this, [this]() { accept(); });
+
+        connect(&m_chipTimer, &QTimer::timeout, this, [this]() { refreshChip(); });
+        m_chipTimer.start(400);
+
+        updateSummary();
+        refreshChip();
+    }
+
+private:
+    void readTaps(int taps[RtlSdrFir::kTapCount]) const
+    {
+        for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = m_spin[i]->value();
+    }
+
+    void setTaps(const int taps[RtlSdrFir::kTapCount])
+    {
+        m_updating = true;
+        for (int i = 0; i < RtlSdrFir::kTapCount; i++) m_spin[i]->setValue(taps[i]);
+        m_updating = false;
+        updateSummary();
+    }
+
+    void setStatus(const QString &text)
+    {
+        m_statusLabel->setText(text);
+    }
+
+    void updateSummary()
+    {
+        int t[RtlSdrFir::kTapCount];
+        readTaps(t);
+        const int half = RtlSdrFir::sumHalf(t);
+        const double dcDb = RtlSdrFir::magnitudeDb(t, 0.0);
+        m_sumLabel->setText(tr("%1 (%2)").arg(half).arg(2 * half));
+        m_dcLabel->setText(tr("%1 dB re 4096").arg(dcDb, 0, 'f', 2));
+        double f = 0.0;
+        if (RtlSdrFir::findCutoffDb(t, 3.0, &f)) {
+            m_cut3Label->setText(tr("%1 MHz").arg(f / 1e6, 0, 'f', 3));
+        } else {
+            m_cut3Label->setText(tr("not reached below 14.4 MHz"));
+        }
+        if (RtlSdrFir::findCutoffDb(t, 40.0, &f)) {
+            m_cut40Label->setText(tr("%1 MHz").arg(f / 1e6, 0, 'f', 3));
+        } else {
+            m_cut40Label->setText(tr("not reached below 14.4 MHz"));
+        }
+        m_plot->setTaps(t);
+    }
+
+    void refreshChip()
+    {
+        int chip[RtlSdrFir::kTapCount];
+        if (!m_source || !m_source->getFirTaps(chip)) {
+            m_chipLabel->setText(tr("Chip readback: unavailable (device not running or raw access missing)"));
+            return;
+        }
+        int edited[RtlSdrFir::kTapCount];
+        readTaps(edited);
+        bool same = true;
+        for (int i = 0; i < RtlSdrFir::kTapCount; i++) {
+            if (chip[i] != edited[i]) { same = false; break; }
+        }
+        if (same) {
+            m_chipLabel->setText(tr("Chip readback: matches editor (half-sum %1)").arg(RtlSdrFir::sumHalf(chip)));
+        } else {
+            m_chipLabel->setText(tr("Chip readback: differs (chip half-sum %1, editor half-sum %2)")
+                    .arg(RtlSdrFir::sumHalf(chip)).arg(RtlSdrFir::sumHalf(edited)));
+        }
+    }
+
+    RTLSDRInput *m_source = nullptr;
+    std::function<void(const int *)> m_apply;
+    bool m_rawAccess = false;
+    bool m_updating = false;
+    QSpinBox *m_spin[RtlSdrFir::kTapCount] = {};
+    FirResponsePlot *m_plot = nullptr;
+    QLabel *m_sumLabel = nullptr;
+    QLabel *m_dcLabel = nullptr;
+    QLabel *m_cut3Label = nullptr;
+    QLabel *m_cut40Label = nullptr;
+    QDoubleSpinBox *m_cutoffSpin = nullptr;
+    QComboBox *m_windowCombo = nullptr;
+    QLabel *m_statusLabel = nullptr;
+    QLabel *m_chipLabel = nullptr;
+    QPushButton *m_writeButton = nullptr;
+    QTimer m_chipTimer;
+};
+
+} // namespace
 
 RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	DeviceGUI(parent),
@@ -1417,18 +1890,23 @@ void RTLSDRGui::setupRegisterPanel()
     grid->addWidget(m_rbIfBw, row, 1, 1, 4);
     row++;
 
-    // RTL2832U 32-tap IF FIR profiles (page 1 registers 0x1C..0x2F): default DAB/FM taps or
-    // a wide flat set for 2.4 MS/s. Readback is the sum of the 16 half-taps read from the chip
-    // (2119 for default, 2048 for wide flat).
+    // RTL2832U 32-tap IF FIR profiles (page 1 registers 0x1C..0x2F): default DAB/FM taps,
+    // a wide flat set for 2.4 MS/s, or the edited custom profile. Readback is the sum of the
+    // 16 half-taps read from the chip (2119 for default, 2048 for wide flat).
     bucket = nullptr;
     name(tr("IF FIR"));
     m_firCombo = new QComboBox(box);
     m_firCombo->addItem(tr("Default DAB/FM"));
     m_firCombo->addItem(tr("Wide flat 2.4 MS/s"));
-    m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
+    m_firCombo->addItem(tr("Custom"));
+    m_firCombo->setCurrentIndex(qBound(0, m_settings.m_firProfile, 2));
     m_firCombo->setFixedHeight(21);
-    m_firCombo->setToolTip(tr("RTL2832U 32-tap IF FIR at 28.8 MHz (page 1 0x1C..0x2F). Default is the stock DAB/FM taps; Wide flat is flatter to ~1.05 MHz for 2.4 MS/s and about -50 dB at 2.4 MHz."));
-    grid->addWidget(m_firCombo, row, 1, 1, 3);
+    m_firCombo->setToolTip(tr("RTL2832U 32-tap IF FIR at 28.8 MHz (page 1 0x1C..0x2F). Default is the stock DAB/FM taps; Wide flat is flatter to ~1.05 MHz for 2.4 MS/s and about -50 dB at 2.4 MHz. Custom uses the taps from the FIR editor."));
+    grid->addWidget(m_firCombo, row, 1, 1, 2);
+    m_firEditButton = new QPushButton(tr("Editor..."), box);
+    m_firEditButton->setFixedHeight(21);
+    m_firEditButton->setToolTip(tr("Open the IF FIR editor: edit the 16 half-taps, view the magnitude response, design a windowed-sinc low-pass, load/save taps, read the chip and write a custom filter."));
+    grid->addWidget(m_firEditButton, row, 3);
     m_rbFir = new QLabel(QStringLiteral("--"), box);
     m_rbFir->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
     m_rbFir->setFixedWidth(84);
@@ -1437,12 +1915,56 @@ void RTLSDRGui::setupRegisterPanel()
     grid->addWidget(m_rbFir, row, 4);
     row++;
     connect(m_firCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
-        const int profile = (idx == 1) ? 1 : 0;
+        const int profile = qBound(0, idx, 2);
+        bool changed = false;
+        if (profile == 2) {
+            int dummy[RtlSdrFir::kTapCount];
+            if (!RtlSdrFir::parseTapsExact(m_settings.m_firTaps, dummy)) {
+                int seed[RtlSdrFir::kTapCount];
+                if (!m_sampleSource || !m_sampleSource->getFirTaps(seed)) {
+                    for (int i = 0; i < RtlSdrFir::kTapCount; i++) seed[i] = RtlSdrFir::kDefaultTaps[i];
+                }
+                m_settings.m_firTaps = RtlSdrFir::formatTaps(seed);
+                m_settingsKeys.append("firTaps");
+                changed = true;
+            }
+        }
         if (m_settings.m_firProfile != profile) {
             m_settings.m_firProfile = profile;
             m_settingsKeys.append("firProfile");
-            sendSettings();
+            changed = true;
         }
+        if (changed) sendSettings();
+    });
+    connect(m_firEditButton, &QPushButton::clicked, this, [this]() {
+        if (!m_sampleSource) return;
+        int taps[RtlSdrFir::kTapCount];
+        if (!m_sampleSource->getFirTaps(taps)) {
+            if (m_settings.m_firProfile == 2 && RtlSdrFir::parseTapsExact(m_settings.m_firTaps, taps)) {
+                // keep parsed custom taps
+            } else if (m_settings.m_firProfile == 1) {
+                for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kWideTaps[i];
+            } else if (m_settings.m_firProfile == 0) {
+                for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kDefaultTaps[i];
+            } else {
+                for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kDefaultTaps[i];
+            }
+        }
+        FirEditorDialog dialog(
+            m_sampleSource, taps, m_rawAccess,
+            [this](const int *newTaps) {
+                m_settings.m_firProfile = 2;
+                m_settings.m_firTaps = RtlSdrFir::formatTaps(newTaps);
+                m_settingsKeys.append("firProfile");
+                m_settingsKeys.append("firTaps");
+                if (m_firCombo) {
+                    const QSignalBlocker b(m_firCombo);
+                    m_firCombo->setCurrentIndex(2);
+                }
+                sendSettings();
+            },
+            this);
+        dialog.exec();
     });
 
     // Detector thresholds: hi and lo on one row per stage, each with its own slider and readback.
@@ -2178,7 +2700,7 @@ void RTLSDRGui::updateRegisterReadback()
     }
     if (m_firCombo) {
         const QSignalBlocker b(m_firCombo);
-        m_firCombo->setCurrentIndex(m_settings.m_firProfile == 1 ? 1 : 0);
+        m_firCombo->setCurrentIndex(qBound(0, m_settings.m_firProfile, 2));
     }
     if (m_rbFir) {
         const int sum = m_sampleSource->getFirSumHalf();

@@ -88,7 +88,8 @@ struct RTLSDRSettings {
 	} agcMode_t;
 	int m_agcMode;       //!< AGC algorithm selector (agcMode_t)
 	int m_showControls;  //!< GUI view: 0 Normal (stock, default), 1 Wide (showControls_t)
-	int m_firProfile;    //!< RTL2832U IF FIR taps: 0 default DAB/FM, 1 wide flat (2.4 MS/s)
+	int m_firProfile;    //!< RTL2832U IF FIR taps: 0 default DAB/FM, 1 wide flat (2.4 MS/s), 2 custom
+	QString m_firTaps;   //!< Custom 16 half-taps, CSV outer to inner (used when m_firProfile == 2)
 	bool m_noModMode;
     bool m_transverterMode;
     bool m_iqOrder;

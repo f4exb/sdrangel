@@ -90,6 +90,7 @@ private:
     QLabel *m_rbMixVthLow = nullptr;
     QLabel *m_rbIfBw = nullptr;
     QComboBox *m_firCombo = nullptr;
+    QPushButton *m_firEditButton = nullptr;
     QLabel *m_rbFir = nullptr;
     QLabel *m_rbTotal = nullptr;
     QPushButton *m_agcTestButton = nullptr;

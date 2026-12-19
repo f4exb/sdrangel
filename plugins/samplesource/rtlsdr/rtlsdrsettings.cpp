@@ -18,6 +18,7 @@
 #include <QtGlobal>
 #include "util/simpleserializer.h"
 #include "rtlsdrfields.h"
+#include "rtlsdrfir.h"
 #include "rtlsdrsettings.h"
 #include "rtlsdrvgain.h"
 
@@ -160,6 +161,42 @@ QList<QString> RTLSDRSettings::normalise()
 		changed.append("showControls");
 	}
 
+	if (m_firProfile < 0 || m_firProfile > 2)
+	{
+		m_firProfile = qBound(0, m_firProfile, 2);
+		changed.append("firProfile");
+	}
+	if (m_firProfile == 2 && m_firTaps.trimmed().isEmpty())
+	{
+		int taps[RtlSdrFir::kTapCount];
+		for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kDefaultTaps[i];
+		m_firTaps = RtlSdrFir::formatTaps(taps);
+		changed.append("firTaps");
+	}
+	else if (!m_firTaps.trimmed().isEmpty())
+	{
+		int taps[RtlSdrFir::kTapCount];
+		if (RtlSdrFir::parseTapsClamped(m_firTaps, taps))
+		{
+			const QString canonical = RtlSdrFir::formatTaps(taps);
+			if (canonical != m_firTaps) {
+				m_firTaps = canonical;
+				changed.append("firTaps");
+			}
+		}
+		else if (m_firProfile == 2)
+		{
+			for (int i = 0; i < RtlSdrFir::kTapCount; i++) taps[i] = RtlSdrFir::kDefaultTaps[i];
+			m_firTaps = RtlSdrFir::formatTaps(taps);
+			changed.append("firTaps");
+		}
+		else
+		{
+			m_firTaps.clear();
+			changed.append("firTaps");
+		}
+	}
+
 	return changed;
 }
 
@@ -198,6 +235,7 @@ void RTLSDRSettings::resetToDefaults()
 	m_agcMode = AGC_MODE_OFF;
 	m_showControls = SHOW_NORMAL;
 	m_firProfile = 0;
+	m_firTaps = QString();
 	m_noModMode = false;
     m_transverterMode = false;
     m_iqOrder = true;
@@ -250,6 +288,7 @@ QByteArray RTLSDRSettings::serialize() const
     s.writeS32(50, m_agcMode);
     s.writeS32(48, m_showControls);
     s.writeS32(49, m_firProfile);
+    s.writeString(54, m_firTaps);
     s.writeBool(11, m_noModMode);
     s.writeBool(12, m_transverterMode);
     s.writeS64(13, m_transverterDeltaFrequency);
@@ -334,7 +373,8 @@ bool RTLSDRSettings::deserialize(const QByteArray& data)
         if (m_showControls < SHOW_NORMAL) m_showControls = SHOW_NORMAL;
         d.readS32(49, &m_firProfile, 0);
         if (m_firProfile < 0) m_firProfile = 0;
-        if (m_firProfile > 1) m_firProfile = 1;
+        if (m_firProfile > 2) m_firProfile = 2;
+        d.readString(54, &m_firTaps, "");
         d.readBool(11, &m_noModMode, false);
         d.readBool(12, &m_transverterMode, false);
         d.readS64(13, &m_transverterDeltaFrequency, 0);
@@ -476,7 +516,10 @@ void RTLSDRSettings::applySettings(const QStringList& settingsKeys, const RTLSDR
         m_showControls = settings.m_showControls;
     }
     if (settingsKeys.contains("firProfile")) {
-        m_firProfile = settings.m_firProfile;
+        m_firProfile = qBound(0, settings.m_firProfile, 2);
+    }
+    if (settingsKeys.contains("firTaps")) {
+        m_firTaps = settings.m_firTaps;
     }
     if (settingsKeys.contains("noModMode")) {
         m_noModMode = settings.m_noModMode;
@@ -621,6 +664,9 @@ QString RTLSDRSettings::getDebugString(const QStringList& settingsKeys, bool for
     }
     if (settingsKeys.contains("firProfile") || force) {
         ostr << " m_firProfile: " << m_firProfile;
+    }
+    if (settingsKeys.contains("firTaps") || force) {
+        ostr << " m_firTaps: " << m_firTaps.toStdString();
     }
     if (settingsKeys.contains("replayOffset") || force) {
         ostr << " m_replayOffset: " << m_replayOffset;

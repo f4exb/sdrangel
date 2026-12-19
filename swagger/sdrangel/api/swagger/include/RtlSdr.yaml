@@ -118,9 +118,16 @@ RtlSdrSettings:
       description: >
         RTL2832U 32-tap IF FIR low-pass taps (page 1 registers 0x1C..0x2F, running at
         28.8 MHz): 0 = stock DAB/FM default taps, 1 = wide flat profile for 2.4 MS/s (flatter
-        to ~1.05 MHz, deeper rejection beyond 2.2 MHz). Requires raw register access.
+        to ~1.05 MHz, deeper rejection beyond 2.2 MHz), 2 = custom using firTaps. Requires raw
+        register access.
       minimum: 0
-      maximum: 1
+      maximum: 2
+    firTaps:
+      type: string
+      description: >
+        Custom RTL2832U IF FIR half-taps for firProfile=2: 16 signed integers from outer to
+        inner (taps 0..7 in -128..127, taps 8..15 in -2048..2047), comma-separated. The chip
+        mirrors them into a 32-tap filter. Values outside the hardware ranges are clamped.
     rtlAgc:
       type: string
       description: >
