@@ -2094,7 +2094,7 @@ void RTLSDRGui::updateRegisterReadback()
         if (probeState == 1) {
             m_agcTestButton->setToolTip(tr("Testing AGC gain: switching the stage(s) off and on and waiting for the level to settle..."));
         } else if (!m_settings.m_swAgc && m_settings.m_agc) {
-            m_agcTestButton->setToolTip(tr("Turn DAGC off to test AGC gain with SAGC off (the test uses the RMS dBFS difference)."));
+            m_agcTestButton->setToolTip(tr("Turn DAGC off to test AGC gain with SAGC off (the test holds a reference level with the calibrated VGA control)."));
         } else if (probeState == 3) {
             m_agcTestButton->setToolTip(tr("AGC gain test failed or timed out. Keep SAGC settled (or DAGC off if SAGC is off) and click T to retry."));
         } else if (probeState == 2 && probeLnaValid && probeMixValid) {
@@ -2103,7 +2103,7 @@ void RTLSDRGui::updateRegisterReadback()
         } else if (m_settings.m_swAgc) {
             m_agcTestButton->setToolTip(tr("Test for AGC gain: temporarily switches the LNA/MIX AGC(s) off and back on while SAGC holds the level, measures the VAGC word difference, and calculates the AGC gain for an accurate Total gain."));
         } else {
-            m_agcTestButton->setToolTip(tr("Test for AGC gain using the RMS dBFS difference: temporarily switches the LNA/MIX AGC(s) off and back on, measures the RMS change, and calculates the AGC gain for an accurate Total gain."));
+            m_agcTestButton->setToolTip(tr("Test for AGC gain with SAGC off: temporarily switches the LNA/MIX AGC(s) off and back on while holding the output at a fixed reference level with the calibrated VGA control, then calculates the AGC gain from the VGA word difference."));
         }
     }
     float activeVgaDb = 0.0f;

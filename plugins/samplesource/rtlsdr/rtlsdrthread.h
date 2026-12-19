@@ -159,6 +159,7 @@ private:
     std::atomic<float> m_windowPeakDbfs{-120.0f};
     std::atomic<float> m_windowRmsDbfs{-120.0f};
     std::atomic<float> m_windowClipPercent{0.0f};
+    std::atomic<quint32> m_windowSeq{0}; // incremented each time a 500 ms window completes
     int m_windowBlockPeak{0};
     double m_windowSumSq{0.0};
     qint64 m_windowSamples{0};
@@ -317,10 +318,19 @@ private:
     int m_agcProbeRefLnaIdx{0};
     int m_agcProbeRefMixIdx{0};
     float m_agcProbeRefDb{0.0f};
+    float m_agcProbeRefVgaDb{0.0f};
     float m_agcProbeRefRmsDb{0.0f};
     float m_agcProbeLastRms{-120.0f};
+    quint32 m_agcProbeLastWindowSeq{0};
+    QElapsedTimer m_agcProbeAdjustClock;
     uint8_t m_agcProbeOrig05{0};
     uint8_t m_agcProbeOrig07{0};
+    uint8_t m_agcProbeOrig0c{0x60};
+    int m_agcProbeOrigPinWord{0};
+    bool m_agcProbeOrigIfAgcEnabled{false};
+    int m_agcProbeOrigIfAgcWord{0};
+    int agcProbeLevel(float targetDb, int *wordOut, float *rmsOut);
+    void agcProbeRestoreVga();
     void agcProbeTick();
     bool agcProbeWriteModes(bool lnaAgc, bool mixAgc);
     void agcProbeFinish(bool ok);

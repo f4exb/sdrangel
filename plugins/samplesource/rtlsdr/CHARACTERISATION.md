@@ -145,9 +145,12 @@ settled by an AGC as well as manual values `[code]`.
   When LNA AGC or MIX AGC is on, a small **T** button on the Total gain line runs the AGC gain
   probe: the thread temporarily sets the stage(s) manual, enables each AGC in turn, and solves
   the AGC gain. With SAGC on it uses the VAGC word difference plus the measured RMS residual;
-  with SAGC off (and DAGC off) it measures the window RMS dBFS difference while the VAGC word
-  stays fixed. The deduced dB and range percentage replace the stale register index on the AGC
-  stage row and make Total gain exact (no `~`).
+  with SAGC off (and DAGC off) it takes over the VAGC pin to level the output to a fixed
+  reference RMS, then re-levels to that same output for each AGC phase and uses the calibrated
+  VGA word difference, so the starting VGA/gain-slider position cannot bias the result. Every
+  phase requires fresh 500 ms windows after a mode or VGA change (stale windows caused wrong
+  manual-looking values in an earlier version). The deduced dB and range percentage replace
+  the stale register index on the AGC stage row and make Total gain exact (no `~`).
   The LNA/MIX/VGA rows show index, dB and percentage of each stage's range.
 - **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
   integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).
