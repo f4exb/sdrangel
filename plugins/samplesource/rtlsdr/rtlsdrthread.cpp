@@ -2905,7 +2905,13 @@ void RTLSDRThread::requestAgcGainProbe()
         if (m_agcProbeState.load() == 1) {
             return;
         }
-        if (!m_swAgcActive.load() || m_deRunning.load() || m_calRunning.load() || !r82xxRawApi().available()) {
+        if (m_deRunning.load() || m_calRunning.load() || !r82xxRawApi().available()) {
+            m_agcProbeState.store(3);
+            return;
+        }
+        const bool useVgaProbe = m_swAgcActive.load();
+        if (!useVgaProbe && m_settings.m_agc) {
+            // DAGC holds the RMS setpoint digitally, which would hide the analog AGC change.
             m_agcProbeState.store(3);
             return;
         }
@@ -2924,9 +2930,11 @@ void RTLSDRThread::requestAgcGainProbe()
         }
         m_agcProbeLnaDbTenths.store(-99999);
         m_agcProbeMixDbTenths.store(-99999);
+        m_agcProbeUseVga = useVgaProbe;
         m_agcProbePhase = 0;
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = 0;
+        m_agcProbeLastRms = -120.0f;
         if (!agcProbeWriteModes(false, false)) { // baseline: both stages manual
             m_agcProbeState.store(3);
             return;
@@ -2972,7 +2980,7 @@ void RTLSDRThread::agcProbeFinish(bool ok)
 
 void RTLSDRThread::agcProbeTick()
 {
-    if (!m_swAgcActive.load()) {
+    if (m_agcProbeUseVga && !m_swAgcActive.load()) {
         agcProbeFinish(false);
         return;
     }
@@ -2982,11 +2990,21 @@ void RTLSDRThread::agcProbeTick()
     const int word = (driven >= kR82xxIfAgcRawMin) ? driven : m_swAgcValue.load();
     const qint64 elapsed = m_agcProbeClock.elapsed();
 
-    const bool stable = (elapsed >= 800)
-        && (winRms > -100.0f)
-        && (std::fabs(winRms - target) <= 0.20f)
-        && (std::abs(word - m_agcProbeLastWord) <= 6);
-    m_agcProbeLastWord = word;
+    bool stable = false;
+    if (m_agcProbeUseVga) {
+        // SAGC on: wait for the loop to hold the target and the VAGC word to stop moving.
+        stable = (elapsed >= 800)
+            && (winRms > -100.0f)
+            && (std::fabs(winRms - target) <= 0.20f)
+            && (std::abs(word - m_agcProbeLastWord) <= 6);
+        m_agcProbeLastWord = word;
+    } else {
+        // SAGC off: wait for two fresh 500 ms windows with a steady RMS reading.
+        stable = (elapsed >= 1200)
+            && (winRms > -100.0f)
+            && (m_agcProbeLastRms < -100.0f || std::fabs(winRms - m_agcProbeLastRms) <= 0.05f);
+        m_agcProbeLastRms = winRms;
+    }
     if (stable) {
         m_agcProbeStableTicks++;
     } else {
@@ -3008,9 +3026,15 @@ void RTLSDRThread::agcProbeTick()
     const int r07 = block[0x07];
 
     if (m_agcProbePhase == 0) {
-        m_agcProbeRefDb = rtlsdrLnaGainDb(r05 & 0x0f)
-                        + rtlsdrMixGainDb(r07 & 0x0f)
-                        + r82xxIfAgcRawToGainDb(word);
+        if (m_agcProbeUseVga) {
+            m_agcProbeRefDb = rtlsdrLnaGainDb(r05 & 0x0f)
+                            + rtlsdrMixGainDb(r07 & 0x0f)
+                            + r82xxIfAgcRawToGainDb(word);
+        } else {
+            // Manual indices are the low nibbles in the all-manual baseline.
+            m_agcProbeRefLnaIdx = r05 & 0x0f;
+            m_agcProbeRefMixIdx = r07 & 0x0f;
+        }
         m_agcProbeRefRmsDb = winRms;
         if (!agcProbeWriteModes(true, false)) { // LNA AGC on, MIX manual
             agcProbeFinish(false);
@@ -3019,12 +3043,17 @@ void RTLSDRThread::agcProbeTick()
         m_agcProbePhase = 1;
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = word;
+        m_agcProbeLastRms = -120.0f;
         m_agcProbeClock.restart();
     } else if (m_agcProbePhase == 1) {
-        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
-        const float mixDb = rtlsdrMixGainDb(r07 & 0x0f);
-        const float vgaDb = r82xxIfAgcRawToGainDb(word);
-        const float lnaDb = totalDb - mixDb - vgaDb;
+        float lnaDb;
+        if (m_agcProbeUseVga) {
+            const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+            lnaDb = totalDb - rtlsdrMixGainDb(r07 & 0x0f) - r82xxIfAgcRawToGainDb(word);
+        } else {
+            // VAGC/mixer unchanged; RMS change is the LNA AGC gain minus the manual index gain.
+            lnaDb = rtlsdrLnaGainDb(m_agcProbeRefLnaIdx) + (winRms - m_agcProbeRefRmsDb);
+        }
         m_agcProbeLnaDbTenths.store((int) std::lround(lnaDb * 10.0f));
         if (!agcProbeWriteModes(false, true)) { // LNA manual, MIX AGC on
             agcProbeFinish(false);
@@ -3033,12 +3062,16 @@ void RTLSDRThread::agcProbeTick()
         m_agcProbePhase = 2;
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = word;
+        m_agcProbeLastRms = -120.0f;
         m_agcProbeClock.restart();
     } else {
-        const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
-        const float lnaDb = rtlsdrLnaGainDb(r05 & 0x0f);
-        const float vgaDb = r82xxIfAgcRawToGainDb(word);
-        const float mixDb = totalDb - lnaDb - vgaDb;
+        float mixDb;
+        if (m_agcProbeUseVga) {
+            const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
+            mixDb = totalDb - rtlsdrLnaGainDb(r05 & 0x0f) - r82xxIfAgcRawToGainDb(word);
+        } else {
+            mixDb = rtlsdrMixGainDb(m_agcProbeRefMixIdx) + (winRms - m_agcProbeRefRmsDb);
+        }
         m_agcProbeMixDbTenths.store((int) std::lround(mixDb * 10.0f));
         agcProbeFinish(true);
     }

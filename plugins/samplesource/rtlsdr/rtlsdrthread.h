@@ -313,8 +313,12 @@ private:
     int m_agcProbePhase{0};
     int m_agcProbeStableTicks{0};
     int m_agcProbeLastWord{0};
+    bool m_agcProbeUseVga{false};
+    int m_agcProbeRefLnaIdx{0};
+    int m_agcProbeRefMixIdx{0};
     float m_agcProbeRefDb{0.0f};
     float m_agcProbeRefRmsDb{0.0f};
+    float m_agcProbeLastRms{-120.0f};
     uint8_t m_agcProbeOrig05{0};
     uint8_t m_agcProbeOrig07{0};
     void agcProbeTick();
