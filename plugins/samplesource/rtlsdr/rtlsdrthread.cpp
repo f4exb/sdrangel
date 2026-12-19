@@ -3420,6 +3420,19 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 {
     qDebug() << "RTLSDRThread::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
 
+    const RTLSDRSettings previousSettings = m_settings;
+    const qint64 previousDeviceCenterFrequency = DeviceSampleSource::calculateDeviceCenterFrequency(
+            m_settings.m_centerFrequency,
+            m_settings.m_transverterDeltaFrequency,
+            m_settings.m_log2Decim,
+            (DeviceSampleSource::fcPos_t) m_settings.m_fcPos,
+            m_settings.m_devSampleRate,
+            DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+            m_settings.m_transverterMode);
+    bool sampleRateOk = true;
+    bool rfBandwidthOk = true;
+    bool centerFrequencyOk = true;
+
     if (m_agcProbeState.load() == 1 && (settingsKeys.contains("lnaGainMode")
             || settingsKeys.contains("mixGainMode") || settingsKeys.contains("swAgc")
             || settingsKeys.contains("agcMode") || force)) {
@@ -3492,6 +3505,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             // (e.g. 500000) with the same error as a dead device, and startup
             // applies the settings twice, which would look like a lost device.
             qCritical("RTLSDRThread::applySettings: could not set sample rate: %d", settings.m_devSampleRate);
+            sampleRateOk = false;
         } else {
             qDebug("RTLSDRThread::applySettings: sample rate set to %d", settings.m_devSampleRate);
         }
@@ -3525,13 +3539,21 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             // Retry after PLL has settled
             QThread::msleep(5);
             if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
-                qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
+                qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed after retry", deviceCenterFrequency);
                 m_ioErrors++;
+                centerFrequencyOk = false;
+                if (previousDeviceCenterFrequency > 0) {
+                    if (rtlsdr_set_center_freq(m_dev, previousDeviceCenterFrequency) == 0) {
+                        qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
+                    } else {
+                        qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
+                    }
+                }
             }
         } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld)", deviceCenterFrequency);
         }
-        retuned = true;
+        retuned = centerFrequencyOk;
     }
 
     if ((settingsKeys.contains("noModMode") && (settings.m_noModMode != m_settings.m_noModMode)) || force)
@@ -3556,21 +3578,39 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         if (rtlsdr_set_tuner_bandwidth(m_dev, settings.m_rfBandwidth) != 0) {
             qCritical("RTLSDRThread::applySettings: could not set RF bandwidth to %u", settings.m_rfBandwidth);
             m_ioErrors++;
+            rfBandwidthOk = false;
+            if (previousSettings.m_rfBandwidth != settings.m_rfBandwidth) {
+                if (rtlsdr_set_tuner_bandwidth(m_dev, previousSettings.m_rfBandwidth) == 0) {
+                    qWarning("RTLSDRThread::applySettings: restored previous RF bandwidth %u", previousSettings.m_rfBandwidth);
+                } else {
+                    qWarning("RTLSDRThread::applySettings: failed to restore previous RF bandwidth %u", previousSettings.m_rfBandwidth);
+                }
+            }
         } else {
             qDebug() << "RTLSDRThread::applySettings: set RF bandwidth to " << settings.m_rfBandwidth;
         }
         // Re-apply the centre frequency explicitly with the new tuner IF centre. r820t_set_bw
         // does this internally, but doing it here as well guarantees DDC and PLL agree even if
         // that internal retune did not complete.
-        if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
-            qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed", deviceCenterFrequency);
-            QThread::msleep(5);
+        if (rfBandwidthOk) {
             if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
                 qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed", deviceCenterFrequency);
-                m_ioErrors++;
+                QThread::msleep(5);
+                if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
+                    qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed after retry", deviceCenterFrequency);
+                    m_ioErrors++;
+                    centerFrequencyOk = false;
+                    if (previousDeviceCenterFrequency > 0) {
+                        if (rtlsdr_set_center_freq(m_dev, previousDeviceCenterFrequency) == 0) {
+                            qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
+                        } else {
+                            qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
+                        }
+                    }
+                }
             }
         }
-        retuned = true;
+        retuned = rfBandwidthOk && centerFrequencyOk;
     }
 
     // Offset tuning exists on some tuners only (E4000, FC0012/13, FC2580). The
@@ -3610,24 +3650,28 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // fields in the same register (LNA gain + LNA gain mode in R05, VGA code + VGA mode in R0C,
     // the two Vth nibbles in R0D/R0E) could overwrite each other when the second read did not
     // see the first write yet.
-    const bool setLna = settingsKeys.contains("lnaGain") || force;
-    const bool setLnaMode = settingsKeys.contains("lnaGainMode") || force;
-    const bool setMix = settingsKeys.contains("mixGain") || force;
-    const bool setMixMode = settingsKeys.contains("mixGainMode") || force;
-    // r82xx_set_freq() calls r82xx_set_vga_gain(), which overwrites R0C (VGA code and pin bit)
-    // with the driver's fixed code 8 on every tune. Restore the user's VGA fields after any
-    // retune so changing frequency or bandwidth does not silently reset this stage.
-    const bool setVga = settingsKeys.contains("vgaCode") || force || retuned;
-    const bool setVgaMode = settingsKeys.contains("vgaMode") || force || retuned;
-    const bool setLth = settingsKeys.contains("lnaVthHigh") || force;
-    const bool setLtl = settingsKeys.contains("lnaVthLow") || force;
-    const bool setMth = settingsKeys.contains("mixVthHigh") || force;
-    const bool setMtl = settingsKeys.contains("mixVthLow") || force;
-
     bool chipTouched = false;
     bool ifAgcDriveChanged = false;
     const bool swAgcOn = settings.m_swAgc && !settings.m_agc;
     const bool swAgcStarting = swAgcOn && !m_swAgcActive.load();
+    // Leaving Software AGC must put the manual gain controls back on the chip. During SAGC
+    // the loop owns LNA/MIX/VGA registers, so settings still hold the manual positions the
+    // panel displays; without restoring them the chip can stay at the last SAGC value
+    // (typically maximum gain after the ADS-B clip guard) while the UI shows a lower gain.
+    const bool swAgcStopping = rawOk && !swAgcOn && m_swAgcActive.load();
+    const bool setLna = settingsKeys.contains("lnaGain") || force || swAgcStopping;
+    const bool setLnaMode = settingsKeys.contains("lnaGainMode") || force || swAgcStopping;
+    const bool setMix = settingsKeys.contains("mixGain") || force || swAgcStopping;
+    const bool setMixMode = settingsKeys.contains("mixGainMode") || force || swAgcStopping;
+    // r82xx_set_freq() calls r82xx_set_vga_gain(), which overwrites R0C (VGA code and pin bit)
+    // with the driver's fixed code 8 on every tune. Restore the user's VGA fields after any
+    // retune so changing frequency or bandwidth does not silently reset this stage.
+    const bool setVga = settingsKeys.contains("vgaCode") || force || retuned || swAgcStopping;
+    const bool setVgaMode = settingsKeys.contains("vgaMode") || force || retuned || swAgcStopping;
+    const bool setLth = settingsKeys.contains("lnaVthHigh") || force;
+    const bool setLtl = settingsKeys.contains("lnaVthLow") || force;
+    const bool setMth = settingsKeys.contains("mixVthHigh") || force;
+    const bool setMtl = settingsKeys.contains("mixVthLow") || force;
 
     // Only talk to the tuner when one of its fields actually changed: unrelated settings
     // (sample rate, corrections, ...) must not put an I2C round trip on the bus.
@@ -3739,12 +3783,10 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // clamped to its documented field range and verified by readback. The three IF_AGC_MAN
     // fields are handled together below because they form one signed 14-bit value plus its
     // output-enable bit.
-    if (rawOk && (settingsKeys.contains("rtlAgc") || force)) {
+    if (rawOk && (settingsKeys.contains("rtlAgc") || force || swAgcStopping)) {
         const QMap<QString, int> oldMap = parseFieldString(m_settings.m_rtlAgc);
         const QMap<QString, int> newMap = parseFieldString(settings.m_rtlAgc);
-        const bool wasSwAgcActive = m_swAgcActive.load();
-        const bool freezeSwAgc = wasSwAgcActive && !swAgcOn;
-        const bool loopOwnsIfAgc = swAgcOn || freezeSwAgc;
+        const bool loopOwnsIfAgc = swAgcOn;
 
         for (int f = 0; f < kRtl2832AgcFieldCount; f++) {
             const Rtl2832AgcField &sp = kRtl2832AgcFields[f];
@@ -3777,7 +3819,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 if (!newMap.contains(key)) return false;
                 return force || !oldMap.contains(key) || oldMap.value(key) != newMap.value(key);
             };
-            const bool changed = keyChanged(manKey) || keyChanged(hiKey) || keyChanged(loKey);
+            const bool changed = swAgcStopping || keyChanged(manKey) || keyChanged(hiKey) || keyChanged(loKey);
             if (changed) {
                 uint8_t curH = 0, curL = 0;
                 if (!rtl2832ReadReg(m_dev, 1, 0x0C, &curH) || !rtl2832ReadReg(m_dev, 1, 0x0D, &curL)) {
@@ -3858,16 +3900,9 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
                 qWarning("RTLSDRThread::applySettings: could not restore Software AGC pin mode");
             }
         } else if (m_swAgcActive.load()) {
-            // Software AGC OFF: freeze its last verified output as the manual VGA word.
-            const int frozenWord = m_swAgcDriven.load();
+            // Software AGC OFF: the manual LNA/MIX/VGA registers were restored above while
+            // swAgcStopping was true. Only stop the loop here.
             swAgcStop(true);
-            if (frozenWord >= kR82xxIfAgcRawMin) {
-                if (swAgcApplyValue(frozenWord)) {
-                    chipTouched = true;
-                } else {
-                    qWarning("RTLSDRThread::applySettings: could not freeze Software AGC output");
-                }
-            }
         }
     }
     if (settingsKeys.contains("deStart")) {
@@ -3904,6 +3939,24 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         m_settings = settings;
     } else {
         m_settings.applySettings(settingsKeys, settings);
+    }
+
+    // Never record a driver setting that did not reach the hardware. Keeping the previous
+    // value means the next settings message retries the change instead of assuming it is
+    // already active, and WebAPI/GUI readback matches the tuner.
+    if (!sampleRateOk) {
+        m_settings.m_devSampleRate = previousSettings.m_devSampleRate;
+        m_settings.m_lowSampleRate = previousSettings.m_lowSampleRate;
+    }
+    if (!rfBandwidthOk) {
+        m_settings.m_rfBandwidth = previousSettings.m_rfBandwidth;
+    }
+    if (!centerFrequencyOk) {
+        m_settings.m_centerFrequency = previousSettings.m_centerFrequency;
+        m_settings.m_fcPos = previousSettings.m_fcPos;
+        m_settings.m_log2Decim = previousSettings.m_log2Decim;
+        m_settings.m_transverterMode = previousSettings.m_transverterMode;
+        m_settings.m_transverterDeltaFrequency = previousSettings.m_transverterDeltaFrequency;
     }
     m_swAgcTargetTenths.store(qBound(-600, settings.m_swAgcTargetTenths, 0));
     m_swAgcProfile.store(qBound(0, settings.m_swAgcProfile, kSwAgcProfileCount - 1));
