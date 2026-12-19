@@ -149,8 +149,11 @@ settled by an AGC as well as manual values `[code]`.
   reference RMS, then re-levels to that same output for each AGC phase and uses the calibrated
   VGA word difference, so the starting VGA/gain-slider position cannot bias the result. Every
   phase requires fresh 500 ms windows after a mode or VGA change (stale windows caused wrong
-  manual-looking values in an earlier version). The deduced dB and range percentage replace
-  the stale register index on the AGC stage row and make Total gain exact (no `~`).
+  manual-looking values in an earlier version). With SAGC on the probe averages four fresh
+  windows and accepts RMS within 0.8 dB of target, because the SAGC word normally dithers by
+  tens of counts; the earlier tight per-tick test timed out on a noisy 96.1 MHz station. The
+  deduced dB and range percentage replace the stale register index on the AGC stage row and
+  make Total gain exact (no `~`).
   The LNA/MIX/VGA rows show index, dB and percentage of each stage's range.
 - **SW AGC target**: stored and adjustable internally in 0.1 dB steps (-60.0..0.0 dBFS); the WebAPI
   integer `swAgcTarget` field remains whole dB for compatibility (value is rounded when read).

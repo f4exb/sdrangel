@@ -322,6 +322,9 @@ private:
     float m_agcProbeRefRmsDb{0.0f};
     float m_agcProbeLastRms{-120.0f};
     quint32 m_agcProbeLastWindowSeq{0};
+    double m_agcProbeWordSum{0.0};
+    double m_agcProbeRmsSum{0.0};
+    int m_agcProbeSampleCount{0};
     QElapsedTimer m_agcProbeAdjustClock;
     uint8_t m_agcProbeOrig05{0};
     uint8_t m_agcProbeOrig07{0};

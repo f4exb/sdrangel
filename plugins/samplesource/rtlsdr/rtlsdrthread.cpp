@@ -2937,6 +2937,10 @@ void RTLSDRThread::requestAgcGainProbe()
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = 0;
         m_agcProbeLastRms = -120.0f;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
         m_agcProbeOrigPinWord = m_pinWordActual.load();
         {
             uint8_t h = 0, l = 0;
@@ -3061,7 +3065,7 @@ int RTLSDRThread::agcProbeLevel(float targetDb, int *wordOut, float *rmsOut)
         return 0;
     }
     const float err = targetDb - winRms;
-    if (std::fabs(err) <= 0.08f && clipPct <= 0.10f) {
+    if (std::fabs(err) <= 0.15f && clipPct <= 0.10f) {
         m_agcProbeStableTicks++;
         if (m_agcProbeStableTicks >= 2) {
             if (wordOut) *wordOut = word;
@@ -3095,23 +3099,34 @@ void RTLSDRThread::agcProbeTick()
         return;
     }
     const float target = (float) m_swAgcTargetTenths.load() / 10.0f;
-    const float winRms = m_windowRmsDbfs.load();
+    float winRms = m_windowRmsDbfs.load();
     const int driven = m_swAgcDriven.load();
-    const int word = (driven >= kR82xxIfAgcRawMin) ? driven : m_swAgcValue.load();
+    int word = (driven >= kR82xxIfAgcRawMin) ? driven : m_swAgcValue.load();
     const qint64 elapsed = m_agcProbeClock.elapsed();
 
     if (m_agcProbeUseVga) {
-        const bool stable = (elapsed >= 800)
-            && (winRms > -100.0f)
-            && (std::fabs(winRms - target) <= 0.20f)
-            && (std::abs(word - m_agcProbeLastWord) <= 6);
-        m_agcProbeLastWord = word;
-        if (stable) m_agcProbeStableTicks++;
-        else m_agcProbeStableTicks = 0;
-        if (m_agcProbeStableTicks < 4) {
-            if (elapsed > 12000) agcProbeFinish(false);
+        // SAGC on: average four fresh 500 ms windows. The loop dithers the word by tens of
+        // counts on a noisy station, so a tight per-tick stability test never passed.
+        const quint32 seq = m_windowSeq.load();
+        if (seq == m_agcProbeLastWindowSeq) {
             return;
         }
+        m_agcProbeLastWindowSeq = seq;
+        if (elapsed < 1200 || winRms < -100.0f || std::fabs(winRms - target) > 0.80f) {
+            m_agcProbeWordSum = 0.0;
+            m_agcProbeRmsSum = 0.0;
+            m_agcProbeSampleCount = 0;
+            if (elapsed > 15000) agcProbeFinish(false);
+            return;
+        }
+        m_agcProbeWordSum += (double) word;
+        m_agcProbeRmsSum += (double) winRms;
+        m_agcProbeSampleCount++;
+        if (m_agcProbeSampleCount < 4) {
+            return;
+        }
+        winRms = (float) (m_agcProbeRmsSum / (double) m_agcProbeSampleCount);
+        word = (int) std::lround(m_agcProbeWordSum / (double) m_agcProbeSampleCount);
     } else {
         // SAGC off: hold a fixed reference output level with the calibrated VGA pin word.
         int levelWord = 0;
@@ -3188,6 +3203,10 @@ void RTLSDRThread::agcProbeTick()
         m_agcProbePhase = 1;
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = word;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
         m_agcProbeClock.restart();
     } else if (m_agcProbePhase == 1) {
         const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
@@ -3200,6 +3219,10 @@ void RTLSDRThread::agcProbeTick()
         m_agcProbePhase = 2;
         m_agcProbeStableTicks = 0;
         m_agcProbeLastWord = word;
+        m_agcProbeWordSum = 0.0;
+        m_agcProbeRmsSum = 0.0;
+        m_agcProbeSampleCount = 0;
+        m_agcProbeLastWindowSeq = m_windowSeq.load();
         m_agcProbeClock.restart();
     } else {
         const float totalDb = m_agcProbeRefDb + (winRms - m_agcProbeRefRmsDb);
