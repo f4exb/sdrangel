@@ -31,6 +31,7 @@
 #include <rtl-sdr.h>
 
 #include "rtlsdrsettings.h"
+#include "rtlsdrclipguard.h"
 #include "rtlsdrfields.h"
 class QJsonObject;
 
@@ -301,7 +302,8 @@ private:
     void swAgcStop(bool vgaMode);
     bool swAgcApplyValue(int val);
     bool swAgcApplyStages(int lna, int mix, int val);
-    void swAgcStep(float rmsDb, float clipPct);
+    void swAgcStep(float rmsDb, float clipPct, float peakDb);
+    RtlSdrAdsbClipGuard m_adsbClipGuard;
     // One-shot probe of the hardware LNA/MIX AGC gains: temporarily makes the stages manual,
     // lets SAGC settle, enables each hardware AGC in turn, and derives its actual gain from the
     // VAGC word change while SAGC holds the output level.

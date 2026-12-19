@@ -72,7 +72,8 @@ struct RTLSDRSettings {
 		SWAGC_PROFILE_AM_BROADCAST = 2, //!< AM broadcast (slow average to avoid modulation pumping)
 		SWAGC_PROFILE_SSB = 3,          //!< SSB voice (fast attack, slow release)
 		SWAGC_PROFILE_DAGC = 4,         //!< matches measured DAGC response (~45 ms attack, ~75 ms release)
-		SWAGC_PROFILE_COUNT = 5
+		SWAGC_PROFILE_ADSB = 5,         //!< ADS-B clip guard: max gain, back off only on clipping/near-full-scale peaks
+		SWAGC_PROFILE_COUNT = 6
 	} swAgcProfile_t;
 	int m_swAgcProfile;  //!< SAGC loop constants profile (swAgcProfile_t)
 	// AGC algorithm selector. Each algorithm we have tested stays available, so a mode that

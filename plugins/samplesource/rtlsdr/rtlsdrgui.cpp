@@ -1266,8 +1266,9 @@ void RTLSDRGui::setupRegisterPanel()
     m_comboSwAgcProfile->addItem(tr("AM broadcast"));
     m_comboSwAgcProfile->addItem(tr("Ham SSB"));
     m_comboSwAgcProfile->addItem(tr("DAGC match"));
+    m_comboSwAgcProfile->addItem(tr("ADS-B clip guard"));
     m_comboSwAgcProfile->setCurrentIndex(qBound(0, m_settings.m_swAgcProfile, (int) RTLSDRSettings::SWAGC_PROFILE_COUNT - 1));
-    m_comboSwAgcProfile->setToolTip(tr("SAGC loop constants: averaging time, attack/release time constants and deadband. FM broadcast: 60 ms average, 400 ms attack, 550 ms release; NFM: 80/350/650 ms; AM broadcast: 1 s average, 600 ms attack, 1100 ms release; Ham SSB: 100 ms average, 300 ms attack, 700 ms release; DAGC match: 50 ms average, 400 ms attack, 500 ms release. Deadband is 0.05 dB (0.1 dB for AM), so tenths-of-a-dB target changes take effect; the measured DAGC setpoint is about -11.7 dBFS."));
+    m_comboSwAgcProfile->setToolTip(tr("SAGC loop constants: averaging time, attack/release time constants and deadband. FM broadcast: 60 ms average, 400 ms attack, 550 ms release; NFM: 80/350/650 ms; AM broadcast: 1 s average, 600 ms attack, 1100 ms release; Ham SSB: 100 ms average, 300 ms attack, 700 ms release; DAGC match: 50 ms average, 400 ms attack, 500 ms release. ADS-B clip guard ignores the RMS target: it holds maximum gain for weak aircraft pulses and backs off only when clipping or peaks near full scale are detected, then probes slowly upward after a clean period. Deadband is 0.05 dB (0.1 dB for AM), so tenths-of-a-dB target changes take effect; the measured DAGC setpoint is about -11.7 dBFS."));
     feGrid->addWidget(m_comboSwAgcProfile, 2, 1, 1, 2);
     connect(m_comboSwAgcProfile, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         m_settings.m_swAgcProfile = idx;

@@ -80,12 +80,13 @@ RtlSdrSettings:
     swAgcProfile:
       type: integer
       description: >
-        SAGC loop constants profile: 0 FM broadcast (50 ms average, 45 ms attack, 80 ms
-        release), 1 NFM (60/35/180 ms), 2 AM broadcast (1 s average, 250 ms attack, 800 ms
-        release), 3 Ham SSB (100 ms average, 20 ms attack, 400 ms release), 4 DAGC match
-        (40 ms average, 45 ms attack, 75 ms release; measured DAGC setpoint about -11.7 dBFS).
+        SAGC loop constants profile: 0 FM broadcast (60 ms average, 400 ms attack, 550 ms
+        release), 1 NFM (80/350/650 ms), 2 AM broadcast (1 s average, 600 ms attack, 1100 ms
+        release), 3 Ham SSB (100 ms average, 300 ms attack, 700 ms release), 4 DAGC match
+        (50 ms average, 400 ms attack, 500 ms release), 5 ADS-B clip guard (ignores the RMS
+        target, holds maximum gain and backs off only on clipping/near-full-scale peaks).
       minimum: 0
-      maximum: 4
+      maximum: 5
     agcMode:
       type: integer
       description: >

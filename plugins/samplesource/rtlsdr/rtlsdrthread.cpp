@@ -92,7 +92,10 @@ static const SwAgcProfile kSwAgcProfiles[] = {
     {100.0f,  300.0f,  700.0f,  0.05f, 0.8f, 0.7f},
     // DAGC match: measured setpoint about -11.7 dBFS; 0.05 dB deadband lets the SAGC output
     // match that level with the target set to -11.7 dBFS.
-    {50.0f,   400.0f,  500.0f,  0.05f, 0.8f, 0.7f}
+    {50.0f,   400.0f,  500.0f,  0.05f, 0.8f, 0.7f},
+    // ADS-B clip guard: ignores the RMS target (pulse RMS is low even for strong aircraft);
+    // stays at max gain and only backs off on clipping/near-full-scale peaks, with slow recovery.
+    {50.0f,   200.0f,  400.0f,  0.0f,  2.0f, 2.0f}
 };
 static const int kSwAgcProfileCount = (int) (sizeof(kSwAgcProfiles) / sizeof(kSwAgcProfiles[0]));
 
@@ -1198,7 +1201,7 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
                 : m_swAgcRmsSmooth + alpha * (rmsDb - m_swAgcRmsSmooth);
         if (++m_swAgcBlocks >= blocksPerStep) {
             m_swAgcBlocks = 0;
-            swAgcStep(rmsDb, clipPct);
+            swAgcStep(rmsDb, clipPct, peakDb);
         }
     }
 }
@@ -2770,6 +2773,7 @@ bool RTLSDRThread::swAgcStart()
     m_swAgcApplied.store(start.vgaWord);
     m_swAgcRmsSmooth = -120.0f;
     m_swAgcBlocks = 0;
+    m_adsbClipGuard.reset();
     m_swAgcDriven.store(start.vgaWord);
     m_agcIfVal.store(start.vgaWord);
     m_swAgcActive.store(true);
@@ -2787,10 +2791,12 @@ void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
     readChipRegisters();
 }
 
-void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
+void RTLSDRThread::swAgcStep(float rmsDb, float clipPct, float peakDb)
 {
     const float target = (float) m_swAgcTargetTenths.load() / 10.0f; // adjustable dBFS RMS target
-    const SwAgcProfile &prof = swAgcProfileFor(m_swAgcProfile.load());
+    const int profileIdx = m_swAgcProfile.load();
+    const SwAgcProfile &prof = swAgcProfileFor(profileIdx);
+    const bool adsbClipGuard = (profileIdx == RTLSDRSettings::SWAGC_PROFILE_ADSB);
 
     // Gain-domain SAGC on one shared percentage of range: LNA index (0..15), MIX index
     // (0..14) and VGA pin word (-8192..8191) all move by the same percentage. The RMS error
@@ -2819,21 +2825,27 @@ void RTLSDRThread::swAgcStep(float rmsDb, float clipPct)
         slopeSpan > 0.01f ? (totalDbAtPct(pct + 0.5f) - totalDbAtPct(pct - 0.5f)) / slopeSpan : 1.0f,
         2.0f);
 
-    // Only back off on sustained clipping, same threshold as before.
-    const float clipThresholdPct = 0.1f;
-    float deltaTotalDb = 0.0f;
-    if (clipPct > clipThresholdPct) {
-        deltaTotalDb = -prof.clipBackoffDb;
+    float newPct = pct;
+    if (adsbClipGuard) {
+        newPct = m_adsbClipGuard.apply(pct, slopeDbPerPct, clipPct, peakDb,
+                                       prof.clipBackoffDb,
+                                       [&](float p) { return totalDbAtPct(p); });
     } else {
-        const float err = target - m_swAgcRmsSmooth;
-        if (std::fabs(err) > prof.deadbandDb) {
-            const float tauMs = (err < 0.0f) ? prof.attackTauMs : prof.releaseTauMs;
-            const float coeff = 1.0f - std::exp(-20.0f / std::max(1.0f, tauMs));
-            deltaTotalDb = qBound(-prof.maxStepDb, coeff * err, prof.maxStepDb);
+        // Only back off on sustained clipping, same threshold as before.
+        const float clipThresholdPct = 0.1f;
+        float deltaTotalDb = 0.0f;
+        if (clipPct > clipThresholdPct) {
+            deltaTotalDb = -prof.clipBackoffDb;
+        } else {
+            const float err = target - m_swAgcRmsSmooth;
+            if (std::fabs(err) > prof.deadbandDb) {
+                const float tauMs = (err < 0.0f) ? prof.attackTauMs : prof.releaseTauMs;
+                const float coeff = 1.0f - std::exp(-20.0f / std::max(1.0f, tauMs));
+                deltaTotalDb = qBound(-prof.maxStepDb, coeff * err, prof.maxStepDb);
+            }
         }
+        newPct = qBound(0.0f, pct + deltaTotalDb / slopeDbPerPct, 100.0f);
     }
-
-    const float newPct = qBound(0.0f, pct + deltaTotalDb / slopeDbPerPct, 100.0f);
     const int newPctMilli = qBound(0, (int) std::lround(newPct * 1000.0f), 100000);
     m_swAgcPctMilli.store(newPctMilli);
 
@@ -3895,6 +3907,13 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     }
     m_swAgcTargetTenths.store(qBound(-600, settings.m_swAgcTargetTenths, 0));
     m_swAgcProfile.store(qBound(0, settings.m_swAgcProfile, kSwAgcProfileCount - 1));
+
+    if (swAgcOn && settings.m_swAgcProfile == RTLSDRSettings::SWAGC_PROFILE_ADSB
+            && (settingsKeys.contains("swAgcProfile") || settingsKeys.contains("swAgc") || force)) {
+        // ADS-B clip guard starts at maximum gain and only backs off when pulses clip.
+        m_swAgcPctMilli.store(100000);
+        m_adsbClipGuard.reset();
+    }
 
     return true;
 }
