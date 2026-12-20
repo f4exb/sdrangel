@@ -23,7 +23,7 @@ public:
     int m_decay;         //!< exponential brightness decay rate in s^-1 (2..98)
     int m_segmentMs;     //!< trace segment length in ms (3..85)
     int m_granularity;   //!< draw one point every N samples (1..32)
-    bool m_smooth;       //!< interpolate with Catmull-Rom spline
+    bool m_smooth;       //!< interpolate with centripetal Catmull-Rom spline
 
     AudioScopeSettings();
     void resetToDefaults();
