@@ -59,6 +59,12 @@ void ADSBDemodSink::feed(const SampleVector::const_iterator& begin, const Sample
     // Start timing how long we are in this function
     PROFILER_START();
 
+    // Accumulate the level statistics locally and take the mutex once per feed, rather than
+    // once per sample (which at the internal sample rate is millions of lock/unlock pairs/sec).
+    double magsqSum = 0.0;
+    Real magsqPeak = 0.0f;
+    int magsqCount = 0;
+
     // Optimise for common case, where no resampling or frequency offset
     if ((m_interpolatorDistance == 1.0f) && (m_channelFrequencyOffset == 0))
     {
@@ -71,11 +77,11 @@ void ADSBDemodSink::feed(const SampleVector::const_iterator& begin, const Sample
             qint64 i = (qint64)it->imag();
             qint64 magsqRaw = r*r + i*i;
             Real magsq = (Real)((double)magsqRaw / (SDR_RX_SCALED*SDR_RX_SCALED));
-            processOneSample(magsq);
+            processOneSample(magsq, magsqSum, magsqPeak, magsqCount);
             */
             Complex c(it->real(), it->imag());
             Real magsq = complexMagSq(c);
-            processOneSample(magsq);
+            processOneSample(magsq, magsqSum, magsqPeak, magsqCount);
         }
     }
     else if (m_interpolatorDistance == 1.0f) // just apply offset
@@ -84,7 +90,7 @@ void ADSBDemodSink::feed(const SampleVector::const_iterator& begin, const Sample
         {
             Complex c(it->real(), it->imag());
             c *= m_nco.nextIQ();
-            processOneSample(complexMagSq(c));
+            processOneSample(complexMagSq(c), magsqSum, magsqPeak, magsqCount);
         }
     }
     else if (m_interpolatorDistance < 1.0f) // interpolate
@@ -93,10 +99,12 @@ void ADSBDemodSink::feed(const SampleVector::const_iterator& begin, const Sample
         {
             Complex c(it->real(), it->imag());
             Complex ci;
-            c *= m_nco.nextIQ();
+            if (m_channelFrequencyOffset != 0) {
+                c *= m_nco.nextIQ();
+            }
             while (!m_interpolator.interpolate(&m_interpolatorDistanceRemain, c, &ci))
             {
-                processOneSample(complexMagSq(ci));
+                processOneSample(complexMagSq(ci), magsqSum, magsqPeak, magsqCount);
                 m_interpolatorDistanceRemain += m_interpolatorDistance;
             }
         }
@@ -107,29 +115,39 @@ void ADSBDemodSink::feed(const SampleVector::const_iterator& begin, const Sample
         {
             Complex c(it->real(), it->imag());
             Complex ci;
-            c *= m_nco.nextIQ();
+            if (m_channelFrequencyOffset != 0) {
+                c *= m_nco.nextIQ();
+            }
             if (m_interpolator.decimate(&m_interpolatorDistanceRemain, c, &ci))
             {
-                processOneSample(complexMagSq(ci));
+                processOneSample(complexMagSq(ci), magsqSum, magsqPeak, magsqCount);
                 m_interpolatorDistanceRemain += m_interpolatorDistance;
             }
         }
+    }
+
+    if (magsqCount > 0)
+    {
+        QMutexLocker locker(&m_magsqMutex);
+        m_magsqSum += magsqSum;
+        if (magsqPeak > m_magsqPeak) {
+            m_magsqPeak = magsqPeak;
+        }
+        m_magsqCount += magsqCount;
     }
 
     // Calculate number of seconds in this function
     PROFILER_STOP("ADSB feed");
 }
 
-void ADSBDemodSink::processOneSample(Real magsq)
+void ADSBDemodSink::processOneSample(Real magsq, double& magsqSum, Real& magsqPeak, int& magsqCount)
 {
-    {
-        QMutexLocker locker(&m_magsqMutex);
-
-        m_magsqSum += magsq;
-        if (magsq > m_magsqPeak)
-           m_magsqPeak = magsq;
-        m_magsqCount++;
+    magsqSum += magsq;
+    if (magsq > magsqPeak) {
+        magsqPeak = magsq;
     }
+    magsqCount++;
+
     m_sampleBuffer[m_writeBuffer][m_writeIdx] = magsq;
     m_writeIdx++;
     if (!m_bufferDateTimeValid[m_writeBuffer])
