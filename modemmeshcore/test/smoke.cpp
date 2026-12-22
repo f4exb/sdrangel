@@ -934,11 +934,29 @@ void testPathTraceMultiControlRaw()
         REQUIRE(r.summary == "MESHCORE RX|path from=alice hops=2 extra=4", "path summary");
     }
 
+    // ---- PATH with empty path (path_len 0 is valid) ----
+    {
+        QByteArray pt;
+        pt.append(static_cast<char>(0x00));      // 0 hashes
+        pt.append(static_cast<char>(0x03));      // extra_type = ACK
+        pt.append(fromHex("deadbeef"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadPath, pt);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "path empty-path decoded");
+        REQUIRE(r.decrypted, "path empty-path decrypted");
+        REQUIRE(findField(r, "path.path_hex").isEmpty(), "path empty-path path_hex");
+        REQUIRE(findField(r, "path.extra_hex") == "deadbeef", "path empty-path extra_hex");
+        REQUIRE(r.summary == "MESHCORE RX|path from=alice hops=0 extra=4",
+                "path empty-path summary");
+    }
+
     // ---- PATH bad path_len: envelope only ----
     {
         QByteArray pt;
         pt.append(static_cast<char>(0xFF));
         pt.append(fromHex("aabbcc"));
+        pt.append(static_cast<char>(0x03));
+        pt.append(fromHex("deadbeef"));
         const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadPath, pt);
         DecodeResult r;
         REQUIRE(Packet::decodeFrame(pkt, r, keys), "path bad len envelope decoded");

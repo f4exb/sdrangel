@@ -738,8 +738,8 @@ bool decodePath(const QByteArray& wire, const ParsedHeader& hdr,
         // plaintext: [path_len(1)][path hashes][extra_type(1)][extra][padding]
         const PathLen pl = decodePathLen(static_cast<uint8_t>(pt[0]));
         const int pathEnd = 1 + pl.totalBytes;
-        if (pl.totalBytes <= 0 || pathEnd + 1 > pt.size()) {
-            continue; // malformed path_len or truncated path
+        if (pl.hashSize > 3 || pathEnd + 1 > pt.size()) {
+            continue; // reserved hash size or truncated path
         }
         const QByteArray pathBytes = pt.mid(1, pl.totalBytes);
         const int extraPos = pathEnd + 1; // skip extra_type
