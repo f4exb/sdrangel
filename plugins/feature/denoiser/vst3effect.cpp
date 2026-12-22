@@ -895,7 +895,6 @@ QStringList Vst3Effect::modulePaths(const QStringList &extraPaths)
         if (path.endsWith(QLatin1String(".vst3"), Qt::CaseInsensitive) && (info.isFile() || info.isDir()))
         {
             modules << info.absoluteFilePath();
-            return;
         }
         if (!info.isDir() || info.isSymLink())
         {
