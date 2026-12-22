@@ -7,6 +7,7 @@ set(modemmeshcore_SOURCES
     meshcore_command.cpp
     meshcore_decoder.cpp
     meshcore_identity.cpp
+    cayennelpp.cpp
     monocypher.c
     monocypher-ed25519.c
 )
@@ -18,6 +19,7 @@ set(modemmeshcore_HEADERS
     meshcore_command.h
     meshcore_decoder.h
     meshcore_identity.h
+    cayennelpp.h
     monocypher.h
     monocypher-ed25519.h
     tiny_aes.h

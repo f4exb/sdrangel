@@ -114,11 +114,22 @@ MODEMMESHCORE_API bool decodeReq(const QByteArray& wire,
 // plaintext are the request tag echoed back by the responder.
 //   Always: resp.dest_hash, resp.src_hash
 //   On success: resp.tag (4 LE), resp.sender_pubkey, resp.sender_name,
-//               resp.data_hex, resp.text (only when printable UTF-8)
+//               resp.data_hex, resp.text (only when printable UTF-8) plus
+//               telemetry.<channel>.<name> when the blob is CayenneLPP
 MODEMMESHCORE_API bool decodeResponse(const QByteArray& wire,
                                       const ParsedHeader& hdr,
                                       const QVector<KeySpec>& keys,
                                       DecodeResult& out);
+
+// GRP_DATA. Trial-decrypts against channel PSKs. Plaintext is
+// [data_type(2 LE)][data_len(1)][blob].
+//   Always: grp.channel_hash
+//   On success: grp.channel, grp.data_type, grp.data_len, grp.data_hex plus
+//               telemetry.<channel>.<name> for a CayenneLPP blob
+MODEMMESHCORE_API bool decodeGrpData(const QByteArray& wire,
+                                     const ParsedHeader& hdr,
+                                     const QVector<KeySpec>& keys,
+                                     DecodeResult& out);
 
 // ANON_REQ. Decrypts using identity + sender pubkey embedded in the packet.
 //   On success: anon.text/data, anon.sender_pubkey, anon.timestamp

@@ -111,6 +111,7 @@ bool Packet::decodeFrame(const QByteArray& frame, DecodeResult& result, const QS
     case PayloadAck:     return decoder::decodeAck(frame, hdr, result);
     case PayloadTxt:     return decoder::decodeTxtMsg(frame, hdr, keys, result);
     case PayloadGrpTxt:  return decoder::decodeGrpTxt(frame, hdr, keys, result);
+    case PayloadGrpData: return decoder::decodeGrpData(frame, hdr, keys, result);
     case PayloadAnonReq: return decoder::decodeAnonReq(frame, hdr, keys, result);
     default:
         // Envelope decoded; payload-type-specific decoder not implemented yet.

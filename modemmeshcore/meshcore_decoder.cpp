@@ -13,6 +13,7 @@
 
 #include "meshcore_builders.h"
 #include "meshcore_crypto.h"
+#include "cayennelpp.h"
 
 #include <QStringList>
 #include <QtEndian>
@@ -110,13 +111,44 @@ bool isPrintableUtf8(const QByteArray& bytes)
     return true;
 }
 
+// Parse a CayenneLPP telemetry blob and emit telemetry.<channel>.<name>
+// fields. Blobs without a single known entry are ignored so that arbitrary
+// response payloads do not turn into telemetry noise.
+void emitTelemetry(const QByteArray& blob, DecodeResult& out)
+{
+    QVector<cayennelpp::LppValue> values;
+    QString err;
+    if (!cayennelpp::parse(blob, values, err)) {
+        return;
+    }
+    bool looksLpp = false;
+    for (const cayennelpp::LppValue& v : values) {
+        if (!v.name.isEmpty() && !v.value.isEmpty()) {
+            looksLpp = true;
+            break;
+        }
+    }
+    if (!looksLpp) {
+        return;
+    }
+    for (const cayennelpp::LppValue& v : values) {
+        const QString prefix = QStringLiteral("telemetry.%1.").arg(v.channel);
+        if (!v.name.isEmpty() && !v.value.isEmpty()) {
+            addField(out, prefix + v.name, v.value);
+        } else if (!v.raw.isEmpty()) {
+            addField(out, prefix + QStringLiteral("raw"), hexOf(v.raw));
+        }
+    }
+}
+
 // Shared decrypt path for REQ and RESPONSE. Both use the same envelope as
 // TXT_MSG: [dest_hash(1)][src_hash(1)][MAC(2)][ciphertext], plaintext
 // [stamp(4 LE)][blob] (REQ: timestamp; RESPONSE: echoed tag).
 bool decodePeerData(const QByteArray& wire, const ParsedHeader& hdr,
                     const QVector<KeySpec>& keys, DecodeResult& out,
                     const QString& prefix, const QString& stampName,
-                    const QString& stampLabel, const QString& kind)
+                    const QString& stampLabel, const QString& kind,
+                    bool telemetryBlob)
 {
     const int off = hdr.payloadOffset;
     if (off + 2 + kCipherMacSize + kCipherBlockSize > wire.size()) {
@@ -155,7 +187,8 @@ bool decodePeerData(const QByteArray& wire, const ParsedHeader& hdr,
         }
         const uint32_t stamp = qFromLittleEndian<uint32_t>(
             reinterpret_cast<const uchar*>(pt.constData()));
-        QByteArray data = pt.mid(4);
+        const QByteArray rawData = pt.mid(4);
+        QByteArray data = rawData;
         while (!data.isEmpty() && data.endsWith('\0')) {
             data.chop(1);
         }
@@ -165,6 +198,9 @@ bool decodePeerData(const QByteArray& wire, const ParsedHeader& hdr,
         addField(out, prefix + ".data_hex", hexOf(data));
         if (isPrintableUtf8(data)) {
             addField(out, prefix + ".text", QString::fromUtf8(data));
+        }
+        if (telemetryBlob) {
+            emitTelemetry(rawData, out);
         }
         out.decrypted = true;
         out.keyLabel = QString("contact:%1").arg(k.name);
@@ -518,7 +554,7 @@ bool decodeReq(const QByteArray& wire, const ParsedHeader& hdr,
     }
     return decodePeerData(wire, hdr, keys, out, QStringLiteral("req"),
                           QStringLiteral("timestamp"), QStringLiteral("ts"),
-                          QStringLiteral("req"));
+                          QStringLiteral("req"), false);
 }
 
 // ---- RESPONSE decoder ---------------------------------------------------------
@@ -531,7 +567,65 @@ bool decodeResponse(const QByteArray& wire, const ParsedHeader& hdr,
     }
     return decodePeerData(wire, hdr, keys, out, QStringLiteral("resp"),
                           QStringLiteral("tag"), QStringLiteral("tag"),
-                          QStringLiteral("resp"));
+                          QStringLiteral("resp"), true);
+}
+
+// ---- GRP_DATA decoder ---------------------------------------------------------
+
+bool decodeGrpData(const QByteArray& wire, const ParsedHeader& hdr,
+                   const QVector<KeySpec>& keys, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadGrpData) {
+        return false;
+    }
+    const int off = hdr.payloadOffset;
+    if (off + 1 + kCipherMacSize + kCipherBlockSize > wire.size()) {
+        return true; // truncated body: envelope only
+    }
+
+    const QByteArray channelHash = wire.mid(off, 1);
+    const QByteArray macThenCt = wire.mid(off + 1);
+
+    addField(out, "grp.channel_hash", hexOf(channelHash));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|grp_data hash=%1").arg(hexOf(channelHash));
+
+    // Trial-decrypt against every channel PSK (same as GRP_TXT).
+    for (const KeySpec& k : keys) {
+        if (k.kind != KeySpec::Channel) {
+            continue;
+        }
+        const builders::GroupChannel gc = builders::GroupChannel::fromPsk(k.name, k.data);
+        if (!gc.isValid() || gc.hash != channelHash) {
+            continue;
+        }
+        const QByteArray pt = detail::macThenDecrypt(gc.secret, macThenCt);
+        if (pt.size() < 3) {
+            continue;
+        }
+        // plaintext: [data_type(2 LE)][data_len(1)][blob][zero padding]
+        const uint16_t dataType = qFromLittleEndian<uint16_t>(
+            reinterpret_cast<const uchar*>(pt.constData()));
+        int dataLen = static_cast<uint8_t>(pt[2]);
+        const QByteArray blob = pt.mid(3);
+        if (dataLen > blob.size()) {
+            dataLen = blob.size(); // clamp to the decrypted bytes, no over-read
+        }
+        const QByteArray data = blob.left(dataLen);
+
+        addField(out, "grp.channel", k.name);
+        addField(out, "grp.data_type", QString::number(dataType));
+        addField(out, "grp.data_len", dataLen);
+        addField(out, "grp.data_hex", hexOf(data));
+        emitTelemetry(data, out);
+        out.decrypted = true;
+        out.keyLabel = QString("channel:%1").arg(k.name);
+        out.summary = QString("MESHCORE RX|grp_data channel=%1 type=%2 len=%3")
+                          .arg(k.name).arg(dataType).arg(dataLen);
+        return true;
+    }
+
+    return true; // envelope decoded, decryption failed (no matching channel)
 }
 
 // ---- ANON_REQ decoder ---------------------------------------------------------
