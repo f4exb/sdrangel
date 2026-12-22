@@ -255,18 +255,21 @@ void testEncryptedBuilders()
         REQUIRE(plaintext.mid(5, text.size()) == text, "GRP_TXT text matches");
     }
 
-    // ---- ACK ----
+    // ---- ACK (firmware payload = ack hash directly, 4 or 6 bytes) ----
     {
         const QByteArray msgHash = fromHex("deadbeef");
         b::AckOptions opts;
-        const QByteArray pkt = b::buildAck(pubA, msgHash, opts);
+        const QByteArray pkt = b::buildAck(msgHash, opts);
         REQUIRE(!pkt.isEmpty(), "ACK built");
         REQUIRE(((static_cast<uint8_t>(pkt[0]) >> kPayloadTypeShift) & kPayloadTypeMask)
                     == PayloadAck, "ACK payload=Ack");
-        REQUIRE(pkt.size() == 1 + 1 + 1 + 4, "ACK size = header + path_len + dest + msg_hash");
-        REQUIRE(static_cast<uint8_t>(pkt[2]) == static_cast<uint8_t>(pubA[0]),
-                "ACK dest_hash = pubA[0]");
-        REQUIRE(pkt.mid(3, 4) == msgHash, "ACK msg_hash matches");
+        REQUIRE(pkt.size() == 1 + 1 + 4, "ACK size = header + path_len + ack hash(4)");
+        REQUIRE(pkt.mid(2, 4) == msgHash, "ACK ack hash at payload start");
+
+        const QByteArray extHash = fromHex("deadbeef0102");
+        const QByteArray pktExt = b::buildAck(extHash, opts);
+        REQUIRE(pktExt.size() == 1 + 1 + 6, "ACK extended hash (6 bytes) built");
+        REQUIRE(pktExt.mid(2, 6) == extHash, "ACK extended hash payload matches");
     }
 }
 
@@ -353,18 +356,13 @@ void testCommandParser()
 
     // ---- ACK ----
     {
-        const QByteArray destSeed = QByteArray::fromHex(
-            "a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
-            "b1b2b3b4b5b6b7b8b9babbbcbdbebfc0");
-        const QByteArray destPub = detail::derivePubKey(destSeed);
-        QString cmd = QStringLiteral("MESHCORE: type=ack; dest=") +
-                      QString::fromLatin1(destPub.toHex()) +
-                      QStringLiteral("; msg_hash=deadbeef");
+        const QString cmd = QStringLiteral("MESHCORE: type=ack; msg_hash=deadbeef");
         QByteArray frame;
         QString summary, err;
         REQUIRE(Packet::buildFrameFromCommand(cmd, frame, summary, err),
                 "ack command builds");
-        REQUIRE(frame.size() == 1 + 1 + 1 + 4, "ack exact size");
+        REQUIRE(frame.size() == 1 + 1 + 4, "ack exact size");
+        REQUIRE(frame.mid(2, 4) == fromHex("deadbeef"), "ack command payload");
     }
 
     // ---- error cases ----
@@ -525,11 +523,30 @@ void testRoundtripDecode()
     {
         const QByteArray msgHash = fromHex("cafebabe");
         b::AckOptions o;
-        const QByteArray pkt = b::buildAck(pubA, msgHash, o);
+        const QByteArray pkt = b::buildAck(msgHash, o);
         DecodeResult r;
         REQUIRE(Packet::decodeFrame(pkt, r), "ack decoded");
         REQUIRE(r.payloadType == PayloadAck, "ack payloadType=Ack");
+        REQUIRE(r.dataDecoded, "ack dataDecoded");
         REQUIRE(findField(r, "ack.msg_hash") == "cafebabe", "ack.msg_hash roundtrip");
+        REQUIRE(findField(r, "ack.extra_hex").isEmpty(), "ack no extra when 4 bytes");
+        REQUIRE(r.summary == "MESHCORE RX|ack hash=cafebabe", "ack summary");
+
+        // Extended 6-byte ack hash (flood TXT_MSG ack: crc + attempt + random)
+        const QByteArray extPkt = b::buildAck(fromHex("cafebabe07aa"), o);
+        DecodeResult rx;
+        REQUIRE(Packet::decodeFrame(extPkt, rx), "extended ack decoded");
+        REQUIRE(findField(rx, "ack.msg_hash") == "cafebabe", "extended ack msg_hash");
+        REQUIRE(findField(rx, "ack.extra_hex") == "07aa", "extended ack extra_hex");
+        REQUIRE(rx.summary == "MESHCORE RX|ack hash=cafebabe extra=07aa", "extended ack summary");
+
+        // Truncated ack (3 bytes): envelope only
+        const QByteArray shortPkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadAck), fromHex("cafeba"));
+        DecodeResult rs;
+        REQUIRE(Packet::decodeFrame(shortPkt, rs), "short ack envelope decoded");
+        REQUIRE(rs.isFrame, "short ack isFrame");
+        REQUIRE(!rs.dataDecoded, "short ack dataDecoded=false");
     }
 
     // ---- validateKeySpecList ----
@@ -661,6 +678,19 @@ void testReqResponseDecode()
         REQUIRE(r.decrypted, "req text decrypted");
         REQUIRE(findField(r, "req.data_hex") == "70696e67", "req text data_hex");
         REQUIRE(findField(r, "req.text") == "ping", "req.text for printable blob");
+    }
+
+    // ---- REQ with non-BMP printable text ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("02000000"));
+        pt.append(QString::fromUtf8("ok \xF0\x9F\x90\x9F").toUtf8());
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadReq, pt);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "req emoji decoded");
+        REQUIRE(r.decrypted, "req emoji decrypted");
+        REQUIRE(findField(r, "req.text") == QString::fromUtf8("ok \xF0\x9F\x90\x9F"),
+                "req.text keeps non-BMP text");
     }
 
     // ---- RESPONSE: tag (4 LE) + reply blob ----
@@ -1017,8 +1047,7 @@ void testPathTraceMultiControlRaw()
     {
         QByteArray body;
         body.append(static_cast<char>(0x13));   // remaining=1, sub_type=ACK(3)
-        body.append(pubB.left(1));              // ack body: dest_hash
-        body.append(fromHex("deadbeef"));       // ack body: msg_hash
+        body.append(fromHex("deadbeef"));        // ack body: 4-byte ack hash
         const QByteArray pkt = b::buildWirePacket(
             b::makeHeader(RouteDirect, PayloadMulti), body);
 
@@ -1028,8 +1057,6 @@ void testPathTraceMultiControlRaw()
         REQUIRE(r.dataDecoded, "multipart dataDecoded");
         REQUIRE(findField(r, "multi.remaining") == "1", "multipart remaining");
         REQUIRE(findField(r, "multi.sub_type") == "3", "multipart sub_type");
-        REQUIRE(findField(r, "multi.sub.ack.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
-                "multipart sub ack dest_hash");
         REQUIRE(findField(r, "multi.sub.ack.msg_hash") == "deadbeef",
                 "multipart sub ack msg_hash");
         REQUIRE(r.summary == "MESHCORE RX|multipart remaining=1 type=3", "multipart summary");
@@ -1039,7 +1066,6 @@ void testPathTraceMultiControlRaw()
     {
         QByteArray inner;
         inner.append(static_cast<char>(0x13));
-        inner.append(pubB.left(1));
         inner.append(fromHex("deadbeef"));
         QByteArray body;
         body.append(static_cast<char>(0x1A));   // remaining=1, sub_type=MULTIPART(10)

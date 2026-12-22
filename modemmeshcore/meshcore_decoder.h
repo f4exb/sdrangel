@@ -80,9 +80,10 @@ MODEMMESHCORE_API bool parseKeySpecList(
 //   advert.signature_valid (Ed25519 verify)
 MODEMMESHCORE_API bool decodeAdvert(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& out);
 
-// ACK (no key needed). Populates:
-//   ack.dest_hash (hex 1 byte)
+// ACK (no key needed). Firmware payload is the ack hash (4 bytes CRC, plus an
+// optional extended attempt/random tail on flood). Populates:
 //   ack.msg_hash  (hex 4 bytes)
+//   ack.extra_hex (hex remainder when present)
 MODEMMESHCORE_API bool decodeAck(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& out);
 
 // TXT_MSG. Trial-decrypts against (identity, contact pubkey) pairs.
@@ -104,7 +105,9 @@ MODEMMESHCORE_API bool decodeGrpTxt(const QByteArray& wire,
 // REQ. Trial-decrypts against (identity, contact pubkey) pairs.
 //   Always: req.dest_hash, req.src_hash
 //   On success: req.timestamp (4 LE), req.sender_pubkey, req.sender_name,
-//               req.data_hex, req.text (only when printable UTF-8)
+//               req.data_hex (ciphertext block zero padding trimmed; a payload
+//               ending in 0x00 is indistinguishable from padding),
+//               req.text (only when printable UTF-8)
 MODEMMESHCORE_API bool decodeReq(const QByteArray& wire,
                                  const ParsedHeader& hdr,
                                  const QVector<KeySpec>& keys,

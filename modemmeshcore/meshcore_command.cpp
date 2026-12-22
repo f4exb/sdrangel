@@ -173,7 +173,7 @@ bool applyRadioParams(const QMap<QString, QString>& kv, TxRadioSettings& setting
             return false;
         }
         // SF-dependent preamble preamble: SF < 9 → 32, SF > 8 → 16.
-        // Matches upstream meshcore-py commit 2026-06.
+        // Matches upstream meshcore_py commit 2026-06 (meshcore-dev/meshcore_py, MIT).
         if (settings.spreadFactor < 9) { settings.preambleChirps = 32; }
         else { settings.preambleChirps = 16; }
         changed = true;
@@ -494,14 +494,9 @@ bool buildGrpTxtFromKv(const QMap<QString, QString>& kv,
 bool buildAckFromKv(const QMap<QString, QString>& kv,
                     QByteArray& frame, QString& summary, QString& error)
 {
-    const QByteArray dest = hex(get(kv, "dest"));
     const QByteArray msgHash = hex(get(kv, "msg_hash"));
-    if (dest.size() != kPubKeySize) {
-        error = "ack: dest required";
-        return false;
-    }
-    if (msgHash.size() != 4) {
-        error = "ack: msg_hash must be 4 hex bytes";
+    if (msgHash.size() != 4 && msgHash.size() != 6) {
+        error = "ack: msg_hash must be 4 or 6 hex bytes";
         return false;
     }
 
@@ -512,13 +507,12 @@ bool buildAckFromKv(const QMap<QString, QString>& kv,
         return false;
     }
 
-    frame = builders::buildAck(dest, msgHash, opts);
+    frame = builders::buildAck(msgHash, opts);
     if (frame.isEmpty()) {
         error = "ack: build failed";
         return false;
     }
-    summary = QString("MESHCORE TX|ack dest=%1 hash=%2")
-                  .arg(QString::fromLatin1(dest.toHex().left(16)))
+    summary = QString("MESHCORE TX|ack hash=%1")
                   .arg(QString::fromLatin1(msgHash.toHex()));
     return true;
 }

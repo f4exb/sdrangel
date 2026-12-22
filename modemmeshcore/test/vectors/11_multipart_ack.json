@@ -5,7 +5,6 @@
         "decrypted": false,
         "fields": {
             "multi.remaining": "1",
-            "multi.sub.ack.dest_hash": "0b",
             "multi.sub.ack.msg_hash": "deadbeef",
             "multi.sub_type": "3"
         },
@@ -15,7 +14,7 @@
         "route_type": 2,
         "summary": "MESHCORE RX|multipart remaining=1 type=3"
     },
-    "frame_hex": "2a00130bdeadbeef",
+    "frame_hex": "2a0013deadbeef",
     "keys": "",
     "name": "multipart_ack"
 }

@@ -103,8 +103,8 @@ bool isPrintableUtf8(const QByteArray& bytes)
     if (s.toUtf8() != bytes) {
         return false;
     }
-    for (const QChar c : s) {
-        if (!c.isPrint()) {
+    for (const uint codePoint : s.toUcs4()) {
+        if (!QChar::isPrint(codePoint)) {
             return false;
         }
     }
@@ -409,17 +409,22 @@ bool decodeAck(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& ou
         return false;
     }
     const int off = hdr.payloadOffset;
-    if (off + 1 + 4 > wire.size()) {
-        return false;
+    // Firmware v1.19 payload is the ack hash directly: 4-byte CRC, optionally
+    // followed by an extended attempt byte and a random byte (6 bytes on flood).
+    const QByteArray body = wire.mid(off);
+    if (body.size() < 4) {
+        return true; // truncated body: envelope only
     }
-    const QByteArray destHash = wire.mid(off, 1);
-    const QByteArray msgHash = wire.mid(off + 1, 4);
-    addField(out, "ack.dest_hash", hexOf(destHash));
+    const QByteArray msgHash = body.left(4);
     addField(out, "ack.msg_hash", hexOf(msgHash));
+    if (body.size() > 4) {
+        addField(out, "ack.extra_hex", hexOf(body.mid(4)));
+    }
     out.dataDecoded = true;
-    out.summary = QString("MESHCORE RX|ack dest=%1 hash=%2")
-                      .arg(hexOf(destHash))
-                      .arg(hexOf(msgHash));
+    out.summary = QString("MESHCORE RX|ack hash=%1").arg(hexOf(msgHash));
+    if (body.size() > 4) {
+        out.summary += QString(" extra=%1").arg(hexOf(body.mid(4)));
+    }
     return true;
 }
 
