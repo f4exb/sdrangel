@@ -18,6 +18,11 @@
 #include "meshcore_decoder.h"
 
 #include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QMap>
 
 #include <cstdio>
@@ -1074,6 +1079,63 @@ void testPathTraceMultiControlRaw()
     }
 }
 
+void testGoldenVectors()
+{
+    using namespace modemmeshcore;
+
+    const QDir dir(QStringLiteral(MESHCORE_VECTOR_DIR));
+    const QStringList files = dir.entryList(QStringList() << QStringLiteral("*.json"),
+                                            QDir::Files, QDir::Name);
+    REQUIRE(!files.isEmpty(), "golden vector directory has vectors");
+
+    for (const QString& file : files)
+    {
+        QFile f(dir.filePath(file));
+        REQUIRE(f.open(QIODevice::ReadOnly), qPrintable("open " + file));
+        QJsonParseError parseErr;
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parseErr);
+        REQUIRE(parseErr.error == QJsonParseError::NoError && doc.isObject(),
+                qPrintable("parse " + file));
+
+        const QJsonObject root = doc.object();
+        const QString name = root.value(QStringLiteral("name")).toString();
+        const QByteArray frame = QByteArray::fromHex(
+            root.value(QStringLiteral("frame_hex")).toString().toLatin1());
+        const QString keys = root.value(QStringLiteral("keys")).toString();
+        const QJsonObject exp = root.value(QStringLiteral("expect")).toObject();
+
+        DecodeResult r;
+        const bool ok = Packet::decodeFrame(frame, r, keys);
+        REQUIRE(ok == exp.value(QStringLiteral("decode_ok")).toBool(),
+                qPrintable(name + ": decode_ok"));
+        REQUIRE(static_cast<int>(r.payloadType) == exp.value(QStringLiteral("payload_type")).toInt(),
+                qPrintable(name + ": payload_type"));
+        REQUIRE(static_cast<int>(r.payloadVer) == exp.value(QStringLiteral("payload_ver")).toInt(),
+                qPrintable(name + ": payload_ver"));
+        REQUIRE(static_cast<int>(r.routeType) == exp.value(QStringLiteral("route_type")).toInt(),
+                qPrintable(name + ": route_type"));
+        REQUIRE(r.dataDecoded == exp.value(QStringLiteral("data_decoded")).toBool(),
+                qPrintable(name + ": data_decoded"));
+        REQUIRE(r.decrypted == exp.value(QStringLiteral("decrypted")).toBool(),
+                qPrintable(name + ": decrypted"));
+        REQUIRE(r.keyLabel == exp.value(QStringLiteral("key_label")).toString(),
+                qPrintable(name + ": key_label"));
+        REQUIRE(r.summary == exp.value(QStringLiteral("summary")).toString(),
+                qPrintable(name + ": summary"));
+
+        QMap<QString, QString> got;
+        for (const DecodeResult::Field& field : r.fields) {
+            got.insert(field.path, field.value);
+        }
+        QMap<QString, QString> want;
+        const QJsonObject expFields = exp.value(QStringLiteral("fields")).toObject();
+        for (auto it = expFields.begin(); it != expFields.end(); ++it) {
+            want.insert(it.key(), it.value().toString());
+        }
+        REQUIRE(got == want, qPrintable(name + ": fields match"));
+    }
+}
+
 int main(int argc, char** argv)
 {
     (void)argc;
@@ -1102,6 +1164,8 @@ int main(int argc, char** argv)
     testResponseTelemetry();
     std::printf("[11] testPathTraceMultiControlRaw\n");
     testPathTraceMultiControlRaw();
+    std::printf("[12] testGoldenVectors\n");
+    testGoldenVectors();
     std::printf("\nALL OK\n");
     return 0;
 }

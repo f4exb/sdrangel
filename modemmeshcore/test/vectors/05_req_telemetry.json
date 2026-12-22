@@ -1,0 +1,23 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "req.data_hex": "03fe",
+            "req.dest_hash": "0b",
+            "req.sender_name": "alice",
+            "req.sender_pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "req.src_hash": "79",
+            "req.timestamp": "1700006000"
+        },
+        "key_label": "contact:alice",
+        "payload_type": 0,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|req from=alice ts=1700006000 len=2"
+    },
+    "frame_hex": "02000b7939e499699f9b74f2b0bb99a6e1eb7333f1b6",
+    "keys": "identity=a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0; contact:alice=79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "name": "req_telemetry"
+}

@@ -1,0 +1,26 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "resp.data_hex": "01670097017401a4016880",
+            "resp.dest_hash": "0b",
+            "resp.sender_name": "alice",
+            "resp.sender_pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "resp.src_hash": "79",
+            "resp.tag": "1700006000",
+            "telemetry.1.humidity": "64.0",
+            "telemetry.1.temperature": "15.1",
+            "telemetry.1.voltage": "4.20"
+        },
+        "key_label": "contact:alice",
+        "payload_type": 1,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|resp from=alice tag=1700006000 len=11"
+    },
+    "frame_hex": "06000b79824cf148cc4d21325d6f6073af21516840d8",
+    "keys": "identity=a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0; contact:alice=79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "name": "resp_telemetry"
+}

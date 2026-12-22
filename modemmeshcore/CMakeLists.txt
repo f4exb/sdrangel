@@ -51,6 +51,9 @@ install(TARGETS modemmeshcore DESTINATION ${INSTALL_LIB_DIR})
 # crypto + builder round-trip after edits to the lib.
 add_executable(modemmeshcore_smoke EXCLUDE_FROM_ALL test/smoke.cpp)
 target_link_libraries(modemmeshcore_smoke PRIVATE modemmeshcore Qt::Core)
+target_compile_definitions(modemmeshcore_smoke PRIVATE
+    MESHCORE_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/vectors"
+)
 
 # CLI tool: prints wire packet hex for a MESHCORE: command line. Used for
 # golden-vector parity tests against the gr4-lora python meshcore_tx.py.

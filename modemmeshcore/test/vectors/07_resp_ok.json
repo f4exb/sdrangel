@@ -1,0 +1,24 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "resp.data_hex": "4f4b",
+            "resp.dest_hash": "0b",
+            "resp.sender_name": "alice",
+            "resp.sender_pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "resp.src_hash": "79",
+            "resp.tag": "1700006000",
+            "resp.text": "OK"
+        },
+        "key_label": "contact:alice",
+        "payload_type": 1,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|resp from=alice tag=1700006000 len=2"
+    },
+    "frame_hex": "06000b791b2d35bde812c414150e79de1342a903e53b",
+    "keys": "identity=a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0; contact:alice=79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "name": "resp_ok"
+}

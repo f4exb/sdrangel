@@ -1,0 +1,19 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "ack.dest_hash": "79",
+            "ack.msg_hash": "cafebabe"
+        },
+        "key_label": "",
+        "payload_type": 3,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|ack dest=79 hash=cafebabe"
+    },
+    "frame_hex": "0e0079cafebabe",
+    "keys": "",
+    "name": "ack"
+}
