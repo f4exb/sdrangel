@@ -692,5 +692,229 @@ bool decodeAnonReq(const QByteArray& wire, const ParsedHeader& hdr,
     return true;
 }
 
+// ---- PATH decoder -------------------------------------------------------------
+
+bool decodePath(const QByteArray& wire, const ParsedHeader& hdr,
+                const QVector<KeySpec>& keys, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadPath) {
+        return false;
+    }
+    const int off = hdr.payloadOffset;
+    if (off + 2 + kCipherMacSize + kCipherBlockSize > wire.size()) {
+        return true; // truncated body: envelope only
+    }
+
+    const QByteArray destHash = wire.mid(off, 1);
+    const QByteArray srcHash = wire.mid(off + 1, 1);
+    const QByteArray macThenCt = wire.mid(off + 2);
+
+    addField(out, "path.dest_hash", hexOf(destHash));
+    addField(out, "path.src_hash", hexOf(srcHash));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|path dest=%1 src=%2")
+                      .arg(hexOf(destHash)).arg(hexOf(srcHash));
+
+    QByteArray ourSeed;
+    for (const KeySpec& k : keys) {
+        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
+    }
+    if (ourSeed.isEmpty()) {
+        return true;
+    }
+
+    for (const KeySpec& k : keys) {
+        if (k.kind != KeySpec::Contact) {
+            continue;
+        }
+        const QByteArray secret = detail::sharedSecret(ourSeed, k.data);
+        if (secret.size() != kPubKeySize) {
+            continue;
+        }
+        const QByteArray pt = detail::macThenDecrypt(secret, macThenCt);
+        if (pt.isEmpty()) {
+            continue;
+        }
+        // plaintext: [path_len(1)][path hashes][extra_type(1)][extra][padding]
+        const PathLen pl = decodePathLen(static_cast<uint8_t>(pt[0]));
+        const int pathEnd = 1 + pl.totalBytes;
+        if (pl.totalBytes <= 0 || pathEnd + 1 > pt.size()) {
+            continue; // malformed path_len or truncated path
+        }
+        const QByteArray pathBytes = pt.mid(1, pl.totalBytes);
+        const int extraPos = pathEnd + 1; // skip extra_type
+        QByteArray extra = pt.mid(extraPos);
+        while (!extra.isEmpty() && extra.endsWith('\0')) {
+            extra.chop(1);
+        }
+
+        addField(out, "path.path_hex", hexOf(pathBytes));
+        addField(out, "path.extra_hex", hexOf(extra));
+        addField(out, "path.sender_pubkey", hexOf(k.data));
+        addField(out, "path.sender_name", k.name);
+        out.decrypted = true;
+        out.keyLabel = QString("contact:%1").arg(k.name);
+        out.summary = QString("MESHCORE RX|path from=%1 hops=%2 extra=%3")
+                          .arg(k.name).arg(pl.hashCount).arg(extra.size());
+        return true;
+    }
+
+    return true; // envelope decoded, decryption failed (no matching contact)
+}
+
+// ---- TRACE decoder ------------------------------------------------------------
+
+bool decodeTrace(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadTrace) {
+        return false;
+    }
+    const int off = hdr.payloadOffset;
+    if (off + 9 > wire.size()) {
+        return true; // truncated body: envelope only
+    }
+
+    const uint32_t tag = readU32LE(wire, off);
+    const uint32_t auth = readU32LE(wire, off + 4);
+    const uint8_t flags = static_cast<uint8_t>(wire[off + 8]);
+    const QByteArray hashes = wire.mid(off + 9);
+    const int hashSize = (flags & 0x03) + 1;
+    const int hops = hashes.size() / hashSize;
+
+    addField(out, "trace.tag", QString("0x%1").arg(tag, 8, 16, QChar('0')));
+    addField(out, "trace.auth", QString("0x%1").arg(auth, 8, 16, QChar('0')));
+    addField(out, "trace.flags", QString("0x%1").arg(flags, 2, 16, QChar('0')));
+    addField(out, "trace.hops", hops);
+    addField(out, "trace.hashes_hex", hexOf(hashes));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|trace tag=0x%1 hops=%2")
+                      .arg(tag, 8, 16, QChar('0'))
+                      .arg(hops);
+    return true;
+}
+
+// ---- CONTROL decoder ----------------------------------------------------------
+
+bool decodeControl(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadCtrl) {
+        return false;
+    }
+    const QByteArray body = wire.mid(hdr.payloadOffset);
+    if (body.isEmpty()) {
+        return true; // envelope only
+    }
+
+    const uint8_t type = static_cast<uint8_t>(body[0]);
+    addField(out, "ctrl.type", QString::number(static_cast<int>(type)));
+    addField(out, "ctrl.hex", hexOf(body));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|control type=%1 len=%2")
+                      .arg(static_cast<int>(type))
+                      .arg(body.size());
+    return true;
+}
+
+// ---- RAW_CUSTOM decoder -------------------------------------------------------
+
+bool decodeRawCustom(const QByteArray& wire, const ParsedHeader& hdr, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadRawCustom) {
+        return false;
+    }
+    const QByteArray body = wire.mid(hdr.payloadOffset);
+    if (body.isEmpty()) {
+        return true; // envelope only
+    }
+
+    addField(out, "custom.hex", hexOf(body));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|raw_custom len=%1").arg(body.size());
+    return true;
+}
+
+// ---- MULTIPART decoder --------------------------------------------------------
+
+bool decodeMulti(const QByteArray& wire, const ParsedHeader& hdr,
+                 const QVector<KeySpec>& keys, DecodeResult& out, int depth)
+{
+    if (hdr.payloadType != PayloadMulti) {
+        return false;
+    }
+    const QByteArray body = wire.mid(hdr.payloadOffset);
+    if (body.isEmpty()) {
+        return true; // envelope only
+    }
+
+    const uint8_t first = static_cast<uint8_t>(body[0]);
+    const int remaining = first >> 4;
+    const int subType = first & 0x0F;
+    addField(out, "multi.remaining", remaining);
+    addField(out, "multi.sub_type", subType);
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|multipart remaining=%1 type=%2")
+                      .arg(remaining).arg(subType);
+
+    if (depth < 1 && body.size() > 1) {
+        // Synthesize a nested frame: same version, direct route (no transport
+        // codes), payload type = sub_type, empty path, then the sub-payload.
+        const uint8_t parentHeader = static_cast<uint8_t>(wire.at(0));
+        const uint8_t nestedHeader = static_cast<uint8_t>(
+            (parentHeader & ~(kRouteMask | (kPayloadTypeMask << kPayloadTypeShift)))
+            | RouteDirect
+            | (static_cast<uint8_t>(subType) << kPayloadTypeShift));
+        QByteArray nested;
+        nested.reserve(body.size() + 1);
+        nested.append(static_cast<char>(nestedHeader));
+        nested.append('\0'); // path_len = 0
+        nested.append(body.mid(1));
+
+        DecodeResult sub;
+        if (decodeWireFrame(nested, sub, keys, depth + 1)) {
+            for (const DecodeResult::Field& f : sub.fields) {
+                addField(out, "multi.sub." + f.path, f.value);
+            }
+        }
+    }
+    return true;
+}
+
+// ---- frame entry point --------------------------------------------------------
+
+bool decodeWireFrame(const QByteArray& frame, DecodeResult& result,
+                     const QVector<KeySpec>& keys, int depth)
+{
+    result = DecodeResult();
+
+    ParsedHeader hdr;
+    if (!parseHeader(frame, hdr)) {
+        return false;
+    }
+    result.isFrame = true;
+    result.routeType = hdr.routeType;
+    result.payloadType = hdr.payloadType;
+    result.payloadVer = hdr.version;
+
+    switch (hdr.payloadType)
+    {
+    case PayloadReq:       return decodeReq(frame, hdr, keys, result);
+    case PayloadResp:      return decodeResponse(frame, hdr, keys, result);
+    case PayloadAdvert:    return decodeAdvert(frame, hdr, result);
+    case PayloadAck:       return decodeAck(frame, hdr, result);
+    case PayloadTxt:       return decodeTxtMsg(frame, hdr, keys, result);
+    case PayloadGrpTxt:    return decodeGrpTxt(frame, hdr, keys, result);
+    case PayloadGrpData:   return decodeGrpData(frame, hdr, keys, result);
+    case PayloadAnonReq:   return decodeAnonReq(frame, hdr, keys, result);
+    case PayloadPath:      return decodePath(frame, hdr, keys, result);
+    case PayloadTrace:     return decodeTrace(frame, hdr, result);
+    case PayloadMulti:     return decodeMulti(frame, hdr, keys, result, depth);
+    case PayloadCtrl:      return decodeControl(frame, hdr, result);
+    case PayloadRawCustom: return decodeRawCustom(frame, hdr, result);
+    default:
+        // Envelope decoded; payload-type-specific decoder not implemented yet.
+        return true;
+    }
+}
+
 } // namespace decoder
 } // namespace modemmeshcore

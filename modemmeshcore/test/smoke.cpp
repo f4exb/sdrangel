@@ -890,6 +890,190 @@ void testResponseTelemetry()
     }
 }
 
+void testPathTraceMultiControlRaw()
+{
+    using namespace modemmeshcore;
+    namespace b = modemmeshcore::builders;
+
+    const QByteArray seedA = fromHex("0102030405060708090a0b0c0d0e0f10"
+                                     "111213141516171819" "1a1b1c1d1e1f20");
+    const QByteArray seedB = fromHex("a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
+                                     "b1b2b3b4b5b6b7b8b9babbbcbdbebfc0");
+    const QByteArray pubA = detail::derivePubKey(seedA);
+    const QByteArray pubB = detail::derivePubKey(seedB);
+    const QString keys = QString("identity=") + QString::fromLatin1(seedB.toHex())
+                       + "; contact:alice=" + QString::fromLatin1(pubA.toHex());
+
+    // ---- PATH (0x08): decrypted [path_len][path][extra_type][extra] ----
+    {
+        QByteArray pt;
+        pt.append(static_cast<char>(0x02));      // 2 hashes, 1 byte each
+        pt.append(fromHex("aabb"));
+        pt.append(static_cast<char>(0x03));      // extra_type = ACK
+        pt.append(fromHex("deadbeef"));          // extra
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadPath, pt);
+        REQUIRE(!pkt.isEmpty(), "path built");
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "path decoded");
+        REQUIRE(r.payloadType == PayloadPath, "path payloadType=Path");
+        REQUIRE(r.decrypted, "path decrypted");
+        REQUIRE(findField(r, "path.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
+                "path.dest_hash");
+        REQUIRE(findField(r, "path.src_hash") == QString::fromLatin1(pubA.left(1).toHex()),
+                "path.src_hash");
+        REQUIRE(findField(r, "path.path_hex") == "aabb", "path.path_hex");
+        REQUIRE(findField(r, "path.extra_hex") == "deadbeef", "path.extra_hex");
+        REQUIRE(findField(r, "path.sender_name") == "alice", "path.sender_name");
+        REQUIRE(r.keyLabel == "contact:alice", "path keyLabel");
+        REQUIRE(r.summary == "MESHCORE RX|path from=alice hops=2 extra=4", "path summary");
+    }
+
+    // ---- PATH bad path_len: envelope only ----
+    {
+        QByteArray pt;
+        pt.append(static_cast<char>(0xFF));
+        pt.append(fromHex("aabbcc"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadPath, pt);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "path bad len envelope decoded");
+        REQUIRE(!r.decrypted, "path bad len not decrypted");
+    }
+
+    // ---- PATH truncated: envelope only ----
+    {
+        QByteArray pt;
+        pt.append(static_cast<char>(0x01));
+        pt.append(fromHex("aa"));
+        pt.append(static_cast<char>(0x03));
+        pt.append(fromHex("deadbeef"));
+        QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadPath, pt);
+        pkt.chop(1);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "path truncated envelope decoded");
+        REQUIRE(r.isFrame, "path truncated isFrame");
+        REQUIRE(!r.dataDecoded, "path truncated dataDecoded=false");
+        REQUIRE(!r.decrypted, "path truncated not decrypted");
+    }
+
+    // ---- TRACE (0x09): unencrypted [tag(4)][auth(4)][flags(1)][hashes...] ----
+    {
+        QByteArray body;
+        body.append(fromHex("44332211"));   // tag 0x11223344 LE
+        body.append(fromHex("ddccbbaa"));   // auth 0xaabbccdd LE
+        body.append(fromHex("01"));         // flags: hash size 2
+        body.append(fromHex("cafebabe"));   // 2 hops x 2 bytes
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadTrace), body);
+        REQUIRE(!pkt.isEmpty(), "trace built");
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "trace decoded");
+        REQUIRE(r.payloadType == PayloadTrace, "trace payloadType=Trace");
+        REQUIRE(r.dataDecoded, "trace dataDecoded");
+        REQUIRE(findField(r, "trace.tag") == "0x11223344", "trace.tag");
+        REQUIRE(findField(r, "trace.auth") == "0xaabbccdd", "trace.auth");
+        REQUIRE(findField(r, "trace.flags") == "0x01", "trace.flags");
+        REQUIRE(findField(r, "trace.hops") == "2", "trace.hops");
+        REQUIRE(findField(r, "trace.hashes_hex") == "cafebabe", "trace.hashes_hex");
+        REQUIRE(r.summary == "MESHCORE RX|trace tag=0x11223344 hops=2", "trace summary");
+    }
+
+    // ---- TRACE truncated body (< 9 bytes): envelope only ----
+    {
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadTrace), fromHex("44332211"));
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "trace truncated envelope decoded");
+        REQUIRE(r.isFrame, "trace truncated isFrame");
+        REQUIRE(!r.dataDecoded, "trace truncated dataDecoded=false");
+        REQUIRE(findField(r, "trace.tag").isEmpty(), "trace truncated no fields");
+    }
+
+    // ---- MULTIPART (0x0A): first byte remaining<<4 | sub_type, recurse ----
+    {
+        QByteArray body;
+        body.append(static_cast<char>(0x13));   // remaining=1, sub_type=ACK(3)
+        body.append(pubB.left(1));              // ack body: dest_hash
+        body.append(fromHex("deadbeef"));       // ack body: msg_hash
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadMulti), body);
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "multipart decoded");
+        REQUIRE(r.payloadType == PayloadMulti, "multipart payloadType=Multi");
+        REQUIRE(r.dataDecoded, "multipart dataDecoded");
+        REQUIRE(findField(r, "multi.remaining") == "1", "multipart remaining");
+        REQUIRE(findField(r, "multi.sub_type") == "3", "multipart sub_type");
+        REQUIRE(findField(r, "multi.sub.ack.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
+                "multipart sub ack dest_hash");
+        REQUIRE(findField(r, "multi.sub.ack.msg_hash") == "deadbeef",
+                "multipart sub ack msg_hash");
+        REQUIRE(r.summary == "MESHCORE RX|multipart remaining=1 type=3", "multipart summary");
+    }
+
+    // ---- MULTIPART depth limit: nested multipart does not recurse further ----
+    {
+        QByteArray inner;
+        inner.append(static_cast<char>(0x13));
+        inner.append(pubB.left(1));
+        inner.append(fromHex("deadbeef"));
+        QByteArray body;
+        body.append(static_cast<char>(0x1A));   // remaining=1, sub_type=MULTIPART(10)
+        body.append(inner);
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadMulti), body);
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "nested multipart decoded");
+        REQUIRE(findField(r, "multi.remaining") == "1", "nested multipart outer remaining");
+        REQUIRE(findField(r, "multi.sub_type") == "10", "nested multipart outer type");
+        REQUIRE(findField(r, "multi.sub.multi.remaining") == "1",
+                "nested multipart inner remaining");
+        REQUIRE(findField(r, "multi.sub.multi.sub_type") == "3",
+                "nested multipart inner type");
+        REQUIRE(findField(r, "multi.sub.multi.sub.ack.msg_hash").isEmpty(),
+                "nested multipart recursion bounded");
+    }
+
+    // ---- CONTROL (0x0B): raw payload ----
+    {
+        const QByteArray body = fromHex("8001aa");
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadCtrl), body);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "control decoded");
+        REQUIRE(r.payloadType == PayloadCtrl, "control payloadType=Ctrl");
+        REQUIRE(r.dataDecoded, "control dataDecoded");
+        REQUIRE(findField(r, "ctrl.type") == "128", "control type");
+        REQUIRE(findField(r, "ctrl.hex") == "8001aa", "control hex");
+        REQUIRE(r.summary == "MESHCORE RX|control type=128 len=3", "control summary");
+    }
+
+    // ---- CONTROL empty payload: envelope only ----
+    {
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadCtrl), QByteArray());
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "empty control envelope decoded");
+        REQUIRE(r.isFrame, "empty control isFrame");
+        REQUIRE(!r.dataDecoded, "empty control dataDecoded=false");
+    }
+
+    // ---- RAW_CUSTOM (0x0F): raw payload ----
+    {
+        const QByteArray body = fromHex("deadbeef01");
+        const QByteArray pkt = b::buildWirePacket(
+            b::makeHeader(RouteDirect, PayloadRawCustom), body);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r), "raw_custom decoded");
+        REQUIRE(r.payloadType == PayloadRawCustom, "raw_custom payloadType=RawCustom");
+        REQUIRE(r.dataDecoded, "raw_custom dataDecoded");
+        REQUIRE(findField(r, "custom.hex") == "deadbeef01", "raw_custom hex");
+        REQUIRE(r.summary == "MESHCORE RX|raw_custom len=5", "raw_custom summary");
+    }
+}
+
 int main(int argc, char** argv)
 {
     (void)argc;
@@ -916,6 +1100,8 @@ int main(int argc, char** argv)
     testGrpDataDecode();
     std::printf("[10] testResponseTelemetry\n");
     testResponseTelemetry();
+    std::printf("[11] testPathTraceMultiControlRaw\n");
+    testPathTraceMultiControlRaw();
     std::printf("\nALL OK\n");
     return 0;
 }

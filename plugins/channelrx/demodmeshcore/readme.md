@@ -21,8 +21,10 @@ Functional surfaces:
   channel filter cutoff widened to BW/1.25; interpolator upsample
   regime in `feed()`; `m_chirp` initialization aligned to the
   standard LoRa upchirp.
-- `Packet::decodeFrame` (in `modemmeshcore`) for ADVERT / TXT_MSG /
-  GRP_TXT / ANON_REQ / ACK / PATH / CTRL packets.
+- `Packet::decodeFrame` (in `modemmeshcore`) for REQ / RESPONSE / TXT_MSG /
+  ACK / ADVERT / GRP_TXT / GRP_DATA / ANON_REQ / PATH / TRACE / MULTIPART /
+  CONTROL / RAW_CUSTOM packets, including CayenneLPP telemetry fields
+  (`telemetry.<channel>.<name>`) carried in RESPONSE and GRP_DATA blobs.
 - ADVERT signature verification (Ed25519 via vendored Monocypher).
 - Auto-augmented PSK for public channels.
 - Optional UDP JSON sink (`sendJsonViaUDP`) for off-process

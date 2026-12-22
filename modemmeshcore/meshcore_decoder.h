@@ -139,6 +139,52 @@ MODEMMESHCORE_API bool decodeAnonReq(const QByteArray& wire,
                                      const QVector<KeySpec>& keys,
                                      DecodeResult& out);
 
+// PATH. Trial-decrypts against (identity, contact pubkey) pairs. Plaintext is
+// [path_len(1)][path hashes][extra_type(1)][extra].
+//   Always: path.dest_hash, path.src_hash
+//   On success: path.path_hex, path.extra_hex, path.sender_pubkey,
+//               path.sender_name
+MODEMMESHCORE_API bool decodePath(const QByteArray& wire,
+                                  const ParsedHeader& hdr,
+                                  const QVector<KeySpec>& keys,
+                                  DecodeResult& out);
+
+// TRACE. Unencrypted [tag(4 LE)][auth(4 LE)][flags(1)][hashes...].
+//   trace.tag, trace.auth, trace.flags, trace.hops, trace.hashes_hex
+MODEMMESHCORE_API bool decodeTrace(const QByteArray& wire,
+                                   const ParsedHeader& hdr,
+                                   DecodeResult& out);
+
+// MULTIPART. First payload byte is remaining<<4 | sub_type; the remainder is
+// a sub-payload decoded with the parent header and an empty path (one level
+// deep). Fields: multi.remaining, multi.sub_type, multi.sub.<sub field>.
+MODEMMESHCORE_API bool decodeMulti(const QByteArray& wire,
+                                   const ParsedHeader& hdr,
+                                   const QVector<KeySpec>& keys,
+                                   DecodeResult& out,
+                                   int depth = 0);
+
+// CONTROL. Raw payload; first byte is the control type.
+//   ctrl.type, ctrl.hex
+MODEMMESHCORE_API bool decodeControl(const QByteArray& wire,
+                                     const ParsedHeader& hdr,
+                                     DecodeResult& out);
+
+// RAW_CUSTOM. Raw payload.
+//   custom.hex
+MODEMMESHCORE_API bool decodeRawCustom(const QByteArray& wire,
+                                       const ParsedHeader& hdr,
+                                       DecodeResult& out);
+
+// ---- frame entry point --------------------------------------------------------
+
+// Decode a complete wire frame using already-parsed keys. Depth 0 is a
+// top-level frame; MULTIPART recursion passes depth 1 (no further recursion).
+MODEMMESHCORE_API bool decodeWireFrame(const QByteArray& frame,
+                                       DecodeResult& result,
+                                       const QVector<KeySpec>& keys,
+                                       int depth = 0);
+
 } // namespace decoder
 } // namespace modemmeshcore
 
