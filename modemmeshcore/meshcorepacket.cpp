@@ -105,6 +105,8 @@ bool Packet::decodeFrame(const QByteArray& frame, DecodeResult& result, const QS
 
     switch (hdr.payloadType)
     {
+    case PayloadReq:     return decoder::decodeReq(frame, hdr, keys, result);
+    case PayloadResp:    return decoder::decodeResponse(frame, hdr, keys, result);
     case PayloadAdvert:  return decoder::decodeAdvert(frame, hdr, result);
     case PayloadAck:     return decoder::decodeAck(frame, hdr, result);
     case PayloadTxt:     return decoder::decodeTxtMsg(frame, hdr, keys, result);

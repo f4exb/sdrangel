@@ -586,6 +586,137 @@ void testCliCommandTxtType()
     }
 }
 
+// Build a peer-to-peer encrypted datagram (REQ / RESPONSE / TXT_MSG envelope):
+// [header][path_len=0][dest_hash(1)][src_hash(1)][MAC(2)][ciphertext].
+QByteArray buildPeerDatagram(const QByteArray& seedSender,
+                             const QByteArray& destPub,
+                             uint8_t payloadType,
+                             const QByteArray& plaintext,
+                             uint8_t routeType = modemmeshcore::RouteDirect)
+{
+    using namespace modemmeshcore;
+    const QByteArray pubSender = detail::derivePubKey(seedSender);
+    const QByteArray secret = detail::sharedSecret(seedSender, destPub);
+    QByteArray body;
+    body.append(destPub.left(1));
+    body.append(pubSender.left(1));
+    body.append(detail::encryptThenMac(secret, plaintext));
+    return builders::buildWirePacket(
+        builders::makeHeader(routeType, payloadType), body);
+}
+
+void testReqResponseDecode()
+{
+    using namespace modemmeshcore;
+
+    const QByteArray seedA = fromHex("0102030405060708090a0b0c0d0e0f10"
+                                     "111213141516171819" "1a1b1c1d1e1f20");
+    const QByteArray seedB = fromHex("a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
+                                     "b1b2b3b4b5b6b7b8b9babbbcbdbebfc0");
+    const QByteArray pubA = detail::derivePubKey(seedA);
+    const QByteArray pubB = detail::derivePubKey(seedB);
+    const QString keys = QString("identity=") + QString::fromLatin1(seedB.toHex())
+                       + "; contact:alice=" + QString::fromLatin1(pubA.toHex());
+
+    // ---- REQ: telemetry request (ts + req_type 0x03 + inverse perm mask 0xfe) ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("70085465"));   // 1700006000 LE
+        pt.append(fromHex("03fe"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadReq, pt);
+        REQUIRE(!pkt.isEmpty(), "req built");
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "req decoded");
+        REQUIRE(r.payloadType == PayloadReq, "req payloadType=Req");
+        REQUIRE(r.decrypted, "req decrypted");
+        REQUIRE(findField(r, "req.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
+                "req.dest_hash");
+        REQUIRE(findField(r, "req.src_hash") == QString::fromLatin1(pubA.left(1).toHex()),
+                "req.src_hash");
+        REQUIRE(findField(r, "req.timestamp") == "1700006000", "req.timestamp");
+        REQUIRE(findField(r, "req.sender_pubkey") == QString::fromLatin1(pubA.toHex()),
+                "req.sender_pubkey");
+        REQUIRE(findField(r, "req.sender_name") == "alice", "req.sender_name");
+        REQUIRE(findField(r, "req.data_hex") == "03fe", "req.data_hex");
+        REQUIRE(findField(r, "req.text").isEmpty(), "req.text omitted for binary blob");
+        REQUIRE(r.keyLabel == "contact:alice", "req keyLabel");
+        REQUIRE(r.summary == "MESHCORE RX|req from=alice ts=1700006000 len=2",
+                "req summary");
+    }
+
+    // ---- REQ with printable blob ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("01000000"));
+        pt.append(QByteArray("ping"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadReq, pt);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "req text decoded");
+        REQUIRE(r.decrypted, "req text decrypted");
+        REQUIRE(findField(r, "req.data_hex") == "70696e67", "req text data_hex");
+        REQUIRE(findField(r, "req.text") == "ping", "req.text for printable blob");
+    }
+
+    // ---- RESPONSE: tag (4 LE) + reply blob ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("70085465"));
+        pt.append(QByteArray("OK"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadResp, pt);
+        REQUIRE(!pkt.isEmpty(), "response built");
+
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "response decoded");
+        REQUIRE(r.payloadType == PayloadResp, "response payloadType=Resp");
+        REQUIRE(r.decrypted, "response decrypted");
+        REQUIRE(findField(r, "resp.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
+                "resp.dest_hash");
+        REQUIRE(findField(r, "resp.src_hash") == QString::fromLatin1(pubA.left(1).toHex()),
+                "resp.src_hash");
+        REQUIRE(findField(r, "resp.tag") == "1700006000", "resp.tag");
+        REQUIRE(findField(r, "resp.sender_pubkey") == QString::fromLatin1(pubA.toHex()),
+                "resp.sender_pubkey");
+        REQUIRE(findField(r, "resp.sender_name") == "alice", "resp.sender_name");
+        REQUIRE(findField(r, "resp.data_hex") == "4f4b", "resp.data_hex");
+        REQUIRE(findField(r, "resp.text") == "OK", "resp.text for printable blob");
+        REQUIRE(r.keyLabel == "contact:alice", "resp keyLabel");
+        REQUIRE(r.summary == "MESHCORE RX|resp from=alice tag=1700006000 len=2",
+                "resp summary");
+    }
+
+    // ---- Wrong key: envelope only, not decrypted ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("01000000"));
+        pt.append(fromHex("03fe"));
+        const QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadReq, pt);
+        const QString noContact = QString("identity=") + QString::fromLatin1(seedB.toHex());
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, noContact), "req wrong-key envelope decoded");
+        REQUIRE(!r.decrypted, "req not decrypted without contact");
+        REQUIRE(findField(r, "req.dest_hash") == QString::fromLatin1(pubB.left(1).toHex()),
+                "req wrong-key dest_hash");
+        REQUIRE(findField(r, "req.data_hex").isEmpty(), "req wrong-key no data");
+    }
+
+    // ---- Truncated body (1 byte short of MAC + block): envelope only, no crash ----
+    {
+        QByteArray pt;
+        pt.append(fromHex("01000000"));
+        pt.append(QByteArray("OK"));
+        QByteArray pkt = buildPeerDatagram(seedA, pubB, PayloadResp, pt);
+        pkt.chop(1);
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "short response decoded as envelope");
+        REQUIRE(r.isFrame, "short response isFrame");
+        REQUIRE(r.payloadType == PayloadResp, "short response payloadType=Resp");
+        REQUIRE(!r.dataDecoded, "short response dataDecoded=false");
+        REQUIRE(!r.decrypted, "short response not decrypted");
+        REQUIRE(findField(r, "resp.data_hex").isEmpty(), "short response no data fields");
+    }
+}
+
 int main(int argc, char** argv)
 {
     (void)argc;
@@ -606,6 +737,8 @@ int main(int argc, char** argv)
     testRoundtripDecode();
     std::printf("[7] testCliCommandTxtType\n");
     testCliCommandTxtType();
+    std::printf("[8] testReqResponseDecode\n");
+    testReqResponseDecode();
     std::printf("\nALL OK\n");
     return 0;
 }

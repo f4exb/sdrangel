@@ -6,7 +6,9 @@
 // the Free Software Foundation as version 3 of the License, or                  //
 // (at your option) any later version.                                           //
 //                                                                               //
-// MeshCore wire-packet decoder. Inverse of meshcore_builders.                   //
+// MeshCore wire-packet decoder. Inverse of meshcore_builders. Wire layouts      //
+// follow MeshCore firmware (https://github.com/ripplebiz/MeshCore, MIT) and     //
+// meshcore_py (https://github.com/meshcore-dev/meshcore_py, MIT).               //
 ///////////////////////////////////////////////////////////////////////////////////
 
 #ifndef MODEMMESHCORE_MESHCORE_DECODER_H_
@@ -98,6 +100,25 @@ MODEMMESHCORE_API bool decodeGrpTxt(const QByteArray& wire,
                                     const ParsedHeader& hdr,
                                     const QVector<KeySpec>& keys,
                                     DecodeResult& out);
+
+// REQ. Trial-decrypts against (identity, contact pubkey) pairs.
+//   Always: req.dest_hash, req.src_hash
+//   On success: req.timestamp (4 LE), req.sender_pubkey, req.sender_name,
+//               req.data_hex, req.text (only when printable UTF-8)
+MODEMMESHCORE_API bool decodeReq(const QByteArray& wire,
+                                 const ParsedHeader& hdr,
+                                 const QVector<KeySpec>& keys,
+                                 DecodeResult& out);
+
+// RESPONSE. Same envelope and key handling as REQ; the leading 4 bytes of the
+// plaintext are the request tag echoed back by the responder.
+//   Always: resp.dest_hash, resp.src_hash
+//   On success: resp.tag (4 LE), resp.sender_pubkey, resp.sender_name,
+//               resp.data_hex, resp.text (only when printable UTF-8)
+MODEMMESHCORE_API bool decodeResponse(const QByteArray& wire,
+                                      const ParsedHeader& hdr,
+                                      const QVector<KeySpec>& keys,
+                                      DecodeResult& out);
 
 // ANON_REQ. Decrypts using identity + sender pubkey embedded in the packet.
 //   On success: anon.text/data, anon.sender_pubkey, anon.timestamp

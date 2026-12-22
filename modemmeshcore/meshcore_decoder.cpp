@@ -92,6 +92,92 @@ bool extractTxtPlaintext(const QByteArray& plaintext,
     return true;
 }
 
+// True when bytes round-trip through UTF-8 and every character is printable.
+bool isPrintableUtf8(const QByteArray& bytes)
+{
+    if (bytes.isEmpty()) {
+        return false;
+    }
+    const QString s = QString::fromUtf8(bytes);
+    if (s.toUtf8() != bytes) {
+        return false;
+    }
+    for (const QChar c : s) {
+        if (!c.isPrint()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Shared decrypt path for REQ and RESPONSE. Both use the same envelope as
+// TXT_MSG: [dest_hash(1)][src_hash(1)][MAC(2)][ciphertext], plaintext
+// [stamp(4 LE)][blob] (REQ: timestamp; RESPONSE: echoed tag).
+bool decodePeerData(const QByteArray& wire, const ParsedHeader& hdr,
+                    const QVector<KeySpec>& keys, DecodeResult& out,
+                    const QString& prefix, const QString& stampName,
+                    const QString& stampLabel, const QString& kind)
+{
+    const int off = hdr.payloadOffset;
+    if (off + 2 + kCipherMacSize + kCipherBlockSize > wire.size()) {
+        return true; // truncated body: envelope only
+    }
+
+    const QByteArray destHash = wire.mid(off, 1);
+    const QByteArray srcHash = wire.mid(off + 1, 1);
+    const QByteArray macThenCt = wire.mid(off + 2);
+
+    addField(out, prefix + ".dest_hash", hexOf(destHash));
+    addField(out, prefix + ".src_hash", hexOf(srcHash));
+    out.dataDecoded = true;
+    out.summary = QString("MESHCORE RX|%1 dest=%2 src=%3")
+                      .arg(kind).arg(hexOf(destHash)).arg(hexOf(srcHash));
+
+    QByteArray ourSeed;
+    for (const KeySpec& k : keys) {
+        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
+    }
+    if (ourSeed.isEmpty()) {
+        return true;
+    }
+
+    for (const KeySpec& k : keys) {
+        if (k.kind != KeySpec::Contact) {
+            continue;
+        }
+        const QByteArray secret = detail::sharedSecret(ourSeed, k.data);
+        if (secret.size() != kPubKeySize) {
+            continue;
+        }
+        const QByteArray pt = detail::macThenDecrypt(secret, macThenCt);
+        if (pt.size() < 4) {
+            continue;
+        }
+        const uint32_t stamp = qFromLittleEndian<uint32_t>(
+            reinterpret_cast<const uchar*>(pt.constData()));
+        QByteArray data = pt.mid(4);
+        while (!data.isEmpty() && data.endsWith('\0')) {
+            data.chop(1);
+        }
+        addField(out, prefix + "." + stampName, QString::number(stamp));
+        addField(out, prefix + ".sender_pubkey", hexOf(k.data));
+        addField(out, prefix + ".sender_name", k.name);
+        addField(out, prefix + ".data_hex", hexOf(data));
+        if (isPrintableUtf8(data)) {
+            addField(out, prefix + ".text", QString::fromUtf8(data));
+        }
+        out.decrypted = true;
+        out.keyLabel = QString("contact:%1").arg(k.name);
+        out.summary = QString("MESHCORE RX|%1 from=%2 %3=%4 len=%5")
+                          .arg(kind, k.name, stampLabel)
+                          .arg(stamp)
+                          .arg(data.size());
+        return true;
+    }
+
+    return true; // envelope decoded, decryption failed (no matching contact)
+}
+
 } // namespace
 
 // ---- Header parser ------------------------------------------------------------
@@ -420,6 +506,32 @@ bool decodeGrpTxt(const QByteArray& wire, const ParsedHeader& hdr,
     }
 
     return true;
+}
+
+// ---- REQ decoder --------------------------------------------------------------
+
+bool decodeReq(const QByteArray& wire, const ParsedHeader& hdr,
+               const QVector<KeySpec>& keys, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadReq) {
+        return false;
+    }
+    return decodePeerData(wire, hdr, keys, out, QStringLiteral("req"),
+                          QStringLiteral("timestamp"), QStringLiteral("ts"),
+                          QStringLiteral("req"));
+}
+
+// ---- RESPONSE decoder ---------------------------------------------------------
+
+bool decodeResponse(const QByteArray& wire, const ParsedHeader& hdr,
+                    const QVector<KeySpec>& keys, DecodeResult& out)
+{
+    if (hdr.payloadType != PayloadResp) {
+        return false;
+    }
+    return decodePeerData(wire, hdr, keys, out, QStringLiteral("resp"),
+                          QStringLiteral("tag"), QStringLiteral("tag"),
+                          QStringLiteral("resp"));
 }
 
 // ---- ANON_REQ decoder ---------------------------------------------------------
