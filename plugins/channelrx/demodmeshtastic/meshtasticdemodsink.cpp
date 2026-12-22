@@ -52,7 +52,6 @@ MeshtasticDemodSink::MeshtasticDemodSink() :
     m_osCounter(0),
     m_loRaState(LoRaStateDetect),
     m_loRaSyncState(LoRaSyncNetId1),
-    m_loRaSymbolCnt(1),
     m_loRaBinIdx(0),
     m_loRaKHat(0),
     m_loRaDownVal(0),
@@ -156,12 +155,12 @@ void MeshtasticDemodSink::initSF(unsigned int sf, unsigned int deBits)
     m_loRaSymbCorr.assign(m_nbSymbols, Complex{0.0f, 0.0f});
     m_loRaNetIdSamp.assign((m_loRaSymbolSpan * 5U) / 2U + m_loRaSymbolSpan, Complex{0.0f, 0.0f});
     m_loRaAdditionalSymbolSamp.assign(m_loRaSymbolSpan * 2U, Complex{0.0f, 0.0f});
-    m_loRaPreambleVals.assign(m_loRaRequiredUpchirps, 0);
+    m_loRaDetector.init(m_loRaRequiredUpchirps, m_nbSymbols);
+    m_loRaDetSpectrum.assign(m_nbSymbols, 0.0f);
     m_loRaNetIds.assign(2, 0);
     m_loRaSampleFifo.clear();
     m_loRaState = LoRaStateDetect;
     m_loRaSyncState = LoRaSyncNetId1;
-    m_loRaSymbolCnt = 1;
     m_loRaBinIdx = 0;
     m_loRaKHat = 0;
     m_loRaAdditionalUpchirps = 0;
@@ -528,7 +527,6 @@ void MeshtasticDemodSink::resetLoRaFrameSync()
     m_loRaState = LoRaStateDetect;
     m_loRaSyncState = LoRaSyncNetId1;
     m_loRaSampleFifo.clear();
-    m_loRaSymbolCnt = 1;
     m_loRaBinIdx = 0;
     m_loRaKHat = 0;
     m_loRaDownVal = 0;
@@ -550,9 +548,7 @@ void MeshtasticDemodSink::resetLoRaFrameSync()
     m_waitHeaderFeedback = false;
     m_headerFeedbackWaitSteps = 0;
 
-    if (!m_loRaPreambleVals.empty()) {
-        std::fill(m_loRaPreambleVals.begin(), m_loRaPreambleVals.end(), 0);
-    }
+    m_loRaDetector.reset();
 
     if (!m_loRaCFOFracCorrec.empty()) {
         std::fill(m_loRaCFOFracCorrec.begin(), m_loRaCFOFracCorrec.end(), Complex{1.0f, 0.0f});
@@ -842,9 +838,8 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
     {
         const Complex *detectRef = m_settings.m_invertRamps ? m_upChirps : m_downChirps;
         // Keep last decoded packet visible until next frame starts.
-        const int binNew = static_cast<int>(getLoRaSymbolVal(m_loRaInDown.data(), detectRef, nullptr, false));
-        const int detectDelta = std::abs(loRaMod(std::abs(binNew - m_loRaBinIdx) + 1, static_cast<int>(m_nbSymbols)) - 1);
-        const bool isConsecutive = (detectDelta <= 1);
+        const int binNew = static_cast<int>(
+            getLoRaSymbolVal(m_loRaInDown.data(), detectRef, &m_loRaDetSpectrum, false));
         double symbolPower = 0.0;
 
         for (const Complex &s : m_loRaInDown) {
@@ -854,81 +849,93 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
         symbolPower /= std::max(1U, m_nbSymbols);
         m_magsqTotalAvg(symbolPower);
 
-        if (isConsecutive)
-        {
-            if (m_loRaSymbolCnt == 1 && !m_loRaPreambleVals.empty()) {
-                m_loRaPreambleVals[0] = m_loRaBinIdx;
-            }
-
-            if ((m_loRaSymbolCnt >= 0) && (m_loRaSymbolCnt < static_cast<int>(m_loRaPreambleVals.size()))) {
-                m_loRaPreambleVals[m_loRaSymbolCnt] = binNew;
-            }
-
-            const size_t sOfs = static_cast<size_t>(m_loRaSymbolCnt) * m_nbSymbols;
-            if (sOfs + m_nbSymbols <= m_loRaPreambleRaw.size()) {
-                std::copy_n(m_loRaInDown.begin(), m_nbSymbols, m_loRaPreambleRaw.begin() + sOfs);
-            }
-
-            const size_t upOfs = static_cast<size_t>(m_loRaSymbolCnt) * m_loRaSymbolSpan;
-            if (upOfs + m_loRaSymbolSpan <= m_loRaPreambleRawUp.size()) {
-                std::copy_n(m_loRaSampleFifo.begin(), m_loRaSymbolSpan, m_loRaPreambleRawUp.begin() + upOfs);
-            }
-
-            m_loRaSymbolCnt++;
-        }
-        else
-        {
+        // Noise statistics: keep sampling on windows whose hard decision does
+        // not continue the preamble, like the previous consecutive detector did.
+        const int detectDelta = std::abs(
+            loRaMod(std::abs(binNew - m_loRaBinIdx) + 1, static_cast<int>(m_nbSymbols)) - 1);
+        if (detectDelta > 1) {
             m_magsqOffAvg(symbolPower);
-
-            if (m_loRaPreambleRaw.size() >= m_nbSymbols) {
-                std::copy_n(m_loRaInDown.begin(), m_nbSymbols, m_loRaPreambleRaw.begin());
-            }
-
-            if (m_loRaPreambleRawUp.size() >= m_loRaSymbolSpan) {
-                std::copy_n(m_loRaSampleFifo.begin(), m_loRaSymbolSpan, m_loRaPreambleRawUp.begin());
-            }
-
-            m_loRaSymbolCnt = 1;
         }
-
         m_loRaBinIdx = binNew;
 
-        if ((m_loRaSymbolCnt >= static_cast<int>(m_loRaRequiredUpchirps))
-            && !m_loRaPreambleVals.empty())
+        // Preamble detection on the accumulated dechirped spectra of the last
+        // requiredUpchirps windows (gr-lora_sdr PR #163 by Alixpat). A single
+        // noisy symbol near the sensitivity limit no longer loses the frame.
+        const unsigned int nUpReq = m_loRaDetector.windowCount();
+        const bool dropOldest = m_loRaDetector.isFull();
+        const unsigned int slot = m_loRaDetector.prepareStore();
+
+        if (dropOldest && nUpReq > 1)
+        {
+            std::move(m_loRaPreambleRaw.begin() + m_nbSymbols, m_loRaPreambleRaw.end(),
+                      m_loRaPreambleRaw.begin());
+            std::move(m_loRaPreambleRawUp.begin() + m_loRaSymbolSpan, m_loRaPreambleRawUp.end(),
+                      m_loRaPreambleRawUp.begin());
+        }
+
+        float *specSlot = m_loRaDetector.slot(slot);
+        for (unsigned int i = 0; i < m_nbSymbols; i++) {
+            specSlot[i] = m_loRaDetSpectrum[i];
+        }
+
+        const size_t sOfs = static_cast<size_t>(slot) * m_nbSymbols;
+        if (sOfs + m_nbSymbols <= m_loRaPreambleRaw.size()) {
+            std::copy_n(m_loRaInDown.begin(), m_nbSymbols, m_loRaPreambleRaw.begin() + sOfs);
+        }
+
+        const size_t upOfs = static_cast<size_t>(slot) * m_loRaSymbolSpan;
+        if (upOfs + m_loRaSymbolSpan <= m_loRaPreambleRawUp.size()) {
+            std::copy_n(m_loRaSampleFifo.begin(), m_loRaSymbolSpan, m_loRaPreambleRawUp.begin() + upOfs);
+        }
+
+        m_loRaDetector.commitStore();
+
+        unsigned int kHatBin = 0U;
+        if (m_loRaDetector.evaluate(kHatBin))
         {
             m_loRaAdditionalUpchirps = 0;
             m_loRaState = LoRaStateSync;
             m_loRaSyncState = LoRaSyncNetId1;
-            m_loRaSymbolCnt = 0;
             m_loRaCFOSTOEstimated = false;
+            m_loRaKHat = static_cast<int>(kHatBin);
 
-            std::vector<unsigned int> hist(m_nbSymbols, 0U);
-            unsigned int bestBin = 0U;
-            unsigned int bestCount = 0U;
+            // Save the quarter of a symbol preceding the coarsely aligned window.
+            // With k_hat > 3/4 * 2^sf it starts before the current symbol: those
+            // samples have already been consumed and are taken from the saved
+            // preamble instead of being read before the sample FIFO (#163).
+            const int netStart = static_cast<int>(0.75f * static_cast<float>(m_loRaSymbolSpan))
+                - m_loRaKHat * static_cast<int>(m_osFactor);
+            const int nQuarter = static_cast<int>(m_loRaSymbolSpan / 4U);
+            const int nSaved = std::min(std::max(-netStart, 0), nQuarter);
 
-            for (int v : m_loRaPreambleVals)
+            if (nSaved > 0 && nUpReq > 0)
             {
-                const unsigned int b = static_cast<unsigned int>(loRaMod(v, static_cast<int>(m_nbSymbols)));
-                const unsigned int c = ++hist[b];
-
-                if (c > bestCount) {
-                    bestCount = c;
-                    bestBin = b;
+                const long baseIdx = static_cast<long>(nUpReq - 1) * static_cast<long>(m_loRaSymbolSpan);
+                for (int i = 0; i < nSaved; i++)
+                {
+                    const long srcIdx = baseIdx + netStart + i;
+                    const long maxIdx = static_cast<long>(m_loRaPreambleRawUp.size()) - 1;
+                    const size_t clamped = static_cast<size_t>(std::max(0L, std::min(srcIdx, maxIdx)));
+                    if (static_cast<size_t>(i) < m_loRaNetIdSamp.size()) {
+                        m_loRaNetIdSamp[static_cast<size_t>(i)] = m_loRaPreambleRawUp[clamped];
+                    }
                 }
             }
 
-            m_loRaKHat = static_cast<int>(bestBin);
-            const int netStart = static_cast<int>(0.75f * static_cast<float>(m_loRaSymbolSpan)) - m_loRaKHat * static_cast<int>(m_osFactor);
-
-            for (unsigned int i = 0; i < m_loRaSymbolSpan / 4U; i++)
+            for (int i = nSaved; i < nQuarter; i++)
             {
-                const int src = std::max(0, std::min(netStart + static_cast<int>(i), static_cast<int>(m_loRaSampleFifo.size()) - 1));
-                if (i < m_loRaNetIdSamp.size()) {
-                    m_loRaNetIdSamp[i] = m_loRaSampleFifo[static_cast<size_t>(src)];
+                if (static_cast<size_t>(i) >= m_loRaNetIdSamp.size()) {
+                    break;
+                }
+                const int fifoIdx = netStart + i;
+                if (fifoIdx >= 0 && static_cast<size_t>(fifoIdx) < m_loRaSampleFifo.size()) {
+                    m_loRaNetIdSamp[static_cast<size_t>(i)] = m_loRaSampleFifo[static_cast<size_t>(fifoIdx)];
+                } else {
+                    m_loRaNetIdSamp[static_cast<size_t>(i)] = Complex{0.0f, 0.0f};
                 }
             }
 
-            return static_cast<int>(m_osFactor * (m_nbSymbols - bestBin));
+            return static_cast<int>(m_osFactor * (m_nbSymbols - m_loRaKHat));
         }
 
         return static_cast<int>(m_loRaSymbolSpan);
@@ -1352,7 +1359,8 @@ void MeshtasticDemodSink::applySettings(const MeshtasticDemodSettings& settings,
     m_settings = settings;
     m_loRaRequiredUpchirps = m_requiredPreambleChirps;
     m_loRaUpSymbToUse = (m_loRaRequiredUpchirps > 0U) ? static_cast<int>(m_loRaRequiredUpchirps - 1U) : 0;
-    m_loRaPreambleVals.assign(m_loRaRequiredUpchirps, 0);
+    m_loRaDetector.init(m_loRaRequiredUpchirps, m_nbSymbols);
+    m_loRaDetSpectrum.assign(m_nbSymbols, 0.0f);
     m_loRaPreambleRaw.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
     m_loRaPreambleUpchirps.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
     m_loRaPreambleRawUp.assign((m_settings.m_preambleChirps + 3U) * m_loRaSymbolSpan, Complex{0.0f, 0.0f});
