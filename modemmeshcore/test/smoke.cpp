@@ -541,6 +541,51 @@ void testRoundtripDecode()
     }
 }
 
+void testCliCommandTxtType()
+{
+    using namespace modemmeshcore;
+    namespace b = modemmeshcore::builders;
+
+    const QByteArray seedA = fromHex("0102030405060708090a0b0c0d0e0f10"
+                                     "111213141516171819" "1a1b1c1d1e1f20");
+    const QByteArray seedB = fromHex("a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
+                                     "b1b2b3b4b5b6b7b8b9babbbcbdbebfc0");
+    const QByteArray pubA = detail::derivePubKey(seedA);
+    const QByteArray pubB = detail::derivePubKey(seedB);
+
+    // GRP_TXT with txt_type 3 (TXT_TYPE_CLI_COMMAND, fw 1.18)
+    {
+        const b::GroupChannel pub = b::GroupChannel::fromPsk("public", b::publicChannelPsk());
+        b::GrpTxtOptions o;
+        o.timestamp = 1700005000U;
+        o.txtType = b::TxtTypeCliCommand;
+        const QByteArray pkt = b::buildGrpTxt(pub, QByteArray("status"), o);
+        REQUIRE(!pkt.isEmpty(), "grp_txt txt_type=3 built");
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, "channel:public=public"),
+                "grp_txt txt_type=3 decoded");
+        REQUIRE(r.decrypted, "grp_txt txt_type=3 decrypted");
+        REQUIRE(findField(r, "grp.txt_type") == "cli_command",
+                "grp.txt_type names cli_command");
+    }
+
+    // TXT_MSG with txt_type 3
+    {
+        b::TxtMsgOptions o;
+        o.timestamp = 1700005001U;
+        o.routeType = RouteDirect;
+        o.txtType = b::TxtTypeCliCommand;
+        const QByteArray pkt = b::buildTxtMsg(seedA, pubB, QByteArray("status"), o);
+        const QString keys = QString("identity=") + QString::fromLatin1(seedB.toHex())
+                           + "; contact:alice=" + QString::fromLatin1(pubA.toHex());
+        DecodeResult r;
+        REQUIRE(Packet::decodeFrame(pkt, r, keys), "txt_msg txt_type=3 decoded");
+        REQUIRE(r.decrypted, "txt_msg txt_type=3 decrypted");
+        REQUIRE(findField(r, "txt.txt_type") == "cli_command",
+                "txt.txt_type names cli_command");
+    }
+}
+
 int main(int argc, char** argv)
 {
     (void)argc;
@@ -559,6 +604,8 @@ int main(int argc, char** argv)
     testCommandParser();
     std::printf("[6] testRoundtripDecode\n");
     testRoundtripDecode();
+    std::printf("[7] testCliCommandTxtType\n");
+    testCliCommandTxtType();
     std::printf("\nALL OK\n");
     return 0;
 }

@@ -64,6 +64,7 @@ QString txtTypeName(uint8_t txtType)
         case 0x00: return QStringLiteral("plain");
         case 0x01: return QStringLiteral("cli");
         case 0x02: return QStringLiteral("signed");
+        case 0x03: return QStringLiteral("cli_command");
         default:   return QString::number(txtType);
     }
 }

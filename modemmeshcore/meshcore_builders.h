@@ -77,9 +77,10 @@ MODEMMESHCORE_API QByteArray buildAdvert(
 
 enum TxtType : uint8_t
 {
-    TxtTypePlain  = 0x00,
-    TxtTypeCli    = 0x01,
-    TxtTypeSigned = 0x02,
+    TxtTypePlain      = 0x00,
+    TxtTypeCli        = 0x01,
+    TxtTypeSigned     = 0x02,
+    TxtTypeCliCommand = 0x03,
 };
 
 struct TxtMsgOptions
