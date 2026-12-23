@@ -35,7 +35,7 @@ target_link_directories(soapysdrdevice PRIVATE
     ${SOAPYSDR_LIBRARY_DIRS}
 )
 
-if(SOAPYSDR_EXTERNAL AND NOT LINUX)
+if(SOAPYSDR_EXTERNAL)
     add_dependencies(soapysdrdevice soapysdr)
 endif()
 
