@@ -89,7 +89,8 @@ RTCPCompoundPacket::RTCPCompoundPacket(uint8_t *packet, std::size_t packetlen)
     rtcppackit = rtcppacklist.begin();
 }
 
-RTCPCompoundPacket::RTCPCompoundPacket()
+RTCPCompoundPacket::RTCPCompoundPacket() :
+    rtcppackit(rtcppacklist.end())
 {
     compoundpacket = 0;
     compoundpacketlength = 0;
