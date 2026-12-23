@@ -85,7 +85,7 @@ private:
     // the cells of one group: m_cells[first, first + count)
     struct Section
     {
-        modemnmt::NmtChannelGroup group;
+        modemnmt::NmtChannelGroup group = modemnmt::NmtChannelGroup::Ordinary;
         int first = 0;
         int count = 0;
         int headerRow = -1;                 // -1: no header (a plan of one group)
