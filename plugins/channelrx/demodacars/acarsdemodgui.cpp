@@ -741,7 +741,7 @@ void AcarsDemodGUI::customContextMenuRequested(QPoint pos)
             // draws them as "GS <id>". Using the same name means the same station is
             // not drawn twice under two names - the Map keys its items on the name.
             bool numeric = false;
-            e.m_mode.toInt(&numeric);
+            (void) e.m_mode.toInt(&numeric);
             const QString gsName = QString("GS %1").arg(
                 (numeric || e.m_modeDecode.isEmpty()) ? e.m_mode : e.m_modeDecode);
             const QString gsText = QString("%1 ground station%2").arg(e.m_protocol).arg(
