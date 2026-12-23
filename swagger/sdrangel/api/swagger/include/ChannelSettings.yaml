@@ -159,6 +159,9 @@ ChannelSettings:
     NavtexDemodSettings:
       $ref: "http://swgserver:8081/api/swagger/include/NavtexDemod.yaml#/NavtexDemodSettings"
       description: "Navtex demod settings configuration for Channel."
+    TetraDemodSettings:
+      $ref: "http://swgserver:8081/api/swagger/include/TetraDemod.yaml#/TetraDemodSettings"
+      description: "Tetra demod settings configuration for Channel."
     NFMDemodSettings:
       $ref: "http://swgserver:8081/api/swagger/include/NFMDemod.yaml#/NFMDemodSettings"
       description: "Nfm demod settings configuration for Channel."

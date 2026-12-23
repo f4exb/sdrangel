@@ -140,6 +140,9 @@ ChannelReport:
     NavtexDemodReport:
       $ref: "/doc/swagger/include/NavtexDemod.yaml#/NavtexDemodReport"
       description: "Navtex demod report data for Channel."
+    TetraDemodReport:
+      $ref: "/doc/swagger/include/TetraDemod.yaml#/TetraDemodReport"
+      description: "Tetra demod report data for Channel."
     NFMDemodReport:
       $ref: "/doc/swagger/include/NFMDemod.yaml#/NFMDemodReport"
       description: "Nfm demod report data for Channel."

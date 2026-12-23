@@ -159,6 +159,9 @@ ChannelSettings:
     NavtexDemodSettings:
       $ref: "/doc/swagger/include/NavtexDemod.yaml#/NavtexDemodSettings"
       description: "Navtex demod settings configuration for Channel."
+    TetraDemodSettings:
+      $ref: "/doc/swagger/include/TetraDemod.yaml#/TetraDemodSettings"
+      description: "Tetra demod settings configuration for Channel."
     NFMDemodSettings:
       $ref: "/doc/swagger/include/NFMDemod.yaml#/NFMDemodSettings"
       description: "Nfm demod settings configuration for Channel."

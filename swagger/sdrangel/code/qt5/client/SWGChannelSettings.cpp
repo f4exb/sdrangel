@@ -132,6 +132,8 @@ SWGChannelSettings::SWGChannelSettings() {
     m_meshcore_mod_settings_isSet = false;
     navtex_demod_settings = nullptr;
     m_navtex_demod_settings_isSet = false;
+    tetra_demod_settings = nullptr;
+    m_tetra_demod_settings_isSet = false;
     nfm_demod_settings = nullptr;
     m_nfm_demod_settings_isSet = false;
     nfm_mod_settings = nullptr;
@@ -304,6 +306,8 @@ SWGChannelSettings::init() {
     m_meshcore_mod_settings_isSet = false;
     navtex_demod_settings = new SWGNavtexDemodSettings();
     m_navtex_demod_settings_isSet = false;
+    tetra_demod_settings = new SWGTetraDemodSettings();
+    m_tetra_demod_settings_isSet = false;
     nfm_demod_settings = new SWGNFMDemodSettings();
     m_nfm_demod_settings_isSet = false;
     nfm_mod_settings = new SWGNFMModSettings();
@@ -518,6 +522,9 @@ SWGChannelSettings::cleanup() {
     if(navtex_demod_settings != nullptr) { 
         delete navtex_demod_settings;
     }
+    if(tetra_demod_settings != nullptr) { 
+        delete tetra_demod_settings;
+    }
     if(nfm_demod_settings != nullptr) { 
         delete nfm_demod_settings;
     }
@@ -724,6 +731,8 @@ SWGChannelSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&meshcore_mod_settings, pJson["MeshcoreModSettings"], "SWGMeshcoreModSettings", "SWGMeshcoreModSettings");
     
     ::SWGSDRangel::setValue(&navtex_demod_settings, pJson["NavtexDemodSettings"], "SWGNavtexDemodSettings", "SWGNavtexDemodSettings");
+    
+    ::SWGSDRangel::setValue(&tetra_demod_settings, pJson["TetraDemodSettings"], "SWGTetraDemodSettings", "SWGTetraDemodSettings");
     
     ::SWGSDRangel::setValue(&nfm_demod_settings, pJson["NFMDemodSettings"], "SWGNFMDemodSettings", "SWGNFMDemodSettings");
     
@@ -956,6 +965,9 @@ SWGChannelSettings::asJsonObject() {
     }
     if((navtex_demod_settings != nullptr) && (navtex_demod_settings->isSet())){
         toJsonValue(QString("NavtexDemodSettings"), navtex_demod_settings, obj, QString("SWGNavtexDemodSettings"));
+    }
+    if((tetra_demod_settings != nullptr) && (tetra_demod_settings->isSet())){
+        toJsonValue(QString("TetraDemodSettings"), tetra_demod_settings, obj, QString("SWGTetraDemodSettings"));
     }
     if((nfm_demod_settings != nullptr) && (nfm_demod_settings->isSet())){
         toJsonValue(QString("NFMDemodSettings"), nfm_demod_settings, obj, QString("SWGNFMDemodSettings"));
@@ -1571,6 +1583,16 @@ SWGChannelSettings::setNavtexDemodSettings(SWGNavtexDemodSettings* navtex_demod_
     this->m_navtex_demod_settings_isSet = true;
 }
 
+SWGTetraDemodSettings*
+SWGChannelSettings::getTetraDemodSettings() {
+    return tetra_demod_settings;
+}
+void
+SWGChannelSettings::setTetraDemodSettings(SWGTetraDemodSettings* tetra_demod_settings) {
+    this->tetra_demod_settings = tetra_demod_settings;
+    this->m_tetra_demod_settings_isSet = true;
+}
+
 SWGNFMDemodSettings*
 SWGChannelSettings::getNfmDemodSettings() {
     return nfm_demod_settings;
@@ -2030,6 +2052,9 @@ SWGChannelSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(navtex_demod_settings && navtex_demod_settings->isSet()){
+            isObjectUpdated = true; break;
+        }
+        if(tetra_demod_settings && tetra_demod_settings->isSet()){
             isObjectUpdated = true; break;
         }
         if(nfm_demod_settings && nfm_demod_settings->isSet()){
