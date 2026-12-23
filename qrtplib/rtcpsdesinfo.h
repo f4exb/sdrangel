@@ -55,7 +55,8 @@ class QRTPLIB_API RTCPSDESInfo
 {
 public:
     /** Constructs an instance, optionally installing a memory manager. */
-    RTCPSDESInfo()
+    RTCPSDESInfo() :
+        curitem(privitems.end())
     {
     }
     virtual ~RTCPSDESInfo()
