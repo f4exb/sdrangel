@@ -736,6 +736,7 @@ void InmarsatDemodGUI::packetReceived(const QByteArray& bytes, QDateTime dateTim
 {
     inmarsatc::decoder::Decoder::decoder_result decoderResult;
 
+    static_assert(std::is_trivially_copyable_v<inmarsatc::decoder::Decoder::decoder_result>);
     memcpy(&decoderResult, bytes.data(), sizeof(decoderResult));
 
     std::vector<inmarsatc::frameParser::FrameParser::frameParser_result> parserResults = m_parser.parseFrame(decoderResult);
