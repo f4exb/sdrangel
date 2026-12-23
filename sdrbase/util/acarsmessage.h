@@ -62,6 +62,8 @@ SDRBASE_API void acarsInitAirportInfo();
 
 class SDRBASE_API AcarsMessage {
 public:
+    virtual ~AcarsMessage() = default;
+
     QDateTime m_dateTime;   // Date & time message was received
     QString m_mode;
     QString m_address;
