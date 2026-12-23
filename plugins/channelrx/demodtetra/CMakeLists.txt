@@ -74,6 +74,13 @@ target_link_libraries(${TARGET_NAME}
     ${OPENACELP_LIBRARIES}
 )
 
+if (LIBTETRA_DEPENDS)
+    add_dependencies(${TARGET_NAME} ${LIBTETRA_DEPENDS})
+endif()
+if (OPENACELP_DEPENDS)
+    add_dependencies(${TARGET_NAME} ${OPENACELP_DEPENDS})
+endif()
+
 install(TARGETS ${TARGET_NAME} DESTINATION ${INSTALL_FOLDER})
 
 # Install debug symbols

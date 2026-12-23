@@ -3,7 +3,7 @@
 <h2>Introduction</h2>
 
 This plugin demodulates and decodes TETRA signals using
-[libtetra](https://github.com/f4exb/libtetra)
+[libtetra](https://github.com/sp5wwp/libtetra)
 and the [OpenACELP](https://github.com/sp5wwp/OpenACELP) speech codec.
 It currently decodes TMO (trunked mode) downlink transmissions: cell
 information, call control, short data and speech.

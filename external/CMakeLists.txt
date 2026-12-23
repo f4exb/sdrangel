@@ -49,6 +49,9 @@ set(BOOST_TAG2 "1_86_0")
 set(FDKAAC_TAG "v2.0.3")
 set(OPUS_TAG "v1.6.1")
 set(LIBRE_TAG "v4.13.0")
+# Pinned commits: no releases/tags yet for these two
+set(LIBTETRA_TAG "34944fd5f10e47710aa4bd347846e28c36464b42")
+set(OPENACELP_TAG "54999153be87a99f684c837c376b0fefc2462bda")
 
 # For some external project macros
 include(ExternalProject)
@@ -1177,6 +1180,78 @@ if(ENABLE_CHANNELRX_DEMODACARS AND (NOT LIBACARS_FOUND OR LIBACARS_EXTERNAL))
         set(MACOS_EXTERNAL_LIBS_FIXUP "${MACOS_EXTERNAL_LIBS_FIXUP};${binary_dir}/libacars")
     endif ()
 endif()
+
+# For TETRA demodulator: libtetra and OpenACELP, both static libraries
+if (ENABLE_CHANNELRX AND ENABLE_CHANNELRX_DEMODTETRA AND (NOT LIBTETRA_FOUND OR LIBTETRA_EXTERNAL))
+    set(LIBTETRA_PREFIX "${EXTERNAL_BUILD_LIBRARIES}/libtetra")
+    if (MSVC)
+        set(LIBTETRA_LIBRARY "${LIBTETRA_PREFIX}/lib/tetra.lib")
+    else()
+        set(LIBTETRA_LIBRARY "${LIBTETRA_PREFIX}/lib/libtetra.a")
+    endif()
+    set(LIBTETRA_CMAKE_ARGS ${COMMON_CMAKE_ARGS}
+        -DTETRA_BUILD_TOOLS=OFF
+        -DTETRA_BUILD_TESTS=OFF
+        -DTETRA_ENABLE_CRYPTO=OFF
+        -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+    )
+    if (MSVC)
+        # libtetra uses GCC __attribute__ qualifiers; MSVC does not know them
+        list(APPEND LIBTETRA_CMAKE_ARGS
+            "-DCMAKE_C_FLAGS_INIT=/FI${CMAKE_CURRENT_LIST_DIR}/libtetra_msvc.h")
+    else()
+        # libtetra is a static library linked into a shared plugin
+        list(APPEND LIBTETRA_CMAKE_ARGS -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
+    endif()
+    ExternalProject_Add(libtetra
+        GIT_REPOSITORY https://github.com/sp5wwp/libtetra.git
+        GIT_TAG ${LIBTETRA_TAG}
+        PREFIX "${LIBTETRA_PREFIX}"
+        INSTALL_DIR "${LIBTETRA_PREFIX}"
+        # Make the upstream GCC warning/section flags conditional for MSVC
+        PATCH_COMMAND ${CMAKE_COMMAND}
+            -DLIBTETRA_SOURCE_DIR=<SOURCE_DIR>
+            -P "${CMAKE_CURRENT_LIST_DIR}/patch_libtetra.cmake"
+        CMAKE_ARGS ${LIBTETRA_CMAKE_ARGS}
+        BUILD_BYPRODUCTS "${LIBTETRA_LIBRARY}"
+        TEST_COMMAND ""
+    )
+    ExternalProject_Get_Property(libtetra install_dir)
+    set_global(LIBTETRA_DEPENDS libtetra)
+    set_global_cache(LIBTETRA_FOUND ON)
+    set(LIBTETRA_EXTERNAL ON CACHE INTERNAL "")
+    set(LIBTETRA_INCLUDE_DIR "${install_dir}/include" CACHE INTERNAL "")
+    set(LIBTETRA_LIBRARIES "${LIBTETRA_LIBRARY}" CACHE INTERNAL "")
+endif()
+
+if (ENABLE_CHANNELRX AND ENABLE_CHANNELRX_DEMODTETRA AND (NOT OPENACELP_FOUND OR OPENACELP_EXTERNAL))
+    set(OPENACELP_PREFIX "${EXTERNAL_BUILD_LIBRARIES}/openacelp")
+    if (MSVC)
+        set(OPENACELP_LIBRARY "${OPENACELP_PREFIX}/lib/openacelp.lib")
+    else()
+        set(OPENACELP_LIBRARY "${OPENACELP_PREFIX}/lib/libopenacelp.a")
+    endif()
+    ExternalProject_Add(openacelp
+        GIT_REPOSITORY https://github.com/sp5wwp/OpenACELP.git
+        GIT_TAG ${OPENACELP_TAG}
+        PREFIX "${OPENACELP_PREFIX}"
+        INSTALL_DIR "${OPENACELP_PREFIX}"
+        # Upstream has a plain Makefile and no install target: use a small CMake
+        # wrapper so it builds and installs on Linux, macOS and Windows
+        PATCH_COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_LIST_DIR}/openacelp/CMakeLists.txt" "<SOURCE_DIR>/CMakeLists.txt"
+        CMAKE_ARGS ${COMMON_CMAKE_ARGS} -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+        BUILD_BYPRODUCTS "${OPENACELP_LIBRARY}"
+        TEST_COMMAND ""
+    )
+    ExternalProject_Get_Property(openacelp install_dir)
+    set_global(OPENACELP_DEPENDS openacelp)
+    set_global_cache(OPENACELP_FOUND ON)
+    set(OPENACELP_EXTERNAL ON CACHE INTERNAL "")
+    set(OPENACELP_INCLUDE_DIR "${install_dir}/include" CACHE INTERNAL "")
+    set(OPENACELP_LIBRARIES "${OPENACELP_LIBRARY}" CACHE INTERNAL "")
+endif()
+
 # For DRM demodulator AAC/xHE-AAC audio
 # Built as a static library that only modemdrm links, so
 # not clash with the libfdk-aac that FFmpeg may load
