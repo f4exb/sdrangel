@@ -153,7 +153,7 @@ void SSBDemodSink::processOneSample(Complex &ci)
 
             m_magsqCount++;
 
-            if (!m_dsb & !m_usb)
+            if (!m_dsb && !m_usb)
             { // invert spectrum for LSB
                 m_sampleBuffer.push_back(Sample(avgi, avgr));
             }
