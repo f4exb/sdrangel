@@ -408,6 +408,11 @@ void MainBench::decimateFF(const float *buf, int len)
 
 void MainBench::printResults(const QString& prefix, qint64 nsecs)
 {
+    if (nsecs <= 0) {
+        qWarning() << prefix << ": invalid elapsed time:" << nsecs;
+        return;
+    }
+
     double ratekSs = (m_parser.getNbSamples()*m_parser.getRepetition() / (double) nsecs) * 1e6;
     QDebug info = qInfo();
     info.noquote();
