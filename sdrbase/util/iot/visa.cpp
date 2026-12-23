@@ -59,7 +59,10 @@ VISADevice::VISADevice(const QHash<QString, QVariant> settings, const QString &d
         }
     }
 
-    open();
+    if (!open()) {
+        qDebug() << "VISADevice::VISADevice: Failed to open device";
+    }
+
 }
 
 VISADevice::~VISADevice()
