@@ -72,6 +72,28 @@ QString sdsHex(const uint8_t *data, uint16_t nbits)
     );
 }
 
+// Text SDS with a valid protocol id and coding scheme can still carry binary
+// or encrypted application data. Control characters (apart from common
+// whitespace) and the UTF-8 replacement character mark such a payload; show
+// the raw hex instead of Latin-1 mojibake and invisible control codes.
+bool isPrintableSdsText(const QString& text)
+{
+    for (int i = 0; i < text.size(); i++)
+    {
+        const ushort c = text[i].unicode();
+
+        if ((c == '\n') || (c == '\r') || (c == '\t') || (c == '\f')) {
+            continue;
+        }
+
+        if ((c < 0x20) || ((c >= 0x7f) && (c <= 0x9f)) || (c == 0xfffd)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 QString sdsUddText(int index, const uint8_t *data, uint16_t nbits)
 {
     const QString hex = sdsHex(data, nbits);
@@ -450,13 +472,25 @@ void TetraDemodSink::handleEvent(const struct tetra_event *ev)
         {
             struct tetra_sds_text t;
             char txt[512];
+            bool haveText = false;
 
-            if ((tetra_sds_parse_text(sds, &t) == 0) &&
-                (tetra_sds_text_utf8(&t, txt, sizeof(txt)) >= 0))
+            if (tetra_sds_parse_text(sds, &t) == 0)
             {
-                text = QString::fromUtf8(txt);
+                const int len = tetra_sds_text_utf8(&t, txt, sizeof(txt));
+
+                if (len >= 0)
+                {
+                    const QString decoded = QString::fromUtf8(txt, len);
+
+                    if (isPrintableSdsText(decoded))
+                    {
+                        text = decoded;
+                        haveText = true;
+                    }
+                }
             }
-            else
+
+            if (!haveText)
             {
                 struct tetra_lip lip;
                 struct tetra_sds_location l;

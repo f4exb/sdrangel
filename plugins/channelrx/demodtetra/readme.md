@@ -183,8 +183,11 @@ the source and destination SSI (`HH:mm:ss source -> destination: payload`):
     with no keyword (for example `25 -> 23235: P2`) is the decoded text itself:
     `P2` is the message content sent by the terminal or application, not a
     prefix or indicator added by the plugin, and its meaning is network or
-    application specific. The plugin's own non-text formats always start with
-    `status`, `LIP` or `UDD`.
+    application specific. If a payload with a text protocol identifier decodes
+    to control or non-printable characters (for example binary or encrypted
+    application data sent with a text protocol identifier), it is shown as raw
+    `UDD4` hexadecimal data instead of text. The plugin's own non-text formats
+    always start with `status`, `LIP` or `UDD`.
   - **Status**: pre-coded status messages shown as `status N`, where `N` is the
     16-bit status value.
   - **Location**: LIP reports shown as `LIP lat <latitude> lon <longitude>` in
