@@ -1148,7 +1148,7 @@ void VORLocalizerGUI::applyMapSettings()
     }
 
     // Move antenna icon to My Position
-    QObject *stationObject = newMap->findChild<QObject*>("station");
+    QObject *stationObject = newMap ? newMap->findChild<QObject*>("station") : nullptr;
 
     if(stationObject != NULL)
     {
