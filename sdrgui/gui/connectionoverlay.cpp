@@ -75,21 +75,33 @@ void ConnectionOverlay::initializeGL()
     // The context is recreated when the window changes, e.g. a workspace is floated.
     connect(context(), &QOpenGLContext::aboutToBeDestroyed, this, &ConnectionOverlay::releaseGL, Qt::UniqueConnection);
     m_unpremultiply = new QOpenGLShaderProgram();
-    m_unpremultiply->addShaderFromSourceCode(QOpenGLShader::Vertex,
+    if (!m_unpremultiply->addShaderFromSourceCode(QOpenGLShader::Vertex,
         "attribute highp vec2 position;\n"
         "varying highp vec2 coordinate;\n"
         "void main() {\n"
         "    coordinate = position * 0.5 + 0.5;\n"
         "    gl_Position = vec4(position, 0.0, 1.0);\n"
-        "}\n");
-    m_unpremultiply->addShaderFromSourceCode(QOpenGLShader::Fragment,
+        "}\n"))
+    {
+        qDebug() << "ConnectionOverlay vertex shader:" << m_unpremultiply->log();
+        return;
+    }
+
+    if (!m_unpremultiply->addShaderFromSourceCode(QOpenGLShader::Fragment,
         "varying highp vec2 coordinate;\n"
         "uniform sampler2D source;\n"
         "void main() {\n"
         "    highp vec4 colour = texture2D(source, coordinate);\n"
         "    gl_FragColor = colour.a > 0.0 ? vec4(colour.rgb / colour.a, colour.a) : vec4(0.0);\n"
-        "}\n");
-    m_unpremultiply->link();
+        "}\n"))
+    {
+        qDebug() << "ConnectionOverlay fragment shader:" << m_unpremultiply->log();
+        return;
+    }
+
+    if (!m_unpremultiply->link()) {
+        qDebug() << "ConnectionOverlay shader link:" << m_unpremultiply->log();
+    }
 }
 
 void ConnectionOverlay::releaseGL()
