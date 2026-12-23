@@ -76,6 +76,7 @@ private:
     double m_aheadFast;
     double m_aheadSlow; //!< power ACQ_LEAD symbols ahead
     long m_acqHold;
+    long m_lowSyms; //!< symbols spent below the loop-active threshold
     long m_nacq;
     double m_gainTed;
     double m_gainRot;

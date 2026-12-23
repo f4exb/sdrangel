@@ -39,6 +39,19 @@ constexpr int ACQ_PHASES = 16;  // timing phases tried per symbol
 constexpr double ACQ_JUMP = 10.0; // power rise marking a burst start (10 dB)
 constexpr int ACQ_HOLD = 128;   // symbols before another burst start
 
+// A signal that stays this long below the loop-active threshold is taken as
+// faded to a new level: the peak follows it so the loops can track again.
+constexpr int LOW_SIG_SYMS = 4500; // ~0.25 s at 18 ksymbol/s
+
+/*
+ * Residual rotation tracking uses the 4th power of the differential
+ * symbols, so it is periodic by pi/2: without a bound, noise during a fade
+ * can push the estimate past pi/4, where it settles on a wrong quadrant
+ * (pi/2 away) and the bits stay rotated for good. Keep it inside the
+ * unambiguous range, with a small margin from the boundary.
+ */
+constexpr double ROT_LIMIT = 0.95 * M_PI / 4.0;
+
 constexpr size_t RUN_CHUNK = 32768;
 
 double rrc(double t)
@@ -91,6 +104,7 @@ TetraDemodModem::TetraDemodModem() :
     m_aheadFast(0.0),
     m_aheadSlow(0.0),
     m_acqHold(0),
+    m_lowSyms(0),
     m_nacq(0),
     m_gainTed(0.02),
     m_gainRot(0.01),
@@ -121,6 +135,7 @@ void TetraDemodModem::reset()
     m_aheadFast = 0.0;
     m_aheadSlow = 0.0;
     m_acqHold = 0;
+    m_lowSyms = 0;
     m_nacq = 0;
     m_gainTed = 0.02;
     m_gainRot = 0.01;
@@ -211,12 +226,12 @@ void TetraDemodModem::acquire()
 
     m_tNext += bestPh;
     m_rot = std::arg(-bestSum) / 4.0;
+    m_rot = std::max(-ROT_LIMIT, std::min(ROT_LIMIT, m_rot));
     // The timing error is normalised by pwr_slow: start from the burst's
     // level, not from the noise before it.
     m_pwrFast = m_pwrSlow = bestPwr;
-    if (bestPwr > m_pwrPeak) {
-        m_pwrPeak = bestPwr;
-    }
+    m_pwrPeak = bestPwr;
+    m_lowSyms = 0;
     m_acqHold = ACQ_HOLD;
     m_nacq++;
 }
@@ -253,8 +268,17 @@ void TetraDemodModem::run(bool flush)
         m_pwrSlow = 0.999 * m_pwrSlow + 0.001 * p;
         if (m_pwrSlow > m_pwrPeak) {
             m_pwrPeak = m_pwrSlow;
+            m_lowSyms = 0;
         } else {
             m_pwrPeak *= 0.99999;
+
+            if (m_pwrFast > 0.05 * m_pwrPeak) {
+                m_lowSyms = 0;
+            } else if (++m_lowSyms >= LOW_SIG_SYMS) {
+                // Signal faded to a lower level and stayed there.
+                m_pwrPeak = m_pwrSlow;
+                m_lowSyms = 0;
+            }
         }
         // Freeze loops in the gaps between bursts.
         active = m_pwrFast > 0.05 * m_pwrPeak;
@@ -274,6 +298,7 @@ void TetraDemodModem::run(bool flush)
                              (m_pwrSlow + 1e-9);
 
                 m_rot += m_gainRot * e;
+                m_rot = std::max(-ROT_LIMIT, std::min(ROT_LIMIT, m_rot));
                 m_tNext -= m_gainTed * ted * m_sps;
             }
             emitSoft(w);

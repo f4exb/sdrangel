@@ -51,7 +51,9 @@ Audio mute toggle. Right click on the speaker button to select the audio output 
   - **Lock**: shows **LOCKED** in green when the receiver is synchronised to the
     TETRA TDMA structure (a downlink synchronisation burst has been acquired)
     and **UNLOCKED** otherwise. Losing the lock may be caused by loss of signal
-    or by retuning the channel to another carrier.
+    or by retuning the channel to another carrier. After a fade the receiver
+    searches again and re-acquires automatically once the signal is usable; no
+    retune is needed.
   - **CRC OK**: number of downlink blocks (BSCH, SCH/HD, SCH/F, STCH) whose CRC
     passed since the channel was started. It should rise steadily while the
     lock decodes; if it stops rising the lock is not decoding anything, even if
