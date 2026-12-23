@@ -1509,11 +1509,11 @@ void RadioPagingFlexDecoder::emitMessage(Message& msg)
 
 int RadioPagingFlexDecoder::reassemblyFind(uint64_t capcode, int number)
 {
-    std::vector<Reassembly>& slots = pol().m_reassembly;
+    std::vector<Reassembly>& slot = pol().m_reassembly;
 
     for (int i = 0; i < m_reassemblySlots; i++)
     {
-        if (slots[i].m_active && (slots[i].m_capcode == capcode) && (slots[i].m_number == number)) {
+        if (slot[i].m_active && (slot[i].m_capcode == capcode) && (slot[i].m_number == number)) {
             return i;
         }
     }
@@ -1523,12 +1523,12 @@ int RadioPagingFlexDecoder::reassemblyFind(uint64_t capcode, int number)
 
 int RadioPagingFlexDecoder::reassemblyAlloc(uint64_t capcode, int number, int vector)
 {
-    std::vector<Reassembly>& slots = pol().m_reassembly;
+    std::vector<Reassembly>& slot = pol().m_reassembly;
     int index = -1;
 
     for (int i = 0; i < m_reassemblySlots; i++)
     {
-        if (!slots[i].m_active)
+        if (!slot[i].m_active)
         {
             index = i;
             break;
@@ -1542,21 +1542,21 @@ int RadioPagingFlexDecoder::reassemblyAlloc(uint64_t capcode, int number, int ve
 
         for (int i = 1; i < m_reassemblySlots; i++)
         {
-            if (slots[i].m_lastFrame < slots[index].m_lastFrame) {
+            if (slot[i].m_lastFrame < slot[index].m_lastFrame) {
                 index = i;
             }
         }
 
-        emitIncomplete(slots[index]);
+        emitIncomplete(slot[index]);
     }
 
-    slots[index] = Reassembly();
-    slots[index].m_active = true;
-    slots[index].m_capcode = capcode;
-    slots[index].m_number = number;
-    slots[index].m_vector = vector;
-    slots[index].m_lastFrame = m_ctx.m_frame;
-    slots[index].m_lastCycle = m_ctx.m_cycle;
+    slot[index] = Reassembly();
+    slot[index].m_active = true;
+    slot[index].m_capcode = capcode;
+    slot[index].m_number = number;
+    slot[index].m_vector = vector;
+    slot[index].m_lastFrame = m_ctx.m_frame;
+    slot[index].m_lastCycle = m_ctx.m_cycle;
     return index;
 }
 

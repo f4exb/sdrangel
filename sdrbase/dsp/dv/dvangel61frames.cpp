@@ -1300,24 +1300,24 @@ void DVAngel61SlotQueue::fillFree(uint8_t *slot)
     }
 }
 
-void DVAngel61SlotQueue::nextSlots(int counter, int nbSlots, bool lastFrame, uint8_t *slots)
+void DVAngel61SlotQueue::nextSlots(int counter, int nbSlots, bool lastFrame, uint8_t *slot)
 {
     m_routingThisFrame = false;
 
     if (m_timeMs == 0)
     {
         // Preamble frame 0: routing and station
-        DVAngel61::packRoutingSlot(m_routing, slots);
+        DVAngel61::packRoutingSlot(m_routing, slot);
         m_routingSent++;
         if (nbSlots > 1) {
-            fillItem(ItemStation, slots + DVAngel61::SlotBits);
+            fillItem(ItemStation, slot + DVAngel61::SlotBits);
         }
     }
     else if ((m_timeMs == DVAngel61::frameMs(m_profile)) && !m_longCallsigns.empty())
     {
         // Preamble frame 1 with long callsigns (2.6): the first of them, then the path or the
         // next of them, or the position; what this displaces is due at once
-        fillItem(ItemLong0, slots);
+        fillItem(ItemLong0, slot);
         Item second = ItemCount;
 
         if (nbSlots > 1)
@@ -1326,11 +1326,11 @@ void DVAngel61SlotQueue::nextSlots(int counter, int nbSlots, bool lastFrame, uin
 
             if (second != ItemCount)
             {
-                fillItem(second, slots + DVAngel61::SlotBits);
+                fillItem(second, slot + DVAngel61::SlotBits);
             }
             else
             {
-                DVAngel61::packIdleSlot(slots + DVAngel61::SlotBits);
+                DVAngel61::packIdleSlot(slot + DVAngel61::SlotBits);
                 m_idleSent++;
             }
         }
@@ -1346,28 +1346,28 @@ void DVAngel61SlotQueue::nextSlots(int counter, int nbSlots, bool lastFrame, uin
     {
         // Preamble frame 1: path or routing, and position or idle
         if (m_hasPath) {
-            fillItem(ItemPath, slots);
+            fillItem(ItemPath, slot);
         } else {
-            DVAngel61::packRoutingSlot(m_routing, slots);
+            DVAngel61::packRoutingSlot(m_routing, slot);
             m_routingSent++;
         }
         if (nbSlots > 1)
         {
             if (m_hasPosition) {
-                fillItem(ItemPosition, slots + DVAngel61::SlotBits);
+                fillItem(ItemPosition, slot + DVAngel61::SlotBits);
             } else {
-                DVAngel61::packIdleSlot(slots + DVAngel61::SlotBits);
+                DVAngel61::packIdleSlot(slot + DVAngel61::SlotBits);
                 m_idleSent++;
             }
         }
     }
     else if (lastFrame)
     {
-        DVAngel61::packRoutingSlot(m_routing, slots);
+        DVAngel61::packRoutingSlot(m_routing, slot);
         m_routingSent++;
         m_routingThisFrame = true;
         for (int s = 1; s < nbSlots; s++) {
-            fillFree(slots + s * DVAngel61::SlotBits);
+            fillFree(slot + s * DVAngel61::SlotBits);
         }
     }
     else
@@ -1377,14 +1377,14 @@ void DVAngel61SlotQueue::nextSlots(int counter, int nbSlots, bool lastFrame, uin
         if (DVAngel61::routingFrame(m_profile, counter))
         {
             // Routing is reserved in the first slot of every even frame (VHF), every third (HF)
-            DVAngel61::packRoutingSlot(m_routing, slots);
+            DVAngel61::packRoutingSlot(m_routing, slot);
             m_routingSent++;
             m_routingThisFrame = true;
             s = 1;
         }
 
         for (; s < nbSlots; s++) {
-            fillFree(slots + s * DVAngel61::SlotBits);
+            fillFree(slot + s * DVAngel61::SlotBits);
         }
     }
 

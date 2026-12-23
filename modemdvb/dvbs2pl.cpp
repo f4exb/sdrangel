@@ -529,9 +529,9 @@ const NearestTable& PLDecoder::nearestPoints(int modcod)
 // averaged with its neighbours' (so from 270 symbols, little affected by noise even near threshold, where decision
 // errors only make it smaller), interpolated from slot centre to slot centre, and taken off. Cheap: more phase noise,
 // and smoothPhase follows it symbol by symbol
-void PLDecoder::refineSlotPhases(Cf *cells, int slots, int modcod, Modulation modulation)
+void PLDecoder::refineSlotPhases(Cf *cells, int slot, int modcod, Modulation modulation)
 {
-    if (slots < 2) {
+    if (slot < 2) {
         return;
     }
 
@@ -539,13 +539,13 @@ void PLDecoder::refineSlotPhases(Cf *cells, int slots, int modcod, Modulation mo
     const NearestTable& table = nearestPoints(modcod);
     const float invScale = m_dataPower[modcod] > 0.0 ? (float) (1.0 / std::sqrt(m_dataPower[modcod])) : 1.0f;
 
-    m_slotUnwrapped.resize(slots);
-    m_slotPhases.resize(slots);
+    m_slotUnwrapped.resize(slot);
+    m_slotPhases.resize(slot);
 
     auto measure = [&](auto errorSum) {
         double previous = 0.0;
 
-        for (int s = 0; s < slots; s++)
+        for (int s = 0; s < slot; s++)
         {
             // Each turned by the last's phase first, so it's only out by the change since: a slot's own decisions
             // can't say how far it's turned near half the angle between points, as as many go to the next point as to
@@ -580,9 +580,9 @@ void PLDecoder::refineSlotPhases(Cf *cells, int slots, int modcod, Modulation mo
         });
     }
 
-    for (int s = 0; s < slots; s++)
+    for (int s = 0; s < slot; s++)
     {
-        const int a = std::max(0, s - 1), b = std::min(slots - 1, s + 1);
+        const int a = std::max(0, s - 1), b = std::min(slot - 1, s + 1);
         double sum = 0.0;
 
         for (int k = a; k <= b; k++) {
@@ -596,14 +596,14 @@ void PLDecoder::refineSlotPhases(Cf *cells, int slots, int modcod, Modulation mo
     // each centre to the next, a phasor stepped a symbol at a time
     const double centre = (slotSymbols - 1) / 2.0;
 
-    for (int s = -1; s < slots; s++)
+    for (int s = -1; s < slot; s++)
     {
         const int first = s < 0 ? 0 : s * slotSymbols + (int) std::ceil(centre);
-        const int last = s + 1 < slots ? (s + 1) * slotSymbols + (int) std::ceil(centre) : slots * slotSymbols;
+        const int last = s + 1 < slot ? (s + 1) * slotSymbols + (int) std::ceil(centre) : slot * slotSymbols;
         const double p0 = m_slotPhases[std::max(0, s)];
-        const double p1 = m_slotPhases[std::min(slots - 1, s + 1)];
+        const double p1 = m_slotPhases[std::min(slot - 1, s + 1)];
         const double x0 = s < 0 ? first : s * slotSymbols + centre;
-        const double slope = (s < 0) || (s + 1 >= slots) ? 0.0 : (p1 - p0) / slotSymbols;
+        const double slope = (s < 0) || (s + 1 >= slot) ? 0.0 : (p1 - p0) / slotSymbols;
         const Cf rot = std::polar(1.0f, (float) -(p0 + slope * (first - x0)));
         const Cf step = std::polar(1.0f, (float) -slope);
         turnValues(cells + first, cells + first, last - first, rot, step);

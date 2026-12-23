@@ -3567,7 +3567,7 @@ void testGroupTx()
         Enc::EnqueueResult b = enc.enqueue(m);
         Enc::EnqueueResult c = enc.enqueue(m);
         Dec dec;
-        std::set<int> slots;
+        std::set<int> slot;
         int delivered = 0;
 
         for (uint64_t index = 0; (index < 300) && (enc.pending() > 0); index++)
@@ -3577,7 +3577,7 @@ void testGroupTx()
             for (const Dec::Message& r : dec.decodeFrame(toRxFrame(f.m_mode, f.m_inverted, f.m_bytes.m_sync, f.m_bytes.m_data)))
             {
                 if (r.m_type == Dec::TypeShortInstruction) {
-                    slots.insert(r.m_instructionSlot);
+                    slot.insert(r.m_instructionSlot);
                 } else if (r.m_addressType == Dec::AddressTemporary) {
                     delivered++;
                 }
@@ -3585,7 +3585,7 @@ void testGroupTx()
         }
 
         Enc::EnqueueResult again = enc.enqueue(m);
-        check(a.m_ok && b.m_ok && c.m_ok && (slots.size() == 3) && (delivered == 3) && (enc.pending() > 0) && again.m_ok,
+        check(a.m_ok && b.m_ok && c.m_ok && (slot.size() == 3) && (delivered == 3) && (enc.pending() > 0) && again.m_ok,
             "group messages: each takes a temporary address, free again after its message");
     }
 
