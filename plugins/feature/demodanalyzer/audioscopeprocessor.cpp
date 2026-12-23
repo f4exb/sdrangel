@@ -51,7 +51,6 @@ void AudioScopeProcessor::rebuildHilbert(int sampleRate)
 {
     m_sampleRate = sampleRate > 0 ? sampleRate : 48000;
     int n = (m_sampleRate > 60000) ? 4097 : 2049;
-    if ((n & 1) == 0) n++;
     m_hilbertN = n;
     m_hilbertDelay = n / 2;
     m_hilbertWarmup = n;

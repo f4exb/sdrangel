@@ -283,6 +283,8 @@ class RTPSourceData
 {
 protected:
     RTPSourceData(uint32_t ssrc);
+    RTPSourceData(const RTPSourceData&) = delete;
+    RTPSourceData& operator=(const RTPSourceData&) = delete;
     virtual ~RTPSourceData();
 public:
     /** Extracts the first packet of this participants RTP packet queue. */

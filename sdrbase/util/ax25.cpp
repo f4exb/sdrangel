@@ -175,6 +175,12 @@ bool AX25Packet::ssid(QByteArray& b, int i, int len, uint8_t& ssid)
     {
         if (len > i + 1)
         {
+            if (!isdigit(b[i+1]))
+            {
+                qDebug() << "AX25Packet::ssid: invalid SSID character :" << b[i+1];
+		ssid = 0;
+                return false;
+            }
             ssid = b[i+1] - '0';
             if ((len > i + 2) && isdigit(b[i+2])) {
                 ssid = (ssid*10) + (b[i+2] - '0');

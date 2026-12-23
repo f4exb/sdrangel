@@ -64,6 +64,8 @@ public:
     };
 
     explicit Modulator(const Config& config);
+    Modulator(const Modulator&) = delete;
+    Modulator& operator=(const Modulator&) = delete;
     ~Modulator();
 
     //! TS packets each frame takes, on average

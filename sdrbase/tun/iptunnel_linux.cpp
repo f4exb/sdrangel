@@ -111,8 +111,20 @@ protected:
     {
         uint64_t one = 1;
 
-        if (m_wakeFd >= 0) {
-            (void) ::write(m_wakeFd, &one, sizeof(one));
+        if (m_wakeFd >= 0)
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                ssize_t result = ::write(m_wakeFd, &one, sizeof(one));
+
+                if (result == sizeof(one))
+                    break;
+
+                if ((result < 0) && (errno == EINTR))
+                    continue;
+
+                break;
+            }
         }
     }
 
@@ -563,7 +575,7 @@ private:
             QByteArray packet;
 
             if (!m_pendingWrite.isEmpty()) {
-                packet = std::move(m_pendingWrite);
+                packet.swap(m_pendingWrite);
             } else if (!m_callbacks.takePacketToOS(packet)) {
                 return;
             }

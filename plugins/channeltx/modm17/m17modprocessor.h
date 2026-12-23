@@ -142,7 +142,9 @@ public:
         MsgSendAudioFrame(const QString& sourceCall, const QString& destCall) :
             Message(),
             m_sourceCall(sourceCall),
-            m_destCall(destCall)
+            m_destCall(destCall),
+            m_audioFrame{}
+
         { }
     };
 

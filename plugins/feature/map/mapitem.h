@@ -114,6 +114,8 @@ public:
         update(mapItem);
     }
 
+    ObjectMapItem(const ObjectMapItem&) = delete;
+    ObjectMapItem& operator=(const ObjectMapItem&) = delete;
     ~ObjectMapItem();
 
     void update(SWGSDRangel::SWGMapItem *mapItem) override;

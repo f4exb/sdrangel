@@ -45,6 +45,7 @@ static qint16 toModemSample(Real sample)
 M17DemodSink::M17DemodSink() :
     m_channelSampleRate(48000),
     m_channelFrequencyOffset(0),
+    m_channel(nullptr),
     m_audioSampleRate(48000),
     m_interpolatorDistance(0.0f),
     m_interpolatorDistanceRemain(0.0f),
@@ -58,7 +59,9 @@ M17DemodSink::M17DemodSink() :
     m_squelchDelayLine(24000),
     m_audioWriter(&m_audioFifo, 1.0),
     m_scopeXY(nullptr),
-    m_scopeEnabled(true)
+    m_scopeEnabled(true),
+    m_latitude(0.0f),
+    m_longitude(0.0f)
 {
 	m_audioBuffer.resize(1<<14);
     m_demodBuffer.resize(1<<12);

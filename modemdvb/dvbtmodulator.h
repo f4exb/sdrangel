@@ -37,6 +37,8 @@ public:
     //! cellId is signalled in the TPS if not negative
     Modulator(Mode mode, Constellation constellation, CodeRate codeRate, GuardInterval guard, int cellId = -1,
         Hierarchy hierarchy = Hierarchy::None, CodeRate lpCodeRate = CodeRate::R1_2);
+    Modulator(const Modulator&) = delete;
+    Modulator& operator=(const Modulator&) = delete;
     ~Modulator();
 
     //! Packets are 188 bytes, starting 0x47, a multiple of 8 of each stream (lpPackets for the low priority stream

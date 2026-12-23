@@ -908,6 +908,9 @@ struct mpeg_sync : runnable
         locktime_out = _locktime_out ? new pipewriter<unsigned long>(*_locktime_out) : nullptr;
     }
 
+    mpeg_sync(const mpeg_sync&) = delete;
+    mpeg_sync& operator=(const mpeg_sync&) = delete;
+
     ~mpeg_sync()
     {
         if (state_out) {
@@ -1294,6 +1297,9 @@ struct rs_decoder : runnable
         bitcount = _bitcount ? new pipewriter<int>(*_bitcount) : nullptr;
         errcount = _errcount ? new pipewriter<int>(*_errcount) : nullptr;
     }
+
+    rs_decoder(const rs_decoder&) = delete;
+    rs_decoder& operator=(const rs_decoder&) = delete;
 
     ~rs_decoder()
     {

@@ -283,7 +283,7 @@ private:
                     return LineImageHalf2;
                 } else if (lineNumber < m_nbLines2 - 2) { // field 1 full image (23..309)
                     return LineImage;
-                } else if (lineNumber < m_nbLines2) { // field 1 bottom (310..311)
+                } else { // field 1 bottom (310..311)
                     return LineShortPulses;
                 }
             }
@@ -317,7 +317,7 @@ private:
                     return StdPAL525_F1Start[lineNumber];
                 } else if (lineNumber < 20) { // field 1 black lines (9..19)
                     return LineBlack;
-                } else if (lineNumber < m_nbLines2) { // field 1 full image (20..261)
+                } else { // field 1 full image (20..261)
                     return LineImage;
                 }
             }
@@ -354,7 +354,7 @@ private:
                     return LineImageHalf2;
                 } else if (lineNumber < m_nbLines2 - 3) { // field 1 full image (27..405) - 379 lines
                     return LineImage;
-                } else if (lineNumber < m_nbLines2) { // field 1 bottom (405..408)
+                } else { // field 1 bottom (405..408)
                     return LineShortPulses;
                 }
             }

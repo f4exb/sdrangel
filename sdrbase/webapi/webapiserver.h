@@ -36,6 +36,8 @@ class SDRBASE_API WebAPIServer
 {
 public:
     WebAPIServer(const QString& host, uint16_t port, WebAPIRequestMapper *requestMapper);
+    WebAPIServer(const WebAPIServer&) = delete;
+    WebAPIServer& operator=(const WebAPIServer&) = delete;
     ~WebAPIServer();
 
     void start();

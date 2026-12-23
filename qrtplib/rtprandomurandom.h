@@ -51,6 +51,8 @@ class QRTPLIB_API RTPRandomURandom: public RTPRandom
 {
 public:
     RTPRandomURandom();
+    RTPRandomURandom(const RTPRandomURandom&) = delete;
+    RTPRandomURandom& operator=(const RTPRandomURandom&) = delete;
     ~RTPRandomURandom();
 
     /** Initialize the random number generator. */

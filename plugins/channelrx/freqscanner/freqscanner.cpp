@@ -68,12 +68,12 @@ FreqScanner::FreqScanner(DeviceAPI *deviceAPI) :
         m_running(false),
         m_basebandSampleRate(0),
         m_lastChannelSampleRate(0),
-        m_scannerSampleRate(0),
         m_availableChannelHandler({}),
         m_scanDeviceSetIndex(0),
         m_scanChannelIndex(0),
-        m_state(IDLE),
+        m_scannerSampleRate(0),
         m_noFrequenciesWarning(false),
+        m_state(IDLE),
         m_timeoutTimer(this)
 {
     setObjectName(m_channelId);

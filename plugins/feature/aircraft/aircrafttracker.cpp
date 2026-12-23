@@ -697,7 +697,7 @@ void AircraftTracker::processReport(AircraftReport& report)
     // The airframe's name is its current flight's. A late message filed against the
     // flight before (see updateFlight()) is that flight's business, and copying its name
     // across flipped the aircraft back to the old callsign until the next report.
-    if ((flight == item->m_currentFlight) && !flight->m_flight.isEmpty()) {
+    if (flight && ((flight == item->m_currentFlight) && !flight->m_flight.isEmpty())) {
         item->m_flight = flight->m_flight;
     }
     addDocument(item, flight, report);

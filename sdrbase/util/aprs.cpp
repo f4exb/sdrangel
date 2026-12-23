@@ -1123,19 +1123,24 @@ bool APRSPacket::parseTelemetry(QString& info, int& idx)
 
         if (info[idx] == ',')
             idx++;
-        parseInt(info, idx, 3, m_a1, m_a1HasValue);
+        if (!parseInt(info, idx, 3, m_a1, m_a1HasValue))
+            return false;
         if (info[idx++] != ',')
             return false;
-        parseInt(info, idx, 3, m_a2, m_a2HasValue);
+        if (!parseInt(info, idx, 3, m_a2, m_a2HasValue))
+            return false;
         if (info[idx++] != ',')
             return false;
-        parseInt(info, idx, 3, m_a3, m_a3HasValue);
+        if (!parseInt(info, idx, 3, m_a3, m_a3HasValue))
+            return false;
         if (info[idx++] != ',')
             return false;
-        parseInt(info, idx, 3, m_a4, m_a4HasValue);
+        if (!parseInt(info, idx, 3, m_a4, m_a4HasValue))
+            return false;
         if (info[idx++] != ',')
             return false;
-        parseInt(info, idx, 3, m_a5, m_a5HasValue);
+        if (!parseInt(info, idx, 3, m_a5, m_a5HasValue))
+            return false;
         if (info[idx++] != ',')
             return false;
         for (int i = 0; i < 8; i++)

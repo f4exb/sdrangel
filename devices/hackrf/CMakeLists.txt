@@ -29,7 +29,7 @@ target_link_libraries(hackrfdevice
     sdrbase
 )
 
-if(LIBHACKRF_EXTERNAL AND NOT LINUX)
+if(LIBHACKRF_EXTERNAL)
     add_dependencies(hackrfdevice hackrf)
 endif()
 

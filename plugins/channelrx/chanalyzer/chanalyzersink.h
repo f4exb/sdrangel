@@ -117,7 +117,7 @@ private:
 	    {
 	        case ChannelAnalyzerSettings::InputPLL:
             {
-                if (m_settings.m_ssb & !m_usb) { // invert spectrum for LSB
+                if (m_settings.m_ssb && !m_usb) { // invert spectrum for LSB
                     m_sampleBuffer.push_back(Sample(pll.imag()*SDR_RX_SCALEF, pll.real()*SDR_RX_SCALEF));
                 } else {
                     m_sampleBuffer.push_back(Sample(pll.real()*SDR_RX_SCALEF, pll.imag()*SDR_RX_SCALEF));
@@ -128,7 +128,7 @@ private:
 	        {
                 std::complex<float> a = m_corr->run(s/SDR_RX_SCALEF, 0);
 
-                if (m_settings.m_ssb & !m_usb) { // invert spectrum for LSB
+                if (m_settings.m_ssb && !m_usb) { // invert spectrum for LSB
                     m_sampleBuffer.push_back(Sample(a.imag(), a.real()));
                 } else {
                     m_sampleBuffer.push_back(Sample(a.real(), a.imag()));
@@ -138,7 +138,7 @@ private:
             case ChannelAnalyzerSettings::InputSignal:
             default:
             {
-                if (m_settings.m_ssb & !m_usb) { // invert spectrum for LSB
+                if (m_settings.m_ssb && !m_usb) { // invert spectrum for LSB
                     m_sampleBuffer.push_back(Sample(s.imag(), s.real()));
                 } else {
                     m_sampleBuffer.push_back(Sample(s.real(), s.imag()));

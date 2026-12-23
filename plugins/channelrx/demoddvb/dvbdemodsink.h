@@ -98,6 +98,8 @@ public:
     };
 
     DVBDemodSink();
+    DVBDemodSink(const DVBDemodSink&) = delete;
+    DVBDemodSink& operator=(const DVBDemodSink&) = delete;
     ~DVBDemodSink();
 
     virtual void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);

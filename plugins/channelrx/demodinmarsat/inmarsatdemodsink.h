@@ -127,6 +127,8 @@ public:
 class InmarsatDemodSink : public ChannelSampleSink {
 public:
     InmarsatDemodSink(InmarsatDemod *stdcDemod);
+    InmarsatDemodSink(const InmarsatDemodSink&) = delete;
+    InmarsatDemodSink& operator=(const InmarsatDemodSink&) = delete;
     ~InmarsatDemodSink();
 
     virtual void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);

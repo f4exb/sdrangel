@@ -148,11 +148,14 @@ FreeDVDemodSink::FreeDVDemodSink() :
         m_freeDV(nullptr),
         m_nSpeechSamples(0),
         m_nMaxModemSamples(0),
+        m_nin(0),
         m_iSpeech(0),
         m_iModem(0),
         m_speechOut(nullptr),
         m_modIn(nullptr),
-        m_levelInNbSamples(480) // 10ms @ 48 kS/s
+        m_levelInNbSamples(480), // 10ms @ 48 kS/s
+        m_rmsLevel(0),
+        m_peakLevel(0)
 {
 	m_undersampleCount = 0;
 
