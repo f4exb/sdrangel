@@ -2776,6 +2776,9 @@ struct s2_ldpc_engines
         }
     }
 
+    s2_ldpc_engines(const s2_ldpc_engines&) = delete;
+    s2_ldpc_engines& operator=(const s2_ldpc_engines&) = delete;
+
     ~s2_ldpc_engines()
     {
         for (int sf = 0; sf <= 1; ++sf)
@@ -2885,6 +2888,9 @@ struct s2_bch_engines
         bchs[1][FEC35] = new s2_bch_engine_sf12(bch_polys[1], 12);
     }
 
+    s2_bch_engines(const s2_bch_engines&) = delete;
+    s2_bch_engines& operator=(const s2_bch_engines&) = delete;
+
     ~s2_bch_engines()
     {
         for (int sf = 0; sf <= 1; ++sf)
@@ -2988,6 +2994,9 @@ struct s2_fecdec : runnable
             s2ldpc.print_node_stats();
         }
     }
+
+    s2_fecdec(const s2_fecdec&) = delete;
+    s2_fecdec& operator=(const s2_fecdec&) = delete;
 
     ~s2_fecdec()
     {
@@ -3709,6 +3718,9 @@ struct s2_fecdec_helper : runnable
         }
     }
 
+    s2_fecdec_helper(const s2_fecdec_helper&) = delete;
+    s2_fecdec_helper& operator=(const s2_fecdec_helper&) = delete;
+
     ~s2_fecdec_helper()
     {
         killall(); // also deletes pools[mc][sf].procs if necessary
@@ -4109,6 +4121,9 @@ struct s2_deframer : runnable
         locktime_out(opt_writer(_locktime_out, MAX_TS_PER_BBFRAME))
     {
     }
+
+    s2_deframer(const s2_deframer&) = delete;
+    s2_deframer& operator=(const s2_deframer&) = delete;
 
     ~s2_deframer()
     {

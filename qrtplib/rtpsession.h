@@ -85,6 +85,8 @@ public:
      *  possible to use the same generator in several RTPSession instances.
      */
     RTPSession(RTPRandom *rnd = 0);
+    RTPSession(const RTPSession&) = delete;
+    RTPSession& operator=(const RTPSession&) = delete;
     virtual ~RTPSession();
 
     /** Creates an RTP session.

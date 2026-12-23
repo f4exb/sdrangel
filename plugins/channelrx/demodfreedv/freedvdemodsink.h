@@ -43,7 +43,9 @@ class BasebandSampleSink;
 class FreeDVDemodSink : public ChannelSampleSink {
 public:
     FreeDVDemodSink();
-	~FreeDVDemodSink();
+    FreeDVDemodSink(const FreeDVDemodSink&) = delete;
+    FreeDVDemodSink& operator=(const FreeDVDemodSink&) = delete;
+    ~FreeDVDemodSink();
 
 	virtual void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);
 

@@ -38,7 +38,9 @@ class ChannelAPI;
 class M17DemodSink : public ChannelSampleSink {
 public:
     M17DemodSink();
-	~M17DemodSink();
+    M17DemodSink(const M17DemodSink&) = delete;
+    M17DemodSink& operator=(const M17DemodSink&) = delete;
+    ~M17DemodSink();
 
 	virtual void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);
 

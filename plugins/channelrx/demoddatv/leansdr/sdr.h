@@ -1187,6 +1187,9 @@ struct cstln_receiver : runnable
         }
     }
 
+    cstln_receiver(const cstln_receiver&) = delete;
+    cstln_receiver& operator=(const cstln_receiver&) = delete;
+
     ~cstln_receiver()
     {
         if (freq_out) {
@@ -1499,6 +1502,9 @@ struct fast_qpsk_receiver : runnable
         cstln_out = _cstln_out ? new pipewriter<std::complex<T>>(*_cstln_out) : nullptr;
         init_lookup_tables();
     }
+
+    fast_qpsk_receiver(const fast_qpsk_receiver&) = delete;
+    fast_qpsk_receiver& operator=(const fast_qpsk_receiver&) = delete;
 
     ~fast_qpsk_receiver()
     {
@@ -2092,6 +2098,9 @@ struct spectrum : runnable
         phase(0)
     {
     }
+
+    spectrum(const spectrum&) = delete;
+    spectrum& operator=(const spectrum&) = delete;
 
     ~spectrum()
     {

@@ -44,6 +44,8 @@ public:
 	fftfilt(int len);
 	fftfilt(float f1, float f2, int len);
 	fftfilt(float f2, int len);
+	fftfilt(const fftfilt&) = delete;
+        fftfilt& operator=(const fftfilt&) = delete;
 	~fftfilt();
 // f1 < f2 ==> bandpass
 // f1 > f2 ==> band reject
