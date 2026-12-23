@@ -189,7 +189,9 @@ the source and destination SSI (`HH:mm:ss source -> destination: payload`):
     decimal degrees (north/east positive), or `LIP report` when the report has
     no position; NMEA location messages are shown as their ASCII sentence.
   - **Other data**: raw user-defined data shown as `UDD1`, `UDD2`, `UDD3` or
-    `UDD4` followed by the number of bits; `(incomplete)` is appended when part
-    of the data was lost.
+    `UDD4` followed by the number of bits and the payload as space-separated
+    hexadecimal bytes in transmission order (MSB first; unused bits in the
+    last byte are zero). For `UDD4` the first byte is the protocol identifier.
+    `(incomplete)` is appended when part of the data was lost.
 
 The log keeps the last 1000 lines; **Clear SDS** empties it.

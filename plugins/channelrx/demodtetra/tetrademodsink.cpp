@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstring>
 
+#include <QByteArray>
 #include <QDebug>
 
 #include "util/messagequeue.h"
@@ -57,6 +58,29 @@ QString timeString(const struct tetra_event *ev)
         .arg((int) ev->time.mn, 2, 10, QChar('0'))
         .arg((int) ev->time.fn, 2, 10, QChar('0'))
         .arg((int) ev->time.tn);
+}
+
+QString sdsHex(const uint8_t *data, uint16_t nbits)
+{
+    if ((data == nullptr) || (nbits == 0)) {
+        return QString();
+    }
+
+    const int nbytes = (nbits + 7) / 8;
+    return QString::fromLatin1(
+        QByteArray(reinterpret_cast<const char *>(data), nbytes).toHex(' ')
+    );
+}
+
+QString sdsUddText(int index, const uint8_t *data, uint16_t nbits)
+{
+    const QString hex = sdsHex(data, nbits);
+
+    if (hex.isEmpty()) {
+        return QString("UDD%1 %2 bits").arg(index).arg(nbits);
+    }
+
+    return QString("UDD%1 %2 bits: %3").arg(index).arg(nbits).arg(hex);
 }
 
 } // namespace
@@ -458,13 +482,13 @@ void TetraDemodSink::handleEvent(const struct tetra_event *ev)
                 }
                 else
                 {
-                    text = QString("UDD4 %1 bits").arg(sds->nbits);
+                    text = sdsUddText(4, sds->data, sds->nbits);
                 }
             }
         }
         else
         {
-            text = QString("UDD%1 %2 bits").arg((int) sds->type + 1).arg(sds->nbits);
+            text = sdsUddText((int) sds->type + 1, sds->data, sds->nbits);
         }
 
         if (!sds->complete) {
