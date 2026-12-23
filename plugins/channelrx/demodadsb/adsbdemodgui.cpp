@@ -1745,6 +1745,11 @@ void ADSBDemodGUI::on_displayChart_clicked(bool checked)
     m_settings.m_displayChart = checked;
     applySetting("displayChart");
     ui->chart->setVisible(m_settings.m_displayChart);
+    // Showing/hiding the chart changes the splitter's minimum height. Re-layout the rollup
+    // wrappers and the splitter now, so a short panel is not left with a clipped bottom
+    // border waiting for a resize to recompute the geometry.
+    ui->splitter->updateGeometry();
+    getRollupContents()->arrangeRollups();
 }
 
 void ADSBDemodGUI::on_stats_clicked(bool checked)

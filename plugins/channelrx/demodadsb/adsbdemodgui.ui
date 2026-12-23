@@ -1731,8 +1731,8 @@
       <widget class="QChartView" name="chart">
        <property name="minimumSize">
         <size>
-         <width>300</width>
-         <height>250</height>
+         <width>100</width>
+         <height>50</height>
         </size>
        </property>
        <property name="toolTip">
