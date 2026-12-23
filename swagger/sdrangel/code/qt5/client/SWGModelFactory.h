@@ -19,6 +19,7 @@
 #include "SWGADSBDemodAircraftState.h"
 #include "SWGADSBDemodReport.h"
 #include "SWGADSBDemodSettings.h"
+#include "SWGADSBDemodStats.h"
 #include "SWGAFCActions.h"
 #include "SWGAFCReport.h"
 #include "SWGAFCSettings.h"
@@ -467,6 +468,8 @@
 #include "SWGTestMOSyncSettings.h"
 #include "SWGTestMiStreamSettings.h"
 #include "SWGTestSourceSettings.h"
+#include "SWGTetraDemodReport.h"
+#include "SWGTetraDemodSettings.h"
 #include "SWGTraceData.h"
 #include "SWGTriggerData.h"
 #include "SWGUDPSinkReport.h"
@@ -529,6 +532,11 @@ namespace SWGSDRangel {
     }
     if(QString("SWGADSBDemodSettings").compare(type) == 0) {
       SWGADSBDemodSettings *obj = new SWGADSBDemodSettings();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGADSBDemodStats").compare(type) == 0) {
+      SWGADSBDemodStats *obj = new SWGADSBDemodStats();
       obj->init();
       return obj;
     }
@@ -2769,6 +2777,16 @@ namespace SWGSDRangel {
     }
     if(QString("SWGTestSourceSettings").compare(type) == 0) {
       SWGTestSourceSettings *obj = new SWGTestSourceSettings();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGTetraDemodReport").compare(type) == 0) {
+      SWGTetraDemodReport *obj = new SWGTetraDemodReport();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGTetraDemodSettings").compare(type) == 0) {
+      SWGTetraDemodSettings *obj = new SWGTetraDemodSettings();
       obj->init();
       return obj;
     }

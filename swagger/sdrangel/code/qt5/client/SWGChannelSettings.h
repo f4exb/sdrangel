@@ -93,6 +93,7 @@
 #include "SWGSSBDemodSettings.h"
 #include "SWGSSBModSettings.h"
 #include "SWGSigMFFileSinkSettings.h"
+#include "SWGTetraDemodSettings.h"
 #include "SWGUDPSinkSettings.h"
 #include "SWGUDPSourceSettings.h"
 #include "SWGVORDemodSettings.h"
@@ -275,6 +276,9 @@ public:
 
     SWGNavtexDemodSettings* getNavtexDemodSettings();
     void setNavtexDemodSettings(SWGNavtexDemodSettings* navtex_demod_settings);
+
+    SWGTetraDemodSettings* getTetraDemodSettings();
+    void setTetraDemodSettings(SWGTetraDemodSettings* tetra_demod_settings);
 
     SWGNFMDemodSettings* getNfmDemodSettings();
     void setNfmDemodSettings(SWGNFMDemodSettings* nfm_demod_settings);
@@ -525,6 +529,9 @@ private:
 
     SWGNavtexDemodSettings* navtex_demod_settings;
     bool m_navtex_demod_settings_isSet;
+
+    SWGTetraDemodSettings* tetra_demod_settings;
+    bool m_tetra_demod_settings_isSet;
 
     SWGNFMDemodSettings* nfm_demod_settings;
     bool m_nfm_demod_settings_isSet;

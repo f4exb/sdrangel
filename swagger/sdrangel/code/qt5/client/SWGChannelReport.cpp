@@ -120,6 +120,8 @@ SWGChannelReport::SWGChannelReport() {
     m_meshcore_mod_report_isSet = false;
     navtex_demod_report = nullptr;
     m_navtex_demod_report_isSet = false;
+    tetra_demod_report = nullptr;
+    m_tetra_demod_report_isSet = false;
     nfm_demod_report = nullptr;
     m_nfm_demod_report_isSet = false;
     nfm_mod_report = nullptr;
@@ -272,6 +274,8 @@ SWGChannelReport::init() {
     m_meshcore_mod_report_isSet = false;
     navtex_demod_report = new SWGNavtexDemodReport();
     m_navtex_demod_report_isSet = false;
+    tetra_demod_report = new SWGTetraDemodReport();
+    m_tetra_demod_report_isSet = false;
     nfm_demod_report = new SWGNFMDemodReport();
     m_nfm_demod_report_isSet = false;
     nfm_mod_report = new SWGNFMModReport();
@@ -464,6 +468,9 @@ SWGChannelReport::cleanup() {
     if(navtex_demod_report != nullptr) { 
         delete navtex_demod_report;
     }
+    if(tetra_demod_report != nullptr) { 
+        delete tetra_demod_report;
+    }
     if(nfm_demod_report != nullptr) { 
         delete nfm_demod_report;
     }
@@ -646,6 +653,8 @@ SWGChannelReport::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&meshcore_mod_report, pJson["MeshcoreModReport"], "SWGMeshcoreModReport", "SWGMeshcoreModReport");
     
     ::SWGSDRangel::setValue(&navtex_demod_report, pJson["NavtexDemodReport"], "SWGNavtexDemodReport", "SWGNavtexDemodReport");
+    
+    ::SWGSDRangel::setValue(&tetra_demod_report, pJson["TetraDemodReport"], "SWGTetraDemodReport", "SWGTetraDemodReport");
     
     ::SWGSDRangel::setValue(&nfm_demod_report, pJson["NFMDemodReport"], "SWGNFMDemodReport", "SWGNFMDemodReport");
     
@@ -852,6 +861,9 @@ SWGChannelReport::asJsonObject() {
     }
     if((navtex_demod_report != nullptr) && (navtex_demod_report->isSet())){
         toJsonValue(QString("NavtexDemodReport"), navtex_demod_report, obj, QString("SWGNavtexDemodReport"));
+    }
+    if((tetra_demod_report != nullptr) && (tetra_demod_report->isSet())){
+        toJsonValue(QString("TetraDemodReport"), tetra_demod_report, obj, QString("SWGTetraDemodReport"));
     }
     if((nfm_demod_report != nullptr) && (nfm_demod_report->isSet())){
         toJsonValue(QString("NFMDemodReport"), nfm_demod_report, obj, QString("SWGNFMDemodReport"));
@@ -1395,6 +1407,16 @@ SWGChannelReport::setNavtexDemodReport(SWGNavtexDemodReport* navtex_demod_report
     this->m_navtex_demod_report_isSet = true;
 }
 
+SWGTetraDemodReport*
+SWGChannelReport::getTetraDemodReport() {
+    return tetra_demod_report;
+}
+void
+SWGChannelReport::setTetraDemodReport(SWGTetraDemodReport* tetra_demod_report) {
+    this->tetra_demod_report = tetra_demod_report;
+    this->m_tetra_demod_report_isSet = true;
+}
+
 SWGNFMDemodReport*
 SWGChannelReport::getNfmDemodReport() {
     return nfm_demod_report;
@@ -1796,6 +1818,9 @@ SWGChannelReport::isSet(){
             isObjectUpdated = true; break;
         }
         if(navtex_demod_report && navtex_demod_report->isSet()){
+            isObjectUpdated = true; break;
+        }
+        if(tetra_demod_report && tetra_demod_report->isSet()){
             isObjectUpdated = true; break;
         }
         if(nfm_demod_report && nfm_demod_report->isSet()){

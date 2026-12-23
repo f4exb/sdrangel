@@ -140,6 +140,9 @@ ChannelReport:
     NavtexDemodReport:
       $ref: "http://swgserver:8081/api/swagger/include/NavtexDemod.yaml#/NavtexDemodReport"
       description: "Navtex demod report data for Channel."
+    TetraDemodReport:
+      $ref: "http://swgserver:8081/api/swagger/include/TetraDemod.yaml#/TetraDemodReport"
+      description: "Tetra demod report data for Channel."
     NFMDemodReport:
       $ref: "http://swgserver:8081/api/swagger/include/NFMDemod.yaml#/NFMDemodReport"
       description: "Nfm demod report data for Channel."

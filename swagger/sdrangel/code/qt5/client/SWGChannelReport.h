@@ -85,6 +85,7 @@
 #include "SWGSSBDemodReport.h"
 #include "SWGSSBModReport.h"
 #include "SWGSigMFFileSinkReport.h"
+#include "SWGTetraDemodReport.h"
 #include "SWGUDPSinkReport.h"
 #include "SWGUDPSourceReport.h"
 #include "SWGVORDemodReport.h"
@@ -249,6 +250,9 @@ public:
 
     SWGNavtexDemodReport* getNavtexDemodReport();
     void setNavtexDemodReport(SWGNavtexDemodReport* navtex_demod_report);
+
+    SWGTetraDemodReport* getTetraDemodReport();
+    void setTetraDemodReport(SWGTetraDemodReport* tetra_demod_report);
 
     SWGNFMDemodReport* getNfmDemodReport();
     void setNfmDemodReport(SWGNFMDemodReport* nfm_demod_report);
@@ -469,6 +473,9 @@ private:
 
     SWGNavtexDemodReport* navtex_demod_report;
     bool m_navtex_demod_report_isSet;
+
+    SWGTetraDemodReport* tetra_demod_report;
+    bool m_tetra_demod_report_isSet;
 
     SWGNFMDemodReport* nfm_demod_report;
     bool m_nfm_demod_report_isSet;
