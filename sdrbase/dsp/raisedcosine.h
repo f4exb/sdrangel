@@ -123,8 +123,11 @@ public:
             }
 
             // Scale up so maximum out is 1
-            for(i = 0; i < (int)m_taps.size(); i++)
-                m_taps[i] /= maxGain;
+            if (maxGain > 0.0)
+	    {
+                for(i = 0; i < (int)m_taps.size(); i++)
+                    m_taps[i] /= maxGain;
+            }
         }
     }
 
