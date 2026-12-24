@@ -69,6 +69,7 @@ public:
     SWGADSBDemodStats* getDemodStats();
     void setDemodStats(SWGADSBDemodStats* demod_stats);
 
+
     virtual bool isSet() override;
 
 private:

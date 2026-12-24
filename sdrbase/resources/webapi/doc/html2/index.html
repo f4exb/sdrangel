@@ -869,6 +869,121 @@ margin-bottom: 20px;
     "groundSpeed" : {
       "type" : "integer",
       "description" : "Groundspeed of aircraft in knots"
+    },
+    "flight" : {
+      "type" : "string",
+      "description" : "Guess at the flight number"
+    },
+    "pressureAltitude" : {
+      "type" : "integer",
+      "description" : "Pressure altitude in feet"
+    },
+    "heading" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Heading in degrees magnetic"
+    },
+    "track" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Track in degrees true"
+    },
+    "verticalRate" : {
+      "type" : "integer",
+      "description" : "Vertical climb rate in feet per minute"
+    },
+    "emitterCategory" : {
+      "type" : "string",
+      "description" : "Aircraft emitter category"
+    },
+    "status" : {
+      "type" : "string",
+      "description" : "Aircraft status"
+    },
+    "squawk" : {
+      "type" : "integer",
+      "description" : "Mode-A squawk code"
+    },
+    "ident" : {
+      "type" : "integer",
+      "description" : "Special position identification (IDENT) active",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "onSurface" : {
+      "type" : "integer",
+      "description" : "Aircraft is on the surface",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "selectedAltitude" : {
+      "type" : "integer",
+      "description" : "Selected altitude in feet"
+    },
+    "selectedHeading" : {
+      "type" : "integer",
+      "description" : "Selected heading in degrees"
+    },
+    "trueAirspeed" : {
+      "type" : "integer",
+      "description" : "True airspeed in knots"
+    },
+    "indicatedAirspeed" : {
+      "type" : "integer",
+      "description" : "Indicated airspeed in knots"
+    },
+    "mach" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Mach number"
+    },
+    "roll" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Roll angle in degrees"
+    },
+    "turnRate" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Turn rate in degrees per second"
+    },
+    "range" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Distance from station to aircraft"
+    },
+    "azimuth" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Azimuth from station to aircraft in degrees"
+    },
+    "elevation" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Elevation from station to aircraft in degrees"
+    },
+    "adsbFrames" : {
+      "type" : "integer",
+      "description" : "Number of ADS-B frames received from this aircraft"
+    },
+    "modesFrames" : {
+      "type" : "integer",
+      "description" : "Number of non-ADS-B Mode-S frames received from this aircraft"
+    },
+    "minCorrelation" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Minimum preamble correlation in dB"
+    },
+    "maxCorrelation" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Maximum preamble correlation in dB"
+    },
+    "correlation" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Latest preamble correlation in dB"
     }
   }
 };
@@ -908,6 +1023,10 @@ margin-bottom: 20px;
       "items" : {
         "$ref" : "#/definitions/ADSBDemodAircraftState"
       }
+    },
+    "demodStats" : {
+      "description" : "Demodulator frame and error statistics since the last reset.",
+      "$ref" : "#/definitions/ADSBDemodStats"
     }
   },
   "description" : "ADSBDemod"
@@ -1091,6 +1210,51 @@ margin-bottom: 20px;
     }
   },
   "description" : "ADSBDemod"
+};
+            defs.ADSBDemodStats = {
+  "properties" : {
+    "correlatorMatches" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Total number of correlator matches."
+    },
+    "adsbFrames" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "ADS-B frames with a correct CRC."
+    },
+    "modesFrames" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Non-ADS-B Mode-S frames with a correct CRC."
+    },
+    "preambleFails" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Frames rejected for preamble errors."
+    },
+    "crcFails" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Frames with an incorrect CRC."
+    },
+    "typeFails" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Frames with an unknown DF type so the CRC cannot be checked."
+    },
+    "invalidFails" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Frames with reserved bits set."
+    },
+    "icaoFails" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Frames with a reserved ICAO address."
+    }
+  },
+  "description" : "ADS-B demodulator statistics"
 };
             defs.AFCActions = {
   "properties" : {
@@ -6612,6 +6776,10 @@ margin-bottom: 20px;
       "description" : "Navtex demod report data for Channel.",
       "$ref" : "#/definitions/NavtexDemodReport"
     },
+    "TetraDemodReport" : {
+      "description" : "Tetra demod report data for Channel.",
+      "$ref" : "#/definitions/TetraDemodReport"
+    },
     "NFMDemodReport" : {
       "description" : "Nfm demod report data for Channel.",
       "$ref" : "#/definitions/NFMDemodReport"
@@ -6927,6 +7095,10 @@ margin-bottom: 20px;
     "NavtexDemodSettings" : {
       "description" : "Navtex demod settings configuration for Channel.",
       "$ref" : "#/definitions/NavtexDemodSettings"
+    },
+    "TetraDemodSettings" : {
+      "description" : "Tetra demod settings configuration for Channel.",
+      "$ref" : "#/definitions/TetraDemodSettings"
     },
     "NFMDemodSettings" : {
       "description" : "Nfm demod settings configuration for Channel.",
@@ -29136,6 +29308,108 @@ margin-bottom: 20px;
   },
   "description" : "TestSource"
 };
+            defs.TetraDemodReport = {
+  "properties" : {
+    "channelPowerDB" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "power transmitted in channel (dB)"
+    },
+    "audioSampleRate" : {
+      "type" : "integer",
+      "description" : "Audio sample rate in samples per second."
+    },
+    "channelSampleRate" : {
+      "type" : "integer",
+      "description" : "Effective sample rate delivered to the channel in samples per second."
+    },
+    "locked" : {
+      "type" : "integer",
+      "description" : "Receiver locked to the TETRA TDMA structure (1 locked, 0 unlocked).",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "crcOk" : {
+      "type" : "integer",
+      "description" : "Number of downlink blocks whose CRC passed since start."
+    }
+  },
+  "description" : "TetraDemod"
+};
+            defs.TetraDemodSettings = {
+  "properties" : {
+    "inputFrequencyOffset" : {
+      "type" : "integer",
+      "format" : "int64",
+      "description" : "Channel frequency offset from the device center frequency in Hz."
+    },
+    "rfBandwidth" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "RF bandwidth in Hz."
+    },
+    "volume" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Audio volume multiplier."
+    },
+    "audioMute" : {
+      "type" : "integer",
+      "description" : "Mute audio output (1 muted, 0 unmuted).",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "audioDeviceName" : {
+      "type" : "string",
+      "description" : "Name of the audio device to use."
+    },
+    "rgbColor" : {
+      "type" : "integer",
+      "description" : "Display color encoded as an RGB integer."
+    },
+    "title" : {
+      "type" : "string",
+      "description" : "User-visible title."
+    },
+    "streamIndex" : {
+      "type" : "integer",
+      "description" : "MIMO channel. Not relevant when connected to SI (single Rx)."
+    },
+    "useReverseAPI" : {
+      "type" : "integer",
+      "description" : "Synchronize with reverse API (1 for yes, 0 for no)",
+      "minimum" : 0,
+      "maximum" : 1
+    },
+    "reverseAPIAddress" : {
+      "type" : "string",
+      "description" : "IPv4 address or host name of the reverse API peer."
+    },
+    "reverseAPIPort" : {
+      "type" : "integer",
+      "description" : "TCP port of the reverse API peer.",
+      "minimum" : 1,
+      "maximum" : 65535
+    },
+    "reverseAPIDeviceIndex" : {
+      "type" : "integer",
+      "description" : "Device-set index used by the reverse API peer."
+    },
+    "reverseAPIChannelIndex" : {
+      "type" : "integer",
+      "description" : "Channel index used by the reverse API peer."
+    },
+    "channelMarker" : {
+      "description" : "Channel-marker display configuration.",
+      "$ref" : "#/definitions/ChannelMarker"
+    },
+    "rollupState" : {
+      "description" : "Saved expanded or collapsed state of the GUI sections.",
+      "$ref" : "#/definitions/RollupState"
+    }
+  },
+  "description" : "TetraDemod"
+};
             defs.TraceData = {
   "properties" : {
     "streamIndex" : {
@@ -29657,6 +29931,18 @@ margin-bottom: 20px;
       "type" : "integer",
       "format" : "int64",
       "description" : "Memory held by the replay buffer in bytes (0 when replay is off or its memory could not be allocated)."
+    },
+    "deviceSampleRate" : {
+      "type" : "integer",
+      "description" : "Sample rate the device runs at in S/s, as read back from it (0 when not running). Can differ from devSampleRate in the settings, the rate set, when the master clock rate shared with the other streams of the device doesn't allow it (See sampleRateStatus)."
+    },
+    "masterClockRate" : {
+      "type" : "integer",
+      "description" : "Master clock rate of the device in Hz while running, -1 otherwise."
+    },
+    "sampleRateStatus" : {
+      "type" : "string",
+      "description" : "Why the device doesn't run at the rate set (refused or coerced), as shown in the GUI, empty when it does."
     }
   },
   "description" : "USRP"
@@ -30005,6 +30291,18 @@ margin-bottom: 20px;
     "droppedPacketsCount" : {
       "type" : "integer",
       "description" : "Number of dropped packets."
+    },
+    "deviceSampleRate" : {
+      "type" : "integer",
+      "description" : "Sample rate the device runs at in S/s, as read back from it (0 when not running). Can differ from devSampleRate in the settings, the rate set, when the master clock rate shared with the other streams of the device doesn't allow it (See sampleRateStatus)."
+    },
+    "masterClockRate" : {
+      "type" : "integer",
+      "description" : "Master clock rate of the device in Hz while running, -1 otherwise."
+    },
+    "sampleRateStatus" : {
+      "type" : "string",
+      "description" : "Why the device doesn't run at the rate set (refused or coerced), as shown in the GUI, empty when it does."
     }
   },
   "description" : "USRP"
@@ -76720,7 +77018,7 @@ $(document).ready(function() {
           </div>
           <div id="generator">
             <div class="content">
-              Generated 2026-12-10T09:45:17.845Z
+              Generated 2026-12-24T00:20:27.533+01:00
             </div>
           </div>
       </div>

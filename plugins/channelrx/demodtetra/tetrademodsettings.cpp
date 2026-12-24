@@ -258,4 +258,3 @@ QString TetraDemodSettings::getDebugString(const QStringList& settingsKeys, bool
 
     return QString(ostr.str().c_str());
 }
-
