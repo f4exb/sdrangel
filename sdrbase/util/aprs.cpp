@@ -1267,7 +1267,7 @@ bool APRSPacket::parseMicE(QString& info, int& idx, QString& dest)
             deg -= 190;
 
         int min = (charToIntAscii(info, idx+1) - 28) % 60;
-        int hundreths = charToIntAscii(info, idx+2);
+        int hundreths = charToIntAscii(info, idx+2) - 28;
 
         // Course and Speed
         // Speed (SP+28, units of 10) can use two encodings: ASCII 28-47 and 108-127 are the same

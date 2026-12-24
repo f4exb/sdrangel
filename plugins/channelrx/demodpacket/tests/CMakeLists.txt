@@ -24,3 +24,15 @@ if(PACKET_TEST_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_link_options(packet_g3ruh_test PRIVATE -fsanitize=address,undefined)
 endif()
 add_test(NAME packet_g3ruh COMMAND packet_g3ruh_test)
+
+add_executable(packet_aprs_test
+    test_aprs.cpp
+    ${SDRANGEL_ROOT}/sdrbase/util/aprs.cpp)
+target_include_directories(packet_aprs_test PRIVATE ${SDRANGEL_ROOT}/exports ${SDRANGEL_ROOT}/sdrbase)
+target_compile_definitions(packet_aprs_test PRIVATE sdrangel_STATIC)
+target_link_libraries(packet_aprs_test PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+if(PACKET_TEST_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(packet_aprs_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(packet_aprs_test PRIVATE -fsanitize=address,undefined)
+endif()
+add_test(NAME packet_aprs COMMAND packet_aprs_test)

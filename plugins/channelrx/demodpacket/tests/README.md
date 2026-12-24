@@ -27,6 +27,9 @@ packet-error-rate benchmark. Also checks reset/reacquisition, shared flags,
 stuffing-heavy/binary payloads, bad CRC rejection, wrong-mode rejection, old and
 invalid presets, idle framing, and AFSK framing/Chase recovery.
 
+The same build has `packet_aprs_test`, which checks the position, course and speed
+that `sdrbase/util/aprs.cpp` decodes from Mic-E packets.
+
 ## Full sink and plugin integration
 
 Use the normal SDRangel build dependencies. This builds the server plugin and a
