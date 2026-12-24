@@ -802,7 +802,6 @@ private:
 #ifdef QT_TEXTTOSPEECH_FOUND
     QTextToSpeech *m_speech;
 #endif
-    QMenu *menu;                        // Column select context menu
     PlaneSpotters m_planeSpotters;
     AviationWeather *m_aviationWeather;
     QString m_photoLink;
@@ -815,6 +814,11 @@ private:
     ADSBOSMTemplateServer *m_templateServer;
 
     QTimer m_redrawMapTimer;
+    QTimer m_hideEmptyTimer;            // Periodically applies the hide-if-empty column policy
+    QTimer m_saveColumnLayoutTimer;     // Debounces saving the column layout while dragging
+    QSet<int> m_columnsSeenWithData;    // Columns that have had a value at least once this session
+    bool m_applyingColumnLayout;        // Applying a saved column layout, so do not save it back
+bool m_columnLayoutReady;           // The saved layout has been applied; only then may it be saved
     QNetworkAccessManager *m_networkManager;
 
 
@@ -829,6 +833,14 @@ private:
     void applySettings(const QStringList& settingsKeys, bool force = false);
     void applyAllSettings();
     void displaySettings(const QStringList& settingsKeys, bool force);
+    void loadColumnLayout();
+    bool applySavedColumnLayout();
+    void applySettingsColumnLayout();
+    void saveColumnLayout();
+    void columnMenuRequested(QPoint pos);
+    void applyColumnPreset(const QList<int>& columns, bool hideOthers);
+    void loadColumnSurvey();
+    void saveColumnSurvey(bool allowEmpty = false);
     bool handleMessage(const Message& message);
     void makeUIConnections();
     void updateAbsoluteCenterFrequency();
@@ -849,7 +861,6 @@ private:
     void updateAirspaces();
     void updateNavAids();
     void updateChannelList();
-    QAction *createCheckableItem(QString& text, int idx, bool checked);
     void initAviationWeather();
     void setShowContainmentRadius(bool show);
     void applyMapSettings();
@@ -893,8 +904,7 @@ private slots:
     void adsbData_doubleClicked(const QModelIndex& index);
     void adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, int newVisualIndex);
     void adsbData_sectionResized(int logicalIndex, int oldSize, int newSize);
-    void columnSelectMenu(QPoint pos);
-    void columnSelectMenuChecked(bool checked = false);
+    void applyHideIfEmpty();
     void on_spb_currentIndexChanged(int value);
     void on_demodModeS_clicked(bool checked);
     void on_feed_clicked(bool checked);
