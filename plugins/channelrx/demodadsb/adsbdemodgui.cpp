@@ -38,6 +38,28 @@
 #include <QDir>
 #include <QPainter>
 #include <QDateTime>
+#include <algorithm>
+#include <QDialog>
+#include <QFont>
+#include <QSet>
+#include <QComboBox>
+#include <QTableWidget>
+#include <QListWidget>
+#include <QCheckBox>
+#include <QLabel>
+#include <QHeaderView>
+#include <QMenu>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QTableView>
+#include <QCursor>
+#include <QMouseEvent>
+#include <QTimer>
+#include <QApplication>
+#include <QDialogButtonBox>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QToolButton>
 #ifdef QT_LOCATION_FOUND
 #include <QGeoServiceProvider>
 #endif
@@ -167,6 +189,148 @@ private:
     mutable QHash<int, QString> m_fontKeys;
     mutable qint64 m_lastWidthUpdate = 0;
 };
+
+// Header for the aircraft table with a fast horizontal auto-scroll while dragging a
+// column. QHeaderView restarts its own auto-scroll timer on every mouse move (resetting
+// it to 1 px per tick), and ignores positions outside the viewport, so dragging a column
+// across a wide table crawls or stalls. This scrolls the table smoothly and keeps the
+// drag target updated while the pointer is at or beyond either edge.
+class ADSBAircraftHeaderView : public FastHeaderView
+{
+public:
+    explicit ADSBAircraftHeaderView(QTableView *view) :
+        FastHeaderView(Qt::Horizontal, view),
+        m_view(view),
+        m_resizing(false),
+        m_dragging(false)
+    {
+        setAutoScroll(false);
+        m_scrollTimer.setInterval(16);
+        connect(&m_scrollTimer, &QTimer::timeout, this, [this]() { autoScrollStep(); });
+    }
+
+protected:
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        m_dragStartPos = mousePos(e);
+        const int logical = logicalIndexAt(m_dragStartPos);
+        m_resizing = true;
+        if (logical >= 0)
+        {
+            const int sectionStart = sectionViewportPosition(logical);
+            const int grip = style()->pixelMetric(QStyle::PM_HeaderGripMargin);
+            const int sectionEnd = sectionStart + sectionSize(logical);
+            m_resizing = (m_dragStartPos.x() < sectionStart + grip) || (m_dragStartPos.x() > sectionEnd - grip);
+        }
+        m_dragging = false;
+        m_scrollTimer.stop();
+        FastHeaderView::mousePressEvent(e);
+    }
+
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        const QPoint pos = mousePos(e);
+        FastHeaderView::mouseMoveEvent(e);
+        if ((e->buttons() & Qt::LeftButton) && !m_resizing)
+        {
+            if (!m_dragging && ((pos - m_dragStartPos).manhattanLength() >= QApplication::startDragDistance())) {
+                m_dragging = true;
+            }
+            if (m_dragging) {
+                updateAutoScroll(pos);
+            }
+        }
+        else
+        {
+            m_scrollTimer.stop();
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *e) override
+    {
+        m_scrollTimer.stop();
+        m_dragging = false;
+        FastHeaderView::mouseReleaseEvent(e);
+    }
+
+private:
+    QTableView *m_view;
+    QTimer m_scrollTimer;
+    QPoint m_dragStartPos;
+    bool m_resizing;
+    bool m_dragging;
+
+    static QPoint mousePos(const QMouseEvent *e)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        return e->position().toPoint();
+#else
+        return e->pos();
+#endif
+    }
+
+    void updateAutoScroll(const QPoint& pos)
+    {
+        const int width = viewport()->width();
+        const int margin = qBound(24, width / 8, 64);
+        if ((pos.x() < margin) || (pos.x() >= width - margin)) {
+            if (!m_scrollTimer.isActive()) {
+                m_scrollTimer.start();
+            }
+        } else {
+            m_scrollTimer.stop();
+        }
+    }
+
+    void autoScrollStep()
+    {
+        if (!m_dragging || !(QApplication::mouseButtons() & Qt::LeftButton)) {
+            m_scrollTimer.stop();
+            m_dragging = false;
+            return;
+        }
+
+        const int width = viewport()->width();
+        const int margin = qBound(24, width / 8, 64);
+        const QPoint pos = viewport()->mapFromGlobal(QCursor::pos());
+        int direction = 0;
+        if (pos.x() < margin) {
+            direction = -1;
+        } else if (pos.x() >= width - margin) {
+            direction = 1;
+        }
+        if (direction == 0) {
+            m_scrollTimer.stop();
+            return;
+        }
+
+        const int distance = (direction < 0) ? (margin - pos.x()) : (pos.x() - (width - margin));
+        const double intensity = qBound(0.0, (double) distance / (double) margin, 1.0);
+        const int step = 8 + (int) (24.0 * intensity);
+
+        QScrollBar *scrollBar = m_view->horizontalScrollBar();
+        if (scrollBar)
+        {
+            const int oldValue = scrollBar->value();
+            scrollBar->setValue(oldValue + direction * step);
+            if (scrollBar->value() == oldValue) {
+                m_scrollTimer.stop();
+                return;
+            }
+        }
+
+        // Re-deliver the drag at the edge so QHeaderView recomputes the target section
+        // with the new scroll offset, even when the pointer is outside the header.
+        const int x = (direction < 0) ? 1 : (width - 2);
+        const int y = qBound(0, pos.y(), height() - 1);
+        const QPointF localPos(x, y);
+        const QPointF globalPos = viewport()->mapToGlobal(localPos.toPoint());
+        QMouseEvent move(QEvent::MouseMove, localPos, globalPos,
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(viewport(), &move);
+    }
+};
+
 
 static const unsigned char colors[3*64] = {
     0x00, 0x00, 0x00,
@@ -1780,44 +1944,686 @@ void ADSBDemodGUI::adsbData_doubleClicked(const QModelIndex& modelIndex)
 // Columns in table reordered
 void ADSBDemodGUI::adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, int newVisualIndex)
 {
+    (void) logicalIndex;
     (void) oldVisualIndex;
-    m_settings.m_columnIndexes[logicalIndex] = newVisualIndex;
+    (void) newVisualIndex;
+    // While a layout is being applied the moves are ours; taking them as the user's would
+    // record the intermediate order rather than the one asked for.
+    if (m_applyingColumnLayout) {
+        return;
+    }
+    // A drag shifts every column between the old and new position, not just the dragged one.
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        m_settings.m_columnIndexes[i] = header->visualIndex(i);
+    }
+    if (m_doApplySettings && m_columnLayoutReady)
+    {
+        m_saveColumnLayoutTimer.start();
+    }
 }
 
 // Column in table resized (when hidden size is 0)
 void ADSBDemodGUI::adsbData_sectionResized(int logicalIndex, int oldSize, int newSize)
 {
     (void) oldSize;
+
+    // A size of zero means the column was hidden, by hide-if-empty or by applying a layout;
+    // it is not a width the user chose. Recording it turned "hidden at the moment" into "the
+    // user hid this", so a saved layout quietly lost columns between runs.
+    if (m_applyingColumnLayout || (newSize == 0)) {
+        return;
+    }
+
     m_settings.m_columnSizes[logicalIndex] = newSize;
-}
-
-// Right click in ADSB table header - show column select menu
-void ADSBDemodGUI::columnSelectMenu(QPoint pos)
-{
-    menu->popup(ui->adsbData->horizontalHeader()->viewport()->mapToGlobal(pos));
-}
-
-// Hide/show column when menu selected
-void ADSBDemodGUI::columnSelectMenuChecked(bool checked)
-{
-    (void) checked;
-    QAction* action = qobject_cast<QAction*>(sender());
-    if (action != nullptr)
+    if (m_doApplySettings && m_columnLayoutReady)
     {
-        int idx = action->data().toInt(nullptr);
-        ui->adsbData->setColumnHidden(idx, !action->isChecked());
+        m_saveColumnLayoutTimer.start();
     }
 }
 
-// Create column select menu item
-QAction *ADSBDemodGUI::createCheckableItem(QString &text, int idx, bool checked)
+namespace {
+
+// Table item that sorts checkboxes by state and the hidden order column numerically
+class SortableTableItem : public QTableWidgetItem
 {
-    QAction *action = new QAction(text, this);
-    action->setCheckable(true);
-    action->setChecked(checked);
-    action->setData(QVariant(idx));
-    connect(action, SIGNAL(triggered()), this, SLOT(columnSelectMenuChecked()));
-    return action;
+public:
+    explicit SortableTableItem(const QString& text = QString()) : QTableWidgetItem(text) {}
+
+    bool operator<(const QTableWidgetItem& other) const override
+    {
+        if (column() == 1) {
+            return data(Qt::UserRole + 1).toInt() < other.data(Qt::UserRole + 1).toInt();
+        }
+        if ((column() == 2) || (column() == 3)) {
+            return checkState() < other.checkState();
+        }
+        if (column() == 4) {
+            return data(Qt::DisplayRole).toInt() < other.data(Qt::DisplayRole).toInt();
+        }
+        return QTableWidgetItem::operator<(other);
+    }
+};
+
+}
+
+// Category for each aircraft table column
+static QString columnCategory(int column)
+{
+    switch (column)
+    {
+    case ADSB_COL_ICAO:
+    case ADSB_COL_CALLSIGN:
+    case ADSB_COL_ATC_CALLSIGN:
+    case ADSB_COL_MODEL:
+    case ADSB_COL_TYPE:
+    case ADSB_COL_SIDEVIEW:
+    case ADSB_COL_AIRLINE:
+    case ADSB_COL_COUNTRY:
+    case ADSB_COL_CATEGORY:
+    case ADSB_COL_STATUS:
+    case ADSB_COL_SQUAWK:
+    case ADSB_COL_IDENT:
+    case ADSB_COL_REGISTRATION:
+    case ADSB_COL_REGISTERED:
+    case ADSB_COL_MANUFACTURER:
+    case ADSB_COL_OWNER:
+    case ADSB_COL_OPERATOR_ICAO:
+    case ADSB_COL_MAX_SPEED:
+    case ADSB_COL_LENGTH:
+    case ADSB_COL_WIDTH:
+        return QStringLiteral("Identity & Registration");
+
+    case ADSB_COL_GROUND_SPEED:
+    case ADSB_COL_TRUE_AIRSPEED:
+    case ADSB_COL_INDICATED_AIRSPEED:
+    case ADSB_COL_MACH:
+    case ADSB_COL_ALTITUDE:
+    case ADSB_COL_VERTICALRATE:
+    case ADSB_COL_HEADING:
+    case ADSB_COL_TRACK:
+    case ADSB_COL_TURNRATE:
+    case ADSB_COL_ROLL:
+    case ADSB_COL_LATITUDE:
+    case ADSB_COL_LONGITUDE:
+        return QStringLiteral("Position & Movement");
+
+    case ADSB_COL_SEL_ALTITUDE:
+    case ADSB_COL_SEL_HEADING:
+    case ADSB_COL_BARO:
+    case ADSB_COL_AP:
+    case ADSB_COL_V_MODE:
+    case ADSB_COL_L_MODE:
+    case ADSB_COL_TCAS:
+    case ADSB_COL_ACAS:
+    case ADSB_COL_RA:
+        return QStringLiteral("Autopilot / Selected State");
+
+    case ADSB_COL_FLIGHT_STATUS:
+    case ADSB_COL_DEP:
+    case ADSB_COL_ARR:
+    case ADSB_COL_STOPS:
+    case ADSB_COL_STD:
+    case ADSB_COL_ETD:
+    case ADSB_COL_ATD:
+    case ADSB_COL_STA:
+    case ADSB_COL_ETA:
+    case ADSB_COL_ATA:
+        return QStringLiteral("Flight & Route Info");
+
+    case ADSB_COL_RANGE:
+    case ADSB_COL_AZEL:
+    case ADSB_COL_VERSION:
+    case ADSB_COL_IC:
+    case ADSB_COL_TIME:
+    case ADSB_COL_FRAMECOUNT:
+    case ADSB_COL_ADSB_FRAMECOUNT:
+    case ADSB_COL_MODES_FRAMECOUNT:
+    case ADSB_COL_NON_TRANSPONDER:
+    case ADSB_COL_TIS_B_FRAMECOUNT:
+    case ADSB_COL_ADSR_FRAMECOUNT:
+    case ADSB_COL_RADIUS:
+    case ADSB_COL_NACP:
+    case ADSB_COL_NACV:
+    case ADSB_COL_GVA:
+    case ADSB_COL_NIC:
+    case ADSB_COL_NIC_BARO:
+    case ADSB_COL_SIL:
+    case ADSB_COL_CORRELATION:
+    case ADSB_COL_RSSI:
+        return QStringLiteral("Signal & Receiver Metrics");
+
+    case ADSB_COL_HEADWIND:
+    case ADSB_COL_EST_AIR_TEMP:
+    case ADSB_COL_WIND_SPEED:
+    case ADSB_COL_WIND_DIR:
+    case ADSB_COL_STATIC_PRESSURE:
+    case ADSB_COL_STATIC_AIR_TEMP:
+    case ADSB_COL_HUMIDITY:
+        return QStringLiteral("Weather & Derived");
+
+    default:
+        return QStringLiteral("Other");
+    }
+}
+
+// Logical order of the categories in the chooser
+static int categoryRank(const QString& category)
+{
+    if (category == QStringLiteral("Identity & Registration")) {
+        return 1;
+    }
+    if (category == QStringLiteral("Position & Movement")) {
+        return 2;
+    }
+    if (category == QStringLiteral("Autopilot / Selected State")) {
+        return 3;
+    }
+    if (category == QStringLiteral("Flight & Route Info")) {
+        return 4;
+    }
+    if (category == QStringLiteral("Signal & Receiver Metrics")) {
+        return 5;
+    }
+    if (category == QStringLiteral("Weather & Derived")) {
+        return 6;
+    }
+    return 7;
+}
+
+// Hide columns marked Hide if empty that have no data, show them when data arrives
+// Columns seen with data are remembered across runs: the answer is only worth having after a
+// long run, and restarting the application should not throw it away.
+void ADSBDemodGUI::loadColumnSurvey()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodSurvey");
+    QStringList seen = settings.value("columns").toStringList();
+    settings.endGroup();
+
+    // Older builds stored it beside the column layout; read that if the new place is empty.
+    if (seen.isEmpty())
+    {
+        settings.beginGroup("ADSBDemodColumns");
+        seen = settings.value("seenWithData").toStringList();
+        settings.endGroup();
+    }
+
+    for (const QString& entry : seen)
+    {
+        bool ok = false;
+        int column = entry.toInt(&ok);
+
+        if (ok && (column >= 0) && (column < ADSBDEMOD_COLUMNS)) {
+            m_columnsSeenWithData.insert(column);
+        }
+    }
+}
+
+void ADSBDemodGUI::saveColumnSurvey(bool allowEmpty)
+{
+    QList<int> columns = m_columnsSeenWithData.values();
+    std::sort(columns.begin(), columns.end());
+
+    // Never let an empty set overwrite a good one: QSettings removes a key whose value is an
+    // empty list, so writing it unconditionally is how a long run's tally disappears. Only the
+    // explicit reset passes allowEmpty.
+    if (columns.isEmpty() && !allowEmpty) {
+        return;
+    }
+
+    QStringList seen;
+    for (int column : columns) {
+        seen << QString::number(column);
+    }
+
+    QSettings settings;
+    settings.beginGroup("ADSBDemodSurvey");
+    settings.setValue("columns", seen);
+    settings.endGroup();
+    settings.sync();
+}
+
+void ADSBDemodGUI::applyHideIfEmpty()
+{
+    m_applyingColumnLayout = true;
+
+    // With no aircraft in the table there is nothing to judge a column by, so the only safe
+    // answer is to leave the columns exactly as they are. This used to show every hidden column
+    // whenever the table was empty, which undid a preset (or a manual hide) within a second.
+    const bool tableEmpty = ui->adsbData->model()->rowCount() == 0;
+
+    // Remember every column that has had a value at least once. A table only holds the aircraft
+    // currently heard, so a snapshot misses whatever passed earlier; over a long run this is what
+    // shows which of the 78 columns the decoder actually fills in. Kept across runs.
+    if (!tableEmpty)
+    {
+        bool grown = false;
+
+        for (int column = 0; column < ADSBDEMOD_COLUMNS; column++)
+        {
+            if (!m_columnsSeenWithData.contains(column) && m_aircraftTableModel.columnHasData(column)) {
+                m_columnsSeenWithData.insert(column);
+                grown = true;
+            }
+        }
+
+        if (grown) {
+            saveColumnSurvey();
+        }
+    }
+
+    for (int column = 0; (!tableEmpty) && (column < ADSBDEMOD_COLUMNS); column++)
+    {
+        if (!m_settings.m_columnHideIfEmpty[column]) {
+            continue;
+        }
+
+        // A column hidden by hand, or by a preset, is not ours to show: a size of 0 is the
+        // record of that choice. Without this, hiding a column and then applying a preset
+        // lasted only until the next idle tick.
+        if (m_settings.m_columnSizes[column] == 0) {
+            continue;
+        }
+
+        bool hasData = m_aircraftTableModel.columnHasData(column);
+        bool hidden = ui->adsbData->isColumnHidden(column);
+
+        if (!hasData && !hidden)
+        {
+            ui->adsbData->setColumnHidden(column, true);
+        }
+        else if (hasData && hidden)
+        {
+            ui->adsbData->setColumnHidden(column, false);
+            if (ui->adsbData->columnWidth(column) <= 0) {
+                ui->adsbData->setColumnWidth(column, 80);
+            }
+        }
+    }
+
+    m_applyingColumnLayout = false;
+}
+
+// Load the column layout saved in the application settings
+void ADSBDemodGUI::loadColumnLayout()
+{
+    // Prefer the user's saved layout. With none - the first run of a build that keeps one, or
+    // cleared settings - keep the layout the configuration carries instead of resetting the
+    // table to its default order.
+    if (!applySavedColumnLayout()) {
+        applySettingsColumnLayout();
+    }
+
+    m_columnLayoutReady = true;
+    applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
+}
+
+// Apply the layout held in the application settings. This is used both at start-up and whenever a
+// preset or configuration is applied, so a configuration reload cannot undo the user's choice of
+// columns and their order. Returns false when there is no usable layout to apply, in which case
+// the caller falls back to the one the settings message carries.
+bool ADSBDemodGUI::applySavedColumnLayout()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    QStringList order = settings.value("order").toStringList();
+    QStringList hidden = settings.value("hidden").toStringList();
+    QStringList hideEmpty = settings.value("hideIfEmpty").toStringList();
+    QStringList widths = settings.value("widths").toStringList();
+    settings.endGroup();
+
+    if (order.count() != ADSBDEMOD_COLUMNS) {
+        return false;
+    }
+
+    // Older builds recorded only the column that was dragged, so the saved order can contain
+    // duplicate visual indexes. Normalise it by (saved position, logical column) instead of
+    // discarding the saved layout - the chosen columns, widths and grouping are still valid.
+    QVector<QPair<int, int>> sortedOrder;
+    sortedOrder.reserve(ADSBDEMOD_COLUMNS);
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        sortedOrder.append(qMakePair(order[i].toInt(), i));
+    }
+    std::sort(sortedOrder.begin(), sortedOrder.end(), [](const QPair<int, int>& a, const QPair<int, int>& b) {
+        return (a.first != b.first) ? (a.first < b.first) : (a.second < b.second);
+    });
+
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    m_applyingColumnLayout = true;
+
+    for (int visual = 0; visual < ADSBDEMOD_COLUMNS; visual++) {
+        m_settings.m_columnIndexes[sortedOrder[visual].second] = visual;
+    }
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        m_settings.m_columnHideIfEmpty[i] = (i < hideEmpty.count()) && (hideEmpty[i] == "1");
+        bool hiddenColumn = (i < hidden.count()) && (hidden[i] == "1");
+        int width = (i < widths.count()) ? widths[i].toInt() : -1;
+
+        ui->adsbData->setColumnHidden(i, hiddenColumn);
+
+        if (width > 0) {
+            ui->adsbData->setColumnWidth(i, width);
+        }
+
+        // 0 marks a column the user chose to hide; hide-if-empty must not change this
+        m_settings.m_columnSizes[i] = hiddenColumn ? 0 : (width > 0 ? width : ui->adsbData->columnWidth(i));
+    }
+
+    // Move by desired visual position from left to right. Moving in logical-column order
+    // corrupts the order, because each move shifts the sections after it.
+    for (int visual = 0; visual < ADSBDEMOD_COLUMNS; visual++)
+    {
+        int logical = sortedOrder[visual].second;
+        int current = header->visualIndex(logical);
+        if (current != visual) {
+            header->moveSection(current, visual);
+        }
+    }
+
+    m_applyingColumnLayout = false;
+    applySettings(QStringList() << "columnIndexes" << "columnSizes" << "columnHideIfEmpty");
+
+    return true;
+}
+
+// Apply the layout the settings message carries: the one a preset or configuration was saved with.
+// Used when there is no saved user layout, and it is applied the way it was before the layout
+// became a user preference.
+void ADSBDemodGUI::applySettingsColumnLayout()
+{
+    // Reject a corrupt order rather than feeding duplicate indexes to moveSection
+    bool seen[ADSBDEMOD_COLUMNS] = {false};
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        int visual = m_settings.m_columnIndexes[i];
+        if ((visual < 0) || (visual >= ADSBDEMOD_COLUMNS) || seen[visual]) {
+            return;
+        }
+        seen[visual] = true;
+    }
+
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    m_applyingColumnLayout = true;
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        const bool hidden = m_settings.m_columnSizes[i] == 0;
+
+        ui->adsbData->setColumnHidden(i, hidden);
+
+        if (m_settings.m_columnSizes[i] > 0) {
+            ui->adsbData->setColumnWidth(i, m_settings.m_columnSizes[i]);
+        }
+    }
+
+    QVector<int> desiredOrder(ADSBDEMOD_COLUMNS);
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        desiredOrder[m_settings.m_columnIndexes[i]] = i;
+    }
+    for (int visual = 0; visual < ADSBDEMOD_COLUMNS; visual++)
+    {
+        int logical = desiredOrder[visual];
+        int current = header->visualIndex(logical);
+        if (current != visual) {
+            header->moveSection(current, visual);
+        }
+    }
+
+    m_applyingColumnLayout = false;
+}
+
+// Save the column layout in the application settings
+void ADSBDemodGUI::saveColumnLayout()
+{
+    QSettings settings;
+    settings.beginGroup("ADSBDemodColumns");
+    QHeaderView *header = ui->adsbData->horizontalHeader();
+    QStringList order;
+    QStringList hidden;
+    QStringList hideEmpty;
+    QStringList widths;
+
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
+    {
+        // Take the actual header order: recording only the moved column left stale indexes
+        // and duplicate visual positions in the saved layout.
+        m_settings.m_columnIndexes[i] = header->visualIndex(i);
+
+        // Visibility is recorded from the settings, not from the header: hide-if-empty hides
+        // columns temporarily and that must never be saved as the user's choice.
+        const bool userHidden = m_settings.m_columnSizes[i] == 0;
+
+        order << QString::number(m_settings.m_columnIndexes[i]);
+        hidden << (userHidden ? "1" : "0");
+        hideEmpty << (m_settings.m_columnHideIfEmpty[i] ? "1" : "0");
+        widths << QString::number(userHidden ? 0 : ui->adsbData->columnWidth(i));
+    }
+
+    settings.setValue("order", order);
+    settings.setValue("hidden", hidden);
+    settings.setValue("hideIfEmpty", hideEmpty);
+    settings.setValue("widths", widths);
+    settings.endGroup();
+    settings.sync();
+}
+
+// Right click on the table header. This keeps the menu the plugin already had, rather than
+// adding a dialog, so the table behaves like the other tables in the application: columns
+// grouped by category, one hide-if-empty switch, and presets to start from.
+void ADSBDemodGUI::columnMenuRequested(QPoint pos)
+{
+    const QString *names = ADSBAircraftTableModel::columnNames();
+    const QString *tips = ADSBAircraftTableModel::columnTips();
+
+    QMenu menu(this);
+    QMap<QString, QMenu*> categoryMenus;
+
+    // The categories are created first and in rank order. A submenu is placed where it is added,
+    // not where its entries are, so creating them as each category is first met would order the
+    // menu by the first column in each group instead of by the categories themselves.
+    QStringList categories;
+    for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+    {
+        const QString category = columnCategory(logical);
+        if (!categories.contains(category)) {
+            categories << category;
+        }
+    }
+
+    std::sort(categories.begin(), categories.end(), [](const QString& a, const QString& b) {
+        return categoryRank(a) < categoryRank(b);
+    });
+
+    for (const QString& category : categories)
+    {
+        // Chosen / total. The count is the user's choice, not what the header happens to show:
+        // with Hide empty columns on, a chosen column that is empty right now is still chosen.
+        int chosen = 0;
+        int total = 0;
+        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++) {
+            if (columnCategory(logical) == category) {
+                total++;
+                if (m_settings.m_columnSizes[logical] != 0) {
+                    chosen++;
+                }
+            }
+        }
+
+        // '&' introduces a keyboard mnemonic in Qt menu text, so it has to be doubled or the
+        // category name is mangled ("Identity_Registration")
+        QString categoryTitle = category;
+        categoryTitle.replace("&", "&&");
+        categoryTitle += QStringLiteral(" (%1/%2)").arg(chosen).arg(total);
+
+        categoryMenus.insert(category, menu.addMenu(categoryTitle));
+    }
+
+    for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+    {
+        const QString category = columnCategory(logical);
+        QMenu *categoryMenu = categoryMenus.value(category, nullptr);
+
+        if (categoryMenu == nullptr) {
+            continue;
+        }
+
+        // Three states are kept apart: the tick is the user's choice (a size of 0 means hidden),
+        // "(empty)" says the column has never carried a value, and whether it is on screen right
+        // now is left to Hide empty columns.
+        const bool hasData = m_columnsSeenWithData.contains(logical)
+                          || m_aircraftTableModel.columnHasData(logical);
+        const QString itemText = hasData ? names[logical]
+                                         : QStringLiteral("%1  (empty)").arg(names[logical]);
+
+        QAction *action = categoryMenu->addAction(itemText);
+        action->setCheckable(true);
+        action->setChecked(m_settings.m_columnSizes[logical] != 0);
+
+        if (!tips[logical].isEmpty()) {
+            action->setToolTip(tips[logical]);
+        }
+
+        connect(action, &QAction::triggered, this, [this, logical](bool checked) {
+            // The tick is the choice, so it must survive Hide empty columns: the size decides,
+            // and hide-if-empty never touches a column whose size is 0.
+            const int width = ui->adsbData->columnWidth(logical);
+            m_settings.m_columnSizes[logical] = checked ? (width > 0 ? width : 80) : 0;
+            ui->adsbData->setColumnHidden(logical, !checked);
+            saveColumnLayout();
+            applySettings(QStringList() << "columnSizes");
+        });
+    }
+
+    menu.addSeparator();
+
+    QAction *hideEmpty = menu.addAction(tr("Hide empty columns"));
+    hideEmpty->setCheckable(true);
+    hideEmpty->setToolTip(tr("Show a column only when at least one aircraft has a value for it"));
+
+    bool anyHideEmpty = false;
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        anyHideEmpty = anyHideEmpty || m_settings.m_columnHideIfEmpty[i];
+    }
+    hideEmpty->setChecked(anyHideEmpty);
+
+    connect(hideEmpty, &QAction::triggered, this, [this](bool checked) {
+        for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+            m_settings.m_columnHideIfEmpty[i] = checked;
+        }
+        saveColumnLayout();
+        applyHideIfEmpty();
+        applySettings(QStringList() << "columnHideIfEmpty");
+    });
+
+    // The tally is the result of a long run, so clearing it is deliberate and confirmed.
+    QAction *resetTally = menu.addAction(tr("Reset found-data tally..."));
+    resetTally->setToolTip(tr("Forget which columns have carried a value (asks first)"));
+
+    connect(resetTally, &QAction::triggered, this, [this]() {
+        const QMessageBox::StandardButton answer = QMessageBox::question(
+            this,
+            tr("Reset found-data tally"),
+            tr("Forget every column seen with a value? The tally only becomes useful after a long run."),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+
+        if (answer == QMessageBox::Yes) {
+            m_columnsSeenWithData.clear();
+            saveColumnSurvey(true);
+        }
+    });
+
+    QMenu *presetsMenu = menu.addMenu(tr("Show columns for"));
+    QList<QPair<QString, QList<int>>> presets;
+
+    presets.append(qMakePair(
+        tr("Minimum - callsign, altitude, speed, track, squawk"),
+        QList<int>() << ADSB_COL_CALLSIGN << ADSB_COL_ALTITUDE << ADSB_COL_GROUND_SPEED
+                     << ADSB_COL_TRACK << ADSB_COL_SQUAWK));
+    presets.append(qMakePair(
+        tr("Tracking - minimum plus address, type, vertical rate, distance"),
+        QList<int>() << ADSB_COL_ICAO << ADSB_COL_CALLSIGN << ADSB_COL_TYPE << ADSB_COL_ALTITUDE
+                     << ADSB_COL_GROUND_SPEED << ADSB_COL_TRACK << ADSB_COL_VERTICALRATE << ADSB_COL_RANGE));
+    presets.append(qMakePair(
+        tr("Receiving - signal strength and frame count with the flight data"),
+        QList<int>() << ADSB_COL_ICAO << ADSB_COL_CALLSIGN << ADSB_COL_ALTITUDE << ADSB_COL_GROUND_SPEED
+                     << ADSB_COL_SQUAWK << ADSB_COL_RSSI << ADSB_COL_FRAMECOUNT << ADSB_COL_RANGE));
+    presets.append(qMakePair(
+        tr("Flight info - airline, route and status"),
+        QList<int>() << ADSB_COL_CALLSIGN << ADSB_COL_TYPE << ADSB_COL_AIRLINE << ADSB_COL_ALTITUDE
+                     << ADSB_COL_GROUND_SPEED << ADSB_COL_SQUAWK << ADSB_COL_FLIGHT_STATUS
+                     << ADSB_COL_DEP << ADSB_COL_ARR));
+
+    for (const auto& preset : presets)
+    {
+        QList<int> columns = preset.second;
+        QAction *action = presetsMenu->addAction(preset.first);
+        connect(action, &QAction::triggered, this, [this, columns]() { applyColumnPreset(columns, true); });
+    }
+
+    // Columns that have actually carried a value in this session: a starting point built from
+    // the traffic rather than from a guess.
+    QList<int> found = m_columnsSeenWithData.values();
+    std::sort(found.begin(), found.end());
+
+    QAction *foundAction = presetsMenu->addAction(
+        tr("Found data - %1 of %2 columns").arg(found.count()).arg(ADSBDEMOD_COLUMNS));
+    foundAction->setEnabled(!found.isEmpty());
+    foundAction->setToolTip(tr("Columns that have held a value since the tally was last reset"));
+    connect(foundAction, &QAction::triggered, this, [this, found]() { applyColumnPreset(found, true); });
+
+    menu.exec(ui->adsbData->horizontalHeader()->viewport()->mapToGlobal(pos));
+}
+
+// Show the given columns in this order and hide the rest. Order and sizes are written into
+// the settings first, then applied the same way a saved layout is, so there is one code path.
+void ADSBDemodGUI::applyColumnPreset(const QList<int>& columns, bool hideOthers)
+{
+    QSet<int> chosen;
+    int visual = 0;
+
+    // A preset is an explicit statement of what to show, so it overrides Hide empty columns:
+    // otherwise applying "Flight info" with hide-empty on collapses straight back to the few
+    // columns that happen to have data, which reads as the preset doing nothing.
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        m_settings.m_columnHideIfEmpty[i] = false;
+    }
+
+    for (int logical : columns)
+    {
+        if ((logical < 0) || (logical >= ADSBDEMOD_COLUMNS) || chosen.contains(logical)) {
+            continue;
+        }
+
+        chosen.insert(logical);
+        m_settings.m_columnIndexes[logical] = visual++;
+        ui->adsbData->setColumnHidden(logical, false);
+
+        if (ui->adsbData->columnWidth(logical) <= 0) {
+            ui->adsbData->setColumnWidth(logical, 80);
+        }
+
+        m_settings.m_columnSizes[logical] = ui->adsbData->columnWidth(logical);
+    }
+
+    if (hideOthers)
+    {
+        for (int logical = 0; logical < ADSBDEMOD_COLUMNS; logical++)
+        {
+            if (!chosen.contains(logical)) {
+                m_settings.m_columnIndexes[logical] = visual++;
+                m_settings.m_columnSizes[logical] = 0;
+            }
+        }
+    }
+
+    applySettingsColumnLayout();
+    saveColumnLayout();
+    applySettings(QStringList() << "columnIndexes" << "columnSizes");
 }
 
 void ADSBDemodGUI::on_spb_currentIndexChanged(int value)
@@ -2609,6 +3415,8 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_aircraftYAxis(nullptr),
     m_speech(nullptr),
     m_progressDialog(nullptr),
+    m_applyingColumnLayout(false),
+    m_columnLayoutReady(false),
     m_networkManager(nullptr)
 {
     setAttribute(Qt::WA_DeleteOnClose, true);
@@ -2616,9 +3424,11 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     RollupContents *rollupContents = getRollupContents();
 	ui->setupUi(rollupContents);
 
+    loadColumnSurvey();
+
     ui->statsTable->setItemDelegate(new FastItemDelegate(ui->statsTable));
     ui->statsTable->setHorizontalHeader(new FastHeaderView(Qt::Horizontal, ui->statsTable));
-    ui->adsbData->setHorizontalHeader(new FastHeaderView(Qt::Horizontal, ui->adsbData));
+    ui->adsbData->setHorizontalHeader(new ADSBAircraftHeaderView(ui->adsbData));
 
     setSizePolicy(rollupContents->sizePolicy());
     rollupContents->arrangeRollups();
@@ -2742,22 +3552,34 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     ADSBAircraftTableModel::setDevicePixelRatio(ui->adsbData->devicePixelRatioF());
     // Size the columns to fit representative data
     resizeTable();
+    // Scroll by pixel rather than by column: with per-item scrolling, a column wider than the
+    // viewport leaves its far edge unreachable, which is what made the rightmost columns stick.
+    ui->adsbData->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     // Allow user to reorder columns
     ui->adsbData->horizontalHeader()->setSectionsMovable(true);
     // Allow user to sort table by clicking on headers
     ui->adsbData->setSortingEnabled(true);
-    // Add context menu to allow hiding/showing of columns
-    menu = new QMenu(ui->adsbData);
-    for (int i = 0; i < ui->adsbData->horizontalHeader()->count(); i++)
-    {
-        QString text = ADSBAircraftTableModel::columnNames()[i];
-        menu->addAction(createCheckableItem(text, i, true));
-    }
-    ui->adsbData->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(ui->adsbData->horizontalHeader(), SIGNAL(customContextMenuRequested(QPoint)), SLOT(columnSelectMenu(QPoint)));
     // Get signals when columns change
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionMoved(int, int, int)), SLOT(adsbData_sectionMoved(int, int, int)));
     connect(ui->adsbData->horizontalHeader(), SIGNAL(sectionResized(int, int, int)), SLOT(adsbData_sectionResized(int, int, int)));
+    // Right click on the header: choose, group and preset the columns
+    ui->adsbData->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->adsbData->horizontalHeader(), &QHeaderView::customContextMenuRequested, this, &ADSBDemodGUI::columnMenuRequested);
+    m_hideEmptyTimer.setInterval(1000);
+    connect(&m_hideEmptyTimer, &QTimer::timeout, this, &ADSBDemodGUI::applyHideIfEmpty);
+    m_hideEmptyTimer.start();
+    m_saveColumnLayoutTimer.setSingleShot(true);
+    m_saveColumnLayoutTimer.setInterval(500);
+    connect(&m_saveColumnLayoutTimer, &QTimer::timeout, this, [this]() {
+        // Never write the layout back before the saved one has been applied: the column resizes
+        // that happen while the table is being built would otherwise overwrite it with defaults.
+        if (!m_columnLayoutReady) {
+            return;
+        }
+
+        saveColumnLayout();
+        applySettings(QStringList() << "columnIndexes" << "columnSizes");
+    });
     // Context menu
     ui->adsbData->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->adsbData, SIGNAL(customContextMenuRequested(QPoint)), SLOT(adsbData_customContextMenuRequested(QPoint)));
@@ -2857,6 +3679,15 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
 
 ADSBDemodGUI::~ADSBDemodGUI()
 {
+    // Keep the arrangement the user left behind: the debounced save only runs after a drag, so
+    // without this a layout applied from a configuration would never become the saved one.
+    if (m_columnLayoutReady) {
+        saveColumnLayout();
+    }
+
+    // The tally is the result of a long run: save it on the way out as well as on change.
+    saveColumnSurvey();
+
     m_adsbDemod->setMessageQueueToGUI(nullptr);
     disconnect(&MainCore::instance()->getSettings(), &MainSettings::preferenceChanged, this, &ADSBDemodGUI::preferenceChanged);
     if (m_templateServer)
@@ -3003,18 +3834,13 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
         m_aircraftTableModel.allDataChanged();
     }
 
-    // Order and size columns
-    if (settingsKeys.contains("columnSizes") || settingsKeys.contains("columnIndexes") || force)
+    // Order and size columns. The column layout is a user preference kept in the application
+    // settings, so a preset or configuration reload must not undo it. Without a saved preference
+    // the configuration's layout is kept, as it was before.
+    if (!m_applyingColumnLayout && (settingsKeys.contains("columnSizes") || settingsKeys.contains("columnIndexes") || force))
     {
-        QHeaderView* header = ui->adsbData->horizontalHeader();
-        for (int i = 0; i < ADSBDEMOD_COLUMNS; i++)
-        {
-            bool hidden = m_settings.m_columnSizes[i] == 0;
-            header->setSectionHidden(i, hidden);
-            menu->actions().at(i)->setChecked(!hidden);
-            if (m_settings.m_columnSizes[i] > 0)
-                ui->adsbData->setColumnWidth(i, m_settings.m_columnSizes[i]);
-            header->moveSection(header->visualIndex(i), m_settings.m_columnIndexes[i]);
+        if (!applySavedColumnLayout()) {
+            applySettingsColumnLayout();
         }
     }
 
@@ -3055,6 +3881,7 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
 
     getRollupContents()->restoreState(m_rollupState);
     blockApplySettings(false);
+    loadColumnLayout();
     enableSpeechIfNeeded();
 
     if (settingsKeys.contains("mapProvider")
