@@ -100,6 +100,16 @@ public:
     void setMaxCorrelation(float max_correlation);
     float getCorrelation();
     void setCorrelation(float correlation);
+    float getRssi();
+    void setRssi(float rssi);
+    QString* getLastSeen();
+    void setLastSeen(QString* last_seen);
+    qint32 getNonTransponderFrames();
+    void setNonTransponderFrames(qint32 non_transponder_frames);
+    qint32 getTisBFrames();
+    void setTisBFrames(qint32 tisb_frames);
+    qint32 getAdsRFrames();
+    void setAdsRFrames(qint32 adsr_frames);
 
     virtual bool isSet() override;
 
@@ -135,6 +145,11 @@ private:
     float min_correlation; bool m_min_correlation_isSet;
     float max_correlation; bool m_max_correlation_isSet;
     float correlation; bool m_correlation_isSet;
+    float rssi; bool m_rssi_isSet;
+    QString* last_seen; bool m_last_seen_isSet;
+    qint32 non_transponder_frames; bool m_non_transponder_frames_isSet;
+    qint32 tisb_frames; bool m_tisb_frames_isSet;
+    qint32 adsr_frames; bool m_adsr_frames_isSet;
 };
 
 }
