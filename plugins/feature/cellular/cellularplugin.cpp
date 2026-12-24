@@ -30,7 +30,7 @@
 const PluginDescriptor CellularPlugin::m_pluginDescriptor = {
     Cellular::m_featureId,
     QStringLiteral("Cellular"),
-    QStringLiteral("8.0.0"),
+    QStringLiteral("8.4.0"),
     QStringLiteral("(c) Vasyl Samoilov"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,

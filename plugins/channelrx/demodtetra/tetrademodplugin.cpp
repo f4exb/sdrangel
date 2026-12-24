@@ -27,7 +27,7 @@
 const PluginDescriptor TetraDemodPlugin::m_pluginDescriptor = {
     TetraDemod::m_channelId,
     QStringLiteral("TETRA Demodulator"),
-    QStringLiteral("8.3.0"),
+    QStringLiteral("8.4.0"),
     QStringLiteral("(c) Edouard Griffiths, F4EXB"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,

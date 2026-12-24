@@ -28,7 +28,7 @@
 const PluginDescriptor CellularRxPlugin::m_pluginDescriptor = {
     CellularRx::m_channelId,
     QStringLiteral("Cellular Rx"),
-    QStringLiteral("8.0.0"),
+    QStringLiteral("8.4.0"),
     QStringLiteral("(c) Vasyl Samoilov"),
     QStringLiteral("https://github.com/f4exb/sdrangel"),
     true,
