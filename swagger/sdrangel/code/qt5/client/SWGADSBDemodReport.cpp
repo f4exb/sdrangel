@@ -87,7 +87,7 @@ SWGADSBDemodReport::cleanup() {
         }
         delete aircraft_state;
     }
-    if(demod_stats != nullptr) {
+    if(demod_stats != nullptr) { 
         delete demod_stats;
     }
 }
@@ -118,6 +118,7 @@ SWGADSBDemodReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&aircraft_state, pJson["aircraftState"], "QList", "SWGADSBDemodAircraftState");
     ::SWGSDRangel::setValue(&demod_stats, pJson["demodStats"], "SWGADSBDemodStats", "SWGADSBDemodStats");
+    
 }
 
 QString
@@ -155,7 +156,7 @@ SWGADSBDemodReport::asJsonObject() {
     if(aircraft_state && aircraft_state->size() > 0){
         toJsonArray((QList<void*>*)aircraft_state, obj, "aircraftState", "SWGADSBDemodAircraftState");
     }
-    if(demod_stats != nullptr){
+    if((demod_stats != nullptr) && (demod_stats->isSet())){
         toJsonValue(QString("demodStats"), demod_stats, obj, QString("SWGADSBDemodStats"));
     }
 
@@ -232,7 +233,6 @@ SWGADSBDemodReport::setAircraftState(QList<SWGADSBDemodAircraftState*>* aircraft
     this->m_aircraft_state_isSet = true;
 }
 
-
 SWGADSBDemodStats*
 SWGADSBDemodReport::getDemodStats() {
     return demod_stats;
@@ -242,6 +242,7 @@ SWGADSBDemodReport::setDemodStats(SWGADSBDemodStats* demod_stats) {
     this->demod_stats = demod_stats;
     this->m_demod_stats_isSet = true;
 }
+
 
 bool
 SWGADSBDemodReport::isSet(){
@@ -268,7 +269,7 @@ SWGADSBDemodReport::isSet(){
         if(aircraft_state && (aircraft_state->size() > 0)){
             isObjectUpdated = true; break;
         }
-        if(demod_stats != nullptr && demod_stats->isSet()){
+        if(demod_stats && demod_stats->isSet()){
             isObjectUpdated = true; break;
         }
     }while(false);

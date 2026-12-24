@@ -180,6 +180,15 @@ SWGBFMDemodSettings::cleanup() {
 
 
 
+
+
+
+
+
+
+
+
+
     if(title != nullptr) { 
         delete title;
     }
@@ -233,25 +242,25 @@ SWGBFMDemodSettings::fromJsonObject(QJsonObject &pJson) {
     ::SWGSDRangel::setValue(&audio_stereo, pJson["audioStereo"], "qint32", "");
     
     ::SWGSDRangel::setValue(&lsb_stereo, pJson["lsbStereo"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&stereo_blend, pJson["stereoBlend"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&high_blend, pJson["highBlend"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&soft_mute, pJson["softMute"], "qint32", "");
-
+    
     ::SWGSDRangel::setValue(&blend_stereo_cnr, pJson["blendStereoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_mono_cnr, pJson["blendMonoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&high_blend_mono_cnr, pJson["highBlendMonoCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&soft_mute_cnr, pJson["softMuteCNR"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_attack, pJson["blendAttack"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&blend_release, pJson["blendRelease"], "float", "");
-
+    
     ::SWGSDRangel::setValue(&show_pilot, pJson["showPilot"], "qint32", "");
     
     ::SWGSDRangel::setValue(&rds_active, pJson["rdsActive"], "qint32", "");
