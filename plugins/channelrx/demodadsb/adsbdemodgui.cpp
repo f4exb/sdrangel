@@ -36,6 +36,8 @@
 #include <QJsonObject>
 #include <QSettings>
 #include <QDir>
+#include <QPainter>
+#include <QDateTime>
 #ifdef QT_LOCATION_FOUND
 #include <QGeoServiceProvider>
 #endif
@@ -77,6 +79,94 @@
 #include "adsbosmtemplateserver.h"
 #include "gui/fastitemdelegate.h"
 #include "gui/fastheaderview.h"
+
+// Numbers stay right-aligned within a centred block spanning the widest value in the
+// column. That keeps decimal points lined up, while the whitespace in the column is split
+// evenly on both sides of the block instead of pinning everything to the next column.
+class ADSBAircraftItemDelegate : public FastItemDelegate
+{
+public:
+    explicit ADSBAircraftItemDelegate(QObject *parent = nullptr) : FastItemDelegate(parent) {}
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+
+        if (!opt.icon.isNull()) {
+            FastItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        const bool selected = opt.state.testFlag(QStyle::State_Selected);
+        const QPalette::ColorGroup group = opt.state.testFlag(QStyle::State_Enabled)
+            ? (opt.state.testFlag(QStyle::State_Active) ? QPalette::Active : QPalette::Inactive)
+            : QPalette::Disabled;
+
+        if (selected) {
+            painter->fillRect(opt.rect, opt.palette.brush(group, QPalette::Highlight));
+        } else if (opt.backgroundBrush.style() != Qt::NoBrush) {
+            painter->fillRect(opt.rect, opt.backgroundBrush);
+        } else if (opt.features.testFlag(QStyleOptionViewItem::Alternate)) {
+            painter->fillRect(opt.rect, opt.palette.brush(group, QPalette::AlternateBase));
+        }
+
+        QRect content = opt.rect.adjusted(3, 0, -3, 0);
+        if ((content.width() <= 0) || opt.text.isEmpty()) {
+            return;
+        }
+
+        const QAbstractItemModel *model = index.model();
+        const QString fontKey = opt.font.toString();
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if ((m_lastWidthUpdate == 0) || (now - m_lastWidthUpdate >= 500))
+        {
+            m_maxWidth.clear();
+            m_fontKeys.clear();
+            m_lastWidthUpdate = now;
+        }
+        int maxWidth = 0;
+        if (m_fontKeys.value(index.column()) == fontKey)
+        {
+            maxWidth = m_maxWidth.value(index.column(), 0);
+            if (maxWidth < opt.fontMetrics.horizontalAdvance(opt.text)) {
+                maxWidth = opt.fontMetrics.horizontalAdvance(opt.text);
+                m_maxWidth[index.column()] = maxWidth;
+            }
+        }
+        else
+        {
+            for (int row = 0; row < model->rowCount(); row++) {
+                const QString text = model->index(row, index.column()).data(Qt::DisplayRole).toString();
+                if (!text.isEmpty()) {
+                    maxWidth = std::max(maxWidth, opt.fontMetrics.horizontalAdvance(text));
+                }
+            }
+            m_maxWidth[index.column()] = maxWidth;
+            m_fontKeys[index.column()] = fontKey;
+        }
+
+        const int blockWidth = std::min(maxWidth, content.width());
+        const int blockLeft = content.left() + (content.width() - blockWidth) / 2;
+        const QRect block(blockLeft, content.top(), blockWidth, content.height());
+        const QString text = opt.fontMetrics.elidedText(opt.text, opt.textElideMode, block.width());
+        int alignment = opt.displayAlignment;
+        if ((alignment & Qt::AlignHorizontal_Mask) == 0) {
+            alignment |= Qt::AlignLeft;
+        }
+        if ((alignment & Qt::AlignVertical_Mask) == 0) {
+            alignment |= Qt::AlignVCenter;
+        }
+        painter->setPen(opt.palette.color(group, selected ? QPalette::HighlightedText : QPalette::Text));
+        painter->setFont(opt.font);
+        painter->drawText(block, alignment, text);
+    }
+
+private:
+    mutable QHash<int, int> m_maxWidth;
+    mutable QHash<int, QString> m_fontKeys;
+    mutable qint64 m_lastWidthUpdate = 0;
+};
 
 static const unsigned char colors[3*64] = {
     0x00, 0x00, 0x00,
@@ -1304,6 +1394,9 @@ void ADSBDemodGUI::removeAircraft(QHash<int, Aircraft *>::iterator& i, Aircraft 
 void ADSBDemodGUI::aircraftUpdated(const QList<ADSBAircraftUpdate>& updates)
 {
     PROFILER_START();
+    const Aircraft *selectedBefore = selectedTableAircraft();
+    const int selectedIcaoBefore = selectedBefore ? selectedBefore->m_icao : -1;
+    m_updatingAircraftList = true;
     ui->adsbData->setUpdatesEnabled(false);
 
     for (const auto& update : updates)
@@ -1374,17 +1467,35 @@ void ADSBDemodGUI::aircraftUpdated(const QList<ADSBAircraftUpdate>& updates)
 
     m_aircraftTableModel.flushDirty();
     ui->adsbData->setUpdatesEnabled(true);
+    // Row insertions and dynamic re-sorts must not create a selection when the user
+    // has none (or move it to a different aircraft).
+    const Aircraft *selectedAfter = selectedTableAircraft();
+    const int selectedIcaoAfter = selectedAfter ? selectedAfter->m_icao : -1;
+    m_updatingAircraftList = false;
+    if (selectedIcaoAfter != selectedIcaoBefore) {
+        highlightAircraft(nullptr);
+    }
     PROFILER_STOP("ADS-B table update");
 }
 
 void ADSBDemodGUI::aircraftRemoved(const QList<quint32>& icaos)
 {
+    const Aircraft *selectedBefore = selectedTableAircraft();
+    const int selectedIcaoBefore = selectedBefore ? selectedBefore->m_icao : -1;
+    m_updatingAircraftList = true;
     for (quint32 icao : icaos)
     {
         QHash<int, Aircraft *>::iterator i = m_aircraft.find((int) icao);
         if (i != m_aircraft.end()) {
             removeAircraft(i, i.value());
         }
+    }
+    // Removing a row must never make Qt pick and select a neighbouring row.
+    const Aircraft *selectedAfter = selectedTableAircraft();
+    const int selectedIcaoAfter = selectedAfter ? selectedAfter->m_icao : -1;
+    m_updatingAircraftList = false;
+    if (selectedIcaoAfter != selectedIcaoBefore) {
+        highlightAircraft(nullptr);
     }
 }
 
@@ -1583,10 +1694,15 @@ void ADSBDemodGUI::adsbData_customContextMenuRequested(QPoint pos)
     }
 }
 
-void ADSBDemodGUI::adsbData_clicked(const QModelIndex& index)
+void ADSBDemodGUI::adsbData_selectionChanged(const QItemSelection& selected, const QItemSelection& deselected)
 {
-    Aircraft *aircraft = aircraftForViewRow(index.row());
-    if (aircraft) {
+    (void) selected;
+    (void) deselected;
+    if (m_updatingAircraftList) {
+        return;
+    }
+    Aircraft *aircraft = selectedTableAircraft();
+    if (aircraft != m_highlightAircraft) {
         highlightAircraft(aircraft);
     }
 }
@@ -1597,6 +1713,26 @@ Aircraft *ADSBDemodGUI::aircraftForViewRow(int viewRow) const
 {
     QModelIndex index = m_aircraftProxy->mapToSource(m_aircraftProxy->index(viewRow, 0));
     return index.isValid() ? m_aircraftTableModel.aircraftAt(index.row()) : nullptr;
+}
+
+Aircraft *ADSBDemodGUI::selectedTableAircraft() const
+{
+    const QItemSelectionModel *selectionModel = ui->adsbData->selectionModel();
+    if (!selectionModel) {
+        return nullptr;
+    }
+    const QModelIndexList rows = selectionModel->selectedRows();
+    return rows.isEmpty() ? nullptr : aircraftForViewRow(rows.first().row());
+}
+
+void ADSBDemodGUI::clearTableSelection()
+{
+    QItemSelectionModel *selectionModel = ui->adsbData->selectionModel();
+    if (selectionModel)
+    {
+        selectionModel->clearSelection();
+        selectionModel->clearCurrentIndex();
+    }
 }
 
 void ADSBDemodGUI::adsbData_doubleClicked(const QModelIndex& modelIndex)
@@ -2186,7 +2322,7 @@ void ADSBDemodGUI::highlightAircraft(Aircraft *aircraft)
     }
     else
     {
-        ui->adsbData->clearSelection();
+        clearTableSelection();
     }
 }
 
@@ -2460,6 +2596,7 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_trackAircraft(nullptr),
     m_aircraftInfo(nullptr),
     m_loadingData(false),
+    m_updatingAircraftList(false),
     m_airportModel(this),
     m_airspaceModel(this),
     m_highlightAircraft(nullptr),
@@ -2595,13 +2732,10 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_aircraftProxy->setSortRole(ADSBAircraftTableModel::SortRole);
     m_aircraftProxy->setDynamicSortFilter(true);
     ui->adsbData->setModel(m_aircraftProxy);
-    ui->adsbData->setItemDelegate(new FastItemDelegate(ui->adsbData));
+    ui->adsbData->setItemDelegate(new ADSBAircraftItemDelegate(ui->adsbData));
     ui->channelPower->setFixedSize(
         ui->channelPower->fontMetrics().horizontalAdvance("-100.0 dB") + 2,
         ui->channelPower->sizeHint().height());
-
-    connect(ui->adsbData, &QTableView::clicked, this, &ADSBDemodGUI::adsbData_clicked);
-    connect(ui->adsbData, &QTableView::doubleClicked, this, &ADSBDemodGUI::adsbData_doubleClicked);
 
     // Set size of airline icons
     ui->adsbData->setIconSize(QSize(85, 20));
@@ -3830,7 +3964,7 @@ void ADSBDemodGUI::makeUIConnections()
     QObject::connect(ui->chipsThreshold, &QDial::valueChanged, this, &ADSBDemodGUI::on_chipsThreshold_valueChanged);
     QObject::connect(ui->phaseSteps, &QDial::valueChanged, this, &ADSBDemodGUI::on_phaseSteps_valueChanged);
     QObject::connect(ui->tapsPerPhase, &QDial::valueChanged, this, &ADSBDemodGUI::on_tapsPerPhase_valueChanged);
-    QObject::connect(ui->adsbData, &QTableView::clicked, this, &ADSBDemodGUI::adsbData_clicked);
+    QObject::connect(ui->adsbData->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ADSBDemodGUI::adsbData_selectionChanged);
     QObject::connect(ui->adsbData, &QTableView::doubleClicked, this, &ADSBDemodGUI::adsbData_doubleClicked);
     QObject::connect(ui->spb, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ADSBDemodGUI::on_spb_currentIndexChanged);
     QObject::connect(ui->demodModeS, &ButtonSwitch::clicked, this, &ADSBDemodGUI::on_demodModeS_clicked);

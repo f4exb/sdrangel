@@ -97,6 +97,13 @@ struct ADSBAircraft {
     bool m_nicSupplementA;
     bool m_nicSupplementB;
     bool m_nicSupplementC;
+    // Numeric codes for columns displayed as text, so those columns sort in their real order
+    int m_nacp;                 // Navigation accuracy category for position (0-15)
+    int m_nacv;                 // Navigation accuracy category for velocity (0-7)
+    int m_gva;                  // Geometric vertical accuracy (0-3)
+    int m_sil;                  // Surveillance integrity level (0-3)
+    int m_silSupplement;        // SIL supplement (0=per hour, 1=per sample)
+    int m_maxSpeed;             // Mode-S maximum airspeed range code
 
     bool m_positionValid;       // Indicates if we have valid data for the above fields
     bool m_positionOnSurface;   // Air/surface state at the last accepted position
@@ -260,6 +267,12 @@ struct ADSBAircraft {
         m_nicSupplementA(false),
         m_nicSupplementB(false),
         m_nicSupplementC(false),
+        m_nacp(0),
+        m_nacv(0),
+        m_gva(0),
+        m_sil(0),
+        m_silSupplement(0),
+        m_maxSpeed(0),
         m_positionValid(false),
         m_positionOnSurface(false),
         m_altitudeValid(false),

@@ -18,9 +18,13 @@
 #include <QIcon>
 #include <QSize>
 #include <QBrush>
+#include <QFileInfo>
+#include <QTime>
+#include <cmath>
 
 #include "adsbaircrafttablemodel.h"
 #include "adsbdemodgui.h"
+#include "util/db.h"
 
 static const QString g_columnNames[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("ICAO ID"),
@@ -113,7 +117,7 @@ static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("Airline logo"),
     QStringLiteral("Country of registration"),
     QStringLiteral("Groundspeed in knots or kilometers per hour"),
-    QStringLiteral("True airpeed in knots or kilometers per hour"),
+    QStringLiteral("True airspeed in knots or kilometers per hour"),
     QStringLiteral("Indicated airspeed in knots or kilometers per hour"),
     QStringLiteral("Mach number"),
     QStringLiteral("Selected altitude in feet or metres (As set on MCP/FCU or by FMS)"),
@@ -140,7 +144,7 @@ static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("MCP/FCU lateral mode"),
     QStringLiteral("TCAS operational. RA in red if active"),
     QStringLiteral("Airborne collision avoidance system capability"),
-    QStringLiteral("ACAS active resolition advisory"),
+    QStringLiteral("ACAS active resolution advisory"),
     QStringLiteral("Maximum speed in knots"),
     QStringLiteral("ADS-B version"),
     QStringLiteral("Aircraft length in metres"),
@@ -183,6 +187,28 @@ static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("Estimated time of arrival"),
     QStringLiteral("Actual time of arrival")
 };
+
+// "hh:mm" or "hh:mm +N" / "hh:mm -N" -> minutes relative to today midnight
+static double flightTimeSortKey(const QString& text)
+{
+    const QStringList parts = text.split(' ');
+    if (parts.isEmpty()) {
+        return 0.0;
+    }
+    const QTime time = QTime::fromString(parts[0], QStringLiteral("hh:mm"));
+    if (!time.isValid()) {
+        return 0.0;
+    }
+    int days = 0;
+    if (parts.size() > 1) {
+        bool ok = false;
+        const int parsed = parts[1].toInt(&ok);
+        if (ok) {
+            days = parsed;
+        }
+    }
+    return days * 1440.0 + time.hour() * 60.0 + time.minute();
+}
 
 bool ADSBAircraftSortProxy::lessThan(const QModelIndex& left, const QModelIndex& right) const
 {
@@ -376,10 +402,152 @@ QVariant ADSBAircraftTableModel::data(const QModelIndex& index, int role) const
         if (col == ADSB_COL_RANGE) {
             return ADSBAircraft::rangeText(aircraft->cell(col));
         }
+        if (col == ADSB_COL_RSSI) {
+            return aircraft->cell(col).isValid()
+                ? QVariant(QString("%1").arg(aircraft->cell(col).toDouble(), 3, 'f', 1))
+                : QVariant();
+        }
         return aircraft->cell(col);
 
     case SortRole:
-        return aircraft->cell(col);
+    {
+        const QVariant& cell = aircraft->cell(col);
+        const bool empty = !cell.isValid()
+            || ((cell.userType() == QMetaType::QString) && cell.toString().isEmpty());
+
+        switch (col)
+        {
+        case ADSB_COL_AIRLINE:
+            if (!empty) {
+                return cell;
+            }
+            if (aircraft->m_aircraftInfo)
+            {
+                if (!aircraft->m_aircraftInfo->m_operator.isEmpty()) {
+                    return aircraft->m_aircraftInfo->m_operator;
+                }
+                if (!aircraft->m_aircraftInfo->m_owner.isEmpty()) {
+                    return aircraft->m_aircraftInfo->m_owner;
+                }
+            }
+            if (!aircraft->m_airlineIconPath.isEmpty()) {
+                return QFileInfo(aircraft->m_airlineIconPath).completeBaseName();
+            }
+            return QVariant();
+
+        case ADSB_COL_COUNTRY:
+            if (!aircraft->m_flagName.isEmpty()) {
+                return aircraft->m_flagName;
+            }
+            if (!aircraft->m_flagIconPath.isEmpty()) {
+                return QFileInfo(aircraft->m_flagIconPath).completeBaseName();
+            }
+            return QVariant();
+
+        case ADSB_COL_SIDEVIEW:
+            if (aircraft->m_aircraftInfo)
+            {
+                if (!aircraft->m_aircraftInfo->m_type.isEmpty()) {
+                    return aircraft->m_aircraftInfo->m_type;
+                }
+                if (!aircraft->m_aircraftInfo->m_model.isEmpty()) {
+                    return aircraft->m_aircraftInfo->m_model;
+                }
+            }
+            if (!aircraft->m_sideviewIconPath.isEmpty()) {
+                return QFileInfo(aircraft->m_sideviewIconPath).completeBaseName();
+            }
+            return QVariant();
+
+        default:
+            break;
+        }
+
+        if (empty) {
+            return QVariant();
+        }
+
+        switch (col)
+        {
+        case ADSB_COL_ALTITUDE:
+            // "Surface" is shown instead of a numeric altitude; order it as zero
+            return (cell.userType() == QMetaType::QString) ? QVariant(0.0) : cell;
+        case ADSB_COL_AZEL:
+            // Sort by the displayed rounded azimuth, then elevation
+            return std::round(aircraft->m_azimuth) * 1000.0 + std::round(aircraft->m_elevation);
+        case ADSB_COL_CORRELATION:
+            // Sort the min/avg/max text by the displayed average correlation
+            return CalcDb::dbPower(aircraft->m_correlation);
+        case ADSB_COL_RADIUS:
+            // Same radius thresholds as the displayed text; >= is unbounded above the same limit
+            return static_cast<double>(aircraft->m_radius)
+                + (cell.toString().startsWith(QStringLiteral(">=")) ? 0.01 : 0.0);
+        case ADSB_COL_NACP:
+            return aircraft->m_nacp;
+        case ADSB_COL_NACV:
+            return aircraft->m_nacv;
+        case ADSB_COL_GVA:
+            return aircraft->m_gva;
+        case ADSB_COL_SIL:
+            return aircraft->m_sil * 2 + aircraft->m_silSupplement;
+        case ADSB_COL_MAX_SPEED:
+            return aircraft->m_maxSpeed;
+        case ADSB_COL_STD:
+        case ADSB_COL_ETD:
+        case ADSB_COL_ATD:
+        case ADSB_COL_STA:
+        case ADSB_COL_ETA:
+        case ADSB_COL_ATA:
+            return flightTimeSortKey(cell.toString());
+        default:
+            return cell;
+        }
+    }
+
+    case Qt::TextAlignmentRole:
+        switch (col)
+        {
+        case ADSB_COL_GROUND_SPEED:
+        case ADSB_COL_TRUE_AIRSPEED:
+        case ADSB_COL_INDICATED_AIRSPEED:
+        case ADSB_COL_MACH:
+        case ADSB_COL_SEL_ALTITUDE:
+        case ADSB_COL_ALTITUDE:
+        case ADSB_COL_VERTICALRATE:
+        case ADSB_COL_SEL_HEADING:
+        case ADSB_COL_HEADING:
+        case ADSB_COL_TRACK:
+        case ADSB_COL_TURNRATE:
+        case ADSB_COL_ROLL:
+        case ADSB_COL_RANGE:
+        case ADSB_COL_AZEL:
+        case ADSB_COL_VERSION:
+        case ADSB_COL_LENGTH:
+        case ADSB_COL_WIDTH:
+        case ADSB_COL_BARO:
+        case ADSB_COL_HEADWIND:
+        case ADSB_COL_EST_AIR_TEMP:
+        case ADSB_COL_WIND_SPEED:
+        case ADSB_COL_WIND_DIR:
+        case ADSB_COL_STATIC_PRESSURE:
+        case ADSB_COL_STATIC_AIR_TEMP:
+        case ADSB_COL_HUMIDITY:
+        case ADSB_COL_LATITUDE:
+        case ADSB_COL_LONGITUDE:
+        case ADSB_COL_IC:
+        case ADSB_COL_FRAMECOUNT:
+        case ADSB_COL_ADSB_FRAMECOUNT:
+        case ADSB_COL_MODES_FRAMECOUNT:
+        case ADSB_COL_NON_TRANSPONDER:
+        case ADSB_COL_TIS_B_FRAMECOUNT:
+        case ADSB_COL_ADSR_FRAMECOUNT:
+        case ADSB_COL_NIC:
+        case ADSB_COL_CORRELATION:
+        case ADSB_COL_RSSI:
+            return int(Qt::AlignRight | Qt::AlignVCenter);
+        default:
+            return QVariant();
+        }
 
     case Qt::DecorationRole:
         switch (col)
@@ -426,6 +594,10 @@ QVariant ADSBAircraftTableModel::headerData(int section, Qt::Orientation orienta
 
     if ((section < 0) || (section >= ADSBDEMOD_COLUMNS)) {
         return QVariant();
+    }
+
+    if ((role == Qt::TextAlignmentRole) && (orientation == Qt::Horizontal)) {
+        return int(Qt::AlignCenter);
     }
 
     if (role == Qt::DisplayRole)
