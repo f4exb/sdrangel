@@ -63,7 +63,7 @@ MESHCORE: type=advert; seed=<hex64>; name=NodeA
 MESHCORE: type=txt_msg; seed=<hex64>; dest=<hex64>; text=Hello
 MESHCORE: type=anon_req; seed=<hex64>; dest=<hex64>; data=<hex>
 MESHCORE: type=grp_txt; channel=public; text=Hello group
-MESHCORE: type=ack; dest=<hex64>; msg_hash=<hex8>
+MESHCORE: type=ack; msg_hash=<hex8 or hex12>
 ```
 
 Optional radio overrides on any line: `sf=8`, `bw=62500`, `cr=8` (for 4/8),

@@ -11,7 +11,7 @@
 //   MESHCORE: type=advert; name=SDRangelTest; lat=53.55; lon=9.99               //
 //   MESHCORE: type=txt_msg; dest=<hex64>; text=Hello                            //
 //   MESHCORE: type=grp_txt; channel=public; text=Hello group                    //
-//   MESHCORE: type=ack; dest=<hex64>; msg_hash=<hex8>                           //
+//   MESHCORE: type=ack; msg_hash=<hex8 or hex12>                              //
 //                                                                               //
 // into a wire packet (via builders::*) and / or a TxRadioSettings override.     //
 //                                                                               //
