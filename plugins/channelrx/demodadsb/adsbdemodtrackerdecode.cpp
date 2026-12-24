@@ -1438,6 +1438,7 @@ void ADSBDemodTracker::handleADSB(
             {
                 int nacv = ((data[5] >> 3) & 0x7); // Navigation accuracy for velocity
 
+                aircraft->m_nacv = nacv;
                 aircraft->setCell(ADSB_COL_NACV, m_nacvStrings[nacv]);
             }
 
@@ -1654,6 +1655,9 @@ void ADSBDemodTracker::handleADSB(
                 };
                 QString silString = QString("%1 %2").arg(silStrings[sil]).arg(silSupplimentStrings[silSuppliment]);
 
+                aircraft->m_nacp = nacp;
+                aircraft->m_sil = sil;
+                aircraft->m_silSupplement = silSuppliment;
                 aircraft->setCell(ADSB_COL_NACP, nacpStrings[nacp]);
                 aircraft->setCell(ADSB_COL_SIL, silString);
 
@@ -1674,6 +1678,7 @@ void ADSBDemodTracker::handleADSB(
                         "> 150 m", "<= 150 m", "<= 45 m", "Reserved"
                     };
 
+                    aircraft->m_gva = gva;
                     aircraft->setCell(ADSB_COL_GVA, gvaStrings[gva]);
                     aircraft->setCell(ADSB_COL_NIC_BARO, nicBaro ? QChar(0x2713) : QChar(0x2717)); // Tick or cross
                 }
@@ -1688,6 +1693,7 @@ void ADSBDemodTracker::handleADSB(
                     aircraft->m_nicSupplementC = nicSupplementC;
                     aircraft->m_nicSupplementCValid = true;
 
+                    aircraft->m_nacv = nacv;
                     aircraft->setCell(ADSB_COL_NACV, m_nacvStrings[nacv]);
 
                     switch (lengthWidthCode)
@@ -2072,6 +2078,7 @@ void ADSBDemodTracker::handleADSB(
             break;
         }
         if (!maxSpeed.isEmpty()) {
+            aircraft->m_maxSpeed = replyInfo;
             aircraft->setCell(ADSB_COL_MAX_SPEED, maxSpeed);
         }
 
@@ -2194,8 +2201,9 @@ void ADSBDemodTracker::handleADSB(
         .arg(CalcDb::dbPower(aircraft->m_correlation), 3, 'f', 1)
         .arg(CalcDb::dbPower(aircraft->m_maxCorrelation), 3, 'f', 1));
     m_correlationOnesAvg(correlationOnes);
-    aircraft->setCell(ADSB_COL_RSSI, QString("%1")
-        .arg(CalcDb::dbPower(m_correlationOnesAvg.instantAverage()), 3, 'f', 1));
+    // Store the value numerically so the column sorts numerically; the table model formats it
+    const double rssi = CalcDb::dbPower(m_correlationOnesAvg.instantAverage());
+    aircraft->setCell(ADSB_COL_RSSI, std::round(rssi * 10.0) / 10.0);
 
     // Check to see if we need to emit a notification about this aircraft
     checkDynamicNotification(aircraft);
@@ -4676,7 +4684,9 @@ QString ADSBDemodTracker::subAircraftString(ADSBAircraft *aircraft, const QStrin
     s = s.replace("${latitude}", aircraft->cell(ADSB_COL_LATITUDE).toString());
     s = s.replace("${longitude}", aircraft->cell(ADSB_COL_LONGITUDE).toString());
     s = s.replace("${ic}", aircraft->cell(ADSB_COL_IC).toString());
-    s = s.replace("${rssi}", aircraft->cell(ADSB_COL_RSSI).toString());
+    s = s.replace("${rssi}", aircraft->cell(ADSB_COL_RSSI).isValid()
+        ? QString("%1").arg(aircraft->cell(ADSB_COL_RSSI).toDouble(), 3, 'f', 1)
+        : QString());
     s = s.replace("${flightstatus}", aircraft->cell(ADSB_COL_FLIGHT_STATUS).toString());
     s = s.replace("${departure}", aircraft->cell(ADSB_COL_DEP).toString());
     s = s.replace("${arrival}", aircraft->cell(ADSB_COL_ARR).toString());

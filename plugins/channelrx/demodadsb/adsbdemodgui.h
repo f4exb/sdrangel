@@ -27,6 +27,7 @@
 #include <QGeoCoordinate>
 #include <QDateTime>
 #include <QAbstractListModel>
+#include <QItemSelectionModel>
 #include <QProgressDialog>
 #include <QTextToSpeech>
 #include <QRandomGenerator>
@@ -767,6 +768,7 @@ private:
     Airspace m_coverageAirspace[2];
     Interogator m_interogators[ADSB_IC_MAX];
     bool m_loadingData;
+    bool m_updatingAircraftList;        //!< suppress selection handling while rows are added/removed/sorted
     bool m_forwardingWheelToMap = false; //!< guard while re-delivering a wheel event to the QQuickWidget
     // Aircraft whose map marker needs redrawing. Telling the QML model on every frame
     // makes it re-evaluate bindings and repaint far more often than the eye can use
@@ -836,6 +838,8 @@ private:
     void speechNotification(Aircraft *aircraft, const QString &speech);
     void resizeTable();
     Aircraft *aircraftForViewRow(int viewRow) const;
+    Aircraft *selectedTableAircraft() const;
+    void clearTableSelection();
     void removeAircraft(QHash<int, Aircraft *>::iterator& i, Aircraft *aircraft);
     void initCoverageDisplay();
     Aircraft *findAircraft(quint32 icao) const { return m_aircraft.value((int) icao, nullptr); }
@@ -885,7 +889,7 @@ private slots:
     void photoRefresh(quint32 icao);
     void rates(double adsbRate, double modesRate, int activeAircraft);
 
-    void adsbData_clicked(const QModelIndex& index);
+    void adsbData_selectionChanged(const QItemSelection& selected, const QItemSelection& deselected);
     void adsbData_doubleClicked(const QModelIndex& index);
     void adsbData_sectionMoved(int logicalIndex, int oldVisualIndex, int newVisualIndex);
     void adsbData_sectionResized(int logicalIndex, int oldSize, int newSize);

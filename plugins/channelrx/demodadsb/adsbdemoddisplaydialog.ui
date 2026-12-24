@@ -160,7 +160,7 @@
          <item row="7" column="0">
           <widget class="QLabel" name="aviationstackAPIKeyLabel">
            <property name="text">
-            <string>avaitionstack API key</string>
+            <string>aviationstack API key</string>
            </property>
           </widget>
          </item>

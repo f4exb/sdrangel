@@ -512,7 +512,7 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Number of allowed premable chip errors for Mode S frames</string>
+         <string>Number of allowed preamble chip errors for Mode S frames</string>
         </property>
         <property name="minimum">
          <number>0</number>
@@ -904,7 +904,7 @@
       <item>
        <widget class="CheckList" name="ic">
         <property name="toolTip">
-         <string>Check to display radar coverage by Interogator Code</string>
+         <string>Check to display radar coverage by Interrogator Code</string>
         </property>
        </widget>
       </item>
@@ -1245,7 +1245,7 @@
                 <string>ADS-B Frames</string>
                </property>
                <property name="toolTip">
-                <string>Number of ABS-B frames received</string>
+                <string>Number of ADS-B frames received</string>
                </property>
               </row>
               <row>
@@ -1266,7 +1266,7 @@
               </row>
               <row>
                <property name="text">
-                <string>ASD-B rate (fps)</string>
+                <string>ADS-B rate (fps)</string>
                </property>
                <property name="toolTip">
                 <string>ADS-B received frame rate in frames per second</string>
@@ -1359,7 +1359,7 @@
               </row>
               <row>
                <property name="text">
-                <string>TC 1-4: Aircraft indentification</string>
+                <string>TC 1-4: Aircraft identification</string>
                </property>
               </row>
               <row>
@@ -1399,7 +1399,7 @@
               </row>
               <row>
                <property name="text">
-                <string>TC 31: Aircraft operation status</string>
+                <string>TC 31: Aircraft operational status</string>
                </property>
               </row>
               <row>

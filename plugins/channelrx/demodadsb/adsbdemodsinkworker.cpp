@@ -666,7 +666,7 @@ void ADSBDemodSinkWorker::run()
             }
             else if (m_settings.m_demodModeS)
             {
-                // Decode premable, as correlation alone results in too many false positives for Mode S frames
+                // Decode preamble, as correlation alone results in too many false positives for Mode S frames
                 startIdx = readIdx;
                 unsigned short preamble = 0;
                 float preambleChips[16];

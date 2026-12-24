@@ -400,7 +400,7 @@ The table displays the decoded ADS-B and Mode S data for each aircraft along sid
 * U - Humidity in percent. (Mode S)
 * Latitude (Lat) - Vertical position coordinate, in decimal degrees. North positive. (ADS-B)
 * Longitude (Lon) - Horizontal position coordinate, in decimal degrees. East positive. (ADS-B)
-* IC - Interogator code of Mode S ground station. (Mode S)
+* IC - Interrogator code of Mode S ground station. (Mode S)
 * Updated - The local time at which the last message was received. (ADS-B / Mode S)
 * Frames - A count of the total number of frames received from this aircraft. (ADS-B / Mode S)
 * ADS-B FC - A count of the number of ADS-B frames received from this aircraft. (ADS-B)
