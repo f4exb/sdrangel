@@ -23,6 +23,8 @@
 
 #include <dsp/basebandsamplesink.h>
 #include <dsp/devicesamplesource.h>
+#include <algorithm>
+#include <cmath>
 #include <stdio.h>
 #include <QDebug>
 #include <QThread>
@@ -206,36 +208,61 @@ void DSPDeviceSourceEngine::iqCorrections(SampleVector::iterator begin, SampleVe
 
 #else
             // DC correction and conversion
-            float xi = (float) (it->m_real - (int32_t) m_iBeta) / SDR_RX_SCALEF;
-            float xq = (float) (it->m_imag - (int32_t) m_qBeta) / SDR_RX_SCALEF;
+            double xi = (double) (it->m_real - (int32_t) m_iBeta) / (double) SDR_RX_SCALED;
+            double xq = (double) (it->m_imag - (int32_t) m_qBeta) / (double) SDR_RX_SCALED;
 
-            // phase imbalance
-            m_avgII(xi*xi); // <I", I">
-            m_avgIQ(xi*xq); // <I", Q">
-
-
-            if (m_avgII.asDouble() != 0) {
-                m_avgPhi(m_avgIQ.asDouble()/m_avgII.asDouble());
+            if (!std::isfinite(xi) || !std::isfinite(xq)) {
+                it->m_real = 0;
+                it->m_imag = 0;
+                continue;
             }
 
-            const float& yi = xi; // the in phase remains the reference
-            float yq = xq - (float) m_avgPhi.asDouble()*xi;
+            // phase imbalance. Guard the estimator against a vanishing I
+            // component and keep it in a physical range. Without this an
+            // empty/railed input drives the estimate to infinity, the output
+            // saturates to a constant and the channel power meter pegs at a
+            // huge centre-bin value.
+            m_avgII((float) (xi*xi)); // <I", I">
+            m_avgIQ((float) (xi*xq)); // <I", Q">
+
+            const double avgII = m_avgII.asDouble();
+            if (std::isfinite(avgII) && avgII > 1e-12) {
+                const double phi = m_avgIQ.asDouble() / avgII;
+                if (std::isfinite(phi)) {
+                    m_avgPhi(std::max(-0.5, std::min(0.5, phi)));
+                }
+            }
+
+            const double yi = xi; // the in phase remains the reference
+            const double yq = xq - m_avgPhi.asDouble()*xi;
 
             // amplitude I/Q imbalance
-            m_avgII2(yi*yi); // <I, I>
-            m_avgQQ2(yq*yq); // <Q, Q>
+            m_avgII2((float) (yi*yi)); // <I, I>
+            m_avgQQ2((float) (yq*yq)); // <Q, Q>
 
-            if (m_avgQQ2.asDouble() != 0) {
-                m_avgAmp(sqrt(m_avgII2.asDouble() / m_avgQQ2.asDouble()));
+            const double avgII2 = m_avgII2.asDouble();
+            const double avgQQ2 = m_avgQQ2.asDouble();
+            if (std::isfinite(avgII2) && std::isfinite(avgQQ2)
+                && avgII2 > 1e-12 && avgQQ2 > 1e-12) {
+                const double amp = std::sqrt(avgII2 / avgQQ2);
+                if (std::isfinite(amp)) {
+                    m_avgAmp(std::max(0.25, std::min(4.0, amp)));
+                }
             }
 
             // final correction
-            const float& zi = yi; // the in phase remains the reference
-            auto zq = (float) (m_avgAmp.asDouble() * yq);
+            const double zi = yi; // the in phase remains the reference
+            double zq = m_avgAmp.asDouble() * yq;
 
-            // convert and store
-            it->m_real = (FixReal) (zi * SDR_RX_SCALEF);
-            it->m_imag = (FixReal) (zq * SDR_RX_SCALEF);
+            if (!std::isfinite(zi) || !std::isfinite(zq)) {
+                it->m_real = 0;
+                it->m_imag = 0;
+                continue;
+            }
+
+            // convert and store (clamped to a safe range for the fixed type)
+            it->m_real = (FixReal) (std::max(-4.0, std::min(4.0, zi)) * SDR_RX_SCALED);
+            it->m_imag = (FixReal) (std::max(-4.0, std::min(4.0, zq)) * SDR_RX_SCALED);
 #endif
         }
         else
@@ -538,18 +565,19 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
     if (DSPConfigureCorrection::match(message))
     {
         auto& conf = (const DSPConfigureCorrection&) message;
-        m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+        const bool dcOffsetCorrection = conf.getDCOffsetCorrection();
+        const bool iqImbalanceCorrection = conf.getIQImbalanceCorrection();
 
-        if (m_dcOffsetCorrection != conf.getDCOffsetCorrection())
+        if (m_dcOffsetCorrection != dcOffsetCorrection)
         {
-            m_dcOffsetCorrection = conf.getDCOffsetCorrection();
+            m_dcOffsetCorrection = dcOffsetCorrection;
             m_iOffset = 0;
             m_qOffset = 0;
         }
 
-        if (m_iqImbalanceCorrection != conf.getIQImbalanceCorrection())
+        if (m_iqImbalanceCorrection != iqImbalanceCorrection)
         {
-            m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+            m_iqImbalanceCorrection = iqImbalanceCorrection;
             m_iRange = 1 << 16;
             m_qRange = 1 << 16;
             m_imbalance = 65536;
