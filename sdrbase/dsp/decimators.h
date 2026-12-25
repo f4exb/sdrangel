@@ -21,6 +21,11 @@
 #ifndef INCLUDE_GPL_DSP_DECIMATORS_H_
 #define INCLUDE_GPL_DSP_DECIMATORS_H_
 
+#include <type_traits>
+#if defined(USE_NEON) && defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #include "dsp/dsptypes.h"
 #include "dsp/inthalfbandfiltereo.h"
 
@@ -466,6 +471,51 @@ private:
 template<typename StorageType, typename T, uint SdrBits, uint InputBits, bool IQOrder>
 void Decimators<StorageType, T, SdrBits, InputBits, IQOrder>::decimate1(SampleVector::iterator* it, const T* buf, qint32 len)
 {
+#if defined(USE_NEON) && defined(__aarch64__)
+    if constexpr (std::is_same<StorageType, qint32>::value
+            && std::is_same<T, qint16>::value
+            && std::is_same<FixReal, qint32>::value
+            && (SdrBits == 24) && (InputBits == 12))
+    {
+        constexpr int pre = static_cast<int>(decimation_shifts<SdrBits, InputBits>::pre1);
+        const int sampleCount = len / 2; // matches scalar loop (pos < len - 1)
+        int i = 0;
+
+        for (; i + 4 <= sampleCount; i += 4)
+        {
+            const int16x8_t v = vld1q_s16(buf + 2 * i);
+            int32x4_t lo = vshlq_n_s32(vmovl_s16(vget_low_s16(v)), pre);
+            int32x4_t hi = vshlq_n_s32(vmovl_s16(vget_high_s16(v)), pre);
+
+            if (!IQOrder)
+            {
+                lo = vrev64q_s32(lo);
+                hi = vrev64q_s32(hi);
+            }
+
+            int32_t tmp[8] __attribute__((aligned(16)));
+            vst1q_s32(tmp, lo);
+            vst1q_s32(tmp + 4, hi);
+            Sample* out = &(**it);
+            out[0].setReal(tmp[0]); out[0].setImag(tmp[1]);
+            out[1].setReal(tmp[2]); out[1].setImag(tmp[3]);
+            out[2].setReal(tmp[4]); out[2].setImag(tmp[5]);
+            out[3].setReal(tmp[6]); out[3].setImag(tmp[7]);
+            *it += 4;
+        }
+
+        for (; i < sampleCount; ++i)
+        {
+            const qint32 xreal = IQOrder ? buf[2 * i] : buf[2 * i + 1];
+            const qint32 yimag = IQOrder ? buf[2 * i + 1] : buf[2 * i];
+            (**it).setReal(xreal << pre);
+            (**it).setImag(yimag << pre);
+            ++(*it);
+        }
+        return;
+    }
+#endif
+
 	qint32 xreal, yimag;
 
 	for (int pos = 0; pos < len - 1; pos += 2)

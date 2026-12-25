@@ -53,14 +53,11 @@ protected:
 		};
 
 #ifdef SDR_RX_SAMPLE_24BIT
-        typedef bool (IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::*WorkFunction)(Sample* s);
-        IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>* m_filter;
+        typedef IntHalfbandFilterEO<qint32, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true> FilterType;
 #else
-        typedef bool (IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::*WorkFunction)(Sample* s);
-        IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>* m_filter;
+        typedef IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true> FilterType;
 #endif
-
-		WorkFunction m_workFunction;
+        FilterType* m_filter;
 		Mode m_mode;
 		bool m_sse;
 
@@ -69,10 +66,7 @@ protected:
 		FilterStage(const FilterStage&) = delete;
 		FilterStage& operator=(const FilterStage&) = delete;
 
-		bool work(Sample* sample)
-		{
-			return (m_filter->*m_workFunction)(sample);
-		}
+        std::size_t workBlock(const qint32* in, std::size_t n, qint32* out);
 	};
 	typedef std::list<FilterStage*> FilterStages;
 	FilterStages m_filterStages;
@@ -86,6 +80,8 @@ protected:
     unsigned int m_log2Decim;
     unsigned int m_filterChainHash;
 	SampleVector m_sampleBuffer;
+    std::vector<qint32> m_stageBufferA;
+    std::vector<qint32> m_stageBufferB;
 
 	void applyChannelization();
     void applyDecimation();
