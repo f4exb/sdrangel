@@ -765,7 +765,7 @@ if (NOT CM256CC_FOUND OR CM256CC_EXTERNAL)
             -DBUILD_TOOLS=OFF
             -DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH_SEP}
             -DENABLE_DISTRIBUTION=ON
-            -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIR}
+            -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIRS}
             BUILD_BYPRODUCTS "${CM256CC_LIBRARIES}"
             INSTALL_COMMAND ""
             TEST_COMMAND ""
@@ -1975,7 +1975,7 @@ if (WIN32 OR APPLE)
                 SOURCE_SUBDIR "host"
                 CMAKE_ARGS ${COMMON_CMAKE_ARGS}
                     -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
-                    -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIR}
+                    -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIRS}
                     -DLIBUSB_LIBRARIES=${LIBUSB_LIBRARIES}
                     -DLIBUSB_INCLUDE_DIR=${LIBUSB_INCLUDE_DIR}
                     ${UHD_PYTHON_ARGS}
