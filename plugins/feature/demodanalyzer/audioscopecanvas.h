@@ -11,14 +11,14 @@
 #define INCLUDE_FEATURE_DEMODANALYZER_AUDIOSCOPECANVAS_H_
 
 #include <QElapsedTimer>
-#include <QOpenGLFunctions_3_3_Core>
+#include <QOpenGLExtraFunctions>
 #include <QOpenGLWidget>
 #include <QPointF>
 #include <QVector>
 
 class QOpenGLShaderProgram;
 
-class AudioScopeCanvas : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Core
+class AudioScopeCanvas : public QOpenGLWidget, protected QOpenGLExtraFunctions
 {
     Q_OBJECT
 public:
