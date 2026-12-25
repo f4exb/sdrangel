@@ -18,6 +18,8 @@
 #include <QStringList>
 #include <QtEndian>
 
+#include <algorithm>
+
 namespace modemmeshcore
 {
 namespace decoder
@@ -40,6 +42,14 @@ void addField(DecodeResult& out, const QString& path, int v)
 }
 
 QString hexOf(const QByteArray& bytes) { return QString::fromLatin1(bytes.toHex()); }
+
+// Identity key used as our own key material for ECDH trial-decryption.
+QByteArray identitySeed(const QVector<KeySpec>& keys)
+{
+    const auto it = std::find_if(keys.cbegin(), keys.cend(),
+        [](const KeySpec& k) { return k.kind == KeySpec::Identity; });
+    return (it == keys.cend()) ? QByteArray() : it->data;
+}
 
 uint32_t readU32LE(const QByteArray& wire, int off)
 {
@@ -103,12 +113,9 @@ bool isPrintableUtf8(const QByteArray& bytes)
     if (s.toUtf8() != bytes) {
         return false;
     }
-    for (const uint codePoint : s.toUcs4()) {
-        if (!QChar::isPrint(codePoint)) {
-            return false;
-        }
-    }
-    return true;
+    const auto codePoints = s.toUcs4();
+    return std::all_of(codePoints.cbegin(), codePoints.cend(),
+                       [](uint codePoint) { return QChar::isPrint(codePoint); });
 }
 
 // Parse a CayenneLPP telemetry blob and emit telemetry.<channel>.<name>
@@ -121,14 +128,10 @@ void emitTelemetry(const QByteArray& blob, DecodeResult& out)
     if (!cayennelpp::parse(blob, values, err)) {
         return;
     }
-    bool looksLpp = false;
-    for (const cayennelpp::LppValue& v : values) {
-        if (!v.name.isEmpty() && !v.value.isEmpty()) {
-            looksLpp = true;
-            break;
-        }
-    }
-    if (!looksLpp) {
+    if (!std::any_of(values.cbegin(), values.cend(),
+                     [](const cayennelpp::LppValue& v) {
+                         return !v.name.isEmpty() && !v.value.isEmpty();
+                     })) {
         return;
     }
     for (const cayennelpp::LppValue& v : values) {
@@ -165,10 +168,7 @@ bool decodePeerData(const QByteArray& wire, const ParsedHeader& hdr,
     out.summary = QString("MESHCORE RX|%1 dest=%2 src=%3")
                       .arg(kind).arg(hexOf(destHash)).arg(hexOf(srcHash));
 
-    QByteArray ourSeed;
-    for (const KeySpec& k : keys) {
-        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
-    }
+    const QByteArray ourSeed = identitySeed(keys);
     if (ourSeed.isEmpty()) {
         return true;
     }
@@ -455,10 +455,7 @@ bool decodeTxtMsg(const QByteArray& wire, const ParsedHeader& hdr,
                       .arg(hexOf(srcHash));
 
     // Find our identity (if any) — required for ECDH trial-decryption.
-    QByteArray ourSeed;
-    for (const KeySpec& k : keys) {
-        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
-    }
+    const QByteArray ourSeed = identitySeed(keys);
     if (ourSeed.isEmpty()) {
         return true; // Without identity we can only show the envelope.
     }
@@ -659,10 +656,7 @@ bool decodeAnonReq(const QByteArray& wire, const ParsedHeader& hdr,
                       .arg(hexOf(senderPub).left(16));
 
     // Need our identity to derive the ECDH secret.
-    QByteArray ourSeed;
-    for (const KeySpec& k : keys) {
-        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
-    }
+    const QByteArray ourSeed = identitySeed(keys);
     if (ourSeed.isEmpty()) {
         return true;
     }
@@ -720,10 +714,7 @@ bool decodePath(const QByteArray& wire, const ParsedHeader& hdr,
     out.summary = QString("MESHCORE RX|path dest=%1 src=%2")
                       .arg(hexOf(destHash)).arg(hexOf(srcHash));
 
-    QByteArray ourSeed;
-    for (const KeySpec& k : keys) {
-        if (k.kind == KeySpec::Identity) { ourSeed = k.data; break; }
-    }
+    const QByteArray ourSeed = identitySeed(keys);
     if (ourSeed.isEmpty()) {
         return true;
     }
