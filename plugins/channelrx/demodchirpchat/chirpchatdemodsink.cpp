@@ -25,6 +25,7 @@
 #include "dsp/fftfactory.h"
 #include "dsp/fftengine.h"
 #include "util/db.h"
+#include "util/lora_sync.h"
 
 #include "chirpchatdemodmsg.h"
 #include "chirpchatdemodsink.h"
@@ -320,8 +321,9 @@ void ChirpChatDemodSink::processSample(const Complex& ci)
                 {
                     if (m_settings.hasSyncWord())
                     {
-                        m_syncWord = round(m_preambleHistory[m_chirpCount-2] / 8.0);
-                        m_syncWord += 16 * round(m_preambleHistory[m_chirpCount-3] / 8.0);
+                        const unsigned int loNibble = loraSyncWordNibble(static_cast<int>(m_preambleHistory[m_chirpCount-2]), m_nbSymbols);
+                        const unsigned int hiNibble = loraSyncWordNibble(static_cast<int>(m_preambleHistory[m_chirpCount-3]), m_nbSymbols);
+                        m_syncWord = loNibble + 16U * hiNibble;
                         qDebug("ChirpChatDemodSink::processSample: SFD found:  pre: %4u|%11.6f - sfd: %4u|%11.6f sync: %x", imax, magsqPre, imaxSFD, magsqSFD, m_syncWord);
                     }
                     else
