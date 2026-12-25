@@ -36,7 +36,7 @@ constexpr int kDefaultBandwidthHz = 62500;
 constexpr int kDefaultSpreadFactor = 8;
 constexpr int kDefaultParityBits = 4;            // 4 -> CR 4/8
 constexpr uint8_t kDefaultSyncWord = 0x12;       // MeshCore wire sync (verify against firmware)
-constexpr int kDefaultPreambleChirps = 16;       // MeshCore minimum: 16 for SF>8, 32 for SF<9
+constexpr int kDefaultPreambleChirps = 32;       // MeshCore: 32 for SF < 9, 16 for SF > 8
 constexpr qint64 kDefaultCenterFrequencyHz = 869618000LL;
 
 // ---- Crypto sizes (MeshCore wire spec) ----

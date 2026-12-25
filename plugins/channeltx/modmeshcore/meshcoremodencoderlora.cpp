@@ -189,17 +189,9 @@ void MeshcoreModEncoderLoRa::encodeBytes(
     {
         diagonalInterleaveSx(codewords.data(), firstBlockCodewords, symbols.data(), headerNbSymbolBits, headerParityBits);
 
-        // Add even parity bit at position headerNbSymbolBits for each
-        // header symbol.  Standard LoRa header uses reduced rate:
-        // sf_app = sf-2 data bits + 1 even parity bit + zero padding.
-        for (unsigned int i = 0; i < headerSymbols; i++) {
-            bool parity = false;
-            for (unsigned int b = 0; b < headerNbSymbolBits; b++) {
-                parity ^= static_cast<bool>((symbols[i] >> b) & 1);
-            }
-            symbols[i] |= (static_cast<unsigned short>(parity) << headerNbSymbolBits);
-        }
-
+        // Header symbols use exactly headerNbSymbolBits bits; the decoder's
+        // header view has no separate parity bit (adding one corrupts the
+        // gray-to-binary conversion and drops the header).
         if (remainingCodewords > 0U) {
             diagonalInterleaveSx(
                 codewords.data() + firstBlockCodewords,

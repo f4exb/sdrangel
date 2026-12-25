@@ -51,58 +51,67 @@ private:
     }
 
     /***********************************************************************
-     * Standard LoRa Hamming(8,4) encode — LUT from gr4-lora hamming.hpp.
-     * Matches the SX1262 hardware FEC decoder.  SDRangel's bit-level
-     * Hamming_84sx uses a different parity matrix and produces
-     * incompatible codewords.
+     * Standard LoRa Hamming coding rate encoder (crApp in 1..4).
+     * Bit layout matches gr-lora_sdr / gr4-lora hamming_encode and the
+     * decoder's decodeCodewordHard: for crApp >= 2 the codeword is
+     * [d3 d2 d1 d0 | parity...] right-aligned, i.e. the data nibble bits
+     * are reversed in the transmitted codeword.
+     **********************************************************************/
+    static inline unsigned char encodeHammingSx(const unsigned char x, unsigned int crApp)
+    {
+        const bool d0 = (x >> 3) & 0x1; // MSB of nibble
+        const bool d1 = (x >> 2) & 0x1;
+        const bool d2 = (x >> 1) & 0x1;
+        const bool d3 = (x >> 0) & 0x1; // LSB of nibble
+
+        if (crApp == 1)
+        {
+            const bool p4 = d0 ^ d1 ^ d2 ^ d3;
+            return static_cast<unsigned char>((d3 << 4) | (d2 << 3) | (d1 << 2) | (d0 << 1) | p4);
+        }
+
+        const bool p0 = d3 ^ d2 ^ d1;
+        const bool p1 = d2 ^ d1 ^ d0;
+        const bool p2 = d3 ^ d2 ^ d0;
+        const bool p3 = d3 ^ d1 ^ d0;
+        const unsigned char full = static_cast<unsigned char>(
+            (d3 << 7) | (d2 << 6) | (d1 << 5) | (d0 << 4) |
+            (p0 << 3) | (p1 << 2) | (p2 << 1) | p3
+        );
+
+        return static_cast<unsigned char>(full >> (4 - crApp));
+    }
+
+    /***********************************************************************
+     * Standard LoRa Hamming(8,4) encode — matches SX1262 / gr4-lora.
      **********************************************************************/
     static inline unsigned char encodeHamming84sx(const unsigned char x)
     {
-        // Standard LoRa Hamming(8,4) codewords per Semtech/LoRa spec.
-        // Each 4-bit nibble maps to an 8-bit codeword (data + parity).
-        static constexpr unsigned char kHammingCW[16] = {
-            0, 23, 45, 58, 78, 89, 99, 116,
-            139, 156, 166, 177, 197, 210, 232, 255
-        };
-        return kHammingCW[x & 0xf];
+        return encodeHammingSx(x, 4);
     }
 
     /***********************************************************************
-     * Encode a 4 bit word into a 7 bits with parity.
-     * Non standard version used in sx1272.
+     * Encode a 4 bit word into 7 bits (CR 4/7).
      **********************************************************************/
     static inline unsigned char encodeHamming74sx(const unsigned char x)
     {
-        auto d0 = (x >> 0) & 0x1;
-        auto d1 = (x >> 1) & 0x1;
-        auto d2 = (x >> 2) & 0x1;
-        auto d3 = (x >> 3) & 0x1;
-
-        unsigned char b = x & 0xf;
-        b |= (d0 ^ d1 ^ d2) << 4;
-        b |= (d1 ^ d2 ^ d3) << 5;
-        b |= (d0 ^ d1 ^ d3) << 6;
-        return b;
+        return encodeHammingSx(x, 3);
     }
 
     /***********************************************************************
-     * Encode a 4 bit word into a 6 bits with parity.
+     * Encode a 4 bit word into 6 bits (CR 4/6).
      **********************************************************************/
-    static inline unsigned char encodeParity64(const unsigned char b)
+    static inline unsigned char encodeParity64(const unsigned char x)
     {
-        auto x = b ^ (b >> 1) ^ (b >> 2);
-        auto y = x ^ b ^ (b >> 3);
-        return ((x & 1) << 4) | ((y & 1) << 5) | (b & 0xf);
+        return encodeHammingSx(x, 2);
     }
 
     /***********************************************************************
-     * Encode a 4 bit word into a 5 bits with parity.
+     * Encode a 4 bit word into 5 bits (CR 4/5).
      **********************************************************************/
-    static inline unsigned char encodeParity54(const unsigned char b)
+    static inline unsigned char encodeParity54(const unsigned char x)
     {
-        auto x = b ^ (b >> 2);
-        x = x ^ (x >> 1);
-        return (b & 0xf) | ((x << 4) & 0x10);
+        return encodeHammingSx(x, 1);
     }
 
     /***********************************************************************
@@ -254,7 +263,8 @@ private:
     }
 
     /***********************************************************************
-     * Diagonal interleaver + deinterleaver
+     * Diagonal interleaver — exact inverse of
+     * MeshcoreDemodDecoderLoRa::diagonalDeinterleaveSx().
      **********************************************************************/
     static inline void diagonalInterleaveSx(
         const uint8_t *codewords,
@@ -264,19 +274,25 @@ private:
         const size_t nbParityBits
     )
     {
+        const size_t cwLen = 4 + nbParityBits;
+
         for (size_t x = 0; x < numCodewords / nbSymbolBits; x++)
         {
             const size_t cwOff = x*nbSymbolBits;
-            const size_t symOff = x*(4 + nbParityBits);
+            const size_t symOff = x*cwLen;
 
-            for (size_t k = 0; k < 4 + nbParityBits; k++)
+            for (size_t i = 0; i < cwLen; i++)
             {
-                for (size_t m = 0; m < nbSymbolBits; m++)
+                uint16_t sym = 0;
+
+                for (size_t j = 0; j < nbSymbolBits; j++)
                 {
-                    const size_t i = (k - m - 1 + nbSymbolBits) % nbSymbolBits;
-                    const auto bit = (codewords[cwOff + i] >> k) & 0x1;
-                    symbols[symOff + k] |= (bit << m);
+                    const size_t row = (i - j - 1 + nbSymbolBits) % nbSymbolBits;
+                    const auto bit = (codewords[cwOff + row] >> (cwLen - 1 - i)) & 0x1;
+                    sym |= (bit << (nbSymbolBits - 1 - j));
                 }
+
+                symbols[symOff + i] = sym;
             }
         }
     }

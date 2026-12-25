@@ -172,10 +172,6 @@ bool applyRadioParams(const QMap<QString, QString>& kv, TxRadioSettings& setting
         if (!applyMeshcorePreset(presetS, settings, error)) {
             return false;
         }
-        // SF-dependent preamble preamble: SF < 9 → 32, SF > 8 → 16.
-        // Matches upstream meshcore_py commit 2026-06 (meshcore-dev/meshcore_py, MIT).
-        if (settings.spreadFactor < 9) { settings.preambleChirps = 32; }
-        else { settings.preambleChirps = 16; }
         changed = true;
     }
 
@@ -255,6 +251,14 @@ bool applyRadioParams(const QMap<QString, QString>& kv, TxRadioSettings& setting
         settings.preambleChirps = static_cast<int>(pr);
         settings.hasLoRaParams = true;
         changed = true;
+    }
+
+    // SF-dependent preamble: SF < 9 → 32, SF > 8 → 16 (firmware
+    // RadioLibWrappers::preambleLengthForSF). Apply after sf/preamble
+    // overrides so the final spread factor wins unless preamble was explicit.
+    if (!presetS.isEmpty() && prS.isEmpty()) {
+        if (settings.spreadFactor < 9) { settings.preambleChirps = 32; }
+        else { settings.preambleChirps = 16; }
     }
 
     if (changed) {

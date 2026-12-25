@@ -235,7 +235,7 @@ void MeshcoreDemod::makePipelineConfigFromSettings(int configId, PipelineConfig&
 
     modemmeshcore::TxRadioSettings meshRadio;
     QString error;
-    const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3")
+    const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3")
         .arg(settings.m_meshcorePresetName.trimmed().isEmpty() ? QString("EU_NARROW") : settings.m_meshcorePresetName.trimmed().toUpper())
         .arg(region)
         .arg(channelNum);

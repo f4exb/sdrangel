@@ -407,6 +407,39 @@ void testCommandParser()
         REQUIRE(settings.bandwidthHz == kDefaultBandwidthHz, "default BW");
         REQUIRE(settings.spreadFactor == kDefaultSpreadFactor, "default SF");
         REQUIRE(settings.parityBits == kDefaultParityBits, "default parity");
+        REQUIRE(settings.preambleChirps == kDefaultPreambleChirps,
+                "default preamble matches SF8 firmware (32)");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings(
+                    "MESHCORE:preset=EU_NARROW;region=EU_868;channel_num=1",
+                    settings, err),
+                "MESHCORE preset derives");
+        REQUIRE(settings.spreadFactor == 8, "EU_NARROW SF8");
+        REQUIRE(settings.preambleChirps == 32, "SF8 preamble 32");
+        REQUIRE(settings.hasCenterFrequency, "preset frequency set");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings(
+                    "MESHCORE:preset=EU_LONG_RANGE;region=EU_868;channel_num=1",
+                    settings, err),
+                "MESHCORE long-range preset derives");
+        REQUIRE(settings.spreadFactor == 11, "EU_LONG_RANGE SF11");
+        REQUIRE(settings.preambleChirps == 16, "SF11 preamble 16");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings(
+                    "MESHCORE:preset=EU_NARROW;sf=11",
+                    settings, err),
+                "preset plus sf override derives");
+        REQUIRE(settings.spreadFactor == 11, "sf override applied");
+        REQUIRE(settings.preambleChirps == 16, "preamble follows final SF");
     }
 }
 
