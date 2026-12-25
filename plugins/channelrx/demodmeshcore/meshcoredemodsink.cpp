@@ -1136,7 +1136,11 @@ int MeshcoreDemodSink::processLoRaFrameSyncStep()
             {
                 // LoRa sync word is encoded across two net-ID chirps.
                 // First chirp (index 0) carries the high nibble, second (index 1) the low nibble.
-                // Each nibble N is mapped to bin N*8. Formula: syncWord = low + 16*high.
+                // An SX126x sends each nibble as a signed 4-bit value * 8 mod 2^SF
+                // (gr-lora_sdr PR #167 by ppapadeas), so nibbles >= 8 wrap to the top of
+                // the bin range; & 0xF recovers them because 2^SF / 8 is a multiple of 16
+                // for SF >= 7. Only a high nibble of 0 collides with the bin-0 preamble check.
+                // Each nibble N is mapped to bin N*8 for nibbles < 8. Formula: syncWord = low + 16*high.
                 // Use the coarse state-machine bin values (netIdBin0/1) which are reliably
                 // set from the FFT in LoRaSyncNetId1/2 states, not the refined values which
                 // require m_loRaNetIdSamp to be fully populated.

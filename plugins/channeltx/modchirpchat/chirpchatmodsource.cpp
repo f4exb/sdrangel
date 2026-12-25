@@ -18,6 +18,7 @@
 #include <QDebug>
 
 #include "chirpchatmodsource.h"
+#include "util/lora_sync.h"
 
 const int ChirpChatModSource::m_levelNbSamples = 480; // every 10ms
 
@@ -215,7 +216,7 @@ void ChirpChatModSource::modulateSample()
 
                 if (m_settings.hasSyncWord())
                 {
-                    m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+                    m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
                     m_chirp = (m_chirp0 + m_fftLength)*ChirpChatModSettings::oversampling - 1;
                     m_state = ChirpChatStateSyncWord;
                 }
@@ -238,7 +239,7 @@ void ChirpChatModSource::modulateSample()
         if (m_fftCounter == m_fftLength*ChirpChatModSettings::oversampling)
         {
             m_chirpCount++;
-            m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+            m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
             m_chirp = (m_chirp0 + m_fftLength)*ChirpChatModSettings::oversampling - 1;
             m_fftCounter = 0;
 

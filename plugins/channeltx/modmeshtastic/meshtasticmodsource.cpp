@@ -19,6 +19,7 @@
 #include <QStringList>
 
 #include "meshtasticmodsource.h"
+#include "util/lora_sync.h"
 
 const int MeshtasticModSource::m_levelNbSamples = 480; // every 10ms
 
@@ -222,7 +223,7 @@ void MeshtasticModSource::modulateSample()
 
                 if (m_settings.hasSyncWord())
                 {
-                    m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+                    m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
                     m_chirp = (m_chirp0 + m_fftLength)*MeshtasticModSettings::oversampling - 1;
                     m_state = ChirpChatStateSyncWord;
                 }
@@ -257,7 +258,7 @@ void MeshtasticModSource::modulateSample()
             }
             else
             {
-                m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+                m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
                 m_chirp = (m_chirp0 + m_fftLength)*MeshtasticModSettings::oversampling - 1;
             }
         }
