@@ -2007,6 +2007,9 @@ public:
     {
     }
 
+    FFmpegVideoFrame(const FFmpegVideoFrame&) = delete;
+    FFmpegVideoFrame& operator=(const FFmpegVideoFrame&) = delete;
+
     ~FFmpegVideoFrame() override
     {
         av_frame_free(&m_mapped);
