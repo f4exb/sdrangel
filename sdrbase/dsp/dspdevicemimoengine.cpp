@@ -26,6 +26,7 @@
 #include "mimochannel.h"
 
 #include "dspdevicemimoengine.h"
+#include "dsp/iqimbalanceguard.h"
 
 MESSAGE_CLASS_DEFINITION(DSPDeviceMIMOEngine::SetSampleMIMO, Message)
 MESSAGE_CLASS_DEFINITION(DSPDeviceMIMOEngine::AddBasebandSampleSource, Message)
@@ -1366,37 +1367,18 @@ void DSPDeviceMIMOEngine::iqCorrections(SampleVector::iterator begin, SampleVect
             it->m_imag = zq >> 5;
 
 #else
-            // DC correction and conversion
-            float xi = (float) (it->m_real - (int32_t) m_sourcesCorrections[isource].m_iBeta) / SDR_RX_SCALEF;
-            float xq = (float) (it->m_imag - (int32_t) m_sourcesCorrections[isource].m_qBeta) / SDR_RX_SCALEF;
-
-            // phase imbalance
-            m_sourcesCorrections[isource].m_avgII(xi*xi); // <I", I">
-            m_sourcesCorrections[isource].m_avgIQ(xi*xq); // <I", Q">
-
-
-            if (m_sourcesCorrections[isource].m_avgII.asDouble() != 0) {
-                m_sourcesCorrections[isource].m_avgPhi(m_sourcesCorrections[isource].m_avgIQ.asDouble()/m_sourcesCorrections[isource].m_avgII.asDouble());
-            }
-
-            const float& yi = xi; // the in phase remains the reference
-            float yq = xq - (float) m_sourcesCorrections[isource].m_avgPhi.asDouble()*xi;
-
-            // amplitude I/Q imbalance
-            m_sourcesCorrections[isource].m_avgII2(yi*yi); // <I, I>
-            m_sourcesCorrections[isource].m_avgQQ2(yq*yq); // <Q, Q>
-
-            if (m_sourcesCorrections[isource].m_avgQQ2.asDouble() != 0) {
-                m_sourcesCorrections[isource].m_avgAmp(sqrt(m_sourcesCorrections[isource].m_avgII2.asDouble() / m_sourcesCorrections[isource].m_avgQQ2.asDouble()));
-            }
-
-            // final correction
-            const float& zi = yi; // the in phase remains the reference
-            auto zq = (float) (m_sourcesCorrections[isource].m_avgAmp.asDouble() * yq);
-
-            // convert and store
-            it->m_real = (FixReal) (zi * SDR_RX_SCALEF);
-            it->m_imag = (FixReal) (zq * SDR_RX_SCALEF);
+            // DC correction, guarded phase/amplitude estimation and conversion
+            IqImbalanceGuard::correctSample(
+                    (int32_t) it->m_real, (int32_t) it->m_imag,
+                    (int32_t) m_sourcesCorrections[isource].m_iBeta,
+                    (int32_t) m_sourcesCorrections[isource].m_qBeta,
+                    m_sourcesCorrections[isource].m_avgII,
+                    m_sourcesCorrections[isource].m_avgIQ,
+                    m_sourcesCorrections[isource].m_avgPhi,
+                    m_sourcesCorrections[isource].m_avgII2,
+                    m_sourcesCorrections[isource].m_avgQQ2,
+                    m_sourcesCorrections[isource].m_avgAmp,
+                    it->m_real, it->m_imag);
 #endif
         }
         else

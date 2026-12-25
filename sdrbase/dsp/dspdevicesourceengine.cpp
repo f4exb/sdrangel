@@ -29,6 +29,7 @@
 #include <QDebug>
 #include <QThread>
 #include "dsp/dspcommands.h"
+#include "dsp/iqimbalanceguard.h"
 #include "samplesinkfifo.h"
 
 DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
@@ -207,62 +208,12 @@ void DSPDeviceSourceEngine::iqCorrections(SampleVector::iterator begin, SampleVe
             it->m_imag = zq >> 5;
 
 #else
-            // DC correction and conversion
-            double xi = (double) (it->m_real - (int32_t) m_iBeta) / (double) SDR_RX_SCALED;
-            double xq = (double) (it->m_imag - (int32_t) m_qBeta) / (double) SDR_RX_SCALED;
-
-            if (!std::isfinite(xi) || !std::isfinite(xq)) {
-                it->m_real = 0;
-                it->m_imag = 0;
-                continue;
-            }
-
-            // phase imbalance. Guard the estimator against a vanishing I
-            // component and keep it in a physical range. Without this an
-            // empty/railed input drives the estimate to infinity, the output
-            // saturates to a constant and the channel power meter pegs at a
-            // huge centre-bin value.
-            m_avgII((float) (xi*xi)); // <I", I">
-            m_avgIQ((float) (xi*xq)); // <I", Q">
-
-            const double avgII = m_avgII.asDouble();
-            if (std::isfinite(avgII) && avgII > 1e-12) {
-                const double phi = m_avgIQ.asDouble() / avgII;
-                if (std::isfinite(phi)) {
-                    m_avgPhi(std::max(-0.5, std::min(0.5, phi)));
-                }
-            }
-
-            const double yi = xi; // the in phase remains the reference
-            const double yq = xq - m_avgPhi.asDouble()*xi;
-
-            // amplitude I/Q imbalance
-            m_avgII2((float) (yi*yi)); // <I, I>
-            m_avgQQ2((float) (yq*yq)); // <Q, Q>
-
-            const double avgII2 = m_avgII2.asDouble();
-            const double avgQQ2 = m_avgQQ2.asDouble();
-            if (std::isfinite(avgII2) && std::isfinite(avgQQ2)
-                && avgII2 > 1e-12 && avgQQ2 > 1e-12) {
-                const double amp = std::sqrt(avgII2 / avgQQ2);
-                if (std::isfinite(amp)) {
-                    m_avgAmp(std::max(0.25, std::min(4.0, amp)));
-                }
-            }
-
-            // final correction
-            const double zi = yi; // the in phase remains the reference
-            double zq = m_avgAmp.asDouble() * yq;
-
-            if (!std::isfinite(zi) || !std::isfinite(zq)) {
-                it->m_real = 0;
-                it->m_imag = 0;
-                continue;
-            }
-
-            // convert and store (clamped to a safe range for the fixed type)
-            it->m_real = (FixReal) (std::max(-4.0, std::min(4.0, zi)) * SDR_RX_SCALED);
-            it->m_imag = (FixReal) (std::max(-4.0, std::min(4.0, zq)) * SDR_RX_SCALED);
+            // DC correction, guarded phase/amplitude estimation and conversion
+            IqImbalanceGuard::correctSample(
+                    (int32_t) it->m_real, (int32_t) it->m_imag,
+                    (int32_t) m_iBeta, (int32_t) m_qBeta,
+                    m_avgII, m_avgIQ, m_avgPhi, m_avgII2, m_avgQQ2, m_avgAmp,
+                    it->m_real, it->m_imag);
 #endif
         }
         else
