@@ -1257,6 +1257,9 @@ bool ChannelEstimationContext::estimateFrame(
     const std::vector<EqualizedSymbol>& initial = m_initial;
     const ModeParameters& parameters = Parameters::forMode(m_mode);
     const SpectrumParameters* spectrum = Parameters::forSpectrum(m_mode, m_occupancy);
+    if (!spectrum) {
+        return false;
+    }
     const std::size_t sequenceSymbols = initial.size();
 
     result.assign(
