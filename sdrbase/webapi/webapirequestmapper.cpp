@@ -5153,6 +5153,18 @@ bool WebAPIRequestMapper::getChannelSettings(
             channelSettings->getM17ModSettings()->init();
             channelSettings->getM17ModSettings()->fromJsonObject(settingsJsonObject);
         }
+        else if (channelSettingsKey == "MeshcoreDemodSettings")
+        {
+            channelSettings->setMeshcoreDemodSettings(new SWGSDRangel::SWGMeshcoreDemodSettings());
+            channelSettings->getMeshcoreDemodSettings()->init();
+            channelSettings->getMeshcoreDemodSettings()->fromJsonObject(settingsJsonObject);
+        }
+        else if (channelSettingsKey == "MeshcoreModSettings")
+        {
+            channelSettings->setMeshcoreModSettings(new SWGSDRangel::SWGMeshcoreModSettings());
+            channelSettings->getMeshcoreModSettings()->init();
+            channelSettings->getMeshcoreModSettings()->fromJsonObject(settingsJsonObject);
+        }
         else if (channelSettingsKey == "MeshtasticDemodSettings")
         {
             channelSettings->setMeshtasticDemodSettings(new SWGSDRangel::SWGMeshtasticDemodSettings());
