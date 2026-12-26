@@ -253,12 +253,13 @@ bool applyRadioParams(const QMap<QString, QString>& kv, TxRadioSettings& setting
         changed = true;
     }
 
-    // SF-dependent preamble: SF < 9 → 32, SF > 8 → 16 (firmware
+    // SF-dependent preamble: SF <= 8 -> 32, SF > 8 -> 16 (firmware
     // RadioLibWrappers::preambleLengthForSF). Apply after sf/preamble
     // overrides so the final spread factor wins unless preamble was explicit.
-    if (!presetS.isEmpty() && prS.isEmpty()) {
-        if (settings.spreadFactor < 9) { settings.preambleChirps = 32; }
-        else { settings.preambleChirps = 16; }
+    // Any radio-parameter command derives it, not only commands with a
+    // preset: a command that only sets sf must still get the firmware length.
+    if (settings.hasLoRaParams && prS.isEmpty()) {
+        settings.preambleChirps = (settings.spreadFactor <= 8) ? 32 : 16;
     }
 
     if (changed) {

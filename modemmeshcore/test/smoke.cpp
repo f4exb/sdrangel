@@ -398,6 +398,7 @@ void testCommandParser()
         REQUIRE(settings.hasCommand, "hasCommand set");
         REQUIRE(settings.hasLoRaParams, "hasLoRaParams set");
         REQUIRE(settings.hasCenterFrequency, "hasCenterFrequency set");
+        REQUIRE(settings.preambleChirps == 32, "SF8 derives preamble 32");
     }
     {
         TxRadioSettings settings;
@@ -440,6 +441,29 @@ void testCommandParser()
                 "preset plus sf override derives");
         REQUIRE(settings.spreadFactor == 11, "sf override applied");
         REQUIRE(settings.preambleChirps == 16, "preamble follows final SF");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings("MESHCORE: type=advert; sf=11", settings, err),
+                "sf-only command derives");
+        REQUIRE(settings.spreadFactor == 11, "sf-only override applied");
+        REQUIRE(settings.preambleChirps == 16, "SF11 without preset derives preamble 16");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings("MESHCORE: type=advert; sf=7", settings, err),
+                "SF7 command derives");
+        REQUIRE(settings.preambleChirps == 32, "SF7 derives preamble 32");
+    }
+    {
+        TxRadioSettings settings;
+        QString err;
+        REQUIRE(Packet::deriveTxRadioSettings(
+                    "MESHCORE: type=advert; sf=11; preamble=8", settings, err),
+                "explicit preamble override");
+        REQUIRE(settings.preambleChirps == 8, "explicit preamble wins over SF derivation");
     }
 }
 
