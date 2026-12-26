@@ -4065,7 +4065,9 @@ struct s2_framer : runnable
                 if (buf == end)
                 {
                     nremain = (tspacket::SIZE - 1) - nused;
-                    memcpy(rembuf, tsp->data + 1 + nused, nremain);
+                    if (nremain > 0) {
+                        memcpy(rembuf, tsp->data + 1 + nused, nremain);
+                    }
                 }
 
                 in.read(1);
