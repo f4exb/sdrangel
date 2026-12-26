@@ -79,6 +79,7 @@
 #include "rtlsdrgainmap.h"
 #include "rtlsdrvgain.h"
 #include "rtlsdrgaincurve.h"
+#include "rtlsdrthread.h"
 
 // Reference gain of each index, in dB: nominal LNA/MIX tables and the VGA code table.
 // Index 6 is a number of decibels, not a notch. Actual stage gain varies with unit and
@@ -2881,8 +2882,24 @@ void RTLSDRGui::updateSwAgcReadback()
     m_softAgcFilterInit = false;
 }
 
+void RTLSDRGui::updateFreqErrorReadback()
+{
+    if (!ui->freqError) return;
+    const int tenths = m_sampleSource
+            ? m_sampleSource->getFreqErrorTenthsHz() : RTLSDRThread::kFreqErrorInvalid;
+    if (tenths == RTLSDRThread::kFreqErrorInvalid) {
+        ui->freqError->setText(QStringLiteral("--"));
+    } else {
+        const double hz = tenths / 10.0;
+        ui->freqError->setText(QStringLiteral("%1%2 Hz")
+                .arg(hz < 0.0 ? QStringLiteral("-") : QStringLiteral("+"))
+                .arg(std::fabs(hz), 0, 'f', 1));
+    }
+}
+
 void RTLSDRGui::updateRegisterReadback()
 {
+    updateFreqErrorReadback();
     const int r05 = m_sampleSource->getReg05();
     const int r06 = m_sampleSource->getReg06();
     const int r07 = m_sampleSource->getReg07();

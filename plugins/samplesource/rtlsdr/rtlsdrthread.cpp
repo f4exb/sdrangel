@@ -679,6 +679,7 @@ typedef int (*R82xxWriteRegForcedFn)(rtlsdr_dev_t *, uint8_t, uint8_t);
 typedef int (*R82xxWriteRegMaskedFn)(rtlsdr_dev_t *, uint8_t, uint8_t, uint8_t);
 typedef int (*Rtl2832ReadRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t *);
 typedef int (*Rtl2832WriteRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t);
+typedef int (*R82xxCenterFreqErrorFn)(rtlsdr_dev_t *, double *);
 
 // Layout matches rtlsdr_r82xx_gain_t / r82xx_agc_gain_t in the librtlsdr fork.
 struct R82xxAgcGain
@@ -699,6 +700,7 @@ struct R82xxRawApi
     Rtl2832ReadRegFn    rtl2832Read;
     Rtl2832WriteRegFn   rtl2832Write;
     R82xxDecodeGainFn   decodeGain;
+    R82xxCenterFreqErrorFn centerFreqError;
 
     R82xxRawApi()
         : readBlock(nullptr),
@@ -706,7 +708,8 @@ struct R82xxRawApi
           writeRegMasked(nullptr),
           rtl2832Read(nullptr),
           rtl2832Write(nullptr),
-          decodeGain(nullptr)
+          decodeGain(nullptr),
+          centerFreqError(nullptr)
     {
         readBlock      = (R82xxReadBlockFn) resolve("rtlsdr_r82xx_read_block");
         writeRegForced = (R82xxWriteRegForcedFn) resolve("rtlsdr_r82xx_write_reg_forced");
@@ -714,6 +717,7 @@ struct R82xxRawApi
         rtl2832Read    = (Rtl2832ReadRegFn) resolve("rtlsdr_rtl2832_read_reg");
         rtl2832Write   = (Rtl2832WriteRegFn) resolve("rtlsdr_rtl2832_write_reg");
         decodeGain     = (R82xxDecodeGainFn) resolve("rtlsdr_r82xx_decode_gain");
+        centerFreqError = (R82xxCenterFreqErrorFn) resolve("rtlsdr_get_center_freq_error");
     }
 
     bool available() const
@@ -2000,6 +2004,18 @@ void RTLSDRThread::deStop(bool restore)
             }
         }
         readChipRegisters();
+    }
+}
+
+void RTLSDRThread::updateFreqError()
+{
+    const R82xxCenterFreqErrorFn fn = r82xxRawApi().centerFreqError;
+    double errorHz = 0.0;
+
+    if (fn && m_dev && !m_stopping.load() && fn(m_dev, &errorHz) == 0) {
+        m_freqErrorTenthsHz.store((int) std::lround(errorHz * 10.0));
+    } else {
+        m_freqErrorTenthsHz.store(kFreqErrorInvalid);
     }
 }
 
@@ -3950,6 +3966,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     if (!force && !failedKeys.isEmpty()) {
         notifySettingsRollback(settings, m_settings, failedKeys);
     }
+    updateFreqError();
     if (swAgcOn && swAgcProfileIsClipGuard(settings.m_swAgcProfile)
             && (settingsKeys.contains("swAgcProfile") || settingsKeys.contains("swAgcCustom")
                 || settingsKeys.contains("swAgc") || force)) {

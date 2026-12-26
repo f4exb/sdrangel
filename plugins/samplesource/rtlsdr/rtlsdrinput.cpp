@@ -1862,6 +1862,7 @@ int RTLSDRInput::getDeStage() const { return m_rtlSDRThread ? m_rtlSDRThread->de
 int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread->deStageBest() : -1; }
 int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
 int RTLSDRInput::getIfBandwidthHz() const { return m_rtlSDRThread ? m_rtlSDRThread->ifBandwidthHz() : -1; }
+int RTLSDRInput::getFreqErrorTenthsHz() const { return m_rtlSDRThread ? m_rtlSDRThread->freqErrorTenthsHz() : RTLSDRThread::kFreqErrorInvalid; }
 int RTLSDRInput::getFirSumHalf() const { return m_rtlSDRThread ? m_rtlSDRThread->firSumHalf() : -1; }
 bool RTLSDRInput::getFirTaps(int taps[16]) const { return m_rtlSDRThread ? m_rtlSDRThread->firTaps(taps) : false; }
 bool RTLSDRInput::hasRawRegisterAccess() const

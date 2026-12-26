@@ -75,6 +75,7 @@ private:
     void autoGainStart();      // starts the one-shot gain sweep
     void applyGainStaircase(int pos);
     void updateRegisterReadback();
+    void updateFreqErrorReadback();
     void updateSwAgcReadback();
     float currentTotalGainDb(bool *approx = nullptr) const;
     QDial *m_dLnaGain = nullptr;

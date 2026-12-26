@@ -70,6 +70,8 @@ public:
     float windowRmsDbfs() const { return m_windowRmsDbfs.load(); }
     float windowClipPercent() const { return m_windowClipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
+    static constexpr int kFreqErrorInvalid = -99999;
+    int freqErrorTenthsHz() const { return m_freqErrorTenthsHz.load(); }
     int firSumHalf() const { return m_firSumHalf.load(); }
     bool firTaps(int taps[16]) const;
     int appliedGain() const { return m_appliedGain.load(); }
@@ -327,6 +329,7 @@ private:
     std::atomic<int> m_agcR3LnaDbTenths{-99999};
     std::atomic<int> m_agcR3MixDbTenths{-99999};
     std::atomic<int> m_ifBandwidthHz{-1}; //!< actual R820T IF filter bandwidth from R0A/R0B
+    std::atomic<int> m_freqErrorTenthsHz{kFreqErrorInvalid}; //!< programmed LO/IF error in 0.1 Hz
     std::atomic<int> m_firSumHalf{-1};    //!< sum of the 16 half-taps read back from page 1 0x1c..0x2f
     std::atomic<int> m_firTaps[16];       //!< last readback of the 16 half-taps (or kInvalidTap)
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];
@@ -381,6 +384,7 @@ private:
     qint64 m_swAgcStepSamples{0};
     RtlSdrSwAgcCustomProfile customSwAgcProfile() const;
     bool swAgcProfileIsClipGuard(int profileIdx) const;
+    void updateFreqError();
     void readChipRegisters();
     void readRtl2832AgcRegisters();
     bool writeFirTaps(const int *taps);
