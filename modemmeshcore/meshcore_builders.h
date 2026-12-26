@@ -77,9 +77,10 @@ MODEMMESHCORE_API QByteArray buildAdvert(
 
 enum TxtType : uint8_t
 {
-    TxtTypePlain  = 0x00,
-    TxtTypeCli    = 0x01,
-    TxtTypeSigned = 0x02,
+    TxtTypePlain      = 0x00,
+    TxtTypeCli        = 0x01,
+    TxtTypeSigned     = 0x02,
+    TxtTypeCliCommand = 0x03,
 };
 
 struct TxtMsgOptions
@@ -160,9 +161,9 @@ struct AckOptions
     std::optional<std::pair<uint16_t, uint16_t>> transport;
 };
 
-// Body: [dest_hash(1)] [msg_hash(4)]
+// Body: [ack hash (4 bytes, optionally 6 on flood: msg hash + attempt + random)]
+// Matches firmware createAck() in companion-v1.19.0.
 MODEMMESHCORE_API QByteArray buildAck(
-    const QByteArray& destPub32,
     const QByteArray& msgHash4,
     const AckOptions& opts);
 

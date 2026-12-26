@@ -1,0 +1,22 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "advert.flags": "0x81",
+            "advert.name": "NodeA",
+            "advert.pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "advert.signature_valid": "true",
+            "advert.timestamp": "1700001000"
+        },
+        "key_label": "",
+        "payload_type": 4,
+        "payload_ver": 0,
+        "route_type": 1,
+        "summary": "MESHCORE RX|advert pub=79b5562e8fe654f9 ts=1700001000"
+    },
+    "frame_hex": "110079b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664e8f453651fba4fc8835a57b218a8fd98e6769dd8b02d9fc22c8515d9765f53bfafd2273ea27f8c81b1861b2a8f833738c3b28d980392fb179e33e7e03f92d9019fa4500a814e6f646541",
+    "keys": "",
+    "name": "advert"
+}

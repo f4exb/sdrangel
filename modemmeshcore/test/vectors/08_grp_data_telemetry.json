@@ -1,0 +1,25 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "grp.channel": "public",
+            "grp.channel_hash": "11",
+            "grp.data_hex": "01670097017401a4016880",
+            "grp.data_len": "11",
+            "grp.data_type": "256",
+            "telemetry.1.humidity": "64.0",
+            "telemetry.1.temperature": "15.1",
+            "telemetry.1.voltage": "4.20"
+        },
+        "key_label": "channel:public",
+        "payload_type": 6,
+        "payload_ver": 0,
+        "route_type": 1,
+        "summary": "MESHCORE RX|grp_data channel=public type=256 len=11"
+    },
+    "frame_hex": "19001131e903b3a6f7e6292e9ee1bc0d6eabdb9faa",
+    "keys": "channel:public=public",
+    "name": "grp_data_telemetry"
+}
