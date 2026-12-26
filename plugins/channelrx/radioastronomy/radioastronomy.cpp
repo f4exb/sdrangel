@@ -401,9 +401,8 @@ void RadioAstronomy::startCal(bool hot)
     }
 
     // Start calibration after requested delay
-    MsgStartCal* startCal = MsgStartCal::create(hot);
-    QTimer::singleShot(m_settings.m_calCommandDelay * 1000, [this, startCal] {
-        m_basebandSink->getInputMessageQueue()->push(startCal);
+    QTimer::singleShot(m_settings.m_calCommandDelay * 1000, this, [this, hot] {
+        m_basebandSink->getInputMessageQueue()->push(MsgStartCal::create(hot));
     });
 }
 
