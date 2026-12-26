@@ -40,6 +40,8 @@ public:
         m_nbSymbols = symbolCount;
         m_spec.assign(static_cast<size_t>(requiredUpchirps) * symbolCount, 0.0f);
         m_acc.assign(symbolCount, 0.0f);
+        m_winEn.assign(requiredUpchirps, 0.0f);
+        m_strong.assign(requiredUpchirps, 1U);
         reset();
         m_thresh = 0.0f;
 
@@ -75,6 +77,7 @@ public:
     void reset()
     {
         m_cnt = 0;
+        m_head = 0;
         m_run = 0;
         m_prevBin = 0;
     }
@@ -83,25 +86,41 @@ public:
     unsigned int windowCount() const { return m_n; }
     bool isFull() const { return m_n > 0 && m_cnt == m_n; }
 
-    //! Slot for the next window spectrum; drops the oldest window when full.
-    unsigned int prepareStore()
+    //! Ring slot for the next window spectrum; overwrites the oldest when full.
+    unsigned int prepareStore() const { return m_head; }
+
+    //! Ring slot holding the filled window chronoIndex (0 = oldest). Valid
+    //! while the history is full and after evaluate() returned true, until the
+    //! next commitStore() or reset().
+    unsigned int slotAt(unsigned int chronoIndex) const
     {
-        if (m_n > 0 && m_cnt == m_n) {
-            if (m_n > 1) {
-                std::move(m_spec.begin() + m_nbSymbols, m_spec.end(), m_spec.begin());
-            }
-            m_cnt--;
-        }
-        return m_cnt;
+        return (m_n == 0) ? 0U : (m_head + chronoIndex) % m_n;
     }
 
-    //! Pointer to the squared-magnitude spectrum of a stored window slot.
+    //! Pointer to the squared-magnitude spectrum of a ring slot.
     float* slot(unsigned int index)
     {
         return m_spec.data() + static_cast<size_t>(index) * m_nbSymbols;
     }
 
-    void commitStore() { m_cnt++; }
+    void commitStore()
+    {
+        if (m_n == 0) {
+            return;
+        }
+        m_head = (m_head + 1U) % m_n;
+        if (m_cnt < m_n) {
+            m_cnt++;
+        }
+    }
+
+    //! Whether chronological window chronoIndex was strong (near the detected
+    //! bin) in the last accepted evaluation. Weak windows should be kept out
+    //! of CFO/STO estimation.
+    bool isStrong(unsigned int chronoIndex) const
+    {
+        return (chronoIndex < m_strong.size()) ? (m_strong[chronoIndex] != 0U) : true;
+    }
 
     //! True when the accumulated spectra hold a preamble; kHat is its strongest bin.
     bool evaluate(unsigned int& kHat)
@@ -115,7 +134,7 @@ public:
         for (unsigned int k = 0; k < m_nbSymbols; k++) {
             float acc = 0.0f;
             for (unsigned int w = 0; w < m_n; w++) {
-                acc += m_spec[static_cast<size_t>(w) * m_nbSymbols + k];
+                acc += m_spec[static_cast<size_t>(slotAt(w)) * m_nbSymbols + k];
             }
             m_acc[k] = acc;
             specSum += acc;
@@ -131,32 +150,38 @@ public:
         if (noiseEst > 0.0 && m_acc[kMax] > m_thresh * noiseEst
             && (m_run == 0 || std::abs(diff) <= 1))
         {
+            // Consecutive qualifying evaluations must keep the peak within
+            // one bin of the previous one (m_run only gates that check).
             m_run++;
             m_prevBin = static_cast<int>(kMax);
 
             // Energy of each window around the detected bin.
-            std::vector<float> winEn(m_n, 0.0f);
             for (unsigned int w = 0; w < m_n; w++) {
+                float en = 0.0f;
+                const float *spec = m_spec.data()
+                    + static_cast<size_t>(slotAt(w)) * m_nbSymbols;
                 for (int d = -1; d <= 1; d++) {
-                    winEn[w] = std::max(winEn[w],
-                        m_spec[static_cast<size_t>(w) * m_nbSymbols
-                               + modInt(static_cast<int>(kMax) + d, static_cast<int>(m_nbSymbols))]);
+                    en = std::max(en,
+                        spec[modInt(static_cast<int>(kMax) + d, static_cast<int>(m_nbSymbols))]);
                 }
+                m_winEn[w] = en;
             }
             const float winEnMin = m_detMinRatio
-                * *std::max_element(winEn.begin(), winEn.end());
+                * *std::max_element(m_winEn.begin(), m_winEn.end());
 
             // With a strong signal a single window is enough to exceed the
             // threshold while the other ones still contain the noise preceding
             // the frame. The CFO and STO estimations use all the saved
             // windows, so wait until the two oldest ones contain the preamble.
             // A few weak windows are tolerated among the following ones, but
-            // not more, which rejects short bursts.
+            // not more, which rejects short bursts. The weak ones are flagged
+            // so the sink can keep them out of the CFO/STO estimates.
             const unsigned int nOldest = std::min<unsigned int>(2, m_n);
             unsigned int weakOldest = 0;
             unsigned int weak = 0;
             for (unsigned int w = 0; w < m_n; w++) {
-                if (winEn[w] > winEnMin) {
+                m_strong[w] = (m_winEn[w] > winEnMin) ? 1U : 0U;
+                if (m_strong[w]) {
                     continue;
                 }
                 if (w < nOldest) {
@@ -189,11 +214,14 @@ private:
     unsigned int m_n = 0;                 //!< required consecutive upchirps (preamble - 3)
     unsigned int m_nbSymbols = 0;         //!< FFT bins (2^SF)
     unsigned int m_cnt = 0;               //!< windows saved
-    unsigned int m_run = 0;               //!< consecutive windows above threshold
+    unsigned int m_head = 0;              //!< ring slot of the next window (oldest when full)
+    unsigned int m_run = 0;               //!< consecutive evaluations above threshold
     int m_prevBin = 0;                    //!< strongest bin at the previous window
     float m_thresh = 0.0f;                //!< threshold relative to the accumulated spectrum mean
-    std::vector<float> m_spec;            //!< squared spectra of the last m_n windows
+    std::vector<float> m_spec;            //!< ring of squared spectra (m_n * m_nbSymbols)
     std::vector<float> m_acc;             //!< sum of the saved spectra
+    std::vector<float> m_winEn;           //!< per-window energy around the detected bin
+    std::vector<unsigned char> m_strong;  //!< per-window strong flag (chronological)
 };
 
 #endif // _UTIL_LORAPREAMBLEDETECT_H_

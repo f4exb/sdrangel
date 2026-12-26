@@ -55,6 +55,10 @@ target_compile_definitions(modemmeshcore_smoke PRIVATE
     MESHCORE_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/vectors"
 )
 
+# Standalone unit test for the accumulated-energy preamble detector (sdrbase).
+add_executable(lora_preamble_detect_test EXCLUDE_FROM_ALL test/lora_preamble_detect_test.cpp)
+target_include_directories(lora_preamble_detect_test PRIVATE ${CMAKE_SOURCE_DIR}/sdrbase)
+
 # CLI tool: prints wire packet hex for a MESHCORE: command line. Used for
 # golden-vector parity tests against the gr4-lora python meshcore_tx.py.
 add_executable(modmeshcore_cli EXCLUDE_FROM_ALL test/cli.cpp)

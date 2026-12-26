@@ -148,8 +148,11 @@ void MeshtasticDemodSink::initSF(unsigned int sf, unsigned int deBits)
     m_loRaUpSymbToUse = (m_loRaRequiredUpchirps > 0U) ? static_cast<int>(m_loRaRequiredUpchirps - 1U) : 0;
     m_loRaInDown.assign(m_nbSymbols, Complex{0.0f, 0.0f});
     m_loRaPreambleRaw.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
-    m_loRaPreambleRawUp.assign((m_settings.m_preambleChirps + 3U) * m_loRaSymbolSpan, Complex{0.0f, 0.0f});
+    // Ring of saved windows (m_loRaRequiredUpchirps spans) followed by the
+    // up to 3 additional upchirps appended during sync.
+    m_loRaPreambleRawUp.assign((m_loRaRequiredUpchirps + 3U) * m_loRaSymbolSpan, Complex{0.0f, 0.0f});
     m_loRaPreambleUpchirps.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
+    m_loRaPreambleStrong.assign(m_loRaRequiredUpchirps, 1U);
     m_loRaCFOFracCorrec.assign(m_nbSymbols, Complex{1.0f, 0.0f});
     m_loRaPayloadDownchirp.assign(m_nbSymbols, Complex{1.0f, 0.0f});
     m_loRaSymbCorr.assign(m_nbSymbols, Complex{0.0f, 0.0f});
@@ -550,6 +553,10 @@ void MeshtasticDemodSink::resetLoRaFrameSync()
 
     m_loRaDetector.reset();
 
+    if (!m_loRaPreambleStrong.empty()) {
+        std::fill(m_loRaPreambleStrong.begin(), m_loRaPreambleStrong.end(), 1U);
+    }
+
     if (!m_loRaCFOFracCorrec.empty()) {
         std::fill(m_loRaCFOFracCorrec.begin(), m_loRaCFOFracCorrec.end(), Complex{1.0f, 0.0f});
     }
@@ -626,13 +633,31 @@ float MeshtasticDemodSink::estimateLoRaCFOFracBernier(const Complex *samples)
         return 0.0f;
     }
 
-    std::vector<int> k0(m_loRaUpSymbToUse, 0);
-    std::vector<double> k0Mag(m_loRaUpSymbToUse, 0.0);
-    std::vector<Complex> fftVal(m_loRaUpSymbToUse * m_nbSymbols);
+    const int nSym = m_loRaUpSymbToUse;
+    // Symbol i is assembled from saved windows i and i+1 (kHat samples of the
+    // first, the rest of the second). Weak windows (noise tolerated by the
+    // preamble detector) are kept out of the CFO sum: their random phases
+    // would bias the four-corner estimate.
+    std::vector<unsigned char> symStrong(nSym, 1U);
+    const bool haveMask = m_loRaPreambleStrong.size() >= static_cast<size_t>(nSym + 1);
+
+    if (haveMask) {
+        for (int i = 0; i < nSym; i++) {
+            symStrong[i] = (m_loRaPreambleStrong[i] && m_loRaPreambleStrong[i + 1]) ? 1U : 0U;
+        }
+    }
+
+    std::vector<int> k0(nSym, 0);
+    std::vector<double> k0Mag(nSym, 0.0);
+    std::vector<Complex> fftVal(nSym * m_nbSymbols);
     std::vector<Complex> dechirped(m_nbSymbols);
 
-    for (int i = 0; i < m_loRaUpSymbToUse; i++)
+    for (int i = 0; i < nSym; i++)
     {
+        if (!symStrong[i]) {
+            continue;
+        }
+
         const Complex *sym = samples + i * m_nbSymbols;
 
         for (unsigned int j = 0; j < m_nbSymbols; j++) {
@@ -668,17 +693,36 @@ float MeshtasticDemodSink::estimateLoRaCFOFracBernier(const Complex *samples)
     const int idxMax = k0[std::distance(k0Mag.begin(), std::max_element(k0Mag.begin(), k0Mag.end()))];
     Complex fourCum(0.0f, 0.0f);
 
-    for (int i = 0; i < m_loRaUpSymbToUse - 1; i++) {
+    for (int i = 0; i < nSym - 1; i++) {
+        if (!symStrong[i] || !symStrong[i + 1]) {
+            continue;
+        }
         fourCum += fftVal[idxMax + m_nbSymbols * i] * std::conj(fftVal[idxMax + m_nbSymbols * (i + 1)]);
     }
 
     const float cfoFrac = -std::arg(fourCum) / (2.0f * static_cast<float>(M_PI));
-    const unsigned int corrCount = static_cast<unsigned int>(m_loRaUpSymbToUse) * m_nbSymbols;
 
-    for (unsigned int n = 0; n < corrCount && n < m_loRaPreambleUpchirps.size(); n++)
+    // Build the fractional-CFO-corrected preamble used by the STO and net-ID
+    // estimators; weak symbols are zeroed so they do not contribute noise.
+    for (int i = 0; i < nSym; i++)
     {
-        const float phase = -2.0f * static_cast<float>(M_PI) * cfoFrac * static_cast<float>(n) / static_cast<float>(m_nbSymbols);
-        m_loRaPreambleUpchirps[n] = samples[n] * Complex(std::cos(phase), std::sin(phase));
+        const unsigned int base = static_cast<unsigned int>(i) * m_nbSymbols;
+
+        if (base + m_nbSymbols > m_loRaPreambleUpchirps.size()) {
+            break;
+        }
+
+        if (!symStrong[i]) {
+            std::fill_n(m_loRaPreambleUpchirps.begin() + base, m_nbSymbols, Complex{0.0f, 0.0f});
+            continue;
+        }
+
+        for (unsigned int j = 0; j < m_nbSymbols; j++)
+        {
+            const unsigned int n = base + j;
+            const float phase = -2.0f * static_cast<float>(M_PI) * cfoFrac * static_cast<float>(n) / static_cast<float>(m_nbSymbols);
+            m_loRaPreambleUpchirps[n] = samples[n] * Complex(std::cos(phase), std::sin(phase));
+        }
     }
 
     return cfoFrac;
@@ -861,17 +905,10 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
         // Preamble detection on the accumulated dechirped spectra of the last
         // requiredUpchirps windows (gr-lora_sdr PR #163 by Alixpat). A single
         // noisy symbol near the sensitivity limit no longer loses the frame.
+        // The detector and the saved raw buffers are ring buffers: the next
+        // window overwrites the oldest slot instead of shifting any symbol.
         const unsigned int nUpReq = m_loRaDetector.windowCount();
-        const bool dropOldest = m_loRaDetector.isFull();
         const unsigned int slot = m_loRaDetector.prepareStore();
-
-        if (dropOldest && nUpReq > 1)
-        {
-            std::move(m_loRaPreambleRaw.begin() + m_nbSymbols, m_loRaPreambleRaw.end(),
-                      m_loRaPreambleRaw.begin());
-            std::move(m_loRaPreambleRawUp.begin() + m_loRaSymbolSpan, m_loRaPreambleRawUp.end(),
-                      m_loRaPreambleRawUp.begin());
-        }
 
         float *specSlot = m_loRaDetector.slot(slot);
         for (unsigned int i = 0; i < m_nbSymbols; i++) {
@@ -899,6 +936,24 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
             m_loRaCFOSTOEstimated = false;
             m_loRaKHat = static_cast<int>(kHatBin);
 
+            // Ring slots run chronologically from slotAt(0) (oldest): rotate
+            // the saved down-mixed symbols into that order for the CFO
+            // estimator, and keep the detector's strong-window mask so weak
+            // windows stay out of the CFO/STO estimates.
+            const unsigned int oldestSlot = m_loRaDetector.slotAt(0);
+            if (nUpReq > 1 && oldestSlot > 0)
+            {
+                std::rotate(
+                    m_loRaPreambleRaw.begin(),
+                    m_loRaPreambleRaw.begin() + static_cast<size_t>(oldestSlot) * m_nbSymbols,
+                    m_loRaPreambleRaw.end()
+                );
+            }
+            m_loRaPreambleStrong.assign(nUpReq, 1U);
+            for (unsigned int w = 0; w < nUpReq; w++) {
+                m_loRaPreambleStrong[w] = m_loRaDetector.isStrong(w) ? 1U : 0U;
+            }
+
             // Save the quarter of a symbol preceding the coarsely aligned window.
             // With k_hat > 3/4 * 2^sf it starts before the current symbol: those
             // samples have already been consumed and are taken from the saved
@@ -910,12 +965,15 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
 
             if (nSaved > 0 && nUpReq > 0)
             {
-                const long baseIdx = static_cast<long>(nUpReq - 1) * static_cast<long>(m_loRaSymbolSpan);
+                const long span = static_cast<long>(m_loRaSymbolSpan);
+                const long baseIdx = static_cast<long>(m_loRaDetector.slotAt(nUpReq - 1)) * span;
+                const long maxIdx = std::min(
+                    baseIdx + span - 1,
+                    static_cast<long>(m_loRaPreambleRawUp.size()) - 1);
                 for (int i = 0; i < nSaved; i++)
                 {
                     const long srcIdx = baseIdx + netStart + i;
-                    const long maxIdx = static_cast<long>(m_loRaPreambleRawUp.size()) - 1;
-                    const size_t clamped = static_cast<size_t>(std::max(0L, std::min(srcIdx, maxIdx)));
+                    const size_t clamped = static_cast<size_t>(std::max(baseIdx, std::min(srcIdx, maxIdx)));
                     if (static_cast<size_t>(i) < m_loRaNetIdSamp.size()) {
                         m_loRaNetIdSamp[static_cast<size_t>(i)] = m_loRaPreambleRawUp[clamped];
                     }
@@ -1332,15 +1390,6 @@ void MeshtasticDemodSink::applySettings(const MeshtasticDemodSettings& settings,
     const unsigned int desiredFFTInterpolation = m_loRaFFTInterpolation;
     const bool fftInterpChanged = desiredFFTInterpolation != m_fftInterpolation;
 
-    if ((settings.m_spreadFactor != m_settings.m_spreadFactor)
-     || (settings.m_deBits != m_settings.m_deBits)
-     || fftInterpChanged
-     || force)
-    {
-        m_fftInterpolation = desiredFFTInterpolation;
-        initSF(settings.m_spreadFactor, settings.m_deBits);
-    }
-
     const unsigned int configuredPreamble = settings.m_preambleChirps > 0U
         ? settings.m_preambleChirps
         : m_minRequiredPreambleChirps;
@@ -1351,6 +1400,18 @@ void MeshtasticDemodSink::applySettings(const MeshtasticDemodSettings& settings,
         m_minRequiredPreambleChirps,
         std::min(targetRequired, m_maxRequiredPreambleChirps)
     );
+
+    const bool sfChanged = (settings.m_spreadFactor != m_settings.m_spreadFactor)
+        || (settings.m_deBits != m_settings.m_deBits)
+        || fftInterpChanged
+        || force;
+
+    if (sfChanged)
+    {
+        m_fftInterpolation = desiredFFTInterpolation;
+        initSF(settings.m_spreadFactor, settings.m_deBits);
+    }
+
     qDebug() << "MeshtasticDemodSink::applySettings:"
             << " requiredPreambleChirps: " << m_requiredPreambleChirps
             << " configuredPreamble: " << settings.m_preambleChirps
@@ -1359,11 +1420,17 @@ void MeshtasticDemodSink::applySettings(const MeshtasticDemodSettings& settings,
     m_settings = settings;
     m_loRaRequiredUpchirps = m_requiredPreambleChirps;
     m_loRaUpSymbToUse = (m_loRaRequiredUpchirps > 0U) ? static_cast<int>(m_loRaRequiredUpchirps - 1U) : 0;
-    m_loRaDetector.init(m_loRaRequiredUpchirps, m_nbSymbols);
+    if (!sfChanged) {
+        // initSF() already initialized the detector with the new preamble/FFT size.
+        m_loRaDetector.init(m_loRaRequiredUpchirps, m_nbSymbols);
+    }
     m_loRaDetSpectrum.assign(m_nbSymbols, 0.0f);
     m_loRaPreambleRaw.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
     m_loRaPreambleUpchirps.assign(m_nbSymbols * m_loRaRequiredUpchirps, Complex{0.0f, 0.0f});
-    m_loRaPreambleRawUp.assign((m_settings.m_preambleChirps + 3U) * m_loRaSymbolSpan, Complex{0.0f, 0.0f});
+    // Ring of saved windows (m_loRaRequiredUpchirps spans) followed by the
+    // up to 3 additional upchirps appended during sync.
+    m_loRaPreambleRawUp.assign((m_loRaRequiredUpchirps + 3U) * m_loRaSymbolSpan, Complex{0.0f, 0.0f});
+    m_loRaPreambleStrong.assign(m_loRaRequiredUpchirps, 1U);
     m_loRaCFOFracCorrec.assign(m_nbSymbols, Complex{1.0f, 0.0f});
     m_loRaPayloadDownchirp.assign(m_nbSymbols, Complex{1.0f, 0.0f});
     m_loRaSymbCorr.assign(m_nbSymbols, Complex{0.0f, 0.0f});

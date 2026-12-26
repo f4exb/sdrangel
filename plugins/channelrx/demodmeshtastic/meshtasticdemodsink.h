@@ -137,6 +137,7 @@ private:
     int m_loRaBinIdx;
     LoRaPreambleDetector m_loRaDetector;    //!< accumulated-energy preamble detection (gr-lora_sdr PR #163)
     std::vector<float> m_loRaDetSpectrum;   //!< scratch dechirped spectrum of the current detect window
+    std::vector<unsigned char> m_loRaPreambleStrong; //!< per saved window strong flag (chronological)
     int m_loRaKHat;
     int m_loRaDownVal;
     int m_loRaCFOInt;
