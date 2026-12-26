@@ -19,6 +19,7 @@
 #include <QStringList>
 
 #include "meshcoremodsource.h"
+#include "util/lora_sync.h"
 
 const int MeshcoreModSource::m_levelNbSamples = 480; // every 10ms
 
@@ -222,7 +223,7 @@ void MeshcoreModSource::modulateSample()
 
                 if (m_settings.hasSyncWord())
                 {
-                    m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+                    m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
                     // Standard LoRa: chirp index walks phaseIncrements[chirp0*os .. (chirp0+N)*os - 1].
                     // Old init `(chirp0+N)*os - 1` triggered immediate wrap on first m_chirp++,
                     // causing first sample to read phaseInc[N*os-1] (high freq) before ramping
@@ -261,7 +262,7 @@ void MeshcoreModSource::modulateSample()
             }
             else
             {
-                m_chirp0 = ((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf)*8;
+                m_chirp0 = loraSyncWordSymbol((m_settings.m_syncWord >> ((1-m_chirpCount)*4)) & 0xf, m_fftLength);
                 m_chirp = m_chirp0*MeshcoreModSettings::oversampling;
             }
         }
