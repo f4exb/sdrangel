@@ -166,6 +166,14 @@ QList<QString> RTLSDRSettings::normalise()
 		m_agcClock = AGC_CLOCK_60HZ;
 		changed.append("agcClock");
 	}
+	// R820T/R828D: R15 (0x0F) bit1 CLK_AGC_ENB = 1 stops the internal clock and makes
+	// PLL lock fail intermittently after a retune. Keep the clock running.
+	if (!m_agcClockEnable)
+	{
+		qWarning("RTLSDRSettings: AGC clock cannot be disabled on R820T/R828D; keeping it on");
+		m_agcClockEnable = true;
+		changed.append("agcClockEnable");
+	}
 	{
 		const int old3 = m_pdet3Gain, old1 = m_pdet1Gain, old2 = m_pdet2Gain, oldClk = m_pdetClock;
 		const bool oldFilt = m_filterExt;

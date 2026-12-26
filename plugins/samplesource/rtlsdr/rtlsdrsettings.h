@@ -73,7 +73,7 @@ struct RTLSDRSettings {
 	// R820T power detector / hardware AGC enable and detector controls (R1C..R1E write-only).
 	bool m_pdet1Enable;     //!< R06[7] PWD_PDET1, 0 = power detector 1 on, 1 = off
 	bool m_pdet3Enable;     //!< R06[6] PWD_PDET3, 1 = power detector 3 on, 0 = off (per R820T2 table)
-	bool m_agcClockEnable;  //!< R0F[1] CLK_AGC_ENB, 0 = internal AGC clock on, 1 = off
+	bool m_agcClockEnable;  //!< R0F[1] CLK_AGC_ENB, must stay true (0 = clock on; off breaks PLL lock)
 	int m_pdet3Gain;        //!< R1C[7:4] PDET3_GAIN[3:0], 0 highest take-off, 15 lowest
 	int m_pdet1Gain;        //!< R1D[5:3] PDET1_GAIN[2:0], 0 highest take-off, 7 lowest
 	int m_pdet2Gain;        //!< R1D[2:0] PDET2_GAIN[2:0], 0 lowest take-off, 7 highest

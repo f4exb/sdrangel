@@ -2692,14 +2692,9 @@ void RTLSDRGui::setupAdvancedDialog()
         sendSettings();
     });
     ButtonSwitch *agcClkBtn = makeEnableButton(
-            &m_cAgcClkEnb, m_settings.m_agcClockEnable, tr("On"),
-            tr("AGC clock enable"));
-    connect(m_cAgcClkEnb, &ButtonSwitch::toggled, this, [this](bool on) {
-        m_settings.m_agcClockEnable = on;
-        m_regEditHold.restart();
-        m_settingsKeys.append("agcClockEnable");
-        sendSettings();
-    });
+            &m_cAgcClkEnb, true, tr("On"),
+            tr("Always on (required for PLL lock)"));
+    m_cAgcClkEnb->setEnabled(false);
     clockForm->addRow(tr("Clock enable"), agcClkBtn);
     QWidget *pdetClockRow = pdetSliderRow(
             &m_sPdetClock, 63, qBound(0, m_settings.m_pdetClock, 63), &m_rbPdetClock, clockBox);

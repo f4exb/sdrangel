@@ -57,58 +57,6 @@
 
 namespace {
 
-typedef int (*RtlSdrDeinitBasebandFn)(rtlsdr_dev_t *);
-
-// Best-effort tuner/R820T standby + RTL2832U DEMOD_CTL=0x20 power-down before a
-// poisoned handle is abandoned. The path is resolved at runtime because stock
-// librtlsdr releases do not export it. Without this the device keeps its tuner and
-// ADCs powered (DEMOD_CTL stays 0xE8) after an error-stop or reload, and stays hot.
-static RtlSdrDeinitBasebandFn resolveDeinitBaseband()
-{
-#ifdef _WIN32
-    static HMODULE module = nullptr;
-    static bool tried = false;
-    if (!tried) {
-        tried = true;
-        const char *names[] = { "rtlsdr.dll", "librtlsdr.dll", "librtlsdr-0.dll", nullptr };
-        for (int i = 0; names[i] && !module; i++) {
-            module = GetModuleHandleA(names[i]);
-        }
-        if (!module) {
-            module = GetModuleHandleA(nullptr);
-        }
-    }
-    return module ? (RtlSdrDeinitBasebandFn) GetProcAddress(module, "rtlsdr_deinit_baseband") : nullptr;
-#else
-    static void *handle = nullptr;
-    static bool tried = false;
-    if (!tried) {
-        tried = true;
-        const char *libs[] = {
-            "librtlsdr.so.0", "librtlsdr.so", "librtlsdr.dylib", "librtlsdr.0.dylib", nullptr
-        };
-        for (int i = 0; libs[i] && !handle; i++) {
-            handle = dlopen(libs[i], RTLD_LAZY | RTLD_LOCAL);
-        }
-    }
-    return handle ? (RtlSdrDeinitBasebandFn) dlsym(handle, "rtlsdr_deinit_baseband") : nullptr;
-#endif
-}
-
-static void powerDownBeforeAbandon(rtlsdr_dev_t *dev)
-{
-    if (!dev) {
-        return;
-    }
-    RtlSdrDeinitBasebandFn fn = resolveDeinitBaseband();
-    if (fn) {
-        qWarning("RTLSDRInput: attempting tuner/demod standby before abandoning the handle");
-        fn(dev);
-    } else {
-        qWarning("RTLSDRInput: rtlsdr_deinit_baseband unavailable; cannot send tuner standby");
-    }
-}
-
 } // namespace
 
 MESSAGE_CLASS_DEFINITION(RTLSDRInput::MsgConfigureRTLSDR, Message)
@@ -196,17 +144,15 @@ RTLSDRInput::~RTLSDRInput()
     if (deviceLost)
     {
         // The worker exited on a USB error and the device is gone from the bus.
-        // Calling rtlsdr_close() on that handle faults inside libusb_close()
-        // (dump 3420: INVALID_POINTER_WRITE in libusb-1.0!libusb_close). Nothing
-        // can reuse the handle once the source is destroyed, so let the OS
-        // reclaim it instead of closing it, but try to put the tuner into standby
-        // first so a still-powered dongle does not stay hot.
+        // Any USB access on this handle (rtlsdr_close, deinit_baseband or a
+        // control transfer) faults inside libusb (dump 27724: invalid transfer
+        // list write in libusb_free_transfer during the power-down attempt).
+        // Abandon the handle without touching the USB stack; the OS reclaims it.
         qWarning("RTLSDRInput::~RTLSDRInput: device lost, abandoning the handle");
         if (m_rtlSDRThread) {
             m_rtlSDRThread->stopWork();
             m_rtlSDRThread->shutdownControl();
         }
-        powerDownBeforeAbandon(m_dev);
         m_dev = nullptr;
         m_handleOpen.store(false);
     }
@@ -403,7 +349,7 @@ bool RTLSDRInput::start()
 
     qDebug("RTLSDRInput::start");
 
-    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
+    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings, this);
 
     // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
     // own. Stop the engine so the GUI does not show a running device with no data.
@@ -589,12 +535,15 @@ void RTLSDRInput::checkDeviceResponsive()
         if (!m_running || !m_rtlSDRThread) {
             return;
         }
+        // Only persistent control-link failures count as a lost device. A rejected
+        // tune (PLL lock failure) is handled by the settings rollback and must not
+        // tear down a working stream.
         const int rawErrors = m_rtlSDRThread->rawControlErrors();
-        if (m_rtlSDRThread->ioErrorCount() < 2 && rawErrors < 4) {
+        if (rawErrors < 4) {
             return;
         }
 
-        errors = qMax(m_rtlSDRThread->ioErrorCount(), rawErrors);
+        errors = rawErrors;
         m_healthTimer.stop();
         m_rtlSDRThread->stopWork();
         m_rtlSDRThread = nullptr;
@@ -644,18 +593,17 @@ void RTLSDRInput::closeDevice()
     if (m_dev != nullptr)
     {
         // A handle left behind by a failed async read (m_deviceNeedsReopen) is not safe
-        // to pass to rtlsdr_close(): libusb_close() faults with INVALID_POINTER_WRITE
-        // even when rtlsdr_get_device_count() reports the dongle back on the bus
-        // (crash dump 8820: libusb_1_0!libusb_close inside rtlsdr_close called from
-        // RTLSDRInput::start). Abandon the handle; openDevice() creates a fresh one.
+        // for any USB access: rtlsdr_close() faults in libusb_close() (dump 8820), and
+        // trying rtlsdr_deinit_baseband() on it faults in libusb_free_transfer() inside
+        // the control transfer (dump 27724). Abandon the handle without touching the
+        // USB stack; openDevice() creates a fresh one when the device re-enumerates.
         if (!m_deviceNeedsReopen)
         {
             rtlsdr_close(m_dev);
         }
         else
         {
-            qWarning("RTLSDRInput::closeDevice: handle from lost device, abandoning it instead of closing");
-            powerDownBeforeAbandon(m_dev);
+            qWarning("RTLSDRInput::closeDevice: handle from lost device, abandoning it without USB access");
         }
 
         m_dev = nullptr;
@@ -663,6 +611,60 @@ void RTLSDRInput::closeDevice()
 
     m_handleOpen.store(false);
     m_deviceDescription.clear();
+}
+
+static bool rtlsdrSettingsKeyEquals(const RTLSDRSettings& a, const RTLSDRSettings& b, const QString& key)
+{
+    if (key == QLatin1String("centerFrequency")) return a.m_centerFrequency == b.m_centerFrequency;
+    if (key == QLatin1String("fcPos")) return a.m_fcPos == b.m_fcPos;
+    if (key == QLatin1String("log2Decim")) return a.m_log2Decim == b.m_log2Decim;
+    if (key == QLatin1String("transverterMode")) return a.m_transverterMode == b.m_transverterMode;
+    if (key == QLatin1String("transverterDeltaFrequency")) {
+        return a.m_transverterDeltaFrequency == b.m_transverterDeltaFrequency;
+    }
+    if (key == QLatin1String("devSampleRate")) return a.m_devSampleRate == b.m_devSampleRate;
+    if (key == QLatin1String("lowSampleRate")) return a.m_lowSampleRate == b.m_lowSampleRate;
+    if (key == QLatin1String("rfBandwidth")) return a.m_rfBandwidth == b.m_rfBandwidth;
+    if (key == QLatin1String("loPpmCorrection")) return a.m_loPpmCorrection == b.m_loPpmCorrection;
+    return false;
+}
+
+void RTLSDRInput::rollbackThreadSettings(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+        const QStringList& failedKeys)
+{
+    QStringList revertKeys;
+    for (const QString& key : failedKeys) {
+        // A newer request may already have replaced the failed value; do not undo it.
+        if (rtlsdrSettingsKeyEquals(m_settings, attempted, key)
+                && !rtlsdrSettingsKeyEquals(m_settings, accepted, key)) {
+            revertKeys.append(key);
+        }
+    }
+    if (revertKeys.isEmpty()) {
+        return;
+    }
+
+    m_settings.applySettings(revertKeys, accepted);
+
+    if (m_guiMessageQueue) {
+        MsgConfigureRTLSDR* messageToGUI = MsgConfigureRTLSDR::create(m_settings, revertKeys, false);
+        m_guiMessageQueue->push(messageToGUI);
+    }
+
+    const bool forwardChange = revertKeys.contains("centerFrequency")
+        || revertKeys.contains("fcPos")
+        || revertKeys.contains("log2Decim")
+        || revertKeys.contains("devSampleRate")
+        || revertKeys.contains("transverterMode")
+        || revertKeys.contains("transverterDeltaFrequency");
+    if (forwardChange) {
+        int sampleRate = m_settings.m_devSampleRate / (1 << m_settings.m_log2Decim);
+        auto *notif = new DSPSignalNotification(sampleRate, m_settings.m_centerFrequency);
+        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(notif);
+    }
+
+    qWarning("RTLSDRInput: hardware kept previous settings; rolled back: %s",
+             qPrintable(revertKeys.join(",")));
 }
 
 void RTLSDRInput::stop()

@@ -42,6 +42,7 @@ class QNetworkReply;
 
 class RTLSDRInput : public DeviceSampleSource {
     Q_OBJECT
+    friend class RTLSDRThread;
     Q_PROPERTY(bool deviceOpen READ isDeviceOpen)
     Q_PROPERTY(bool autoRestartPending READ isAutoRestartPending)
 public:
@@ -277,6 +278,8 @@ private:
 
 	bool openDevice();
 	void closeDevice();
+	void rollbackThreadSettings(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+			const QStringList& failedKeys);
 	void scheduleRestart();
 	void restartAfterError();
     void checkDeviceResponsive();

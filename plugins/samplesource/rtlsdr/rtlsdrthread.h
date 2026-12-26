@@ -48,7 +48,7 @@ class RTLSDRThread : public QThread {
 	Q_OBJECT
 
 public:
-	RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* parent = nullptr);
+	RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* owner = nullptr);
 	~RTLSDRThread();
 
 	void startWork();
@@ -58,7 +58,6 @@ public:
 	void shutdownControl();
 	MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
     bool errorExit() const { return m_errorExit.load(); }
-    int ioErrorCount() const { return m_ioErrors.load(); }
     int rawControlErrors() const;
     float peakDbfs() const { return m_peakDbfs.load(); }
     float rmsDbfs() const { return m_rmsDbfs.load(); }
@@ -153,11 +152,8 @@ private:
 	QThread *m_controlThread = nullptr;
 	QObject *m_controlContext = nullptr;
 
-    // Incremented by applySettings() when a control transfer to the device fails.
-    // A device that has left the bus accepts the calls but they all fail; the input
-    // uses this to tell the difference between "running" and "pretending to run".
-    std::atomic<int> m_ioErrors{0};
     std::atomic<int> m_rawControlErrors{0}; //!< consecutive failed SAGC raw control writes
+    QObject *m_owner = nullptr; //!< input object to notify when a settings change could not be applied
 
     // Level of the raw 8-bit samples, measured per block. A sample at 0 or 255 is railed,
     // so the ADC is overloaded: that is the one thing about gain that is a fact and not an
@@ -399,6 +395,8 @@ private:
 
 	bool handleMessage(const Message& cmd);
 	bool applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force);
+	void notifySettingsRollback(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+			const QStringList& failedKeys);
 
 #ifndef __EMSCRIPTEN__
 	static void callbackHelper(unsigned char* buf, uint32_t len, void* ctx);

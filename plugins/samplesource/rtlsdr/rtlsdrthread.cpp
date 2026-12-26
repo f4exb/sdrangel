@@ -180,13 +180,14 @@ bool RTLSDRThread::swAgcProfileIsClipGuard(int profileIdx) const
 // RTL2832U 32-tap symmetric baseband FIR (16 unique taps, outer to inner) running at 28.8 MHz.
 // Default is librtlsdr's DAB/FM set; Wide flat trades some stopband at 2 MHz for a flatter
 // passband to ~1.05 MHz and deeper rejection beyond 2.2 MHz (sum 2048, ±0.9 dB to 1.05 MHz).
-RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* parent) :
-	QThread(parent),
+RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, ReplayBuffer<quint8> *replayBuffer, const RTLSDRSettings& settings, QObject* owner) :
+	QThread(),
 	m_running(false),
 	m_dev(dev),
 	m_convertBuffer(FCD_BLOCKSIZE),
 	m_sampleFifo(sampleFifo),
-	m_replayBuffer(replayBuffer)
+	m_replayBuffer(replayBuffer),
+	m_owner(owner)
 {
     setObjectName("RTLSDR");
     m_swAgcStartGainDb = settings.m_swAgcGainDb;
@@ -3174,6 +3175,25 @@ void RTLSDRThread::adsbAgcTick()
     }
 }
 
+void RTLSDRThread::notifySettingsRollback(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+		const QStringList& failedKeys)
+{
+    if (!m_owner || failedKeys.isEmpty()) {
+        return;
+    }
+
+    QObject *owner = m_owner;
+    RTLSDRSettings attemptedCopy = attempted;
+    RTLSDRSettings acceptedCopy = accepted;
+    QStringList keys = failedKeys;
+    QMetaObject::invokeMethod(owner, [owner, attemptedCopy, acceptedCopy, keys]() {
+        RTLSDRInput *input = qobject_cast<RTLSDRInput*>(owner);
+        if (input) {
+            input->rollbackThreadSettings(attemptedCopy, acceptedCopy, keys);
+        }
+    }, Qt::QueuedConnection);
+}
+
 bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringList& settingsKeys, bool force)
 {
     qDebug() << "RTLSDRThread::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
@@ -3329,28 +3349,34 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
 
     if (applyCenterFrequency || force)
     {
-        bool tunedOk = (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) == 0);
-        if (!tunedOk) {
-            qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
-            // Retry after PLL has settled; leaving direct sampling may need the driver's
-            // fallback tuner init from the first attempt before the PLL can lock.
-            QThread::msleep(5);
-            tunedOk = (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) == 0);
-            if (!tunedOk) {
-                qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed after retry", deviceCenterFrequency);
-                m_ioErrors++;
-                centerFrequencyOk = false;
-                if (previousDeviceCenterFrequency > 0) {
-                    if (rtlsdr_set_center_freq(m_dev, previousDeviceCenterFrequency) == 0) {
-                        qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
-                        retuned = true; // the restore retune reset the analog stage registers
-                    } else {
-                        qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
-                    }
+        auto tuneWithRetries = [this](qint64 frequency) -> bool {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (attempt > 0) {
+                    QThread::msleep(15); // let the PLL/VCO settle before the next attempt
+                }
+                if (rtlsdr_set_center_freq(m_dev, frequency) == 0) {
+                    return true;
                 }
             }
-        }
-        if (tunedOk) {
+            return false;
+        };
+
+        bool tunedOk = tuneWithRetries(deviceCenterFrequency);
+        if (!tunedOk) {
+            qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) failed", deviceCenterFrequency);
+            // A failed tune can be a PLL lock failure on an otherwise healthy link. Keep the
+            // old centre frequency (restore it) and roll the requested settings back in the
+            // input layer so the GUI, DSP and hardware all agree again.
+            centerFrequencyOk = false;
+            if (previousDeviceCenterFrequency > 0) {
+                if (tuneWithRetries(previousDeviceCenterFrequency)) {
+                    qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
+                    retuned = true; // the restore retune reset the analog stage registers
+                } else {
+                    qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
+                }
+            }
+        } else {
             qDebug("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld)", deviceCenterFrequency);
             retuned = true;
         }
@@ -3371,7 +3397,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         const int rc = rtlsdr_set_direct_sampling(m_dev, directMode);
         if (rc < 0) {
             qCritical("RTLSDRThread::applySettings: could not set direct sampling mode %d (error %d)", directMode, rc);
-            m_ioErrors++;
         }
     }
 
@@ -3394,7 +3419,6 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         if (bwRc != 0) {
             qCritical("RTLSDRThread::applySettings: could not set RF bandwidth to %u (error %d)",
                     settings.m_rfBandwidth, bwRc);
-            m_ioErrors++;
             rfBandwidthOk = false;
             if (previousSettings.m_rfBandwidth != settings.m_rfBandwidth) {
                 if (rtlsdr_set_tuner_bandwidth(m_dev, previousSettings.m_rfBandwidth) == 0) {
@@ -3410,20 +3434,29 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         // does this internally, but doing it here as well guarantees DDC and PLL agree even if
         // that internal retune did not complete.
         if (rfBandwidthOk) {
-            if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
+            bool retunedAfterBw = false;
+            for (int attempt = 0; attempt < 3 && !retunedAfterBw; attempt++) {
+                if (attempt > 0) {
+                    QThread::msleep(15);
+                }
+                retunedAfterBw = (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) == 0);
+            }
+            if (!retunedAfterBw) {
                 qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed", deviceCenterFrequency);
-                QThread::msleep(5);
-                if (rtlsdr_set_center_freq(m_dev, deviceCenterFrequency) != 0) {
-                    qWarning("RTLSDRThread::applySettings: rtlsdr_set_center_freq(%lld) after bandwidth change failed after retry", deviceCenterFrequency);
-                    m_ioErrors++;
-                    centerFrequencyOk = false;
-                    if (previousDeviceCenterFrequency > 0) {
-                        if (rtlsdr_set_center_freq(m_dev, previousDeviceCenterFrequency) == 0) {
-                            qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
-                            retuned = true; // the restore retune reset the analog stage registers
-                        } else {
-                            qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
+                centerFrequencyOk = false;
+                if (previousDeviceCenterFrequency > 0) {
+                    bool restored = false;
+                    for (int attempt = 0; attempt < 3 && !restored; attempt++) {
+                        if (attempt > 0) {
+                            QThread::msleep(15);
                         }
+                        restored = (rtlsdr_set_center_freq(m_dev, previousDeviceCenterFrequency) == 0);
+                    }
+                    if (restored) {
+                        qWarning("RTLSDRThread::applySettings: restored previous centre frequency %lld", previousDeviceCenterFrequency);
+                        retuned = true; // the restore retune reset the analog stage registers
+                    } else {
+                        qWarning("RTLSDRThread::applySettings: failed to restore previous centre frequency %lld", previousDeviceCenterFrequency);
                     }
                 }
             }
@@ -3611,13 +3644,14 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // R820T2 power detectors and internal AGC clock enable (R06 and R0F are in the readable
     // block and are read back). R06[7] PWD_PDET1: 0 on, 1 off. R06[6] PWD_PDET3: 1 on,
     // 0 off (R820T2 register table). R0F (R15)[1] CLK_AGC_ENB: 0 internal AGC clock on,
-    // 1 off. Masked writes preserve the other R06/R0F bits set by librtlsdr.
+    // 1 off. Leaving this clock off makes PLL lock fail intermittently on retune, so it is
+    // always kept enabled (bit=0); masked writes preserve the other R06/R0F bits.
     if (rawOk && (settingsKeys.contains("pdet1Enable") || settingsKeys.contains("pdet3Enable")
             || settingsKeys.contains("agcClockEnable") || force || tunerReinitialized))
     {
         const uint8_t r06 = (uint8_t) ((settings.m_pdet1Enable ? 0x00 : 0x80)
                 | (settings.m_pdet3Enable ? 0x40 : 0x00));
-        const uint8_t r0f = settings.m_agcClockEnable ? 0x00 : 0x02;
+        const uint8_t r0f = 0x00;
         if (r82xxWriteMasked(m_dev, 0x06, r06, 0xc0)
                 && r82xxWriteMasked(m_dev, 0x0f, r0f, 0x02)) {
             chipTouched = true;
@@ -3861,6 +3895,7 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         const int m = m_swAgcMixTarget.load();
         const int w = r82xxClampIfAgcRaw(m_swAgcValue.load());
         if (swAgcApplyStages(l, m, w, false)) {
+            m_rawControlErrors.store(0);
             m_swAgcLnaApplied.store(l);
             m_swAgcMixApplied.store(m);
             m_swAgcApplied.store(w);
@@ -3889,12 +3924,15 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
     // Never record a driver setting that did not reach the hardware. Keeping the previous
     // value means the next settings message retries the change instead of assuming it is
     // already active, and WebAPI/GUI readback matches the tuner.
+    QStringList failedKeys;
     if (!sampleRateOk) {
         m_settings.m_devSampleRate = previousSettings.m_devSampleRate;
         m_settings.m_lowSampleRate = previousSettings.m_lowSampleRate;
+        failedKeys << "devSampleRate" << "lowSampleRate";
     }
     if (!rfBandwidthOk) {
         m_settings.m_rfBandwidth = previousSettings.m_rfBandwidth;
+        failedKeys << "rfBandwidth";
     }
     if (!centerFrequencyOk) {
         m_settings.m_centerFrequency = previousSettings.m_centerFrequency;
@@ -3902,9 +3940,15 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
         m_settings.m_log2Decim = previousSettings.m_log2Decim;
         m_settings.m_transverterMode = previousSettings.m_transverterMode;
         m_settings.m_transverterDeltaFrequency = previousSettings.m_transverterDeltaFrequency;
+        failedKeys << "centerFrequency" << "fcPos" << "log2Decim"
+                   << "transverterMode" << "transverterDeltaFrequency";
     }
     if (!ppmOk) {
         m_settings.m_loPpmCorrection = previousSettings.m_loPpmCorrection;
+        failedKeys << "loPpmCorrection";
+    }
+    if (!force && !failedKeys.isEmpty()) {
+        notifySettingsRollback(settings, m_settings, failedKeys);
     }
     if (swAgcOn && swAgcProfileIsClipGuard(settings.m_swAgcProfile)
             && (settingsKeys.contains("swAgcProfile") || settingsKeys.contains("swAgcCustom")
