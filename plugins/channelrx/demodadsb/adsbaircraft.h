@@ -149,7 +149,10 @@ struct ADSBAircraft {
     float m_minCorrelation;
     float m_maxCorrelation;
     float m_correlation;
+    float m_rssi;
+    bool m_rssiValid;
     MovingAverageUtil<float, double, 100> m_correlationAvg;
+    MovingAverageUtil<float, double, 10> m_correlationOnesAvg;
 
 
 
@@ -309,6 +312,8 @@ struct ADSBAircraft {
         m_minCorrelation(INFINITY),
         m_maxCorrelation(-INFINITY),
         m_correlation(0.0f),
+        m_rssi(0.0f),
+        m_rssiValid(false),
         m_aircraftInfo(nullptr),
         m_modelAltitudeOffset(0.0f),
         m_labelAltitudeOffset(5.0f),

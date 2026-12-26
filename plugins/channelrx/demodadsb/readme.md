@@ -416,7 +416,7 @@ The table displays the decoded ADS-B and Mode S data for each aircraft along sid
 * NICbaro - Barometric Altitude Integrity Code. Whether the barometric pressure altitude has been cross-checked against another source. (ADS-B)
 * SIL - Source Integrity Level. (ADS-B)
 * Correlation - Displays the minimum, average and maximum of the preamble correlation in dB for each received frame. These values can be used to help select a threshold setting. This correlation value is the ratio between the presence and absence of the signal corresponding to the "ones" and the "zeros" of the sync word adjusted by the bits ratio. It can be interpreted as a SNR estimation.
-* RSSI - This Received Signal Strength Indicator is based on the signal power during correlation estimation. This is the power sum during the expected presence of the signal i.e. the "ones" of the sync word.
+* RSSI - This Received Signal Strength Indicator is based on the signal power during correlation estimation. This is the power sum during the expected presence of the signal i.e. the "ones" of the sync word, averaged over the last 10 frames received from this aircraft, in dB relative to full scale. It is also available per aircraft in the channel report as `rssi`. The report also carries `lastSeen` (UTC ISO 8601 time of the last received frame) and the `nonTransponderFrames`, `tisBFrames` and `adsRFrames` counts alongside `adsbFrames` and `modesFrames` for reception studies.
 * Flight status - scheduled, active, landed, cancelled, incident or diverted. (API)
 * Dep - Departure airport. (DB / API)
 * Arr - Arrival airport. (DB / API)

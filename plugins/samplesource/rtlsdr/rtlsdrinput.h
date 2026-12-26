@@ -28,6 +28,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <atomic>
 
 #include "dsp/devicesamplesource.h"
 #include "dsp/replaybuffer.h"
@@ -41,7 +42,69 @@ class QNetworkReply;
 
 class RTLSDRInput : public DeviceSampleSource {
     Q_OBJECT
+    Q_PROPERTY(bool deviceOpen READ isDeviceOpen)
+    Q_PROPERTY(bool autoRestartPending READ isAutoRestartPending)
 public:
+    bool isDeviceOpen() const { return m_handleOpen.load(); }
+    bool isAutoRestartPending() const { return m_autoRestart.load(); }
+    Q_INVOKABLE void requestAutoRestart();
+    // Live R82xx readback straight from the chip (one 16 byte block read covers R00..R0F)
+    float getSnrDb() const;
+    bool isDeRunning() const;
+    void requestDeStart();
+    void requestDeStop();
+    bool deRan() const;
+    int deResultVga() const;
+    int deResultMix() const;
+    int deResultLna() const;
+    int getDeProgress() const;
+    int getDeTotal() const;
+    int getDeStage() const;
+    int getDeStageBest() const;
+    int getDeBestLna() const;
+    int getIfBandwidthHz() const;
+    int getFirSumHalf() const;
+    bool getFirTaps(int taps[16]) const;
+    bool hasRawRegisterAccess() const;
+    void clearDeResult();
+    int getReg01() const;
+    int getReg02() const;
+    int getReg03() const;
+    int getReg04() const;
+    int getReg05() const;
+    int getReg06() const;
+    int getReg07() const;
+    int getReg0c() const;
+    int getReg0d() const;
+    int getReg0e() const;
+    int getReg0f() const;
+    int getRtlAgcField(int index) const;
+    int getRtlAgcIfVal() const;
+    int getSwAgcDriven() const;
+    int getSwAgcLnaApplied() const;
+    int getSwAgcMixApplied() const;
+    int getSwAgcAppliedWord() const;
+    int getSwAgcOutput() const;
+    float getSwAgcOutputDb() const;
+    void requestSwAgcGainOverride(float gainDb);
+    void requestAgcGainProbe();
+    int getAgcProbeState() const;
+    int getAgcProbeLnaDbTenths() const;
+    int getAgcProbeMixDbTenths() const;
+    // Live R3 (RF_INDICATOR) AGC gain readback decoded by librtlsdr.
+    int getAgcR3LnaIndex() const;
+    int getAgcR3MixIndex() const;
+    int getAgcR3LnaDbTenths() const;
+    int getAgcR3MixDbTenths() const;
+    int getRtlAgcRfVal() const;
+    int getRtlAgcLock() const;
+    int getRtlAgcDagcVal() const;
+    int getP0_08() const;
+    int getP0_19() const;
+    int getP1_b1() const;
+    int getP1_0c() const;
+    int getP1_0e() const;
+
 	class MsgConfigureRTLSDR : public Message {
 		MESSAGE_CLASS_DECLARATION
 
@@ -152,6 +215,10 @@ public:
 	static void webapiFormatDeviceSettings(
         SWGSDRangel::SWGDeviceSettings& response,
         const RTLSDRSettings& settings);
+	static void webapiFormatDeviceSettings(
+        SWGSDRangel::SWGDeviceSettings& response,
+        const RTLSDRSettings& settings,
+        bool rawRegisterAccess);
 
     static void webapiUpdateDeviceSettings(
         RTLSDRSettings& settings,
@@ -159,6 +226,16 @@ public:
         SWGSDRangel::SWGDeviceSettings& response);
 
 	const std::vector<int>& getGains() const { return m_gains; }
+    float getPeakDbfs() const;
+    float getRmsDbfs() const;
+    float getClipPercent() const;
+    float getLatchedPeakDbfs() const;
+    float getLatchedRmsDbfs() const;
+    float getLatchedClipPercent() const;
+    float getWindowPeakDbfs() const;
+    float getWindowRmsDbfs() const;
+    float getWindowClipPercent() const;
+    int getAppliedGain() const;
     rtlsdr_tuner getTunerType() const { return m_tunerType; }
     QString getTunerName() const;
 	void set_ds_mode(int on);
@@ -181,17 +258,18 @@ private:
 	quint64 m_workerGeneration; //!< bumped whenever a worker is created or stopped, so a late finished() from a deleted worker is ignored
 	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
 	QTimer m_restartTimer;      //!< restarts streaming after the worker ends on a USB error
+	QTimer m_healthTimer;       //!< periodic control-link health check while streaming
 	int m_restartAttempts;      //!< consecutive auto-restart attempts, cleared once streaming has been stable for a while
-	bool m_autoRestart;         //!< the worker died on its own and streaming should resume automatically
+	std::atomic<bool> m_autoRestart; //!< the worker died on its own and streaming should resume automatically
+	std::atomic<bool> m_handleOpen;  //!< true while m_dev owns a live librtlsdr handle
 	QElapsedTimer m_workerElapsed; //!< how long the current worker has been streaming
 	QElapsedTimer m_devLostElapsed; //!< when the handle's device was lost, if it was
 	static constexpr qint64 m_devLostCloseWindowMs = 30000; //!< a handle may be closed only while the loss is this recent
 	static constexpr qint64 m_restartResetMs = 60000;
-	static constexpr int m_maxRestartAttempts = 10; //!< stop probing for a device that stays off the bus
 	QString m_deviceDescription;
 	std::vector<int> m_gains;
     rtlsdr_tuner m_tunerType;
-	bool m_running;
+	std::atomic<bool> m_running;
     QNetworkAccessManager *m_networkManager;
     QNetworkRequest m_networkRequest;
     quint64 m_frequencyHighRangeMin;
