@@ -20,6 +20,7 @@
 #ifndef INCLUDE_FT8DEMODWORKER_H
 #define INCLUDE_FT8DEMODWORKER_H
 
+#include <memory>
 #include <QObject>
 #include <QSet>
 
@@ -81,14 +82,14 @@ private:
         );
         virtual QString get_name();
         const std::map<std::string, bool>& getMsgMap() { return cycle_already; }
-        MsgReportFT8Messages *getReportMessage() { return m_msgReportFT8Messages; }
+        MsgReportFT8Messages *getReportMessage() { return m_msgReportFT8Messages.get(); }
         void setValidCallsigns(const QSet<QString> *validCallsigns) { m_validCallsigns = validCallsigns; }
 
     private:
         QMutex cycle_mu;
         std::map<std::string, bool> cycle_already;
         FT8::Packing& m_packing;
-        MsgReportFT8Messages *m_msgReportFT8Messages;
+        std::unique_ptr<MsgReportFT8Messages> m_msgReportFT8Messages;
         const QDateTime& m_periodTS;
         QString m_name;
         const QSet<QString> *m_validCallsigns;
