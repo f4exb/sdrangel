@@ -163,6 +163,25 @@ Bench test results on this R820T (94.7 MHz strong FM station, direct raw-registe
 
 To use hardware mixer AGC: enable PDET3, keep LNA and MIX in Auto, **raise the PDET3 take-off control** (the default 2 is usually not enough; start at 8-12 and go up to 15 if needed) and lower MIX_VTH until the mixer is where you want it (start around hi 3 / lo 2, or hi 1 / lo 0 for strong signals). Software AGC (SAGC) remains the stable, repeatable AGC path and is the recommended default; hardware LNA/MIX AGC is optional.
 
+### Working LNA + MIX hardware AGC setup (quick procedure)
+
+Tested on 105.1 MHz FM with SAGC on (agcMode 5):
+
+1. **Stay on the station.** Do not tune away to check the AGC; an off-station or empty frequency gives the detectors no proper signal and pegs the loops at maximum gain. Keep the centre frequency fixed while changing only the AGC controls.
+2. Open **RTL-SDR Settings → Wide view** and set:
+   - **LNA AGC: ON** (LNA auto, R05[4]=0)
+   - **MIX AGC: ON** (MIX auto, R07[4]=1)
+   - **PDET1 enable: ON**, **PDET1 gain: 4**
+   - **PDET2 gain: 3**
+   - **PDET3 enable: ON**, **PDET3 gain: 15**
+   - **PDET clock: 46**
+   - **LNA Vth hi/lo: 3 / 2**
+   - **MIX Vth hi/lo: 2 / 1** (use 1 / 0 if the mixer still sits at 15)
+   - **AGC clock: 60 Hz** (clock enable is fixed on)
+3. Read the **LNA** and **MIX** readbacks (report fields `agcLnaIndex`/`agcLnaTenthsDb` and `agcMixIndex`/`agcMixTenthsDb`). They decode R03: low nibble = LNA index, high nibble = mixer index. Ignore the R05/R07 low nibbles while a stage is in Auto; those are stale manual values.
+4. At 105.1 MHz with the settings above both loops were live, e.g. R03 `0xCB` (LNA index 11 = 26.3 dB, MIX index 12 = 15.2 dB) and R03 `0x7D` (LNA 13 = 28.7 dB, MIX 7 = 8.8 dB) as the signal drifted. Changing **MIX Vth 1/0 → 2/1** moved MIX index 7 → 9 (8.8 → 11.5 dB) while LNA stayed 13; changing **LNA Vth 1/0 → 3/2** moved LNA index 10 → 13 (24.9 → 28.7 dB).
+5. If a loop looks stuck at index 15 (maximum gain): lower that stage's Vth first (LNA to 3/2 or 2/1, MIX to 1/0); for LNA also lower PDET1 gain (2–4) to unpeg it, and for MIX keep PDET3 gain at 12–15. Checking MIX AGC alone (LNA manual) needs enough LNA gain at the mixer; with SAGC on and LNA manual, SAGC chooses the LNA index and the mixer may peg at 15 — enabling LNA auto too (both auto) or raising LNA drive makes the mixer loop move.
+
 ### Hardware AGC enable bits, SAGC interaction and isolated test results (2026-12-25)
 
 **Enable bit polarity (manufacturer, verified by register readback).** The two mode bits have opposite polarity:
