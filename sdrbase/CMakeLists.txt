@@ -438,6 +438,7 @@ set(sdrbase_HEADERS
     dsp/dspdevicesinkengine.h
     dsp/dspdevicemimoengine.h
     dsp/dsptypes.h
+    dsp/iqimbalanceguard.h
     dsp/fftcorr.h
     dsp/lteturbo.h
     dsp/fftengine.h

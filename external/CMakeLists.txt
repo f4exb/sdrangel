@@ -50,7 +50,7 @@ set(FDKAAC_TAG "v2.0.3")
 set(OPUS_TAG "v1.6.1")
 set(LIBRE_TAG "v4.13.0")
 # Pinned commits: no releases/tags yet for these two
-set(LIBTETRA_TAG "34944fd5f10e47710aa4bd347846e28c36464b42")
+set(LIBTETRA_TAG "0f49430f8f15cad891b1a54aeefc2eaf475bd2cd")
 set(OPENACELP_TAG "54999153be87a99f684c837c376b0fefc2462bda")
 
 # For some external project macros

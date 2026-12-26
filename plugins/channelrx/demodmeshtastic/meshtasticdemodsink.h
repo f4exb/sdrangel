@@ -18,6 +18,7 @@
 #ifndef INCLUDE_MESHTASTICDEMODSINK_H
 #define INCLUDE_MESHTASTICDEMODSINK_H
 
+#include <atomic>
 #include <vector>
 #include <queue>
 #include <deque>
@@ -90,6 +91,7 @@ private:
 	int m_bandwidth;
     int m_channelSampleRate;
     int m_channelFrequencyOffset;
+    std::atomic_bool m_valid;
     qint64 m_deviceCenterFrequency;
 
     static constexpr unsigned int m_minRequiredPreambleChirps = 4;  //!< Lower bound for preamble validation chirps

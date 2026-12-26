@@ -32,6 +32,7 @@
 #include <QBuffer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutexLocker>
 
 #include <algorithm>
 #include <array>
@@ -515,6 +516,8 @@ void MeshcoreDemod::applyExtraPipelineSettings(const QVector<MeshcoreDemodSettin
 
 void MeshcoreDemod::start()
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (m_running) {
         return;
     }
@@ -535,6 +538,8 @@ void MeshcoreDemod::start()
 
 void MeshcoreDemod::stop()
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
