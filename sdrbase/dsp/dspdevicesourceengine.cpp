@@ -23,10 +23,13 @@
 
 #include <dsp/basebandsamplesink.h>
 #include <dsp/devicesamplesource.h>
+#include <algorithm>
+#include <cmath>
 #include <stdio.h>
 #include <QDebug>
 #include <QThread>
 #include "dsp/dspcommands.h"
+#include "dsp/iqimbalanceguard.h"
 #include "samplesinkfifo.h"
 
 DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
@@ -205,37 +208,12 @@ void DSPDeviceSourceEngine::iqCorrections(SampleVector::iterator begin, SampleVe
             it->m_imag = zq >> 5;
 
 #else
-            // DC correction and conversion
-            float xi = (float) (it->m_real - (int32_t) m_iBeta) / SDR_RX_SCALEF;
-            float xq = (float) (it->m_imag - (int32_t) m_qBeta) / SDR_RX_SCALEF;
-
-            // phase imbalance
-            m_avgII(xi*xi); // <I", I">
-            m_avgIQ(xi*xq); // <I", Q">
-
-
-            if (m_avgII.asDouble() != 0) {
-                m_avgPhi(m_avgIQ.asDouble()/m_avgII.asDouble());
-            }
-
-            const float& yi = xi; // the in phase remains the reference
-            float yq = xq - (float) m_avgPhi.asDouble()*xi;
-
-            // amplitude I/Q imbalance
-            m_avgII2(yi*yi); // <I, I>
-            m_avgQQ2(yq*yq); // <Q, Q>
-
-            if (m_avgQQ2.asDouble() != 0) {
-                m_avgAmp(sqrt(m_avgII2.asDouble() / m_avgQQ2.asDouble()));
-            }
-
-            // final correction
-            const float& zi = yi; // the in phase remains the reference
-            auto zq = (float) (m_avgAmp.asDouble() * yq);
-
-            // convert and store
-            it->m_real = (FixReal) (zi * SDR_RX_SCALEF);
-            it->m_imag = (FixReal) (zq * SDR_RX_SCALEF);
+            // DC correction, guarded phase/amplitude estimation and conversion
+            IqImbalanceGuard::correctSample(
+                    (int32_t) it->m_real, (int32_t) it->m_imag,
+                    (int32_t) m_iBeta, (int32_t) m_qBeta,
+                    m_avgII, m_avgIQ, m_avgPhi, m_avgII2, m_avgQQ2, m_avgAmp,
+                    it->m_real, it->m_imag);
 #endif
         }
         else
@@ -538,18 +516,19 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
     if (DSPConfigureCorrection::match(message))
     {
         auto& conf = (const DSPConfigureCorrection&) message;
-        m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+        const bool dcOffsetCorrection = conf.getDCOffsetCorrection();
+        const bool iqImbalanceCorrection = conf.getIQImbalanceCorrection();
 
-        if (m_dcOffsetCorrection != conf.getDCOffsetCorrection())
+        if (m_dcOffsetCorrection != dcOffsetCorrection)
         {
-            m_dcOffsetCorrection = conf.getDCOffsetCorrection();
+            m_dcOffsetCorrection = dcOffsetCorrection;
             m_iOffset = 0;
             m_qOffset = 0;
         }
 
-        if (m_iqImbalanceCorrection != conf.getIQImbalanceCorrection())
+        if (m_iqImbalanceCorrection != iqImbalanceCorrection)
         {
-            m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+            m_iqImbalanceCorrection = iqImbalanceCorrection;
             m_iRange = 1 << 16;
             m_qRange = 1 << 16;
             m_imbalance = 65536;
