@@ -195,5 +195,5 @@ int8_t AudioCompressor::MuLaw_Encode(int16_t number)
 
    lsb = (number >> (position - 4)) & 0x0f;
 
-   return (~(sign | ((position - 5) << 4) | lsb));
+   return static_cast<int8_t>(static_cast<uint8_t>(~(sign | ((position - 5) << 4) | lsb)));
 }
