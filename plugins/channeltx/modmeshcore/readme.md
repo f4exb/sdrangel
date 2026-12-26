@@ -44,6 +44,19 @@ Functional surfaces:
   PT_868, CH, USA, VN, USER). Default is `EU_NARROW` (869.618 MHz /
   SF 8 / BW 62.5 kHz / CR 4/8). Selecting a preset applies its
   freq/BW/SF/CR via `modemmeshcore::command::applyMeshcorePreset`.
+- Preamble length follows the MeshCore firmware derivation
+  (`RadioLibWrappers::preambleLengthForSF`): 32 upchirps for SF <= 8,
+  16 upchirps for SF >= 9, derived for every command that sets radio
+  parameters (preset, `sf`, `bw`, ...) unless `preamble=` is given
+  explicitly.
+- TX coding: Hamming codewords use the canonical bit order of
+  gr-lora_sdr, the diagonal interleaver inverts the demodulator's
+  deinterleaver, and header symbols carry no extra parity bit. CR 4/5
+  (used by the long-range/medium-range presets) uses even parity; the
+  demodulator's parity status for CR 4/5 was corrected to match.
+- ACK TX payload follows firmware v1.19: `type=ack; msg_hash=<hex8 or
+  hex12>` (4 or 6 bytes) with no destination hash prefix and no `dest`
+  parameter (API and wire break against pre-v1.19 peers).
 - The Region and Channel controls are hidden: region is implicit
   in the preset frequency, and MeshCore has no numbered Channel
   concept.

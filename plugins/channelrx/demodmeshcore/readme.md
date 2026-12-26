@@ -39,6 +39,20 @@ Functional surfaces:
   PT_868, CH, USA, VN, USER). Default is `EU_NARROW` (869.618 MHz /
   SF 8 / BW 62.5 kHz / CR 4/8). Selecting a preset applies its
   freq/BW/SF/CR via `modemmeshcore::command::applyMeshcorePreset`.
+- Preamble length follows the MeshCore firmware derivation
+  (`RadioLibWrappers::preambleLengthForSF`): 32 upchirps for SF <= 8,
+  16 upchirps for SF >= 9. The detector requires `preamble - 3`
+  accumulated windows, so a receiver configured for 32 will not detect
+  a 16-chirp transmitter (an old 16-configured receiver still detects
+  32-chirp transmitters). Serialized channel configs keep their stored
+  preamble value until the preset/profile is re-applied.
+- ACK decoding follows firmware v1.19: the payload is the ack hash
+  directly (4 bytes, or 6 bytes on flood with attempt/random bytes,
+  exposed as `ack.msg_hash` and `ack.extra_hex`). The pre-v1.19
+  leading destination-hash byte is gone (API and wire break): a legacy
+  5-byte ACK is not rejected but is decoded shifted (its first three
+  hash bytes as `ack.msg_hash`, the rest as extra), and payloads
+  shorter than 4 bytes decode as envelope only (`dataDecoded=false`).
 - The Region and Channel controls are hidden: region is implicit
   in the preset frequency, and group channels are managed via the
   keys dialog rather than a numbered Channel selector.
