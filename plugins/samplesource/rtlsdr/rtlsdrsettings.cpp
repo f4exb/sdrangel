@@ -105,6 +105,26 @@ QList<QString> RTLSDRSettings::normalise()
 			}
 		}
 
+		// Manual RTL2832U IF NCO bytes (page 1 registers 0x19[5:0], 0x1A, 0x1B).
+		// These are an explicit one-shot register control for experiments, not an automatic
+		// frequency correction.
+		{
+			const struct { const char *key; int minVal; int maxVal; } ncoFields[] = {
+				{ "p1_19", 0, 63 },
+				{ "p1_1a", 0, 255 },
+				{ "p1_1b", 0, 255 },
+			};
+			for (const auto &nf : ncoFields) {
+				const QString key = QString::fromLatin1(nf.key);
+				if (!fixed.contains(key)) continue;
+				const int v = qBound(nf.minVal, fixed.value(key), nf.maxVal);
+				if (v != fixed.value(key)) {
+					fixed.insert(key, v);
+					stringChanged = true;
+				}
+			}
+		}
+
 		const QString hiKey = QStringLiteral("if_agc_man_hi");
 		const QString loKey = QStringLiteral("if_agc_man_lo");
 		if (fixed.contains(hiKey) && fixed.contains(loKey)) {

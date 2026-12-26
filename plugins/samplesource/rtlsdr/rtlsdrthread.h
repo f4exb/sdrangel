@@ -71,7 +71,10 @@ public:
     float windowClipPercent() const { return m_windowClipPercent.load(); }
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
     static constexpr int kFreqErrorInvalid = -99999;
+    static constexpr int kIfFreqRegInvalid = -99999999;
     int freqErrorTenthsHz() const { return m_freqErrorTenthsHz.load(); }
+    int ifFreqRegWord() const { return m_ifFreqRegWord.load(); }
+    int rtlXtalHz() const { return m_rtlXtalHz.load(); }
     int firSumHalf() const { return m_firSumHalf.load(); }
     bool firTaps(int taps[16]) const;
     int appliedGain() const { return m_appliedGain.load(); }
@@ -330,6 +333,8 @@ private:
     std::atomic<int> m_agcR3MixDbTenths{-99999};
     std::atomic<int> m_ifBandwidthHz{-1}; //!< actual R820T IF filter bandwidth from R0A/R0B
     std::atomic<int> m_freqErrorTenthsHz{kFreqErrorInvalid}; //!< programmed LO/IF error in 0.1 Hz
+    std::atomic<int> m_ifFreqRegWord{kIfFreqRegInvalid}; //!< programmed RTL2832 IF NCO 22-bit word
+    std::atomic<int> m_rtlXtalHz{0}; //!< corrected RTL2832 crystal frequency in Hz
     std::atomic<int> m_firSumHalf{-1};    //!< sum of the 16 half-taps read back from page 1 0x1c..0x2f
     std::atomic<int> m_firTaps[16];       //!< last readback of the 16 half-taps (or kInvalidTap)
     std::atomic<int> m_rtlAgcVal[kRtl2832AgcFieldCount];

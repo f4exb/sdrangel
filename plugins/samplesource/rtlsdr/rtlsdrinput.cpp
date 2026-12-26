@@ -1189,6 +1189,31 @@ static void rtlsdrFreezeSwAgcStages(
     }
 }
 
+// Merge explicit manual IF NCO bytes from an incoming rtlAgc string into the previous one.
+// Used while SAGC owns the IF_AGC_MAN word: the AGC fields stay under SAGC control, but the
+// manual p1_19/p1_1a/p1_1b experiment levers are not silently discarded. When the incoming
+// message explicitly carries the rtlAgc key, its absence of those keys clears the override
+// (the Reset NCO button); messages that do not touch rtlAgc keep the previous override.
+static QString rtlsdrMergeManualIfNcoFields(
+        const QString &previous, const QString &incoming, bool explicitRtlAgc)
+{
+    QString merged = previous;
+    const char *keys[] = { "p1_19", "p1_1a", "p1_1b" };
+    if (explicitRtlAgc) {
+        for (const char *k : keys) {
+            merged = fieldStringRemove(merged, QString::fromLatin1(k));
+        }
+    }
+    const QMap<QString, int> in = parseFieldString(incoming);
+    for (const char *k : keys) {
+        const QString key = QString::fromLatin1(k);
+        if (in.contains(key)) {
+            merged = fieldStringSet(merged, key, in.value(key));
+        }
+    }
+    return merged;
+}
+
 // While SAGC remains active it owns the LNA, MIX and VGA stage fields; raw stage edits through
 // the WebAPI or a stale GUI message are ignored (AGC mode bits remain editable so the hardware
 // LNA/MIX AGC checkboxes still work while SAGC is on). Compare values rather than only watching
@@ -1199,7 +1224,6 @@ static void rtlsdrKeepSwAgcStageOwnership(
         const RTLSDRSettings& previous,
         const QStringList& keys)
 {
-    (void) keys;
     const bool wasOn = previous.m_swAgc && !previous.m_agc;
     const bool nowOn = settings.m_swAgc && !settings.m_agc;
     if (!wasOn || !nowOn) {
@@ -1207,7 +1231,10 @@ static void rtlsdrKeepSwAgcStageOwnership(
     }
     if (settings.m_lnaGain != previous.m_lnaGain) settings.m_lnaGain = previous.m_lnaGain;
     if (settings.m_mixGain != previous.m_mixGain) settings.m_mixGain = previous.m_mixGain;
-    if (settings.m_rtlAgc != previous.m_rtlAgc) settings.m_rtlAgc = previous.m_rtlAgc;
+    if (settings.m_rtlAgc != previous.m_rtlAgc) {
+        settings.m_rtlAgc = rtlsdrMergeManualIfNcoFields(
+                previous.m_rtlAgc, settings.m_rtlAgc, keys.contains(QStringLiteral("rtlAgc")));
+    }
 }
 
 int RTLSDRInput::webapiSettingsPutPatch(
@@ -1863,6 +1890,8 @@ int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread
 int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
 int RTLSDRInput::getIfBandwidthHz() const { return m_rtlSDRThread ? m_rtlSDRThread->ifBandwidthHz() : -1; }
 int RTLSDRInput::getFreqErrorTenthsHz() const { return m_rtlSDRThread ? m_rtlSDRThread->freqErrorTenthsHz() : RTLSDRThread::kFreqErrorInvalid; }
+int RTLSDRInput::getIfFreqRegWord() const { return m_rtlSDRThread ? m_rtlSDRThread->ifFreqRegWord() : RTLSDRThread::kIfFreqRegInvalid; }
+int RTLSDRInput::getRtlXtalHz() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlXtalHz() : 0; }
 int RTLSDRInput::getFirSumHalf() const { return m_rtlSDRThread ? m_rtlSDRThread->firSumHalf() : -1; }
 bool RTLSDRInput::getFirTaps(int taps[16]) const { return m_rtlSDRThread ? m_rtlSDRThread->firTaps(taps) : false; }
 bool RTLSDRInput::hasRawRegisterAccess() const

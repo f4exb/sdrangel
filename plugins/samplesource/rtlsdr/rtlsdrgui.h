@@ -133,6 +133,10 @@ private:
     QComboBox *m_comboGainDistribution = nullptr;
     QPushButton *m_autoButton = nullptr;
     QToolButton *m_advancedButton = nullptr;
+    QLabel *m_rbFreqError = nullptr;
+    QLabel *m_rbIfNcoWord = nullptr;
+    QPushButton *m_fixFreqButton = nullptr;
+    QPushButton *m_resetNcoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
     QTableWidget *m_levelTable = nullptr;
     QLabel *m_levelReadout = nullptr;

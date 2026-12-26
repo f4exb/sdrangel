@@ -2179,6 +2179,65 @@ void RTLSDRGui::setupAdvancedDialog()
     m_rawNotice->setVisible(false);
     pageLayout->addWidget(m_rawNotice);
 
+    // ---- Frequency error / manual IF NCO correction ----
+    QGroupBox *freqBox = new QGroupBox(tr("Frequency"), page);
+    QFormLayout *freqForm = new QFormLayout(freqBox);
+    compactForm(freqForm);
+    m_rbFreqError = new QLabel(QStringLiteral("--"), freqBox);
+    m_rbFreqError->setFixedWidth(90);
+    m_rbFreqError->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_rbFreqError->setToolTip(tr("Calculated LO/IF tuning error including +1/4 SDM step"));
+    freqForm->addRow(tr("Tuning error"), m_rbFreqError);
+    m_rbIfNcoWord = new QLabel(QStringLiteral("--"), freqBox);
+    m_rbIfNcoWord->setFixedWidth(90);
+    m_rbIfNcoWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_rbIfNcoWord->setToolTip(tr("Programmed RTL2832 IF NCO word (22-bit two's complement)"));
+    freqForm->addRow(tr("IF NCO word"), m_rbIfNcoWord);
+    QWidget *freqButtonRow = new QWidget(freqBox);
+    QHBoxLayout *freqButtonLayout = new QHBoxLayout(freqButtonRow);
+    freqButtonLayout->setContentsMargins(0, 0, 0, 0);
+    freqButtonLayout->setSpacing(4);
+    m_fixFreqButton = new QPushButton(tr("Fix frequency"), freqButtonRow);
+    m_fixFreqButton->setToolTip(tr("Apply a one-shot DDC correction for the current tuning error (manual, not automatic)"));
+    m_resetNcoButton = new QPushButton(tr("Reset NCO"), freqButtonRow);
+    m_resetNcoButton->setToolTip(tr("Clear the manual IF NCO override and restore the driver base IF NCO"));
+    freqButtonLayout->addWidget(m_fixFreqButton);
+    freqButtonLayout->addWidget(m_resetNcoButton);
+    freqButtonLayout->addStretch(1);
+    freqForm->addRow(freqButtonRow);
+    connect(m_fixFreqButton, &QPushButton::clicked, this, [this]() {
+        if (!m_sampleSource) return;
+        const int tenths = m_sampleSource->getFreqErrorTenthsHz();
+        const int word = m_sampleSource->getIfFreqRegWord();
+        const int rtlXtal = m_sampleSource->getRtlXtalHz();
+        if (tenths == RTLSDRThread::kFreqErrorInvalid
+                || word == RTLSDRThread::kIfFreqRegInvalid || rtlXtal <= 0) {
+            return;
+        }
+        const double stepHz = (double) rtlXtal / 4194304.0;
+        const double errorHz = tenths / 10.0;
+        const long long delta = std::llround(-errorHz / stepHz);
+        long long newWord = (long long) word + delta;
+        if (newWord < -2097152LL) newWord = -2097152LL;
+        if (newWord > 2097151LL) newWord = 2097151LL;
+        if (newWord == (long long) word) return;
+        const quint32 u = (quint32) newWord & 0x3fffffU;
+        m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("p1_19"), (int) ((u >> 16) & 0x3f));
+        m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("p1_1a"), (int) ((u >> 8) & 0xff));
+        m_settings.m_rtlAgc = fieldStringSet(m_settings.m_rtlAgc, QStringLiteral("p1_1b"), (int) (u & 0xff));
+        m_settingsKeys.append("rtlAgc");
+        m_regEditHold.restart();
+        sendSettings();
+    });
+    connect(m_resetNcoButton, &QPushButton::clicked, this, [this]() {
+        m_settings.m_rtlAgc = fieldStringRemove(m_settings.m_rtlAgc, QStringLiteral("p1_19"));
+        m_settings.m_rtlAgc = fieldStringRemove(m_settings.m_rtlAgc, QStringLiteral("p1_1a"));
+        m_settings.m_rtlAgc = fieldStringRemove(m_settings.m_rtlAgc, QStringLiteral("p1_1b"));
+        m_settingsKeys.append("rtlAgc");
+        m_settingsKeys.append("rfBandwidth");
+        m_regEditHold.restart();
+        sendSettings();
+    });
     // ---- SAGC ----
     QGroupBox *sagcBox = new QGroupBox(tr("SAGC"), page);
     QFormLayout *sagcForm = new QFormLayout(sagcBox);
@@ -2732,6 +2791,7 @@ void RTLSDRGui::setupAdvancedDialog()
     pageLayout->addWidget(pdetBox);
     pageLayout->addWidget(clockBox);
     pageLayout->addWidget(filterBox);
+    pageLayout->addWidget(freqBox);
     pageLayout->addStretch(1);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
@@ -2884,16 +2944,42 @@ void RTLSDRGui::updateSwAgcReadback()
 
 void RTLSDRGui::updateFreqErrorReadback()
 {
-    if (!ui->freqError) return;
     const int tenths = m_sampleSource
             ? m_sampleSource->getFreqErrorTenthsHz() : RTLSDRThread::kFreqErrorInvalid;
-    if (tenths == RTLSDRThread::kFreqErrorInvalid) {
-        ui->freqError->setText(QStringLiteral("--"));
-    } else {
+    QString errorText = QStringLiteral("--");
+    if (tenths != RTLSDRThread::kFreqErrorInvalid) {
         const double hz = tenths / 10.0;
-        ui->freqError->setText(QStringLiteral("%1%2 Hz")
+        errorText = QStringLiteral("%1%2 Hz")
                 .arg(hz < 0.0 ? QStringLiteral("-") : QStringLiteral("+"))
-                .arg(std::fabs(hz), 0, 'f', 1));
+                .arg(std::fabs(hz), 0, 'f', 1);
+    }
+    if (ui->freqError) {
+        ui->freqError->setText(errorText);
+    }
+    if (m_rbFreqError) {
+        m_rbFreqError->setText(errorText);
+    }
+
+    const int word = m_sampleSource
+            ? m_sampleSource->getIfFreqRegWord() : RTLSDRThread::kIfFreqRegInvalid;
+    const int rtlXtal = m_sampleSource ? m_sampleSource->getRtlXtalHz() : 0;
+    if (m_rbIfNcoWord) {
+        if (word == RTLSDRThread::kIfFreqRegInvalid) {
+            m_rbIfNcoWord->setText(QStringLiteral("--"));
+        } else {
+            const quint32 u = (quint32) word & 0x3fffffU;
+            m_rbIfNcoWord->setText(QStringLiteral("0x")
+                    + QString::number(u, 16).toUpper().rightJustified(6, QLatin1Char('0')));
+        }
+    }
+    if (m_fixFreqButton) {
+        m_fixFreqButton->setEnabled(m_rawAccess
+                && tenths != RTLSDRThread::kFreqErrorInvalid
+                && word != RTLSDRThread::kIfFreqRegInvalid
+                && rtlXtal > 0);
+    }
+    if (m_resetNcoButton) {
+        m_resetNcoButton->setEnabled(m_rawAccess && word != RTLSDRThread::kIfFreqRegInvalid);
     }
 }
 

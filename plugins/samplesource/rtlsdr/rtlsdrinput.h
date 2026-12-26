@@ -65,6 +65,8 @@ public:
     int getDeBestLna() const;
     int getIfBandwidthHz() const;
     int getFreqErrorTenthsHz() const;
+    int getIfFreqRegWord() const;
+    int getRtlXtalHz() const;
     int getFirSumHalf() const;
     bool getFirTaps(int taps[16]) const;
     bool hasRawRegisterAccess() const;

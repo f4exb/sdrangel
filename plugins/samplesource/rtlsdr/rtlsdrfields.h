@@ -103,4 +103,15 @@ inline QString fieldStringSet(const QString &s, const QString &key, int value)
     return parts.join(QLatin1Char(';'));
 }
 
+inline QString fieldStringRemove(const QString &s, const QString &key)
+{
+    QMap<QString, int> m = parseFieldString(s);
+    m.remove(key);
+    QStringList parts;
+    for (QMap<QString, int>::const_iterator it = m.constBegin(); it != m.constEnd(); ++it) {
+        parts << QStringLiteral("%1=%2").arg(it.key()).arg(it.value());
+    }
+    return parts.join(QLatin1Char(';'));
+}
+
 #endif // RTLSDRFIELDS_H

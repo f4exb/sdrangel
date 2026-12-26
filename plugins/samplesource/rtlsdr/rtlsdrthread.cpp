@@ -680,6 +680,7 @@ typedef int (*R82xxWriteRegMaskedFn)(rtlsdr_dev_t *, uint8_t, uint8_t, uint8_t);
 typedef int (*Rtl2832ReadRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t *);
 typedef int (*Rtl2832WriteRegFn)(rtlsdr_dev_t *, uint8_t, uint16_t, uint8_t);
 typedef int (*R82xxCenterFreqErrorFn)(rtlsdr_dev_t *, double *);
+typedef int (*R82xxIfFreqRegFn)(rtlsdr_dev_t *, int32_t *);
 
 // Layout matches rtlsdr_r82xx_gain_t / r82xx_agc_gain_t in the librtlsdr fork.
 struct R82xxAgcGain
@@ -701,6 +702,7 @@ struct R82xxRawApi
     Rtl2832WriteRegFn   rtl2832Write;
     R82xxDecodeGainFn   decodeGain;
     R82xxCenterFreqErrorFn centerFreqError;
+    R82xxIfFreqRegFn    ifFreqReg;
 
     R82xxRawApi()
         : readBlock(nullptr),
@@ -709,7 +711,8 @@ struct R82xxRawApi
           rtl2832Read(nullptr),
           rtl2832Write(nullptr),
           decodeGain(nullptr),
-          centerFreqError(nullptr)
+          centerFreqError(nullptr),
+          ifFreqReg(nullptr)
     {
         readBlock      = (R82xxReadBlockFn) resolve("rtlsdr_r82xx_read_block");
         writeRegForced = (R82xxWriteRegForcedFn) resolve("rtlsdr_r82xx_write_reg_forced");
@@ -718,6 +721,7 @@ struct R82xxRawApi
         rtl2832Write   = (Rtl2832WriteRegFn) resolve("rtlsdr_rtl2832_write_reg");
         decodeGain     = (R82xxDecodeGainFn) resolve("rtlsdr_r82xx_decode_gain");
         centerFreqError = (R82xxCenterFreqErrorFn) resolve("rtlsdr_get_center_freq_error");
+        ifFreqReg      = (R82xxIfFreqRegFn) resolve("rtlsdr_get_if_freq_reg");
     }
 
     bool available() const
@@ -2009,13 +2013,24 @@ void RTLSDRThread::deStop(bool restore)
 
 void RTLSDRThread::updateFreqError()
 {
-    const R82xxCenterFreqErrorFn fn = r82xxRawApi().centerFreqError;
+    const R82xxRawApi &api = r82xxRawApi();
     double errorHz = 0.0;
 
-    if (fn && m_dev && !m_stopping.load() && fn(m_dev, &errorHz) == 0) {
+    if (api.centerFreqError && m_dev && !m_stopping.load() && api.centerFreqError(m_dev, &errorHz) == 0) {
         m_freqErrorTenthsHz.store((int) std::lround(errorHz * 10.0));
     } else {
         m_freqErrorTenthsHz.store(kFreqErrorInvalid);
+    }
+
+    int32_t word = 0;
+    uint32_t rtlXtal = 0;
+    if (api.ifFreqReg && m_dev && !m_stopping.load() && api.ifFreqReg(m_dev, &word) == 0
+            && rtlsdr_get_xtal_freq(m_dev, &rtlXtal, NULL) == 0 && rtlXtal > 0) {
+        m_ifFreqRegWord.store((int) word);
+        m_rtlXtalHz.store((int) rtlXtal);
+    } else {
+        m_ifFreqRegWord.store(kIfFreqRegInvalid);
+        m_rtlXtalHz.store(0);
     }
 }
 
@@ -3727,6 +3742,52 @@ bool RTLSDRThread::applySettings(const RTLSDRSettings& settings, const QStringLi
             else if (key == QLatin1String("p0_19")) m_p0_19.store(want);
             else if (key == QLatin1String("p1_b1")) m_p1_b1.store(want);
             chipTouched = true;
+        }
+
+        // Manual RTL2832U IF NCO bytes (page 1 registers 0x19[5:0], 0x1A, 0x1B), exposed
+        // through the rtlAgc settings string as p1_19/p1_1a/p1_1b. This is an explicit
+        // one-shot control so an experimenter (including through MCP) can offset the IF NCO;
+        // no frequency-error compensation is calculated or applied automatically.
+        {
+            const QString key19 = QStringLiteral("p1_19");
+            const QString key1a = QStringLiteral("p1_1a");
+            const QString key1b = QStringLiteral("p1_1b");
+            auto ncoRequested = [&](const QString &key) -> bool {
+                if (!newMap.contains(key)) return false;
+                return settingsKeys.contains(QStringLiteral("rtlAgc")) || force
+                        || !oldMap.contains(key) || oldMap.value(key) != newMap.value(key);
+            };
+            if (ncoRequested(key19) || ncoRequested(key1a) || ncoRequested(key1b)) {
+                uint8_t old19 = 0, old1a = 0, old1b = 0;
+                if (!rtl2832ReadReg(m_dev, 1, 0x19, &old19)
+                        || !rtl2832ReadReg(m_dev, 1, 0x1a, &old1a)
+                        || !rtl2832ReadReg(m_dev, 1, 0x1b, &old1b)) {
+                    qWarning("RTLSDRThread::applySettings: could not read RTL2832 IF NCO registers");
+                } else {
+                    uint8_t new19 = old19, new1a = old1a, new1b = old1b;
+                    if (newMap.contains(key19)) {
+                        new19 = (uint8_t) ((old19 & 0xc0) | (qBound(0, newMap.value(key19), 63) & 0x3f));
+                    }
+                    if (newMap.contains(key1a)) {
+                        new1a = (uint8_t) (qBound(0, newMap.value(key1a), 255) & 0xff);
+                    }
+                    if (newMap.contains(key1b)) {
+                        new1b = (uint8_t) (qBound(0, newMap.value(key1b), 255) & 0xff);
+                    }
+                    bool ok = true;
+                    if (new19 != old19) ok = rtl2832WriteRegExact(m_dev, 1, 0x19, new19);
+                    if (ok && new1a != old1a) ok = rtl2832WriteRegExact(m_dev, 1, 0x1a, new1a);
+                    if (ok && new1b != old1b) ok = rtl2832WriteRegExact(m_dev, 1, 0x1b, new1b);
+                    if (ok) {
+                        chipTouched = true;
+                    } else {
+                        rtl2832WriteRegExact(m_dev, 1, 0x19, old19);
+                        rtl2832WriteRegExact(m_dev, 1, 0x1a, old1a);
+                        rtl2832WriteRegExact(m_dev, 1, 0x1b, old1b);
+                        qWarning("RTLSDRThread::applySettings: RTL2832 IF NCO write failed; rolled back");
+                    }
+                }
+            }
         }
 
         if (!loopOwnsIfAgc) {
