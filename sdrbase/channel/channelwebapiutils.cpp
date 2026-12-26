@@ -1420,7 +1420,8 @@ bool ChannelWebAPIUtils::patchDeviceSetting(unsigned int deviceIndex, const QStr
         int oldValue;
         if (WebAPIUtils::getSubObjectInt(*jsonObj, setting, oldValue))
         {
-            WebAPIUtils::setSubObjectInt(*jsonObj, setting, value);
+            // The preceding getSubObjectInt confirms the key exists.
+            (void) WebAPIUtils::setSubObjectInt(*jsonObj, setting, value);
             QStringList deviceSettingsKeys;
             deviceSettingsKeys.append(setting);
             deviceSettingsResponse.init();
