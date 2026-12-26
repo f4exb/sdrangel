@@ -531,9 +531,13 @@ int PERTester::webapiActionsPost(
                         QDateTime aosTime = QDateTime::fromString(aosTimeString);
                         QDateTime losTime = QDateTime::fromString(losTimeString);
                         qint64 msecs = aosTime.msecsTo(losTime) / 2;
-                        QTimer::singleShot(msecs, [this] {
-                            m_thread->start();
-                            setState(StRunning);
+                        QTimer::singleShot(msecs, this, [this] {
+                            // Test may have been stopped or completed in the meantime
+                            if (m_thread)
+                            {
+                                m_thread->start();
+                                setState(StRunning);
+                            }
                         });
                     }
                 }
