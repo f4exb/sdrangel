@@ -45,6 +45,9 @@ public:
     QString* getTitle();
     void setTitle(QString* title);
 
+    QString* getRtlAgc();
+    void setRtlAgc(QString* rtl_agc);
+
     qint32 getDevSampleRate();
     void setDevSampleRate(qint32 dev_sample_rate);
 
@@ -96,17 +99,94 @@ public:
     qint32 getBiasTee();
     void setBiasTee(qint32 bias_tee);
 
-    float getReplayOffset();
-    void setReplayOffset(float replay_offset);
+    qint32 getLnaGain();
+    void setLnaGain(qint32 lna_gain);
 
-    float getReplayLength();
-    void setReplayLength(float replay_length);
+    qint32 getLnaGainMode();
+    void setLnaGainMode(qint32 lna_gain_mode);
 
-    float getReplayStep();
-    void setReplayStep(float replay_step);
+    qint32 getMixGain();
+    void setMixGain(qint32 mix_gain);
 
-    qint32 getReplayLoop();
-    void setReplayLoop(qint32 replay_loop);
+    qint32 getMixGainMode();
+    void setMixGainMode(qint32 mix_gain_mode);
+
+    qint32 getVgaCode();
+    void setVgaCode(qint32 vga_code);
+
+    qint32 getVgaMode();
+    void setVgaMode(qint32 vga_mode);
+
+    qint32 getMixVthLow();
+    void setMixVthLow(qint32 mixVthLow);
+
+    qint32 getMixVthHigh();
+    void setMixVthHigh(qint32 mixVthHigh);
+
+    qint32 getLnaVthLow();
+    void setLnaVthLow(qint32 lnaVthLow);
+
+    qint32 getLnaVthHigh();
+    void setLnaVthHigh(qint32 lnaVthHigh);
+
+    qint32 getAgcClock();
+    void setAgcClock(qint32 agcClock);
+
+    qint32 getPdet1Enable();
+    void setPdet1Enable(qint32 pdet1Enable);
+    qint32 getPdet3Enable();
+    void setPdet3Enable(qint32 pdet3Enable);
+    qint32 getAgcClockEnable();
+    void setAgcClockEnable(qint32 agcClockEnable);
+    qint32 getPdet3Gain();
+    void setPdet3Gain(qint32 pdet3Gain);
+    qint32 getPdet1Gain();
+    void setPdet1Gain(qint32 pdet1Gain);
+    qint32 getPdet2Gain();
+    void setPdet2Gain(qint32 pdet2Gain);
+    qint32 getPdetClock();
+    void setPdetClock(qint32 pdetClock);
+    qint32 getFilterExtEnable();
+    void setFilterExtEnable(qint32 filterExtEnable);
+
+    qint32 getRfFiltPwr();
+    void setRfFiltPwr(qint32 rfFiltPwr);
+    qint32 getRfFiltBypass();
+    void setRfFiltBypass(qint32 rfFiltBypass);
+
+    qint32 getSwAgc();
+    void setSwAgc(qint32 swAgc);
+
+    qint32 getSwAgcTarget();
+    void setSwAgcTarget(qint32 swAgcTarget);
+
+    qint32 getSwAgcProfile();
+    void setSwAgcProfile(qint32 swAgcProfile);
+
+    QString* getSwAgcCustom();
+    void setSwAgcCustom(QString* sw_agc_custom);
+
+    qint32 getGainDistribution();
+    void setGainDistribution(qint32 gainDistribution);
+
+    qint32 getShowControls();
+    void setShowControls(qint32 showControls);
+
+    qint32 getFirProfile();
+    void setFirProfile(qint32 firProfile);
+
+    QString* getFirTaps();
+    void setFirTaps(QString* fir_taps);
+
+    qint32 getAgcMode();
+    void setAgcMode(qint32 agcMode);
+
+    qint32 getLnaVth();
+    void setLnaVth(qint32 lna_vth);
+
+    qint32 getMixVth();
+    void setMixVth(qint32 mix_vth);
+
 
     qint32 getUseReverseApi();
     void setUseReverseApi(qint32 use_reverse_api);
@@ -126,6 +206,9 @@ public:
 private:
     QString* title;
     bool m_title_isSet;
+
+    QString* rtl_agc;
+    bool m_rtlAgc_isSet;
 
     qint32 dev_sample_rate;
     bool m_dev_sample_rate_isSet;
@@ -178,17 +261,94 @@ private:
     qint32 bias_tee;
     bool m_bias_tee_isSet;
 
-    float replay_offset;
-    bool m_replay_offset_isSet;
+    qint32 lna_gain;
+    bool m_lna_gain_isSet;
 
-    float replay_length;
-    bool m_replay_length_isSet;
+    qint32 lna_gain_mode;
+    bool m_lna_gain_mode_isSet;
 
-    float replay_step;
-    bool m_replay_step_isSet;
+    qint32 mix_gain;
+    bool m_mix_gain_isSet;
 
-    qint32 replay_loop;
-    bool m_replay_loop_isSet;
+    qint32 mix_gain_mode;
+    bool m_mix_gain_mode_isSet;
+
+    qint32 vga_code;
+    bool m_vga_code_isSet;
+
+    qint32 vga_mode;
+    bool m_vga_mode_isSet;
+
+    qint32 mixVthLow;
+    bool m_mixVthLow_isSet;
+
+    qint32 mixVthHigh;
+    bool m_mixVthHigh_isSet;
+
+    qint32 lnaVthLow;
+    bool m_lnaVthLow_isSet;
+
+    qint32 lnaVthHigh;
+    bool m_lnaVthHigh_isSet;
+
+    qint32 agcClock;
+    bool m_agcClock_isSet;
+
+    qint32 pdet1Enable;
+    bool m_pdet1Enable_isSet;
+    qint32 pdet3Enable;
+    bool m_pdet3Enable_isSet;
+    qint32 agcClockEnable;
+    bool m_agcClockEnable_isSet;
+    qint32 pdet3Gain;
+    bool m_pdet3Gain_isSet;
+    qint32 pdet1Gain;
+    bool m_pdet1Gain_isSet;
+    qint32 pdet2Gain;
+    bool m_pdet2Gain_isSet;
+    qint32 pdetClock;
+    bool m_pdetClock_isSet;
+    qint32 filterExtEnable;
+    bool m_filterExtEnable_isSet;
+
+    qint32 rfFiltPwr;
+    bool m_rfFiltPwr_isSet;
+    qint32 rfFiltBypass;
+    bool m_rfFiltBypass_isSet;
+
+    qint32 swAgc;
+    bool m_swAgc_isSet;
+
+    qint32 swAgcTarget;
+    bool m_swAgcTarget_isSet;
+
+    qint32 swAgcProfile;
+    bool m_swAgcProfile_isSet;
+
+    QString* sw_agc_custom;
+    bool m_swAgcCustom_isSet;
+
+    qint32 gainDistribution;
+    bool m_gainDistribution_isSet;
+
+    qint32 showControls;
+    bool m_showControls_isSet;
+
+    qint32 firProfile;
+    bool m_firProfile_isSet;
+
+    QString* fir_taps;
+    bool m_firTaps_isSet;
+
+    qint32 agcMode;
+    bool m_agcMode_isSet;
+
+    qint32 lna_vth;
+    bool m_lna_vth_isSet;
+
+    qint32 mix_vth;
+    bool m_mix_vth_isSet;
+
 
     qint32 use_reverse_api;
     bool m_use_reverse_api_isSet;

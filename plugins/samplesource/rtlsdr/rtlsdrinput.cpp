@@ -24,10 +24,10 @@
 #include <errno.h>
 
 #include <QDebug>
+#include <cmath>
 #include <QPointer>
 #include <QNetworkReply>
 #include <QBuffer>
-#include <QThread>
 #include <QTimer>
 
 #include "SWGDeviceSettings.h"
@@ -38,11 +38,26 @@
 
 #include "rtlsdrinput.h"
 #include "device/deviceapi.h"
+#include "rtlsdrfields.h"
+#include "rtlsdrgainmap.h"
 #include "rtlsdrthread.h"
 #include "dsp/dspcommands.h"
 #ifdef ANDROID
 #include "util/android.h"
 #endif
+
+#ifdef _WIN32
+# ifndef NOMINMAX
+#  define NOMINMAX
+# endif
+# include <windows.h>
+#else
+# include <dlfcn.h>
+#endif
+
+namespace {
+
+} // namespace
 
 MESSAGE_CLASS_DEFINITION(RTLSDRInput::MsgConfigureRTLSDR, Message)
 MESSAGE_CLASS_DEFINITION(RTLSDRInput::MsgStartStop, Message)
@@ -65,6 +80,7 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_deviceNeedsReopen(false),
 	m_restartAttempts(0),
 	m_autoRestart(false),
+	m_handleOpen(false),
 	m_deviceDescription("RTLSDR"),
     m_tunerType(RTLSDR_TUNER_UNKNOWN),
     m_running(false),
@@ -90,11 +106,15 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 
     m_restartTimer.setSingleShot(true);
     QObject::connect(&m_restartTimer, &QTimer::timeout, this, &RTLSDRInput::restartAfterError);
+    m_healthTimer.setInterval(1000);
+    QObject::connect(&m_healthTimer, &QTimer::timeout, this, &RTLSDRInput::checkDeviceResponsive);
 }
 
 RTLSDRInput::~RTLSDRInput()
 {
     qDebug("RTLSDRInput::~RTLSDRInput");
+    m_healthTimer.stop();
+    m_restartTimer.stop();
 
     // A queued finished() signal can still carry a lambda that refers to this
     // object: a configuration reload deletes the source while the worker exits.
@@ -115,19 +135,26 @@ RTLSDRInput::~RTLSDRInput()
         stop();
     }
 
-    // The queued finished() handler may not have run yet: ask the worker directly.
+    // The queued finished() handler may not have run yet: ask the worker directly. Persistent
+    // raw-control failures also poison the handle: do not call rtlsdr_close() on it.
     const bool deviceLost = m_deviceNeedsReopen
-        || (m_rtlSDRThread && m_rtlSDRThread->errorExit());
+        || (m_rtlSDRThread && (m_rtlSDRThread->errorExit()
+                              || m_rtlSDRThread->rawControlErrors() >= 4));
 
     if (deviceLost)
     {
         // The worker exited on a USB error and the device is gone from the bus.
-        // Calling rtlsdr_close() on that handle faults inside libusb_close()
-        // (dump 3420: INVALID_POINTER_WRITE in libusb-1.0!libusb_close). Nothing
-        // can reuse the handle once the source is destroyed, so let the OS
-        // reclaim it instead of closing it.
+        // Any USB access on this handle (rtlsdr_close, deinit_baseband or a
+        // control transfer) faults inside libusb (dump 27724: invalid transfer
+        // list write in libusb_free_transfer during the power-down attempt).
+        // Abandon the handle without touching the USB stack; the OS reclaims it.
         qWarning("RTLSDRInput::~RTLSDRInput: device lost, abandoning the handle");
+        if (m_rtlSDRThread) {
+            m_rtlSDRThread->stopWork();
+            m_rtlSDRThread->shutdownControl();
+        }
         m_dev = nullptr;
+        m_handleOpen.store(false);
     }
     else
     {
@@ -187,10 +214,19 @@ bool RTLSDRInput::openDevice()
 
     if ((rtlsdr_open(&m_dev, device)) < 0)
     {
+        m_dev = nullptr;
+        m_handleOpen.store(false);
         qCritical("RTLSDRInput::openDevice: could not open RTLSDR #%d: %s", device, strerror(errno));
         return false;
     }
 #endif
+
+    // A fresh handle is now open. If a later setup step fails, closeDevice() must
+    // close it normally instead of treating it as the old lost handle and
+    // abandoning it; otherwise our own abandoned handle keeps the device claimed
+    // and every later reopen fails with "could not get RTLSDR serial number".
+    m_handleOpen.store(true);
+    m_deviceNeedsReopen = false;
 
     vendor[0] = '\0';
     product[0] = '\0';
@@ -216,7 +252,7 @@ bool RTLSDRInput::openDevice()
 
     if ((rtlsdr_set_sample_rate(m_dev, 1152000)) < 0)
     {
-        qCritical("RTLSDRInput::openDevice: could not set sample rate: 1024k S/s");
+        qCritical("RTLSDRInput::openDevice: could not set sample rate: 1152k S/s");
         closeDevice();
         return false;
     }
@@ -289,6 +325,8 @@ bool RTLSDRInput::start()
         closeDevice();
 
         if (!openDevice()) {
+            m_autoRestart.store(true);
+            scheduleRestart();
             return false;
         }
 
@@ -296,13 +334,22 @@ bool RTLSDRInput::start()
         m_devLostElapsed.invalidate();
     }
 
-	if (!m_dev) {
-        return false;
-	}
+    if (!m_dev) {
+        // The constructor may have failed to open the device (or a previous
+        // reopen attempt failed). A Reload or Run must retry the open instead
+        // of permanently returning "cannot start sample source".
+        if (!openDevice()) {
+            m_autoRestart.store(true);
+            scheduleRestart();
+            return false;
+        }
+        m_deviceNeedsReopen = false;
+        m_devLostElapsed.invalidate();
+    }
 
     qDebug("RTLSDRInput::start");
 
-    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings);
+    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings, this);
 
     // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
     // own. Stop the engine so the GUI does not show a running device with no data.
@@ -315,9 +362,6 @@ bool RTLSDRInput::start()
         if (!self) {
             return; // the source was deleted while the signal was queued
         }
-#ifndef __EMSCRIPTEN__
-        RTLSDRThread *worker = nullptr;
-#endif
         {
             // This handler runs in the source's thread while start() and stop()
             // run in the DSP engine thread. Take the same mutex as they do, so
@@ -326,9 +370,15 @@ bool RTLSDRInput::start()
             if (generation != m_workerGeneration) {
                 return; // worker was already replaced or stopped normally
             }
-#ifndef __EMSCRIPTEN__
-            worker = m_rtlSDRThread;
-#endif
+            // Join the control thread before dropping the pointer; the worker also does
+            // this at the end of run(), and it is idempotent.
+            if (m_rtlSDRThread) {
+                const float lastGainDb = m_rtlSDRThread->swAgcGainDb();
+                if (m_rtlSDRThread->swAgcActive() && lastGainDb >= 0.0f) {
+                    m_settings.m_swAgcGainDb = lastGainDb;
+                }
+                m_rtlSDRThread->shutdownControl();
+            }
             m_rtlSDRThread = nullptr;
             m_running = false; // allow a later start() to create a new worker
             // librtlsdr leaves its async transfers in an unusable state when
@@ -338,35 +388,20 @@ bool RTLSDRInput::start()
             m_deviceNeedsReopen = true;
             m_devLostElapsed.start();
             m_autoRestart = true; // resume streaming once the device is back
-
             if (m_workerElapsed.isValid() && (m_workerElapsed.elapsed() > m_restartResetMs)) {
                 m_restartAttempts = 0; // streaming had settled before this glitch
             }
         }
-#ifndef __EMSCRIPTEN__
-        if (worker)
-        {
-            worker->wait();
-            if (worker->thread() == QThread::currentThread()) {
-                delete worker;
-            } else {
-                worker->deleteLater();
-            }
-        }
-#endif
         m_deviceAPI->stopDeviceEngine();
         if (m_guiMessageQueue) {
             m_guiMessageQueue->push(MsgStartStop::create(false));
         }
-        // The device usually comes back on the bus after a moment, so try to
-        // resume streaming instead of leaving the user to press Run each time.
+        qWarning("RTLSDRInput: streaming stopped after a USB error; scheduling automatic recovery");
         scheduleRestart();
     });
-#ifdef __EMSCRIPTEN__
     // connect deleteLater after the handler above so the handler runs first and
     // clears m_rtlSDRThread while the object is still alive
     connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
-#endif
 
 	m_rtlSDRThread->startWork();
 	m_running = true;
@@ -378,39 +413,70 @@ bool RTLSDRInput::start()
     }
     m_autoRestart = false;
 
+    // The worker's constructor already applied these settings on the control thread,
+    // before streaming started. Applying them again here queued a second full force
+    // apply (tuner re-init, retune, FIR upload, raw register reads) on top of the live
+    // bulk stream, which is when the control endpoint stalls (-9) began.
 	mutexLocker.unlock();
 
-	applySettings(m_settings, QList<QString>(), true);
-
-    // A device that has left the bus accepts startWork() and then fails every
-    // control transfer in the worker. Without this the engine reports "running"
-    // with no samples and the UI keeps offering a Run button that cannot work.
-    QTimer::singleShot(2500, this, &RTLSDRInput::checkDeviceResponsive);
+    // Watch the link for the whole run, not just once shortly after start, and stop the
+    // engine promptly if unrecovered control-transfer failures accumulate. start() can run
+    // on the DSP engine thread while RTLSDRInput (and its QTimer) lives in the GUI thread,
+    // so arm the timer in the object's own thread.
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_running) {
+            m_healthTimer.start(1000);
+        }
+    }, Qt::QueuedConnection);
 
 	return true;
 }
 
+void RTLSDRInput::requestAutoRestart()
+{
+    if (m_running.load()) {
+        return;
+    }
+
+    m_autoRestart.store(true);
+    m_restartAttempts = 0;
+    scheduleRestart();
+}
+
 void RTLSDRInput::scheduleRestart()
 {
-    // 2, 4, 8, 16, 30, 30... seconds; the first attempt after a settled stream
-    // starts at 2 s because the handler clears the attempt count. After a few
-    // consecutive failures settle at one probe a minute, so a dongle that is
-    // stuck off the bus (or in a Code 10 state) is not hammered forever. The
-    // timer only runs while auto-restart is wanted: restartAfterError()
-    // re-checks the request and the running state when it fires.
-    int delayMs = 2000 << qMin(m_restartAttempts, 4);
+    // start() runs on the DSP engine thread, while RTLSDRInput and its QTimer live in
+    // the GUI thread. QTimer::start() called from the engine thread fails with
+    // "Timers cannot be started from another thread", leaving automatic recovery dead;
+    // always arm the timer on the object's own thread.
+    QMetaObject::invokeMethod(this, [this]() {
+        if (!m_autoRestart.load()) {
+            return;
+        }
+        if (m_restartTimer.isActive()) {
+            return; // a retry is already armed
+        }
 
-    if (delayMs > 30000) {
-        delayMs = 30000;
-    }
+        // 2, 4, 8, 16, 30, 30... seconds; the first attempt after a settled stream
+        // starts at 2 s because the handler clears the attempt count. After a few
+        // consecutive failures settle at one probe a minute, so a dongle that is
+        // stuck off the bus (or in a Code 10 state) is not hammered forever. The
+        // timer only runs while auto-restart is wanted: restartAfterError()
+        // re-checks the request and the running state when it fires.
+        int delayMs = 2000 << qMin(m_restartAttempts, 4);
 
-    if (m_restartAttempts >= 6) {
-        delayMs = 60000;
-    }
-    ++m_restartAttempts;
+        if (delayMs > 30000) {
+            delayMs = 30000;
+        }
 
-    qWarning("RTLSDRInput::scheduleRestart: retrying in %d ms (attempt %d)", delayMs, m_restartAttempts);
-    m_restartTimer.start(delayMs);
+        if (m_restartAttempts >= 6) {
+            delayMs = 60000;
+        }
+        ++m_restartAttempts;
+
+        qWarning("RTLSDRInput::scheduleRestart: retrying in %d ms (attempt %d)", delayMs, m_restartAttempts);
+        m_restartTimer.start(delayMs);
+    }, Qt::QueuedConnection);
 }
 
 void RTLSDRInput::restartAfterError()
@@ -421,34 +487,30 @@ void RTLSDRInput::restartAfterError()
     // whole application. The two flags are only a filter for this callback:
     // a stale decision just asks the engine to start again, which it ignores
     // when it is already running.
-    if (m_running || !m_autoRestart) {
+    if (m_running.load() || !m_autoRestart.load()) {
         return; // already running again, or the user stopped the device
     }
 
-    // Do not ask the engine to start while the dongle is not enumerated: a
-    // failed start puts the engine in the error state and raises an error box,
-    // which blocks the retry timer behind it. Check the device list first.
-    // The serial cannot be read while our own handle still claims the device, but
-    // the device count still reports it, which is what matters here: a stalled
-    // handle on a live device must lead to a reopen, not to "not present".
-    const bool devicePresent =
-        (rtlsdr_get_index_by_serial(qPrintable(m_deviceAPI->getSamplingDeviceSerial())) >= 0)
-        || (rtlsdr_get_device_count() > 0);
+    // Do not ask the engine to start while the dongle cannot actually be opened:
+    // a failed start puts the engine in the error state and raises an error box,
+    // which blocks the retry timer behind it. The serial probe opens the device
+    // and reads its strings, so it fails both when the dongle is absent and while
+    // Windows has it in a failed-start (Code 10) state. The only case where the
+    // serial cannot be read even though the hardware is present is when our own
+    // stale handle still claims it, so allow the device-count fallback only while
+    // such a handle exists; once it has been abandoned, stay quiet until the OS
+    // exposes an openable device again.
+    const bool serialVisible =
+        rtlsdr_get_index_by_serial(qPrintable(m_deviceAPI->getSamplingDeviceSerial())) >= 0;
+    const bool devicePresent = serialVisible
+        || (m_handleOpen.load() && (rtlsdr_get_device_count() > 0));
 
     if (!devicePresent)
     {
-        if (m_restartAttempts >= m_maxRestartAttempts)
-        {
-            // The device has been off the bus for minutes. Stop probing it:
-            // enumerating a vanished device from a timer while the user
-            // reconfigures or rescans devices is how the process was crashing
-            // inside libusb. Leave the source idle and the Run button available.
-            m_autoRestart = false;
-            qWarning("RTLSDRInput::restartAfterError: device absent for %d attempts, giving up automatic recovery",
-                m_restartAttempts);
-            return;
-        }
-
+        // Keep probing at the bounded 60 s interval until the operator stops the
+        // device or the source is destroyed. Windows can leave a dongle hidden
+        // behind a failed USB enumeration for minutes; expiring recovery then
+        // would leave it idle after Windows finally exposes it again.
         qWarning("RTLSDRInput::restartAfterError: device not present yet, will retry");
         scheduleRestart();
         return;
@@ -470,27 +532,27 @@ void RTLSDRInput::checkDeviceResponsive()
     {
         QMutexLocker mutexLocker(&m_mutex);
 
-        if (!m_running || !m_rtlSDRThread || (m_rtlSDRThread->ioErrorCount() < 2)) {
+        if (!m_running || !m_rtlSDRThread) {
+            return;
+        }
+        // Only persistent control-link failures count as a lost device. A rejected
+        // tune (PLL lock failure) is handled by the settings rollback and must not
+        // tear down a working stream.
+        const int rawErrors = m_rtlSDRThread->rawControlErrors();
+        if (rawErrors < 4) {
             return;
         }
 
-        errors = m_rtlSDRThread->ioErrorCount();
-        RTLSDRThread *worker = m_rtlSDRThread;
+        errors = rawErrors;
+        m_healthTimer.stop();
+        m_rtlSDRThread->stopWork();
         m_rtlSDRThread = nullptr;
         ++m_workerGeneration; // ignore the finished() signal from this stop
         m_running = false;
         m_deviceNeedsReopen = true;
         m_devLostElapsed.start();
-        m_autoRestart = false; // do not probe a device that is not responding
-        worker->stopWork();
-#ifndef __EMSCRIPTEN__
-        worker->wait();
-        if (worker->thread() == QThread::currentThread()) {
-            delete worker;
-        } else {
-            worker->deleteLater();
-        }
-#endif
+        m_autoRestart = true; // schedule a bounded reopen/recovery attempt
+        m_restartAttempts = 0;
     }
 
     qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
@@ -513,32 +575,96 @@ void RTLSDRInput::checkDeviceResponsive()
             new DSPAcquisitionError(QStringLiteral("RTL-SDR device is not responding. Press Reload, or replug the device, then Run."))
         );
     }
+
+    // Keep trying in the background with the bounded device-present check; a user Stop
+    // still cancels this immediately.
+    scheduleRestart();
 }
 
 void RTLSDRInput::closeDevice()
 {
+    // Never close/free the librtlsdr handle while the control thread can still issue a
+    // usb control transfer. stopWork() joins the control thread before cancelling the read.
+    if (m_rtlSDRThread) {
+        m_rtlSDRThread->stopWork();
+        m_rtlSDRThread->shutdownControl();
+    }
+
     if (m_dev != nullptr)
     {
-        // Close the handle unless the device is really gone. A stalled handle on a
-        // device that is still on the bus must be closed: otherwise it keeps
-        // claiming the device and no reopen can succeed. If the device has left,
-        // closing faults inside libusb_close(), so abandon the handle instead.
-        // rtlsdr_get_device_count() reports the device even while it is claimed,
-        // unlike the serial lookup.
-        if (!m_deviceNeedsReopen || (rtlsdr_get_device_count() > 0))
+        // A handle left behind by a failed async read (m_deviceNeedsReopen) is not safe
+        // for any USB access: rtlsdr_close() faults in libusb_close() (dump 8820), and
+        // trying rtlsdr_deinit_baseband() on it faults in libusb_free_transfer() inside
+        // the control transfer (dump 27724). Abandon the handle without touching the
+        // USB stack; openDevice() creates a fresh one when the device re-enumerates.
+        if (!m_deviceNeedsReopen)
         {
             rtlsdr_close(m_dev);
         }
         else
         {
-            qWarning("RTLSDRInput::closeDevice: device absent for %lld ms, abandoning the handle",
-                (long long) m_devLostElapsed.elapsed());
+            qWarning("RTLSDRInput::closeDevice: handle from lost device, abandoning it without USB access");
         }
 
         m_dev = nullptr;
     }
 
+    m_handleOpen.store(false);
     m_deviceDescription.clear();
+}
+
+static bool rtlsdrSettingsKeyEquals(const RTLSDRSettings& a, const RTLSDRSettings& b, const QString& key)
+{
+    if (key == QLatin1String("centerFrequency")) return a.m_centerFrequency == b.m_centerFrequency;
+    if (key == QLatin1String("fcPos")) return a.m_fcPos == b.m_fcPos;
+    if (key == QLatin1String("log2Decim")) return a.m_log2Decim == b.m_log2Decim;
+    if (key == QLatin1String("transverterMode")) return a.m_transverterMode == b.m_transverterMode;
+    if (key == QLatin1String("transverterDeltaFrequency")) {
+        return a.m_transverterDeltaFrequency == b.m_transverterDeltaFrequency;
+    }
+    if (key == QLatin1String("devSampleRate")) return a.m_devSampleRate == b.m_devSampleRate;
+    if (key == QLatin1String("lowSampleRate")) return a.m_lowSampleRate == b.m_lowSampleRate;
+    if (key == QLatin1String("rfBandwidth")) return a.m_rfBandwidth == b.m_rfBandwidth;
+    if (key == QLatin1String("loPpmCorrection")) return a.m_loPpmCorrection == b.m_loPpmCorrection;
+    return false;
+}
+
+void RTLSDRInput::rollbackThreadSettings(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+        const QStringList& failedKeys)
+{
+    QStringList revertKeys;
+    for (const QString& key : failedKeys) {
+        // A newer request may already have replaced the failed value; do not undo it.
+        if (rtlsdrSettingsKeyEquals(m_settings, attempted, key)
+                && !rtlsdrSettingsKeyEquals(m_settings, accepted, key)) {
+            revertKeys.append(key);
+        }
+    }
+    if (revertKeys.isEmpty()) {
+        return;
+    }
+
+    m_settings.applySettings(revertKeys, accepted);
+
+    if (m_guiMessageQueue) {
+        MsgConfigureRTLSDR* messageToGUI = MsgConfigureRTLSDR::create(m_settings, revertKeys, false);
+        m_guiMessageQueue->push(messageToGUI);
+    }
+
+    const bool forwardChange = revertKeys.contains("centerFrequency")
+        || revertKeys.contains("fcPos")
+        || revertKeys.contains("log2Decim")
+        || revertKeys.contains("devSampleRate")
+        || revertKeys.contains("transverterMode")
+        || revertKeys.contains("transverterDeltaFrequency");
+    if (forwardChange) {
+        int sampleRate = m_settings.m_devSampleRate / (1 << m_settings.m_log2Decim);
+        auto *notif = new DSPSignalNotification(sampleRate, m_settings.m_centerFrequency);
+        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(notif);
+    }
+
+    qWarning("RTLSDRInput: hardware kept previous settings; rolled back: %s",
+             qPrintable(revertKeys.join(",")));
 }
 
 void RTLSDRInput::stop()
@@ -552,30 +678,28 @@ void RTLSDRInput::stop()
     // A user stop wins over a pending automatic restart: the timer may still
     // fire once, but restartAfterError() sees no auto-restart request.
     m_autoRestart = false;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_healthTimer.stop();
+        m_restartTimer.stop();
+    }, Qt::QueuedConnection);
 
     qDebug("RTLSDRInput::stop");
 
 	if (m_rtlSDRThread)
 	{
-        RTLSDRThread *worker = m_rtlSDRThread;
-        m_rtlSDRThread = nullptr;
-
+        const float lastGainDb = m_rtlSDRThread->swAgcGainDb();
+        if (m_rtlSDRThread->swAgcActive() && lastGainDb >= 0.0f) {
+            m_settings.m_swAgcGainDb = lastGainDb;
+        }
         // The read ended on a USB error before the queued finished() handler ran:
         // record it here, synchronously, so teardown does not close a dead handle.
-        if (worker->errorExit()) {
+        if (m_rtlSDRThread->errorExit() || m_rtlSDRThread->rawControlErrors() >= 4) {
             m_deviceNeedsReopen = true;
             m_devLostElapsed.start();
         }
 
-		worker->stopWork();
-#ifndef __EMSCRIPTEN__
-		worker->wait();
-		if (worker->thread() == QThread::currentThread()) {
-			delete worker;
-		} else {
-			worker->deleteLater();
-		}
-#endif
+		m_rtlSDRThread->stopWork();
+		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
 	++m_workerGeneration; // ignore the finished() signal from this normal stop
@@ -584,7 +708,14 @@ void RTLSDRInput::stop()
 
 QByteArray RTLSDRInput::serialize() const
 {
-    return m_settings.serialize();
+    RTLSDRSettings settings = m_settings;
+    if (m_rtlSDRThread) {
+        const float lastGainDb = m_rtlSDRThread->swAgcGainDb();
+        if (m_rtlSDRThread->swAgcActive() && lastGainDb >= 0.0f) {
+            settings.m_swAgcGainDb = lastGainDb;
+        }
+    }
+    return settings.serialize();
 }
 
 bool RTLSDRInput::deserialize(const QByteArray& data)
@@ -690,26 +821,106 @@ bool RTLSDRInput::handleMessage(const Message& message)
     }
 }
 
+static void rtlsdrEnforceStockFallback(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        bool revertRawFields,
+        QStringList *changedKeys);
+static void rtlsdrFreezeSwAgcStages(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        const QStringList& requestedKeys,
+        QStringList *changedKeys,
+        int appliedLna,
+        int appliedMix,
+        int appliedWord);
+static void rtlsdrKeepSwAgcStageOwnership(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        const QStringList& keys);
+
 bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QString>& settingsKeys, bool force)
 {
     RTLSDRSettings settings = settingsIn;
+
+    // Stock librtlsdr fallback: force SAGC off and reject raw-register-only changes so the
+    // settings, the GUI and the WebAPI never claim controls that have no backing registers.
+    QStringList fallbackKeys;
+    if (!hasRawRegisterAccess()) {
+        rtlsdrEnforceStockFallback(settings, m_settings, !force, &fallbackKeys);
+    } else {
+        // Turning SAGC off must freeze the last stages the loop applied, not revert to old
+        // manual positions; while SAGC owns the stages raw stage edits are ignored.
+        rtlsdrFreezeSwAgcStages(settings, m_settings, settingsKeys, &fallbackKeys,
+                getSwAgcLnaApplied(), getSwAgcMixApplied(), getSwAgcAppliedWord());
+        rtlsdrKeepSwAgcStageOwnership(settings, m_settings, settingsKeys);
+    }
 
     // Keep values the device cannot use out of the pipeline, and out of the GUI and the API
     // response. The Web API accepts whatever JSON it is given, and an out of range sample rate
     // used to travel all the way through: the driver refused it, the DSP was told rate=-1, the
     // spectrum was built with a negative span, and the channel stayed unusable afterwards.
-    const QList<QString> normalisedKeys = settings.normalise();
+    QList<QString> normalisedKeys = settings.normalise();
+    QStringList effectiveKeys(settingsKeys);
+    for (const QString &key : normalisedKeys) {
+        if (!effectiveKeys.contains(key)) effectiveKeys.append(key);
+    }
+    for (const QString &key : fallbackKeys) {
+        if (!effectiveKeys.contains(key)) effectiveKeys.append(key);
+    }
+
+    // Follow the original librtlsdr R820T band table whenever the frequency is chosen (or on a
+    // forced load): the tracking filter is in circuit below 310 MHz and bypassed at 310 MHz
+    // and above. The driver applies the table to the LO frequency (RF + IF), and Blog V4/V4L
+    // dongles upconvert and force bypass at HF, so mirror that decision here for the UI switch.
+    if (force || settingsKeys.contains("centerFrequency")
+        || settingsKeys.contains("devSampleRate")
+        || settingsKeys.contains("log2Decim")
+        || settingsKeys.contains("fcPos")
+        || settingsKeys.contains("transverterMode")
+        || settingsKeys.contains("transverterDeltaFrequency"))
+    {
+        const qint64 deviceFreq = DeviceSampleSource::calculateDeviceCenterFrequency(
+                settings.m_centerFrequency,
+                settings.m_transverterDeltaFrequency,
+                settings.m_log2Decim,
+                (DeviceSampleSource::fcPos_t) settings.m_fcPos,
+                settings.m_devSampleRate,
+                DeviceSampleSource::FrequencyShiftScheme::FSHIFT_STD,
+                settings.m_transverterMode);
+        const bool blogV4 = m_deviceDescription.contains(QStringLiteral("Blog V4"));
+        const qint64 effectiveBw = (settings.m_rfBandwidth > 0)
+                ? settings.m_rfBandwidth : settings.m_devSampleRate;
+        const bool bandBypass = rtlSdrDefaultRfFilterBypassForTuning(
+                (quint64) deviceFreq, effectiveBw, blogV4);
+
+        if (settings.m_rfFiltBypass != bandBypass)
+        {
+            settings.m_rfFiltBypass = bandBypass;
+
+            if (!normalisedKeys.contains(QStringLiteral("rfFiltBypass"))) {
+                normalisedKeys.append(QStringLiteral("rfFiltBypass"));
+            }
+            if (!effectiveKeys.contains(QStringLiteral("rfFiltBypass"))) {
+                effectiveKeys.append(QStringLiteral("rfFiltBypass"));
+            }
+        }
+    }
 
     // The GUI keeps its own copy of the settings. If a restored configuration carried a value the
     // device cannot use, hand it the corrected fields only: a forced copy of everything would also
     // overwrite an edit - a frequency change, say - made while this reply was in flight.
-    if (!normalisedKeys.isEmpty() && m_guiMessageQueue)
+    QStringList guiKeys(normalisedKeys);
+    for (const QString &key : fallbackKeys) {
+        if (!guiKeys.contains(key)) guiKeys.append(key);
+    }
+    if (!guiKeys.isEmpty() && m_guiMessageQueue)
     {
-        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, normalisedKeys, false);
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, guiKeys, false);
         m_guiMessageQueue->push(msgToGUI);
     }
 
-    qDebug() << "RTLSDRInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
+    qDebug() << "RTLSDRInput::applySettings: force: " << force << settings.getDebugString(effectiveKeys, force);
     bool forwardChange = false;
 
     if (settingsKeys.contains("dcBlock") || settingsKeys.contains("iqImbalance") || force)
@@ -749,14 +960,14 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
 
     if (m_rtlSDRThread)
     {
-        MsgConfigureRTLSDR* message = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+        MsgConfigureRTLSDR* message = MsgConfigureRTLSDR::create(settings, effectiveKeys, force);
         m_rtlSDRThread->getInputMessageQueue()->push(message);
     }
 
     if (force) {
         m_settings = settings;
     } else {
-        m_settings.applySettings(settingsKeys, settings);
+        m_settings.applySettings(effectiveKeys, settings);
     }
 
     if (settingsKeys.contains("replayLength") || settingsKeys.contains("devSampleRate") || force) {
@@ -764,7 +975,7 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     }
 
     if (settingsKeys.contains("replayOffset") || settingsKeys.contains("devSampleRate")  || force) {
-        m_replayBuffer.setReadOffsetSeconds(m_settings.m_replayOffset, m_settings.m_devSampleRate);
+        m_replayBuffer.setReadOffset(((unsigned)(m_settings.m_replayOffset * (float) m_settings.m_devSampleRate)) * 2);
     }
 
     if (settingsKeys.contains("replayLoop") || force) {
@@ -779,6 +990,57 @@ bool RTLSDRInput::applySettings(const RTLSDRSettings& settingsIn, const QList<QS
     }
 
     return true;
+}
+
+
+float RTLSDRInput::getPeakDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->peakDbfs() : 0.0f;
+}
+
+float RTLSDRInput::getRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->rmsDbfs() : 0.0f;
+}
+
+float RTLSDRInput::getClipPercent() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->clipPercent() : 0.0f;
+}
+
+float RTLSDRInput::getLatchedPeakDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->latchedPeakDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getLatchedRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->latchedRmsDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getLatchedClipPercent() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->latchedClipPercent() : 0.0f;
+}
+
+float RTLSDRInput::getWindowPeakDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowPeakDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getWindowRmsDbfs() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowRmsDbfs() : -120.0f;
+}
+
+float RTLSDRInput::getWindowClipPercent() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->windowClipPercent() : 0.0f;
+}
+
+int RTLSDRInput::getAppliedGain() const
+{
+    return m_rtlSDRThread ? m_rtlSDRThread->appliedGain() : 0;
 }
 
 QString RTLSDRInput::getTunerName() const
@@ -796,7 +1058,10 @@ QString RTLSDRInput::getTunerName() const
 
 void RTLSDRInput::set_ds_mode(int on)
 {
-	rtlsdr_set_direct_sampling(m_dev, on);
+	const int rc = rtlsdr_set_direct_sampling(m_dev, on);
+	if (rc < 0) {
+		qWarning("RTLSDRInput::set_ds_mode: rtlsdr_set_direct_sampling(%d) failed (error %d)", on, rc);
+	}
 }
 
 int RTLSDRInput::webapiSettingsGet(
@@ -806,8 +1071,170 @@ int RTLSDRInput::webapiSettingsGet(
     (void) errorMessage;
     response.setRtlSdrSettings(new SWGSDRangel::SWGRtlSdrSettings());
     response.getRtlSdrSettings()->init();
-    webapiFormatDeviceSettings(response, m_settings);
+    webapiFormatDeviceSettings(response, m_settings, hasRawRegisterAccess());
     return 200;
+}
+
+// The stock Web API gain value (tenths of a dB of common per-stage target gain) maps onto
+// the R820T stages with the same parallel equalised ladder as the GUI Gain slider
+// (rtlsdrgainmap.h). With SAGC on, only LNA and MIX are set and the VGA is left to SAGC.
+
+static QString rtlsdrPinWordString(const QString &s, int word)
+{
+    word = qBound(kR82xxIfAgcRawMin, word, kR82xxIfAgcRawMax);
+    const int raw = word & 0x3fff;
+    QString out = fieldStringSet(s, QStringLiteral("if_agc_man"), 1);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_hi"), (raw >> 8) & 0x3f);
+    out = fieldStringSet(out, QStringLiteral("if_agc_man_lo"), raw & 0xff);
+    return out;
+}
+
+// Stock librtlsdr has none of the raw R82xx/RTL2832U register exports. In that fallback the
+// plugin must not pretend that register-backed settings were applied: SAGC is forced off,
+// raw-only fields stay at their previous values, and only the stock tuner gain / DAGC /
+// tuning paths are used. (lnaGainMode is kept because the stock fallback uses it as the
+// manual/auto selector for rtlsdr_set_tuner_gain_mode.)
+static void rtlsdrEnforceStockFallback(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        bool revertRawFields,
+        QStringList *changedKeys)
+{
+    auto mark = [&](const QString& key) {
+        if (changedKeys && !changedKeys->contains(key)) changedKeys->append(key);
+    };
+    if (settings.m_swAgc) {
+        settings.m_swAgc = false;
+        mark(QStringLiteral("swAgc"));
+    }
+    if (settings.m_agcMode != RTLSDRSettings::AGC_MODE_OFF) {
+        settings.m_agcMode = RTLSDRSettings::AGC_MODE_OFF;
+        mark(QStringLiteral("agcMode"));
+    }
+    if (!revertRawFields) return;
+#define RTLSDR_STOCK_REVERT(field, key) \
+    if (settings.field != previous.field) { settings.field = previous.field; mark(QStringLiteral(key)); }
+    RTLSDR_STOCK_REVERT(m_lnaGain, "lnaGain")
+    RTLSDR_STOCK_REVERT(m_mixGain, "mixGain")
+    RTLSDR_STOCK_REVERT(m_mixGainMode, "mixGainMode")
+    RTLSDR_STOCK_REVERT(m_vgaCode, "vgaCode")
+    RTLSDR_STOCK_REVERT(m_vgaMode, "vgaMode")
+    RTLSDR_STOCK_REVERT(m_rtlAgc, "rtlAgc")
+    RTLSDR_STOCK_REVERT(m_agcClock, "agcClock")
+    RTLSDR_STOCK_REVERT(m_pdet1Enable, "pdet1Enable")
+    RTLSDR_STOCK_REVERT(m_pdet3Enable, "pdet3Enable")
+    RTLSDR_STOCK_REVERT(m_agcClockEnable, "agcClockEnable")
+    RTLSDR_STOCK_REVERT(m_pdet3Gain, "pdet3Gain")
+    RTLSDR_STOCK_REVERT(m_pdet1Gain, "pdet1Gain")
+    RTLSDR_STOCK_REVERT(m_pdet2Gain, "pdet2Gain")
+    RTLSDR_STOCK_REVERT(m_pdetClock, "pdetClock")
+    RTLSDR_STOCK_REVERT(m_filterExt, "filterExtEnable")
+    RTLSDR_STOCK_REVERT(m_lnaVthHigh, "lnaVthHigh")
+    RTLSDR_STOCK_REVERT(m_lnaVthLow, "lnaVthLow")
+    RTLSDR_STOCK_REVERT(m_mixVthHigh, "mixVthHigh")
+    RTLSDR_STOCK_REVERT(m_mixVthLow, "mixVthLow")
+    RTLSDR_STOCK_REVERT(m_rfFiltPwr, "rfFiltPwr")
+    RTLSDR_STOCK_REVERT(m_rfFiltBypass, "rfFiltBypass")
+    RTLSDR_STOCK_REVERT(m_swAgcTargetDb, "swAgcTarget")
+    RTLSDR_STOCK_REVERT(m_swAgcTargetTenths, "swAgcTarget")
+    RTLSDR_STOCK_REVERT(m_swAgcProfile, "swAgcProfile")
+    RTLSDR_STOCK_REVERT(m_swAgcCustom, "swAgcCustom")
+    RTLSDR_STOCK_REVERT(m_firProfile, "firProfile")
+    RTLSDR_STOCK_REVERT(m_firTaps, "firTaps")
+#undef RTLSDR_STOCK_REVERT
+}
+
+// When SAGC is switched off (or DAGC is turned on, which stops SAGC), the hardware keeps the
+// last stages the loop applied. Carry those applied values into the settings and keys so the
+// GUI, WebAPI and thread all freeze the same LNA/MIX/VGA values instead of restoring the old
+// pre-SAGC manual positions.
+static void rtlsdrFreezeSwAgcStages(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        const QStringList& requestedKeys,
+        QStringList *changedKeys,
+        int appliedLna,
+        int appliedMix,
+        int appliedWord)
+{
+    const bool wasOn = previous.m_swAgc && !previous.m_agc;
+    const bool nowOn = settings.m_swAgc && !settings.m_agc;
+    if (!wasOn || nowOn) {
+        return;
+    }
+    auto mark = [&](const QString& key) {
+        if (changedKeys && !changedKeys->contains(key)) changedKeys->append(key);
+    };
+    if (!requestedKeys.contains(QStringLiteral("lnaGain"))) {
+        if (appliedLna >= 0 && appliedLna <= 15) {
+            settings.m_lnaGain = appliedLna;
+            mark(QStringLiteral("lnaGain"));
+        }
+    }
+    if (!requestedKeys.contains(QStringLiteral("mixGain"))) {
+        if (appliedMix >= 0 && appliedMix <= 15) {
+            settings.m_mixGain = appliedMix;
+            mark(QStringLiteral("mixGain"));
+        }
+    }
+    if (!requestedKeys.contains(QStringLiteral("rtlAgc"))) {
+        if (appliedWord >= kR82xxIfAgcRawMin && appliedWord <= kR82xxIfAgcRawMax) {
+            settings.m_rtlAgc = rtlsdrPinWordString(settings.m_rtlAgc, appliedWord);
+            mark(QStringLiteral("rtlAgc"));
+        }
+    }
+    if (!requestedKeys.contains(QStringLiteral("vgaMode"))) {
+        settings.m_vgaMode = true;
+        mark(QStringLiteral("vgaMode"));
+    }
+}
+
+// Merge explicit manual IF NCO bytes from an incoming rtlAgc string into the previous one.
+// Used while SAGC owns the IF_AGC_MAN word: the AGC fields stay under SAGC control, but the
+// manual p1_19/p1_1a/p1_1b experiment levers are not silently discarded. When the incoming
+// message explicitly carries the rtlAgc key, its absence of those keys clears the override
+// (the Reset NCO button); messages that do not touch rtlAgc keep the previous override.
+static QString rtlsdrMergeManualIfNcoFields(
+        const QString &previous, const QString &incoming, bool explicitRtlAgc)
+{
+    QString merged = previous;
+    const char *keys[] = { "p1_19", "p1_1a", "p1_1b" };
+    if (explicitRtlAgc) {
+        for (const char *k : keys) {
+            merged = fieldStringRemove(merged, QString::fromLatin1(k));
+        }
+    }
+    const QMap<QString, int> in = parseFieldString(incoming);
+    for (const char *k : keys) {
+        const QString key = QString::fromLatin1(k);
+        if (in.contains(key)) {
+            merged = fieldStringSet(merged, key, in.value(key));
+        }
+    }
+    return merged;
+}
+
+// While SAGC remains active it owns the LNA, MIX and VGA stage fields; raw stage edits through
+// the WebAPI or a stale GUI message are ignored (AGC mode bits remain editable so the hardware
+// LNA/MIX AGC checkboxes still work while SAGC is on). Compare values rather than only watching
+// the keys: a full settings object from an unrelated GUI edit can carry stale stage values
+// without those keys in its changed-key list.
+static void rtlsdrKeepSwAgcStageOwnership(
+        RTLSDRSettings& settings,
+        const RTLSDRSettings& previous,
+        const QStringList& keys)
+{
+    const bool wasOn = previous.m_swAgc && !previous.m_agc;
+    const bool nowOn = settings.m_swAgc && !settings.m_agc;
+    if (!wasOn || !nowOn) {
+        return;
+    }
+    if (settings.m_lnaGain != previous.m_lnaGain) settings.m_lnaGain = previous.m_lnaGain;
+    if (settings.m_mixGain != previous.m_mixGain) settings.m_mixGain = previous.m_mixGain;
+    if (settings.m_rtlAgc != previous.m_rtlAgc) {
+        settings.m_rtlAgc = rtlsdrMergeManualIfNcoFields(
+                previous.m_rtlAgc, settings.m_rtlAgc, keys.contains(QStringLiteral("rtlAgc")));
+    }
 }
 
 int RTLSDRInput::webapiSettingsPutPatch(
@@ -818,30 +1245,70 @@ int RTLSDRInput::webapiSettingsPutPatch(
 {
     (void) errorMessage;
     RTLSDRSettings settings = m_settings;
+    QStringList keys = deviceSettingsKeys;
     webapiUpdateDeviceSettings(settings, deviceSettingsKeys, response);
-    // The GUI message and the API response must carry the same values the backend will use, or
-    // the displayed sample rate disagrees with the one actually in effect.
-    settings.normalise();
-    // Replay values as the settings dialog allows them, before they are applied, forwarded or returned
-    QStringList settingsKeys = deviceSettingsKeys;
-
-    for (const QString& key : replayNormalizeSettings(settings.m_replayLength, settings.m_replayOffset, settings.m_replayStep))
+    const bool rawOk = hasRawRegisterAccess();
+    // The stock `gain` key is the composite tuner gain used by MCP tune_gain and older API
+    // clients. With raw register access translate it into the explicit stage fields so it
+    // reaches the chip and the response shows the resulting LNA, mixer and VGA values. With
+    // stock librtlsdr apply settings.m_gain directly through the standard tuner gain API.
+    if (keys.contains("gain"))
     {
-        if (!settingsKeys.contains(key)) {
-            settingsKeys.append(key);
+        if (rawOk) {
+            if (settings.m_swAgc && !settings.m_agc) {
+                const bool clipGuard = (settings.m_swAgcProfile == RTLSDRSettings::SWAGC_PROFILE_ADSB)
+                        || ((settings.m_swAgcProfile == RTLSDRSettings::SWAGC_PROFILE_CUSTOM)
+                            && rtlSdrSwAgcCustomIsClipGuard(settings.m_swAgcCustom));
+                if (clipGuard) {
+                    const int pos = rtlSdrAgcLadderPosForGain(settings.m_gain);
+                    requestSwAgcGainOverride((float) pos * kRtlSdrAgcLadderStepDb);
+                }
+            } else {
+                int lnaIdx = 0, mixIdx = 0, vgaWord = 0;
+                rtlSdrGainToStages(settings.m_gain, &lnaIdx, &mixIdx, &vgaWord,
+                                   rtlSdrEffectiveGainDist(settings.m_gainDistribution, false));
+                if (!keys.contains("lnaGain")) settings.m_lnaGain = lnaIdx;
+                if (!keys.contains("lnaGainMode")) settings.m_lnaGainMode = true;
+                if (!keys.contains("mixGain")) settings.m_mixGain = mixIdx;
+                if (!keys.contains("mixGainMode")) settings.m_mixGainMode = false;
+                if (!keys.contains("vgaMode")) settings.m_vgaMode = true;
+                if (!keys.contains("rtlAgc")) settings.m_rtlAgc = rtlsdrPinWordString(settings.m_rtlAgc, vgaWord);
+                for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode", "vgaMode", "rtlAgc"}) {
+                    if (!keys.contains(k)) keys.append(k);
+                }
+            }
+        } else {
+            if (!keys.contains("lnaGainMode")) {
+                settings.m_lnaGainMode = true; // manual tuner gain mode for the stock API
+                keys.append("lnaGainMode");
+            }
         }
     }
+    if (!rawOk) {
+        rtlsdrEnforceStockFallback(settings, m_settings, true, &keys);
+    } else {
+        rtlsdrFreezeSwAgcStages(settings, m_settings, keys, &keys,
+                getSwAgcLnaApplied(), getSwAgcMixApplied(), getSwAgcAppliedWord());
+        rtlsdrKeepSwAgcStageOwnership(settings, m_settings, deviceSettingsKeys);
+    }
+    // The GUI message and the API response must carry the same values the backend will use, or
+    // the displayed sample rate disagrees with the one actually in effect. Also pass any key
+    // that normalise() corrected to the device thread so the corrected value is applied.
+    const QList<QString> normalisedKeys = settings.normalise();
+    for (const QString &key : normalisedKeys) {
+        if (!keys.contains(key)) keys.append(key);
+    }
 
-    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+    MsgConfigureRTLSDR *msg = MsgConfigureRTLSDR::create(settings, keys, force);
     m_inputMessageQueue.push(msg);
 
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, settingsKeys, force);
+        MsgConfigureRTLSDR *msgToGUI = MsgConfigureRTLSDR::create(settings, keys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
-    webapiFormatDeviceSettings(response, settings);
+    webapiFormatDeviceSettings(response, settings, hasRawRegisterAccess());
     return 200;
 }
 
@@ -904,17 +1371,117 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     if (deviceSettingsKeys.contains("biasTee")) {
         settings.m_biasTee = response.getRtlSdrSettings()->getBiasTee() != 0;
     }
-    if (deviceSettingsKeys.contains("replayOffset")) {
-        settings.m_replayOffset = std::max(0.0f, response.getRtlSdrSettings()->getReplayOffset());
+    if (deviceSettingsKeys.contains("lnaGain")) {
+        settings.m_lnaGain = response.getRtlSdrSettings()->getLnaGain();
     }
-    if (deviceSettingsKeys.contains("replayLength")) {
-        settings.m_replayLength = response.getRtlSdrSettings()->getReplayLength();
+    if (deviceSettingsKeys.contains("lnaGainMode")) {
+        settings.m_lnaGainMode = response.getRtlSdrSettings()->getLnaGainMode() != 0;
     }
-    if (deviceSettingsKeys.contains("replayStep")) {
-        settings.m_replayStep = response.getRtlSdrSettings()->getReplayStep();
+    if (deviceSettingsKeys.contains("mixGain")) {
+        settings.m_mixGain = response.getRtlSdrSettings()->getMixGain();
     }
-    if (deviceSettingsKeys.contains("replayLoop")) {
-        settings.m_replayLoop = response.getRtlSdrSettings()->getReplayLoop() != 0;
+    if (deviceSettingsKeys.contains("mixGainMode")) {
+        settings.m_mixGainMode = response.getRtlSdrSettings()->getMixGainMode() != 0;
+    }
+    if (deviceSettingsKeys.contains("vgaCode")) {
+        settings.m_vgaCode = response.getRtlSdrSettings()->getVgaCode();
+    }
+    if (deviceSettingsKeys.contains("vgaMode")) {
+        settings.m_vgaMode = response.getRtlSdrSettings()->getVgaMode() != 0;
+    }
+    if (deviceSettingsKeys.contains("lnaVthHigh")) {
+        settings.m_lnaVthHigh = response.getRtlSdrSettings()->getLnaVthHigh();
+    }
+    if (deviceSettingsKeys.contains("lnaVthLow")) {
+        settings.m_lnaVthLow = response.getRtlSdrSettings()->getLnaVthLow();
+    }
+    if (deviceSettingsKeys.contains("mixVthHigh")) {
+        settings.m_mixVthHigh = response.getRtlSdrSettings()->getMixVthHigh();
+    }
+    if (deviceSettingsKeys.contains("mixVthLow")) {
+        settings.m_mixVthLow = response.getRtlSdrSettings()->getMixVthLow();
+    }
+    if (deviceSettingsKeys.contains("agcClock")) {
+        settings.m_agcClock = response.getRtlSdrSettings()->getAgcClock();
+    }
+    if (deviceSettingsKeys.contains("pdet1Enable")) {
+        settings.m_pdet1Enable = response.getRtlSdrSettings()->getPdet1Enable() != 0;
+    }
+    if (deviceSettingsKeys.contains("pdet3Enable")) {
+        settings.m_pdet3Enable = response.getRtlSdrSettings()->getPdet3Enable() != 0;
+    }
+    if (deviceSettingsKeys.contains("agcClockEnable")) {
+        settings.m_agcClockEnable = response.getRtlSdrSettings()->getAgcClockEnable() != 0;
+    }
+    if (deviceSettingsKeys.contains("pdet3Gain")) {
+        settings.m_pdet3Gain = response.getRtlSdrSettings()->getPdet3Gain();
+    }
+    if (deviceSettingsKeys.contains("pdet1Gain")) {
+        settings.m_pdet1Gain = response.getRtlSdrSettings()->getPdet1Gain();
+    }
+    if (deviceSettingsKeys.contains("pdet2Gain")) {
+        settings.m_pdet2Gain = response.getRtlSdrSettings()->getPdet2Gain();
+    }
+    if (deviceSettingsKeys.contains("pdetClock")) {
+        settings.m_pdetClock = response.getRtlSdrSettings()->getPdetClock();
+    }
+    if (deviceSettingsKeys.contains("filterExtEnable")) {
+        settings.m_filterExt = response.getRtlSdrSettings()->getFilterExtEnable() != 0;
+    }
+    if (deviceSettingsKeys.contains("rfFiltPwr")) {
+        settings.m_rfFiltPwr = response.getRtlSdrSettings()->getRfFiltPwr() != 0;
+    }
+    if (deviceSettingsKeys.contains("rfFiltBypass")) {
+        settings.m_rfFiltBypass = response.getRtlSdrSettings()->getRfFiltBypass() != 0;
+    }
+    if (deviceSettingsKeys.contains("swAgc")) {
+        settings.m_swAgc = response.getRtlSdrSettings()->getSwAgc() != 0;
+    }
+    if (deviceSettingsKeys.contains("swAgcTarget")) {
+        settings.m_swAgcTargetDb = response.getRtlSdrSettings()->getSwAgcTarget();
+        if (settings.m_swAgcTargetDb < -60) settings.m_swAgcTargetDb = -60;
+        if (settings.m_swAgcTargetDb > 0) settings.m_swAgcTargetDb = 0;
+        // The WebAPI field is whole dB; the GUI/internal field keeps tenths.
+        settings.m_swAgcTargetTenths = settings.m_swAgcTargetDb * 10;
+    }
+    if (deviceSettingsKeys.contains("swAgcProfile")) {
+        settings.m_swAgcProfile = response.getRtlSdrSettings()->getSwAgcProfile();
+        if (settings.m_swAgcProfile < 0) settings.m_swAgcProfile = 0;
+        if (settings.m_swAgcProfile >= RTLSDRSettings::SWAGC_PROFILE_COUNT) {
+            settings.m_swAgcProfile = RTLSDRSettings::SWAGC_PROFILE_COUNT - 1;
+        }
+    }
+    if (deviceSettingsKeys.contains("swAgcCustom")) {
+        QString *v = response.getRtlSdrSettings()->getSwAgcCustom();
+        settings.m_swAgcCustom = v ? *v : QString();
+    }
+    if (deviceSettingsKeys.contains("gainDistribution")) {
+        settings.m_gainDistribution = response.getRtlSdrSettings()->getGainDistribution();
+        if (settings.m_gainDistribution < RTL_SDR_GAIN_DIST_AUTO) {
+            settings.m_gainDistribution = RTL_SDR_GAIN_DIST_AUTO;
+        }
+        if (settings.m_gainDistribution >= RTL_SDR_GAIN_DIST_COUNT) {
+            settings.m_gainDistribution = RTL_SDR_GAIN_DIST_AUTO;
+        }
+    }
+    if (deviceSettingsKeys.contains("agcMode")) {
+        settings.m_agcMode = response.getRtlSdrSettings()->getAgcMode();
+    }
+    if (deviceSettingsKeys.contains("showControls")) {
+        settings.m_showControls = response.getRtlSdrSettings()->getShowControls();
+    }
+    if (deviceSettingsKeys.contains("firProfile")) {
+        settings.m_firProfile = response.getRtlSdrSettings()->getFirProfile();
+        if (settings.m_firProfile < 0) settings.m_firProfile = 0;
+        if (settings.m_firProfile > 2) settings.m_firProfile = 2;
+    }
+    if (deviceSettingsKeys.contains("firTaps")) {
+        QString *v = response.getRtlSdrSettings()->getFirTaps();
+        settings.m_firTaps = v ? *v : QString();
+    }
+    if (deviceSettingsKeys.contains("rtlAgc")) {
+        QString *v = response.getRtlSdrSettings()->getRtlAgc();
+        settings.m_rtlAgc = v ? *v : QString();
     }
     if (deviceSettingsKeys.contains("useReverseAPI")) {
         settings.m_useReverseAPI = response.getRtlSdrSettings()->getUseReverseApi() != 0;
@@ -930,7 +1497,17 @@ void RTLSDRInput::webapiUpdateDeviceSettings(
     }
 }
 
-void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& response, const RTLSDRSettings& settings)
+void RTLSDRInput::webapiFormatDeviceSettings(
+        SWGSDRangel::SWGDeviceSettings& response,
+        const RTLSDRSettings& settings)
+{
+    webapiFormatDeviceSettings(response, settings, rtlsdrRawRegisterAccessAvailable());
+}
+
+void RTLSDRInput::webapiFormatDeviceSettings(
+        SWGSDRangel::SWGDeviceSettings& response,
+        const RTLSDRSettings& settings,
+        bool rawRegisterAccess)
 {
     if (response.getRtlSdrSettings()->getTitle()) {
         *response.getRtlSdrSettings()->getTitle() = settings.m_title;
@@ -952,13 +1529,49 @@ void RTLSDRInput::webapiFormatDeviceSettings(SWGSDRangel::SWGDeviceSettings& res
     response.getRtlSdrSettings()->setNoModMode(settings.m_noModMode ? 1 : 0);
     response.getRtlSdrSettings()->setOffsetTuning(settings.m_offsetTuning ? 1 : 0);
     response.getRtlSdrSettings()->setBiasTee(settings.m_biasTee ? 1 : 0);
+    response.getRtlSdrSettings()->setLnaGain(settings.m_lnaGain);
+    response.getRtlSdrSettings()->setLnaGainMode(settings.m_lnaGainMode ? 1 : 0);
+    response.getRtlSdrSettings()->setMixGain(settings.m_mixGain);
+    response.getRtlSdrSettings()->setMixGainMode(settings.m_mixGainMode ? 1 : 0);
+    response.getRtlSdrSettings()->setVgaCode(settings.m_vgaCode);
+    response.getRtlSdrSettings()->setVgaMode(settings.m_vgaMode ? 1 : 0);
+    response.getRtlSdrSettings()->setLnaVthHigh(settings.m_lnaVthHigh);
+    response.getRtlSdrSettings()->setLnaVthLow(settings.m_lnaVthLow);
+    response.getRtlSdrSettings()->setMixVthHigh(settings.m_mixVthHigh);
+    response.getRtlSdrSettings()->setMixVthLow(settings.m_mixVthLow);
+    response.getRtlSdrSettings()->setAgcClock(settings.m_agcClock);
+    response.getRtlSdrSettings()->setPdet1Enable(settings.m_pdet1Enable ? 1 : 0);
+    response.getRtlSdrSettings()->setPdet3Enable(settings.m_pdet3Enable ? 1 : 0);
+    response.getRtlSdrSettings()->setAgcClockEnable(settings.m_agcClockEnable ? 1 : 0);
+    response.getRtlSdrSettings()->setPdet3Gain(settings.m_pdet3Gain);
+    response.getRtlSdrSettings()->setPdet1Gain(settings.m_pdet1Gain);
+    response.getRtlSdrSettings()->setPdet2Gain(settings.m_pdet2Gain);
+    response.getRtlSdrSettings()->setPdetClock(settings.m_pdetClock);
+    response.getRtlSdrSettings()->setFilterExtEnable(settings.m_filterExt ? 1 : 0);
+    response.getRtlSdrSettings()->setRfFiltPwr(settings.m_rfFiltPwr ? 1 : 0);
+    response.getRtlSdrSettings()->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
+    const bool rawOk = rawRegisterAccess;
+    response.getRtlSdrSettings()->setSwAgc((rawOk && settings.m_swAgc) ? 1 : 0);
+    response.getRtlSdrSettings()->setSwAgcTarget(settings.m_swAgcTargetDb);
+    response.getRtlSdrSettings()->setSwAgcProfile(settings.m_swAgcProfile);
+    if (response.getRtlSdrSettings()->getSwAgcCustom()) {
+        *response.getRtlSdrSettings()->getSwAgcCustom() = settings.m_swAgcCustom;
+    } else {
+        response.getRtlSdrSettings()->setSwAgcCustom(new QString(settings.m_swAgcCustom));
+    }
+    response.getRtlSdrSettings()->setGainDistribution(settings.m_gainDistribution);
+    response.getRtlSdrSettings()->setAgcMode(rawOk ? settings.m_agcMode : (int) RTLSDRSettings::AGC_MODE_OFF);
+    response.getRtlSdrSettings()->setShowControls(settings.m_showControls);
+    response.getRtlSdrSettings()->setFirProfile(settings.m_firProfile);
+    if (response.getRtlSdrSettings()->getFirTaps()) {
+        *response.getRtlSdrSettings()->getFirTaps() = settings.m_firTaps;
+    } else {
+        response.getRtlSdrSettings()->setFirTaps(new QString(settings.m_firTaps));
+    }
+    response.getRtlSdrSettings()->setRtlAgc(new QString(settings.m_rtlAgc));
     response.getRtlSdrSettings()->setTransverterDeltaFrequency(settings.m_transverterDeltaFrequency);
     response.getRtlSdrSettings()->setTransverterMode(settings.m_transverterMode ? 1 : 0);
     response.getRtlSdrSettings()->setRfBandwidth(settings.m_rfBandwidth);
-    response.getRtlSdrSettings()->setReplayOffset(settings.m_replayOffset);
-    response.getRtlSdrSettings()->setReplayLength(settings.m_replayLength);
-    response.getRtlSdrSettings()->setReplayStep(settings.m_replayStep);
-    response.getRtlSdrSettings()->setReplayLoop(settings.m_replayLoop ? 1 : 0);
 
     response.getRtlSdrSettings()->setUseReverseApi(settings.m_useReverseAPI ? 1 : 0);
 
@@ -1013,7 +1626,6 @@ int RTLSDRInput::webapiReportGet(
 
 void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response) const
 {
-    response.getRtlSdrReport()->setReplayBufferBytes(m_replayBuffer.getMemoryBytes());
     response.getRtlSdrReport()->setGains(new QList<SWGSDRangel::SWGGain*>);
 
     for (auto it = getGains().begin(); it != getGains().end(); ++it)
@@ -1027,6 +1639,41 @@ void RTLSDRInput::webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& respons
     } else {
         response.getRtlSdrReport()->setTunerType(new QString(getTunerName()));
     }
+
+    // Live receiver state, so measurements can be taken without the GUI: the level readout the
+    // panel shows, plus what the R82xx registers actually hold right now.
+    response.getRtlSdrReport()->setPeakTenthsDbfs((qint32) std::lround(getPeakDbfs() * 10.0f));
+    response.getRtlSdrReport()->setRmsTenthsDbfs((qint32) std::lround(getRmsDbfs() * 10.0f));
+    response.getRtlSdrReport()->setClipHundredths((qint32) std::lround(getClipPercent() * 100.0f));
+    response.getRtlSdrReport()->setSnrTenthsDb((qint32) std::lround(getSnrDb() * 10.0f));
+    response.getRtlSdrReport()->setRawRegisterAccess(hasRawRegisterAccess() ? 1 : 0);
+    response.getRtlSdrReport()->setWindowPeakTenthsDbfs((qint32) std::lround(getWindowPeakDbfs() * 10.0f));
+    response.getRtlSdrReport()->setWindowRmsTenthsDbfs((qint32) std::lround(getWindowRmsDbfs() * 10.0f));
+    response.getRtlSdrReport()->setWindowClipHundredths((qint32) std::lround(getWindowClipPercent() * 100.0f));
+    response.getRtlSdrReport()->setReg01(getReg01());
+    response.getRtlSdrReport()->setReg02(getReg02());
+    response.getRtlSdrReport()->setReg03(getReg03());
+    response.getRtlSdrReport()->setReg04(getReg04());
+    response.getRtlSdrReport()->setReg05(getReg05());
+    response.getRtlSdrReport()->setReg06(getReg06());
+    response.getRtlSdrReport()->setReg07(getReg07());
+    response.getRtlSdrReport()->setReg0C(getReg0c());
+    response.getRtlSdrReport()->setReg0D(getReg0d());
+    response.getRtlSdrReport()->setReg0E(getReg0e());
+    response.getRtlSdrReport()->setReg0F(getReg0f());
+    response.getRtlSdrReport()->setAgcLnaIndex(getAgcR3LnaIndex());
+    response.getRtlSdrReport()->setAgcMixIndex(getAgcR3MixIndex());
+    response.getRtlSdrReport()->setAgcLnaTenthsDb(getAgcR3LnaDbTenths());
+    response.getRtlSdrReport()->setAgcMixTenthsDb(getAgcR3MixDbTenths());
+    response.getRtlSdrReport()->setAgcIfVal(getRtlAgcIfVal());
+    response.getRtlSdrReport()->setAgcRfVal(getRtlAgcRfVal());
+    response.getRtlSdrReport()->setAagcLock(getRtlAgcLock());
+    response.getRtlSdrReport()->setDagcVal(getRtlAgcDagcVal());
+    response.getRtlSdrReport()->setP0_08(getP0_08());
+    response.getRtlSdrReport()->setP0_19(getP0_19());
+    response.getRtlSdrReport()->setP1_b1(getP1_b1());
+    response.getRtlSdrReport()->setP1_0c(getP1_0c());
+    response.getRtlSdrReport()->setP1_0e(getP1_0e());
 }
 
 void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RTLSDRSettings& settings, bool force)
@@ -1094,17 +1741,72 @@ void RTLSDRInput::webapiReverseSendSettings(const QList<QString>& deviceSettings
     if (deviceSettingsKeys.contains("biasTee") || force) {
         swgRtlSdrSettings->setBiasTee(settings.m_biasTee ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayOffset") || force) {
-        swgRtlSdrSettings->setReplayOffset(settings.m_replayOffset);
+    if (deviceSettingsKeys.contains("rfFiltPwr") || force) {
+        swgRtlSdrSettings->setRfFiltPwr(settings.m_rfFiltPwr ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayLength") || force) {
-        swgRtlSdrSettings->setReplayLength(settings.m_replayLength);
+    if (deviceSettingsKeys.contains("rfFiltBypass") || force) {
+        swgRtlSdrSettings->setRfFiltBypass(settings.m_rfFiltBypass ? 1 : 0);
     }
-    if (deviceSettingsKeys.contains("replayStep") || force) {
-        swgRtlSdrSettings->setReplayStep(settings.m_replayStep);
+    if (deviceSettingsKeys.contains("agcClock") || force) {
+        swgRtlSdrSettings->setAgcClock(settings.m_agcClock);
     }
-    if (deviceSettingsKeys.contains("replayLoop") || force) {
-        swgRtlSdrSettings->setReplayLoop(settings.m_replayLoop ? 1 : 0);
+    if (deviceSettingsKeys.contains("pdet1Enable") || force) {
+        swgRtlSdrSettings->setPdet1Enable(settings.m_pdet1Enable ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("pdet3Enable") || force) {
+        swgRtlSdrSettings->setPdet3Enable(settings.m_pdet3Enable ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("agcClockEnable") || force) {
+        swgRtlSdrSettings->setAgcClockEnable(settings.m_agcClockEnable ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("pdet3Gain") || force) {
+        swgRtlSdrSettings->setPdet3Gain(settings.m_pdet3Gain);
+    }
+    if (deviceSettingsKeys.contains("pdet1Gain") || force) {
+        swgRtlSdrSettings->setPdet1Gain(settings.m_pdet1Gain);
+    }
+    if (deviceSettingsKeys.contains("pdet2Gain") || force) {
+        swgRtlSdrSettings->setPdet2Gain(settings.m_pdet2Gain);
+    }
+    if (deviceSettingsKeys.contains("pdetClock") || force) {
+        swgRtlSdrSettings->setPdetClock(settings.m_pdetClock);
+    }
+    if (deviceSettingsKeys.contains("filterExtEnable") || force) {
+        swgRtlSdrSettings->setFilterExtEnable(settings.m_filterExt ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("swAgc") || force) {
+        swgRtlSdrSettings->setSwAgc(settings.m_swAgc ? 1 : 0);
+    }
+    if (deviceSettingsKeys.contains("swAgcTarget") || force) {
+        swgRtlSdrSettings->setSwAgcTarget(settings.m_swAgcTargetDb);
+    }
+    if (deviceSettingsKeys.contains("swAgcProfile") || force) {
+        swgRtlSdrSettings->setSwAgcProfile(settings.m_swAgcProfile);
+    }
+    if (deviceSettingsKeys.contains("swAgcCustom") || force) {
+        if (swgRtlSdrSettings->getSwAgcCustom()) {
+            *swgRtlSdrSettings->getSwAgcCustom() = settings.m_swAgcCustom;
+        } else {
+            swgRtlSdrSettings->setSwAgcCustom(new QString(settings.m_swAgcCustom));
+        }
+    }
+    if (deviceSettingsKeys.contains("gainDistribution") || force) {
+        swgRtlSdrSettings->setGainDistribution(settings.m_gainDistribution);
+    }
+    if (deviceSettingsKeys.contains("agcMode") || force) {
+        swgRtlSdrSettings->setAgcMode(settings.m_agcMode);
+    }
+    if (deviceSettingsKeys.contains("showControls") || force) {
+        swgRtlSdrSettings->setShowControls(settings.m_showControls);
+    }
+    if (deviceSettingsKeys.contains("firProfile") || force) {
+        swgRtlSdrSettings->setFirProfile(settings.m_firProfile);
+    }
+    if (deviceSettingsKeys.contains("firTaps") || force) {
+        swgRtlSdrSettings->setFirTaps(new QString(settings.m_firTaps));
+    }
+    if (deviceSettingsKeys.contains("rtlAgc") || force) {
+        swgRtlSdrSettings->setRtlAgc(new QString(settings.m_rtlAgc));
     }
 
     QString channelSettingsURL = QString("http://%1:%2/sdrangel/deviceset/%3/device/settings")
@@ -1176,3 +1878,69 @@ void RTLSDRInput::networkManagerFinished(QNetworkReply *reply) const
 
     reply->deleteLater();
 }
+
+bool RTLSDRInput::deRan() const { return m_rtlSDRThread ? m_rtlSDRThread->deRan() : false; }
+int RTLSDRInput::deResultVga() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultVga() : -1; }
+int RTLSDRInput::deResultMix() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultMix() : -1; }
+int RTLSDRInput::deResultLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deResultLna() : -1; }
+int RTLSDRInput::getDeProgress() const { return m_rtlSDRThread ? m_rtlSDRThread->deProgress() : 0; }
+int RTLSDRInput::getDeTotal() const { return m_rtlSDRThread ? m_rtlSDRThread->deTotal() : 16; }
+int RTLSDRInput::getDeStage() const { return m_rtlSDRThread ? m_rtlSDRThread->deStage() : 0; }
+int RTLSDRInput::getDeStageBest() const { return m_rtlSDRThread ? m_rtlSDRThread->deStageBest() : -1; }
+int RTLSDRInput::getDeBestLna() const { return m_rtlSDRThread ? m_rtlSDRThread->deBestLna() : -1; }
+int RTLSDRInput::getIfBandwidthHz() const { return m_rtlSDRThread ? m_rtlSDRThread->ifBandwidthHz() : -1; }
+int RTLSDRInput::getFreqErrorTenthsHz() const { return m_rtlSDRThread ? m_rtlSDRThread->freqErrorTenthsHz() : RTLSDRThread::kFreqErrorInvalid; }
+int RTLSDRInput::getIfFreqRegWord() const { return m_rtlSDRThread ? m_rtlSDRThread->ifFreqRegWord() : RTLSDRThread::kIfFreqRegInvalid; }
+int RTLSDRInput::getRtlXtalHz() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlXtalHz() : 0; }
+int RTLSDRInput::getFirSumHalf() const { return m_rtlSDRThread ? m_rtlSDRThread->firSumHalf() : -1; }
+bool RTLSDRInput::getFirTaps(int taps[16]) const { return m_rtlSDRThread ? m_rtlSDRThread->firTaps(taps) : false; }
+bool RTLSDRInput::hasRawRegisterAccess() const
+{
+    rtlsdr_tuner tunerType = m_tunerType;
+    if ((tunerType == RTLSDR_TUNER_UNKNOWN) && m_dev) {
+        tunerType = rtlsdr_get_tuner_type(m_dev);
+    }
+    return ((tunerType == RTLSDR_TUNER_R820T) || (tunerType == RTLSDR_TUNER_R828D))
+            && rtlsdrRawRegisterAccessAvailable();
+}
+void RTLSDRInput::clearDeResult() { if (m_rtlSDRThread) m_rtlSDRThread->clearDeResult(); }
+void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStop(); }
+void RTLSDRInput::requestDeStart() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStart(); }
+bool RTLSDRInput::isDeRunning() const { return m_rtlSDRThread ? m_rtlSDRThread->deRunning() : false; }
+float RTLSDRInput::getSnrDb() const { return m_rtlSDRThread ? m_rtlSDRThread->snrDb() : -1.0f; }
+int RTLSDRInput::getReg01() const { return m_rtlSDRThread ? m_rtlSDRThread->reg01() : -1; }
+int RTLSDRInput::getReg02() const { return m_rtlSDRThread ? m_rtlSDRThread->reg02() : -1; }
+int RTLSDRInput::getReg03() const { return m_rtlSDRThread ? m_rtlSDRThread->reg03() : -1; }
+int RTLSDRInput::getReg04() const { return m_rtlSDRThread ? m_rtlSDRThread->reg04() : -1; }
+int RTLSDRInput::getReg05() const { return m_rtlSDRThread ? m_rtlSDRThread->reg05() : -1; }
+int RTLSDRInput::getReg06() const { return m_rtlSDRThread ? m_rtlSDRThread->reg06() : -1; }
+int RTLSDRInput::getReg07() const { return m_rtlSDRThread ? m_rtlSDRThread->reg07() : -1; }
+int RTLSDRInput::getReg0c() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0c() : -1; }
+int RTLSDRInput::getReg0d() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0d() : -1; }
+int RTLSDRInput::getReg0e() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0e() : -1; }
+int RTLSDRInput::getReg0f() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0f() : -1; }
+int RTLSDRInput::getRtlAgcField(int index) const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcField(index) : -1; }
+int RTLSDRInput::getRtlAgcIfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcIfVal() : -1; }
+int RTLSDRInput::getSwAgcDriven() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcDriven() : -99999; }
+int RTLSDRInput::getSwAgcLnaApplied() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcLnaApplied() : -1; }
+int RTLSDRInput::getSwAgcMixApplied() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcMixApplied() : -1; }
+int RTLSDRInput::getSwAgcAppliedWord() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcAppliedWord() : -99999; }
+int RTLSDRInput::getSwAgcOutput() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcOutput() : -99999; }
+float RTLSDRInput::getSwAgcOutputDb() const { return m_rtlSDRThread ? m_rtlSDRThread->swAgcGainDb() : -1.0f; }
+void RTLSDRInput::requestSwAgcGainOverride(float gainDb) { if (m_rtlSDRThread) m_rtlSDRThread->requestSwAgcGainOverride(gainDb); }
+void RTLSDRInput::requestAgcGainProbe() { if (m_rtlSDRThread) m_rtlSDRThread->requestAgcGainProbe(); }
+int RTLSDRInput::getAgcProbeState() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeState() : 0; }
+int RTLSDRInput::getAgcProbeLnaDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeLnaDbTenths() : -99999; }
+int RTLSDRInput::getAgcProbeMixDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcProbeMixDbTenths() : -99999; }
+int RTLSDRInput::getAgcR3LnaIndex() const { return m_rtlSDRThread ? m_rtlSDRThread->agcR3LnaIndex() : -1; }
+int RTLSDRInput::getAgcR3MixIndex() const { return m_rtlSDRThread ? m_rtlSDRThread->agcR3MixIndex() : -1; }
+int RTLSDRInput::getAgcR3LnaDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcR3LnaDbTenths() : -99999; }
+int RTLSDRInput::getAgcR3MixDbTenths() const { return m_rtlSDRThread ? m_rtlSDRThread->agcR3MixDbTenths() : -99999; }
+int RTLSDRInput::getRtlAgcRfVal() const { return m_rtlSDRThread ? m_rtlSDRThread->rtlAgcRfVal() : -1; }
+int RTLSDRInput::getRtlAgcLock() const { return m_rtlSDRThread ? m_rtlSDRThread->aagcLock() : -1; }
+int RTLSDRInput::getRtlAgcDagcVal() const { return m_rtlSDRThread ? m_rtlSDRThread->dagcVal() : -1; }
+int RTLSDRInput::getP0_08() const { return m_rtlSDRThread ? m_rtlSDRThread->p0_08() : -1; }
+int RTLSDRInput::getP0_19() const { return m_rtlSDRThread ? m_rtlSDRThread->p0_19() : -1; }
+int RTLSDRInput::getP1_b1() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_b1() : -1; }
+int RTLSDRInput::getP1_0c() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_0c() : -1; }
+int RTLSDRInput::getP1_0e() const { return m_rtlSDRThread ? m_rtlSDRThread->p1_0e() : -1; }

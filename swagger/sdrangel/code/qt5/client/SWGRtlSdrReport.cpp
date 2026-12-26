@@ -32,8 +32,70 @@ SWGRtlSdrReport::SWGRtlSdrReport() {
     m_gains_isSet = false;
     tuner_type = nullptr;
     m_tuner_type_isSet = false;
-    replay_buffer_bytes = 0L;
-    m_replay_buffer_bytes_isSet = false;
+    peak_tenths_dbfs = 0;
+    m_peak_tenths_dbfs_isSet = false;
+    rms_tenths_dbfs = 0;
+    m_rms_tenths_dbfs_isSet = false;
+    clip_hundredths = 0;
+    m_clip_hundredths_isSet = false;
+    raw_register_access = 0;
+    m_raw_register_access_isSet = false;
+    window_peak_tenths_dbfs = 0;
+    m_window_peak_tenths_dbfs_isSet = false;
+    window_rms_tenths_dbfs = 0;
+    m_window_rms_tenths_dbfs_isSet = false;
+    window_clip_hundredths = 0;
+    m_window_clip_hundredths_isSet = false;
+    snr_tenths_db = 0;
+    m_snr_tenths_db_isSet = false;
+    reg01 = 0;
+    m_reg01_isSet = false;
+    reg02 = 0;
+    m_reg02_isSet = false;
+    reg03 = 0;
+    m_reg03_isSet = false;
+    reg04 = 0;
+    m_reg04_isSet = false;
+    reg05 = 0;
+    m_reg05_isSet = false;
+    reg06 = 0;
+    m_reg06_isSet = false;
+    reg07 = 0;
+    m_reg07_isSet = false;
+    reg0c = 0;
+    m_reg0c_isSet = false;
+    reg0d = 0;
+    m_reg0d_isSet = false;
+    reg0e = 0;
+    m_reg0e_isSet = false;
+    reg0f = 0;
+    m_reg0f_isSet = false;
+    agc_lna_index = 0;
+    m_agc_lna_index_isSet = false;
+    agc_mix_index = 0;
+    m_agc_mix_index_isSet = false;
+    agc_lna_tenths_db = 0;
+    m_agc_lna_tenths_db_isSet = false;
+    agc_mix_tenths_db = 0;
+    m_agc_mix_tenths_db_isSet = false;
+    agc_if_val = 0;
+    m_agc_if_val_isSet = false;
+    agc_rf_val = 0;
+    m_agc_rf_val_isSet = false;
+    aagc_lock = 0;
+    m_aagc_lock_isSet = false;
+    dagc_val = 0;
+    m_dagc_val_isSet = false;
+    p0_08 = 0;
+    m_p0_08_isSet = false;
+    p0_19 = 0;
+    m_p0_19_isSet = false;
+    p1_b1 = 0;
+    m_p1_b1_isSet = false;
+    p1_0c = 0;
+    m_p1_0c_isSet = false;
+    p1_0e = 0;
+    m_p1_0e_isSet = false;
 }
 
 SWGRtlSdrReport::~SWGRtlSdrReport() {
@@ -46,8 +108,6 @@ SWGRtlSdrReport::init() {
     m_gains_isSet = false;
     tuner_type = new QString("");
     m_tuner_type_isSet = false;
-    replay_buffer_bytes = 0L;
-    m_replay_buffer_bytes_isSet = false;
 }
 
 void
@@ -62,7 +122,6 @@ SWGRtlSdrReport::cleanup() {
     if(tuner_type != nullptr) { 
         delete tuner_type;
     }
-
 }
 
 SWGRtlSdrReport*
@@ -79,8 +138,38 @@ SWGRtlSdrReport::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&gains, pJson["gains"], "QList", "SWGGain");
     ::SWGSDRangel::setValue(&tuner_type, pJson["tunerType"], "QString", "QString");
-    
-    ::SWGSDRangel::setValue(&replay_buffer_bytes, pJson["replayBufferBytes"], "qint64", "");
+    ::SWGSDRangel::setValue(&peak_tenths_dbfs, pJson["peakTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&rms_tenths_dbfs, pJson["rmsTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&clip_hundredths, pJson["clipHundredths"], "qint32", "");
+    ::SWGSDRangel::setValue(&raw_register_access, pJson["rawRegisterAccess"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_peak_tenths_dbfs, pJson["windowPeakTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_rms_tenths_dbfs, pJson["windowRmsTenthsDbfs"], "qint32", "");
+    ::SWGSDRangel::setValue(&window_clip_hundredths, pJson["windowClipHundredths"], "qint32", "");
+    ::SWGSDRangel::setValue(&snr_tenths_db, pJson["snrTenthsDb"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg01, pJson["reg01"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg02, pJson["reg02"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg03, pJson["reg03"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg04, pJson["reg04"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg05, pJson["reg05"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg06, pJson["reg06"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg07, pJson["reg07"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg0c, pJson["reg0C"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg0d, pJson["reg0D"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg0e, pJson["reg0E"], "qint32", "");
+    ::SWGSDRangel::setValue(&reg0f, pJson["reg0F"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_lna_index, pJson["agcLnaIndex"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_mix_index, pJson["agcMixIndex"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_lna_tenths_db, pJson["agcLnaTenthsDb"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_mix_tenths_db, pJson["agcMixTenthsDb"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_if_val, pJson["agcIfVal"], "qint32", "");
+    ::SWGSDRangel::setValue(&agc_rf_val, pJson["agcRfVal"], "qint32", "");
+    ::SWGSDRangel::setValue(&aagc_lock, pJson["aagcLock"], "qint32", "");
+    ::SWGSDRangel::setValue(&dagc_val, pJson["dagcVal"], "qint32", "");
+    ::SWGSDRangel::setValue(&p0_08, pJson["p0_08"], "qint32", "");
+    ::SWGSDRangel::setValue(&p0_19, pJson["p0_19"], "qint32", "");
+    ::SWGSDRangel::setValue(&p1_b1, pJson["p1_b1"], "qint32", "");
+    ::SWGSDRangel::setValue(&p1_0c, pJson["p1_0c"], "qint32", "");
+    ::SWGSDRangel::setValue(&p1_0e, pJson["p1_0e"], "qint32", "");
     
 }
 
@@ -104,8 +193,101 @@ SWGRtlSdrReport::asJsonObject() {
     if(tuner_type != nullptr && *tuner_type != QString("")){
         toJsonValue(QString("tunerType"), tuner_type, obj, QString("QString"));
     }
-    if(m_replay_buffer_bytes_isSet){
-        obj->insert("replayBufferBytes", QJsonValue(replay_buffer_bytes));
+    if(m_peak_tenths_dbfs_isSet){
+        obj->insert("peakTenthsDbfs", QJsonValue(peak_tenths_dbfs));
+    }
+    if(m_rms_tenths_dbfs_isSet){
+        obj->insert("rmsTenthsDbfs", QJsonValue(rms_tenths_dbfs));
+    }
+    if(m_clip_hundredths_isSet){
+        obj->insert("clipHundredths", QJsonValue(clip_hundredths));
+    }
+    if(m_raw_register_access_isSet){
+        obj->insert("rawRegisterAccess", QJsonValue(raw_register_access));
+    }
+    if(m_window_peak_tenths_dbfs_isSet){
+        obj->insert("windowPeakTenthsDbfs", QJsonValue(window_peak_tenths_dbfs));
+    }
+    if(m_window_rms_tenths_dbfs_isSet){
+        obj->insert("windowRmsTenthsDbfs", QJsonValue(window_rms_tenths_dbfs));
+    }
+    if(m_window_clip_hundredths_isSet){
+        obj->insert("windowClipHundredths", QJsonValue(window_clip_hundredths));
+    }
+    if(m_snr_tenths_db_isSet){
+        obj->insert("snrTenthsDb", QJsonValue(snr_tenths_db));
+    }
+    if(m_reg01_isSet){
+        obj->insert("reg01", QJsonValue(reg01));
+    }
+    if(m_reg02_isSet){
+        obj->insert("reg02", QJsonValue(reg02));
+    }
+    if(m_reg03_isSet){
+        obj->insert("reg03", QJsonValue(reg03));
+    }
+    if(m_reg04_isSet){
+        obj->insert("reg04", QJsonValue(reg04));
+    }
+    if(m_reg05_isSet){
+        obj->insert("reg05", QJsonValue(reg05));
+    }
+    if(m_reg06_isSet){
+        obj->insert("reg06", QJsonValue(reg06));
+    }
+    if(m_reg07_isSet){
+        obj->insert("reg07", QJsonValue(reg07));
+    }
+    if(m_reg0c_isSet){
+        obj->insert("reg0C", QJsonValue(reg0c));
+    }
+    if(m_reg0d_isSet){
+        obj->insert("reg0D", QJsonValue(reg0d));
+    }
+    if(m_reg0e_isSet){
+        obj->insert("reg0E", QJsonValue(reg0e));
+    }
+    if(m_reg0f_isSet){
+        obj->insert("reg0F", QJsonValue(reg0f));
+    }
+    if(m_agc_lna_index_isSet){
+        obj->insert("agcLnaIndex", QJsonValue(agc_lna_index));
+    }
+    if(m_agc_mix_index_isSet){
+        obj->insert("agcMixIndex", QJsonValue(agc_mix_index));
+    }
+    if(m_agc_lna_tenths_db_isSet){
+        obj->insert("agcLnaTenthsDb", QJsonValue(agc_lna_tenths_db));
+    }
+    if(m_agc_mix_tenths_db_isSet){
+        obj->insert("agcMixTenthsDb", QJsonValue(agc_mix_tenths_db));
+    }
+    if(m_agc_if_val_isSet){
+        obj->insert("agcIfVal", QJsonValue(agc_if_val));
+    }
+    if(m_agc_rf_val_isSet){
+        obj->insert("agcRfVal", QJsonValue(agc_rf_val));
+    }
+    if(m_aagc_lock_isSet){
+        obj->insert("aagcLock", QJsonValue(aagc_lock));
+    }
+    if(m_dagc_val_isSet){
+        obj->insert("dagcVal", QJsonValue(dagc_val));
+    }
+    if(m_p0_08_isSet){
+        obj->insert("p0_08", QJsonValue(p0_08));
+    }
+    if(m_p0_19_isSet){
+        obj->insert("p0_19", QJsonValue(p0_19));
+    }
+    if(m_p1_b1_isSet){
+        obj->insert("p1_b1", QJsonValue(p1_b1));
+    }
+    if(m_p1_0c_isSet){
+        obj->insert("p1_0c", QJsonValue(p1_0c));
+    }
+    if(m_p1_0e_isSet){
+        obj->insert("p1_0e", QJsonValue(p1_0e));
     }
 
     return obj;
@@ -131,14 +313,324 @@ SWGRtlSdrReport::setTunerType(QString* tuner_type) {
     this->m_tuner_type_isSet = true;
 }
 
-qint64
-SWGRtlSdrReport::getReplayBufferBytes() {
-    return replay_buffer_bytes;
+qint32
+SWGRtlSdrReport::getPeakTenthsDbfs() {
+    return peak_tenths_dbfs;
 }
 void
-SWGRtlSdrReport::setReplayBufferBytes(qint64 replay_buffer_bytes) {
-    this->replay_buffer_bytes = replay_buffer_bytes;
-    this->m_replay_buffer_bytes_isSet = true;
+SWGRtlSdrReport::setPeakTenthsDbfs(qint32 peak_tenths_dbfs) {
+    this->peak_tenths_dbfs = peak_tenths_dbfs;
+    this->m_peak_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getRmsTenthsDbfs() {
+    return rms_tenths_dbfs;
+}
+void
+SWGRtlSdrReport::setRmsTenthsDbfs(qint32 rms_tenths_dbfs) {
+    this->rms_tenths_dbfs = rms_tenths_dbfs;
+    this->m_rms_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getClipHundredths() {
+    return clip_hundredths;
+}
+void
+SWGRtlSdrReport::setClipHundredths(qint32 clip_hundredths) {
+    this->clip_hundredths = clip_hundredths;
+    this->m_clip_hundredths_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getRawRegisterAccess() {
+    return raw_register_access;
+}
+void
+SWGRtlSdrReport::setRawRegisterAccess(qint32 raw_register_access) {
+    this->raw_register_access = raw_register_access;
+    this->m_raw_register_access_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowPeakTenthsDbfs() {
+    return window_peak_tenths_dbfs;
+}
+void
+SWGRtlSdrReport::setWindowPeakTenthsDbfs(qint32 window_peak_tenths_dbfs) {
+    this->window_peak_tenths_dbfs = window_peak_tenths_dbfs;
+    this->m_window_peak_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowRmsTenthsDbfs() {
+    return window_rms_tenths_dbfs;
+}
+void
+SWGRtlSdrReport::setWindowRmsTenthsDbfs(qint32 window_rms_tenths_dbfs) {
+    this->window_rms_tenths_dbfs = window_rms_tenths_dbfs;
+    this->m_window_rms_tenths_dbfs_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getWindowClipHundredths() {
+    return window_clip_hundredths;
+}
+void
+SWGRtlSdrReport::setWindowClipHundredths(qint32 window_clip_hundredths) {
+    this->window_clip_hundredths = window_clip_hundredths;
+    this->m_window_clip_hundredths_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getSnrTenthsDb() {
+    return snr_tenths_db;
+}
+void
+SWGRtlSdrReport::setSnrTenthsDb(qint32 snr_tenths_db) {
+    this->snr_tenths_db = snr_tenths_db;
+    this->m_snr_tenths_db_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg01() {
+    return reg01;
+}
+void
+SWGRtlSdrReport::setReg01(qint32 reg01) {
+    this->reg01 = reg01;
+    this->m_reg01_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg02() {
+    return reg02;
+}
+void
+SWGRtlSdrReport::setReg02(qint32 reg02) {
+    this->reg02 = reg02;
+    this->m_reg02_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg03() {
+    return reg03;
+}
+void
+SWGRtlSdrReport::setReg03(qint32 reg03) {
+    this->reg03 = reg03;
+    this->m_reg03_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg04() {
+    return reg04;
+}
+void
+SWGRtlSdrReport::setReg04(qint32 reg04) {
+    this->reg04 = reg04;
+    this->m_reg04_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg05() {
+    return reg05;
+}
+void
+SWGRtlSdrReport::setReg05(qint32 reg05) {
+    this->reg05 = reg05;
+    this->m_reg05_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg06() {
+    return reg06;
+}
+void
+SWGRtlSdrReport::setReg06(qint32 reg06) {
+    this->reg06 = reg06;
+    this->m_reg06_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg07() {
+    return reg07;
+}
+void
+SWGRtlSdrReport::setReg07(qint32 reg07) {
+    this->reg07 = reg07;
+    this->m_reg07_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg0C() {
+    return reg0c;
+}
+void
+SWGRtlSdrReport::setReg0C(qint32 reg0c) {
+    this->reg0c = reg0c;
+    this->m_reg0c_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg0D() {
+    return reg0d;
+}
+void
+SWGRtlSdrReport::setReg0D(qint32 reg0d) {
+    this->reg0d = reg0d;
+    this->m_reg0d_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg0E() {
+    return reg0e;
+}
+void
+SWGRtlSdrReport::setReg0E(qint32 reg0e) {
+    this->reg0e = reg0e;
+    this->m_reg0e_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getReg0F() {
+    return reg0f;
+}
+void
+SWGRtlSdrReport::setReg0F(qint32 reg0f) {
+    this->reg0f = reg0f;
+    this->m_reg0f_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcLnaIndex() {
+    return agc_lna_index;
+}
+void
+SWGRtlSdrReport::setAgcLnaIndex(qint32 agc_lna_index) {
+    this->agc_lna_index = agc_lna_index;
+    this->m_agc_lna_index_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcMixIndex() {
+    return agc_mix_index;
+}
+void
+SWGRtlSdrReport::setAgcMixIndex(qint32 agc_mix_index) {
+    this->agc_mix_index = agc_mix_index;
+    this->m_agc_mix_index_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcLnaTenthsDb() {
+    return agc_lna_tenths_db;
+}
+void
+SWGRtlSdrReport::setAgcLnaTenthsDb(qint32 agc_lna_tenths_db) {
+    this->agc_lna_tenths_db = agc_lna_tenths_db;
+    this->m_agc_lna_tenths_db_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcMixTenthsDb() {
+    return agc_mix_tenths_db;
+}
+void
+SWGRtlSdrReport::setAgcMixTenthsDb(qint32 agc_mix_tenths_db) {
+    this->agc_mix_tenths_db = agc_mix_tenths_db;
+    this->m_agc_mix_tenths_db_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcIfVal() {
+    return agc_if_val;
+}
+void
+SWGRtlSdrReport::setAgcIfVal(qint32 agc_if_val) {
+    this->agc_if_val = agc_if_val;
+    this->m_agc_if_val_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAgcRfVal() {
+    return agc_rf_val;
+}
+void
+SWGRtlSdrReport::setAgcRfVal(qint32 agc_rf_val) {
+    this->agc_rf_val = agc_rf_val;
+    this->m_agc_rf_val_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getAagcLock() {
+    return aagc_lock;
+}
+void
+SWGRtlSdrReport::setAagcLock(qint32 aagc_lock) {
+    this->aagc_lock = aagc_lock;
+    this->m_aagc_lock_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getDagcVal() {
+    return dagc_val;
+}
+void
+SWGRtlSdrReport::setDagcVal(qint32 dagc_val) {
+    this->dagc_val = dagc_val;
+    this->m_dagc_val_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getP0_08() {
+    return p0_08;
+}
+void
+SWGRtlSdrReport::setP0_08(qint32 p0_08) {
+    this->p0_08 = p0_08;
+    this->m_p0_08_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getP0_19() {
+    return p0_19;
+}
+void
+SWGRtlSdrReport::setP0_19(qint32 p0_19) {
+    this->p0_19 = p0_19;
+    this->m_p0_19_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getP1_b1() {
+    return p1_b1;
+}
+void
+SWGRtlSdrReport::setP1_b1(qint32 p1_b1) {
+    this->p1_b1 = p1_b1;
+    this->m_p1_b1_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getP1_0c() {
+    return p1_0c;
+}
+void
+SWGRtlSdrReport::setP1_0c(qint32 p1_0c) {
+    this->p1_0c = p1_0c;
+    this->m_p1_0c_isSet = true;
+}
+
+qint32
+SWGRtlSdrReport::getP1_0e() {
+    return p1_0e;
+}
+void
+SWGRtlSdrReport::setP1_0e(qint32 p1_0e) {
+    this->p1_0e = p1_0e;
+    this->m_p1_0e_isSet = true;
 }
 
 
@@ -152,7 +644,100 @@ SWGRtlSdrReport::isSet(){
         if(tuner_type && *tuner_type != QString("")){
             isObjectUpdated = true; break;
         }
-        if(m_replay_buffer_bytes_isSet){
+        if(m_peak_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_rms_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_clip_hundredths_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_raw_register_access_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_peak_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_rms_tenths_dbfs_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_window_clip_hundredths_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_snr_tenths_db_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg01_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg02_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg03_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg04_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg05_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg06_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg07_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg0c_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg0d_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg0e_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_reg0f_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_lna_index_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_mix_index_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_lna_tenths_db_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_mix_tenths_db_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_if_val_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_agc_rf_val_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_aagc_lock_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_dagc_val_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_p0_08_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_p0_19_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_p1_b1_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_p1_0c_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_p1_0e_isSet){
             isObjectUpdated = true; break;
         }
     }while(false);

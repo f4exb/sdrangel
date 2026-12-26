@@ -2492,24 +2492,8 @@ void MCPTools::registerDeviceSetTools()
                     SWGSDRangel::SWGErrorResponse removeError;
                     removeError.init();
 
-                    // Both steps decide whether the rollback happened: the request can be
-                    // refused, and an accepted request can still time out. Reporting success
-                    // either way would tell the caller nothing was left behind when the
-                    // device set is still there.
-                    const bool removalAccepted = m_adapter->instanceDeviceSetDelete(removeResponse, removeError) < 300;
-                    const bool removed = removalAccepted
-                        && waitFor([&]() { return m_events.m_deviceSetRemoved.loadAcquire() > removedBefore; });
-
-                    if (!removed) {
-                        const QString failure = removalAccepted
-                            ? QString("the removal timed out")
-                            : QString("the removal request was refused: %1")
-                                .arg(removeError.getMessage() ? *removeError.getMessage() : QString());
-
-                        throw MCPToolError(QString("The requested device could not be selected: %1. "
-                            "The device set created for it could not be removed (%2), so it may still be "
-                            "there; get_instance_summary shows whether it is.")
-                            .arg(reason).arg(failure));
+                    if (m_adapter->instanceDeviceSetDelete(removeResponse, removeError) < 300) {
+                        waitFor([&]() { return m_events.m_deviceSetRemoved.loadAcquire() > removedBefore; });
                     }
 
                     throw MCPToolError(QString("The requested device could not be selected: %1. "
@@ -4848,10 +4832,15 @@ QJsonObject MCPTools::pickReceiver(const QJsonObject& args, int minBaseband, con
         // a hand-set receiver saw
         if (profileGain)
         {
-            partial["agc"] = 0;
+            partial["agc"] = 0;          // DAGC off
+            partial["swAgc"] = 0;        // SAGC off (owns the VGA pin while on)
+            partial["lnaGainMode"] = 1;  // R05[4]=1 manual LNA
+            partial["mixGainMode"] = 0;  // R07[4]=0 manual mixer
+            partial["vgaCode"] = 8;      // legacy fallback for stock librtlsdr
+            partial["vgaMode"] = 0;      // legacy field; raw path always uses the 14-bit VAGC pin
             partial["gain"] = 402;
             rateNote = (rateNote.isEmpty() ? QString() : rateNote + " ")
-                + QString("Device set %1 is new, so its RTL-SDR was set to 40 dB gain with AGC off; set_device_settings changes it.")
+                + QString("Device set %1 is new, so its RTL-SDR was set to 40 dB gain (LNA/mixer manual, SAGC and DAGC off); set_device_settings changes it.")
                     .arg(deviceSetIndex);
         }
     }
@@ -4889,7 +4878,16 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
     // What this knows about each device's gain: the key, its manual AGC setting, and the
     // values to try. Where a device has several gain stages the one before the mixer is
     // tuned, as that is where overload happens; the rest keep their settings
-    struct Knob { QString key; QString agcKey; int agcOff; QList<double> values; QString unit; QString note; };
+    struct Knob {
+        QString key;
+        QString agcKey;
+        int agcOff;
+        QList<double> values;
+        QString unit;
+        QString note;
+        QJsonObject baseSettings;  // set with every candidate (e.g. manual gain modes)
+        QStringList restoreKeys;   // extra settings changed indirectly, restored on abort
+    };
     Knob knob;
     const bool custom = hasArg(args, "gainKey");
 
@@ -4910,8 +4908,23 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
     }
     else if (hwType == "RTLSDR")
     {
-        // The tuner takes only the values it lists, in tenths of a decibel
-        knob = {"gain", "agc", 0, {}, "tenths of a dB", "The tuner's AGC is off, as it must be for the gain to hold"};
+        // The tuner takes only the values it lists, in tenths of a decibel. Writing gain selects
+        // manual LNA/mixer indices; also force manual modes so hardware AGC loops and SAGC
+        // (which owns the VGA pin) cannot fight the stepped gain, and turn DAGC off so its
+        // digital gain cannot clip the samples. vgaCode/vgaMode are legacy fields; the raw
+        // path always drives VGA from the 14-bit VAGC pin word.
+        knob = {"gain", "", 0, {}, "tenths of a dB",
+                "Gain sets LNA and mixer manual; SAGC and DAGC are off"};
+        knob.baseSettings["lnaGainMode"] = 1;
+        knob.baseSettings["mixGainMode"] = 0;
+        knob.baseSettings["vgaCode"] = 8;
+        knob.baseSettings["vgaMode"] = 0;
+        knob.baseSettings["swAgc"] = 0;
+        knob.baseSettings["agc"] = 0;
+        for (const QString &k : QStringList{"lnaGain", "lnaGainMode", "mixGain", "mixGainMode",
+                                            "vgaCode", "vgaMode", "swAgc", "agc"}) {
+            knob.restoreKeys.append(k);
+        }
         SWGSDRangel::SWGDeviceReport report;
         SWGSDRangel::SWGErrorResponse error;
         error.init();
@@ -4979,8 +4992,33 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
         throw MCPToolError(QString("%1 has no %2 setting; describe_settings shows its keys").arg(hwType).arg(knob.agcKey));
     }
 
+    // Only carry base settings the device actually has, so an older plugin without a newer
+    // key still works with the keys it does have.
+    for (const QString &k : knob.baseSettings.keys()) {
+        if (!settings.contains(k)) {
+            knob.baseSettings.remove(k);
+        }
+    }
+
     const double previous = settings[knob.key].toDouble();
     const double previousAgc = knob.agcKey.isEmpty() ? 0 : settings[knob.agcKey].toDouble();
+
+    // Everything a tuning step changes, so aborting or apply=false can put it back exactly,
+    // including the explicit stage fields that the composite gain key writes.
+    QJsonObject restorePartial;
+    restorePartial[knob.key] = previous;
+    if (!knob.agcKey.isEmpty()) {
+        restorePartial[knob.agcKey] = previousAgc;
+    }
+    for (const QString &k : knob.baseSettings.keys()) {
+        restorePartial[k] = settings[k];
+    }
+    for (const QString &k : knob.restoreKeys) {
+        if (settings.contains(k)) {
+            restorePartial[k] = settings[k];
+        }
+    }
+
     const qint64 frequency = (qint64) argDouble(args, "frequency", false, 0);
     const qint64 bandwidth = (qint64) argDouble(args, "bandwidth", false, 200000);
 
@@ -5055,7 +5093,7 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
 
     auto setGain = [&](double gain, bool agcOff)
     {
-        QJsonObject partial;
+        QJsonObject partial = knob.baseSettings;
         partial[knob.key] = gain;
 
         if (!knob.agcKey.isEmpty()) {
@@ -5063,6 +5101,10 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
         }
 
         patchDeviceSettings(deviceSetIndex, partial);
+    };
+
+    auto restoreSettings = [&]() {
+        patchDeviceSettings(deviceSetIndex, restorePartial);
     };
 
     try
@@ -5092,7 +5134,7 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
     }
     catch (const MCPToolError&)
     {
-        setGain(previous, false); // as it was, AGC included
+        restoreSettings(); // as it was, AGC modes included
         throw;
     }
 
@@ -5193,7 +5235,7 @@ QJsonObject MCPTools::tuneGain(const QJsonObject& args)
     }
     else
     {
-        setGain(previous, false);
+        restoreSettings();
         notes.append("Not applied: the gain is back as it was.");
     }
 

@@ -24,7 +24,22 @@
 
 #include <device/devicegui.h>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
+#include <QVector>
+#include <QSlider>
+#include <QCheckBox>
+#include <QLabel>
+class QComboBox;
+class QDial;
+class QDoubleSpinBox;
+class QPushButton;
+class QTableWidget;
+class QDialog;
+class QTabWidget;
+class QToolButton;
+class QContextMenuEvent;
+class ButtonSwitch;
 
 #include "util/messagequeue.h"
 
@@ -52,6 +67,113 @@ public:
     void setReplayTime(float time) override;
 
 private:
+    void setupRegisterPanel();
+    void setupAdvancedDialog();
+    void setSwAgcProfileIndex(int idx);
+    void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
+    void fitWindowHeight();
+    void autoGainStart();      // starts the one-shot gain sweep
+    void applyGainStaircase(int pos);
+    void updateRegisterReadback();
+    void updateFreqErrorReadback();
+    void updateSwAgcReadback();
+    float currentTotalGainDb(bool *approx = nullptr) const;
+    QDial *m_dLnaGain = nullptr;
+    QDial *m_dMixGain = nullptr;
+    QDial *m_dVgaCode = nullptr;
+    QSlider *m_sLnaVthHigh = nullptr;
+    QSlider *m_sLnaVthLow = nullptr;
+    QSlider *m_sMixVthHigh = nullptr;
+    QSlider *m_sMixVthLow = nullptr;
+    QSlider *m_sPdet3Gain = nullptr;
+    QSlider *m_sPdet1Gain = nullptr;
+    QSlider *m_sPdet2Gain = nullptr;
+    QSlider *m_sPdetClock = nullptr;
+    ButtonSwitch *m_cLnaMode = nullptr;
+    ButtonSwitch *m_cMixMode = nullptr;
+    ButtonSwitch *m_cRfFilt = nullptr;
+    ButtonSwitch *m_cPdet1 = nullptr;
+    ButtonSwitch *m_cPdet3 = nullptr;
+    ButtonSwitch *m_cAgcClkEnb = nullptr;
+    ButtonSwitch *m_cFilterExt = nullptr;
+    QLabel *m_rbLnaVal = nullptr;
+    QLabel *m_rbLnaDb = nullptr;
+    QLabel *m_rbLnaPct = nullptr;
+    QLabel *m_rbMixVal = nullptr;
+    QLabel *m_rbMixDb = nullptr;
+    QLabel *m_rbMixPct = nullptr;
+    QLabel *m_rbVgaVal = nullptr;
+    QLabel *m_rbVgaDb = nullptr;
+    QLabel *m_rbVgaPct = nullptr;
+    QLabel *m_rbLnaVth = nullptr;
+    QLabel *m_rbLnaVthLow = nullptr;
+    QLabel *m_rbMixVth = nullptr;
+    QLabel *m_rbMixVthLow = nullptr;
+    QLabel *m_rbPdet3Gain = nullptr;
+    QLabel *m_rbPdet1Gain = nullptr;
+    QLabel *m_rbPdet2Gain = nullptr;
+    QLabel *m_rbPdetClock = nullptr;
+    QLabel *m_rbPdetBits = nullptr;
+    QLabel *m_rbAgcReadback = nullptr;
+    QComboBox *m_comboAgcClock = nullptr;
+    QLabel *m_rbAgcClock = nullptr;
+    QLabel *m_rbIfBw = nullptr;
+    QComboBox *m_firCombo = nullptr;
+    QPushButton *m_firEditButton = nullptr;
+    QLabel *m_rbFir = nullptr;
+    QLabel *m_rbTotal = nullptr;
+    QLabel *m_rbTotalPct = nullptr;
+    ButtonSwitch *m_cSwAgc = nullptr;
+    QLabel *m_rbSwAgc = nullptr;
+    QSlider *m_sSwAgcTarget = nullptr;
+    QDoubleSpinBox *m_sSwAgcTargetBox = nullptr;
+    QComboBox *m_comboSwAgcProfile = nullptr;
+    QPushButton *m_swAgcEditButton = nullptr;
+    QToolButton *m_swAgcProfileButton = nullptr;
+    QComboBox *m_comboGainDistribution = nullptr;
+    QPushButton *m_autoButton = nullptr;
+    QToolButton *m_advancedButton = nullptr;
+    QLabel *m_rbFreqError = nullptr;
+    QLabel *m_rbIfNcoWord = nullptr;
+    QPushButton *m_fixFreqButton = nullptr;
+    QPushButton *m_resetNcoButton = nullptr;
+    // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
+    QTableWidget *m_levelTable = nullptr;
+    QLabel *m_levelReadout = nullptr;
+    QLabel *m_rawNotice = nullptr;
+    QDialog *m_advancedDialog = nullptr;
+    QWidget *m_compactPanel = nullptr;
+    QTabWidget *m_advancedTabs = nullptr;
+    bool m_rawAccess = true;
+    bool m_agcGainLadder = false;   // R820T/R828D: stage-ordered AGC-like gain ladder
+    ButtonSwitch *m_cAgcExt = nullptr;
+    QVector<QWidget*> m_wideWidgets;
+    ButtonSwitch *m_wideToggle = nullptr;
+    int m_appliedShowLevel = -1;
+    // set when the user moves a register control; the chip readback stops adopting chip values
+    // into the controls for a short time so a lagging or intermediate chip value cannot drag a
+    // slider or flip an AGC checkbox back under the user's hand
+    QElapsedTimer m_regEditHold;
+    bool m_regPanelSeeded = false;
+    // Auto-gain sweep runs in the device thread; this timer only polls its progress
+    QTimer m_autoTimer;
+    QTimer m_swAgcTimer;
+    QElapsedTimer m_softAgcClock;
+    QElapsedTimer m_softAgcStepClock;
+    bool m_softAgcFilterInit = false;
+    float m_softAgcLevelDb = -120.0f;
+    QElapsedTimer m_autoClock;
+    bool m_deRequested = false;    // a run was asked for; sync the panel when it ends
+    // last register values seen, so a change made by something other than a slider can be
+    // told apart from a value still travelling back from the user's own change
+    int m_lastR05 = -1;
+    int m_lastR06 = -1;
+    int m_lastR07 = -1;
+    int m_lastR0c = -1;
+    int m_lastR0d = -1;
+    int m_lastR0e = -1;
+    int m_lastR0f = -1;
+
 	Ui::RTLSDRGui* ui;
 
     bool m_doApplySettings;
@@ -60,6 +182,7 @@ private:
     QList<QString> m_settingsKeys;
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
 	QTimer m_updateTimer;
+	QTimer m_levelTimer;
 	std::vector<int> m_gains;
 	RTLSDRInput* m_sampleSource;
     int m_sampleRate;
@@ -73,7 +196,7 @@ private:
 	void displayReplayLength();
 	void displayReplayOffset();
 	void displayReplayStep();
-	void sendSettings();
+	void sendSettings(int intervalMs = 100);
 	void updateSampleRateAndFrequency();
 	void updateFrequencyLimits();
     void blockApplySettings(bool block);
@@ -108,6 +231,7 @@ private slots:
     void openDeviceSettingsDialog(const QPoint& p);
 	void updateHardware();
 	void updateStatus();
+	void updateLevel();
 };
 
 #endif // INCLUDE_RTLSDRGUI_H

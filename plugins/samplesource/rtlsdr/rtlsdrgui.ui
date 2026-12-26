@@ -150,6 +150,25 @@
       </widget>
      </item>
      <item>
+      <widget class="QLabel" name="freqError">
+       <property name="minimumSize">
+        <size>
+         <width>70</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Calculated LO/IF tuning error including +1/4 SDM step; excludes crystal drift and calibration error</string>
+       </property>
+       <property name="text">
+        <string>--</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
       <spacer name="horizontalSpacer_2">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -376,7 +395,7 @@
         </size>
        </property>
        <property name="toolTip">
-        <string>Toggle between device to host (SR) and base band (BB) sample rate input</string>
+        <string>Switch SR/BB sample rate input</string>
        </property>
        <property name="text">
         <string>SR</string>
@@ -535,7 +554,7 @@
      <item>
       <widget class="QCheckBox" name="offsetTuning">
        <property name="toolTip">
-        <string>Offset tuning (applies to some tuners only incl. E4000)</string>
+        <string>Offset tuning</string>
        </property>
        <property name="text">
         <string>Ofs</string>
@@ -604,7 +623,7 @@
         <bool>false</bool>
        </property>
        <property name="toolTip">
-        <string>LNA amplification (dB)</string>
+        <string>Reference gain (dB)</string>
        </property>
        <property name="maximum">
         <number>0</number>
@@ -634,7 +653,7 @@
       <widget class="QLabel" name="gainText">
        <property name="minimumSize">
         <size>
-         <width>40</width>
+         <width>60</width>
          <height>0</height>
         </size>
        </property>
