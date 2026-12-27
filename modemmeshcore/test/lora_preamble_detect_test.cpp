@@ -193,6 +193,72 @@ int main()
         REQUIRE(d.evaluate(khat) && khat == 7, "ring wraps and still detects bin 7");
     }
 
+    // Saved quarter-symbol lookup: after wrapping the ring, the samples before
+    // the newest window come from the tail of the previous chronological window
+    // (nSaved > 0 with negative netStart), not from the newest window start.
+    {
+        const unsigned int n = 4U;
+        const unsigned int nb = 4U;
+        const size_t span = 8U;
+        const size_t bufferSize = (n + 3U) * span;
+        LoRaPreambleDetector d;
+        d.init(n, nb);
+        std::vector<int> ring(bufferSize, -1);
+
+        // Store n + 1 windows: ring slots hold w1..w4 and head wraps to slot 1.
+        for (unsigned int w = 0; w < n + 1U; ++w) {
+            const unsigned int slot = d.prepareStore();
+            for (size_t j = 0; j < span; ++j) {
+                ring[slot * span + j] = static_cast<int>(w * 100U + j);
+            }
+            d.commitStore();
+        }
+
+        const unsigned int oldestSlot = d.slotAt(0);
+        REQUIRE(oldestSlot == 1U, "wrapped ring starts at slot 1");
+        rotateLoRaPreambleRing(ring, n, oldestSlot, span);
+        REQUIRE(ring[0] == 100 && ring[span] == 200
+                && ring[2U * span] == 300 && ring[3U * span] == 400,
+                "ring rotated chronologically");
+        REQUIRE(ring[n * span] == -1, "extra saved storage not rotated");
+
+        // netStart = -2: the two saved samples come from the previous window
+        // tail (chronological window w3), not from the newest window start.
+        const int netStart = -2;
+        const size_t idx0 = savedLoRaPreambleSampleIndex(n, ring.size(), span, netStart, 0);
+        const size_t idx1 = savedLoRaPreambleSampleIndex(n, ring.size(), span, netStart, 1);
+        REQUIRE(idx0 == 2U * span + span - 2U && ring[idx0] == 306,
+                "saved sample 0 reads previous window tail");
+        REQUIRE(idx1 == 2U * span + span - 1U && ring[idx1] == 307,
+                "saved sample 1 reads previous window tail");
+    }
+
+    // Non-wrapped ring: chronological order already starts at slot 0.
+    {
+        const unsigned int n = 4U;
+        const unsigned int nb = 4U;
+        const size_t span = 8U;
+        LoRaPreambleDetector d;
+        d.init(n, nb);
+        std::vector<int> ring((n + 3U) * span, -1);
+
+        for (unsigned int w = 0; w < n; ++w) {
+            const unsigned int slot = d.prepareStore();
+            for (size_t j = 0; j < span; ++j) {
+                ring[slot * span + j] = static_cast<int>(w * 100U + j);
+            }
+            d.commitStore();
+        }
+
+        const unsigned int oldestSlot = d.slotAt(0);
+        REQUIRE(oldestSlot == 0U, "unwrapped ring starts at slot 0");
+        rotateLoRaPreambleRing(ring, n, oldestSlot, span);
+        REQUIRE(ring[3U * span] == 300, "unwrapped ring keeps its order");
+        const size_t idx = savedLoRaPreambleSampleIndex(n, ring.size(), span, -2, 0);
+        REQUIRE(idx == 2U * span + span - 2U && ring[idx] == 206,
+                "unwrapped saved sample reads previous window tail");
+    }
+
     // SF12, MeshCore long preamble (n = 29), sampling clock offset up to 20 ppm.
     for (double ppm : {0.0, 10.0, 20.0, -20.0}) {
         int detected = 0;
@@ -206,6 +272,10 @@ int main()
         REQUIRE(detected == 20, msg);
     }
 
-    std::printf(fails ? "FAILED %d\n" : "ALL OK\n", fails);
+    if (fails) {
+        std::printf("FAILED %d\n", fails);
+    } else {
+        std::printf("ALL OK\n");
+    }
     return fails ? 1 : 0;
 }

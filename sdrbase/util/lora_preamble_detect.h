@@ -224,4 +224,53 @@ private:
     std::vector<unsigned char> m_strong;  //!< per-window strong flag (chronological)
 };
 
+//! Rotate the saved ring windows of `ring` into chronological order (oldest
+//! first). `ring` may have extra storage after the windowCount * windowSize
+//! ring slots, for example the additional upchirps appended during sync; that
+//! tail must not take part in the rotation.
+template <typename T>
+inline void rotateLoRaPreambleRing(
+    std::vector<T>& ring,
+    unsigned int windowCount,
+    unsigned int oldestSlot,
+    size_t windowSize)
+{
+    if (windowCount <= 1U || oldestSlot == 0U || oldestSlot >= windowCount || windowSize == 0U) {
+        return;
+    }
+
+    const size_t end = static_cast<size_t>(windowCount) * windowSize;
+
+    if (end > ring.size()) {
+        return;
+    }
+
+    std::rotate(
+        ring.begin(),
+        ring.begin() + static_cast<size_t>(oldestSlot) * windowSize,
+        ring.begin() + end
+    );
+}
+
+//! Clamped sample index for saved sample i of the quarter-symbol shift in a
+//! chronologically ordered saved preamble buffer. The shift starts netStart
+//! samples before the newest window; when it is negative the samples come from
+//! the tail of the previous window, not from the newest window start.
+inline size_t savedLoRaPreambleSampleIndex(
+    unsigned int windowCount,
+    size_t bufferSize,
+    size_t windowSize,
+    int netStart,
+    int i)
+{
+    if (windowCount == 0U || bufferSize == 0U) {
+        return 0U;
+    }
+
+    const long baseIdx = static_cast<long>(windowCount - 1U) * static_cast<long>(windowSize);
+    const long srcIdx = baseIdx + static_cast<long>(netStart) + static_cast<long>(i);
+    return static_cast<size_t>(
+        std::max(0L, std::min(srcIdx, static_cast<long>(bufferSize - 1U))));
+}
+
 #endif // _UTIL_LORAPREAMBLEDETECT_H_

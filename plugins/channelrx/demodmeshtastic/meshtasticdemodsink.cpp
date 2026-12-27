@@ -937,18 +937,13 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
             m_loRaKHat = static_cast<int>(kHatBin);
 
             // Ring slots run chronologically from slotAt(0) (oldest): rotate
-            // the saved down-mixed symbols into that order for the CFO
-            // estimator, and keep the detector's strong-window mask so weak
-            // windows stay out of the CFO/STO estimates.
+            // the saved down-mixed symbols and upsampled windows into that
+            // order for the CFO and saved quarter-symbol paths, and keep the
+            // detector's strong-window mask so weak windows stay out of the
+            // CFO/STO estimates.
             const unsigned int oldestSlot = m_loRaDetector.slotAt(0);
-            if (nUpReq > 1 && oldestSlot > 0)
-            {
-                std::rotate(
-                    m_loRaPreambleRaw.begin(),
-                    m_loRaPreambleRaw.begin() + static_cast<size_t>(oldestSlot) * m_nbSymbols,
-                    m_loRaPreambleRaw.end()
-                );
-            }
+            rotateLoRaPreambleRing(m_loRaPreambleRaw, nUpReq, oldestSlot, m_nbSymbols);
+            rotateLoRaPreambleRing(m_loRaPreambleRawUp, nUpReq, oldestSlot, m_loRaSymbolSpan);
             m_loRaPreambleStrong.assign(nUpReq, 1U);
             for (unsigned int w = 0; w < nUpReq; w++) {
                 m_loRaPreambleStrong[w] = m_loRaDetector.isStrong(w) ? 1U : 0U;
@@ -965,17 +960,18 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
 
             if (nSaved > 0 && nUpReq > 0)
             {
-                const long span = static_cast<long>(m_loRaSymbolSpan);
-                const long baseIdx = static_cast<long>(m_loRaDetector.slotAt(nUpReq - 1)) * span;
-                const long maxIdx = std::min(
-                    baseIdx + span - 1,
-                    static_cast<long>(m_loRaPreambleRawUp.size()) - 1);
                 for (int i = 0; i < nSaved; i++)
                 {
-                    const long srcIdx = baseIdx + netStart + i;
-                    const size_t clamped = static_cast<size_t>(std::max(baseIdx, std::min(srcIdx, maxIdx)));
-                    if (static_cast<size_t>(i) < m_loRaNetIdSamp.size()) {
-                        m_loRaNetIdSamp[static_cast<size_t>(i)] = m_loRaPreambleRawUp[clamped];
+                    if (static_cast<size_t>(i) < m_loRaNetIdSamp.size())
+                    {
+                        const size_t srcIdx = savedLoRaPreambleSampleIndex(
+                            nUpReq,
+                            m_loRaPreambleRawUp.size(),
+                            m_loRaSymbolSpan,
+                            netStart,
+                            i
+                        );
+                        m_loRaNetIdSamp[static_cast<size_t>(i)] = m_loRaPreambleRawUp[srcIdx];
                     }
                 }
             }
@@ -1421,7 +1417,8 @@ void MeshtasticDemodSink::applySettings(const MeshtasticDemodSettings& settings,
     m_loRaRequiredUpchirps = m_requiredPreambleChirps;
     m_loRaUpSymbToUse = (m_loRaRequiredUpchirps > 0U) ? static_cast<int>(m_loRaRequiredUpchirps - 1U) : 0;
     if (!sfChanged) {
-        // initSF() already initialized the detector with the new preamble/FFT size.
+        // SF/BW unchanged: initSF() was not called, so re-initialize the
+        // detector for a preamble-only settings change.
         m_loRaDetector.init(m_loRaRequiredUpchirps, m_nbSymbols);
     }
     m_loRaDetSpectrum.assign(m_nbSymbols, 0.0f);
