@@ -132,6 +132,6 @@ An audio Lissajous / vectorscope view of the selected source's stereo or mono au
 - **Decay**: exponential brightness decay rate in s⁻¹ (2–98; default 50 = 20 ms time constant). Segments fade continuously to zero rather than being deleted after a fixed time.
 - **Length**: audio time covered by each trace segment (3–85 ms; default 21 ms).
 - **Granularity**: draw one point every N audio samples (1–32; default 1). Higher values produce coarser line segments.
-- **Smooth**: interpolate between samples with a Catmull-Rom cubic spline to render a smoother trace.
+- **Smooth**: interpolate between samples with a centripetal Catmull-Rom (Barry-Goldman) spline using chord-length-based knot spacing, with adaptive subdivision to render a smoother trace.
 
 The display uses an OpenGL accumulation framebuffer with frame-time-based exponential fade; new segments are drawn once and left to decay.
