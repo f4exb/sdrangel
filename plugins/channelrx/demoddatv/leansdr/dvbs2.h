@@ -4198,7 +4198,8 @@ private:
             );
         }
 
-        if (crc != crcexp || dfl > fec_info::KBCH_MAX)
+        // DFL excludes the 10-byte BBHEADER, unlike KBCH_MAX which includes it.
+        if (crc != crcexp || dfl > (sizeof(pin->bytes) - 10) * 8)
         {
             // Note: Maybe accept syncd=65535
             if (sch->debug) {
