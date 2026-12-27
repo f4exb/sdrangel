@@ -995,6 +995,9 @@ struct Learner
     //! grouped by carrier difference)
     void sbl2D(const std::vector<cf>& obs, double nv, double pw)
     {
+        if (lay.pilots.empty()) {
+            return;
+        }
         const int Nc = lay.Nc, M = 2 * Half + 1, D = 2 * Nc - 1;
         const std::vector<int>& pc = lay.pilots;
         const int n = (int) pc.size();
