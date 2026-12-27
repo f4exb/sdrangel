@@ -34,12 +34,12 @@ class QComboBox;
 class QDial;
 class QDoubleSpinBox;
 class QPushButton;
-class QTableWidget;
 class QDialog;
 class QTabWidget;
 class QToolButton;
 class QContextMenuEvent;
 class ButtonSwitch;
+class LevelMeterSignalDB;
 
 #include "util/messagequeue.h"
 
@@ -138,8 +138,7 @@ private:
     QPushButton *m_fixFreqButton = nullptr;
     QPushButton *m_resetNcoButton = nullptr;
     // Controls added to the stock UI: hidden in Normal, shown in Wide (see applyShowControls)
-    QTableWidget *m_levelTable = nullptr;
-    QLabel *m_levelReadout = nullptr;
+    LevelMeterSignalDB *m_levelMeter = nullptr;
     QLabel *m_rawNotice = nullptr;
     QDialog *m_advancedDialog = nullptr;
     QWidget *m_compactPanel = nullptr;
@@ -183,6 +182,7 @@ private:
     bool m_sampleRateMode; //!< true: device, false: base band sample rate update mode
 	QTimer m_updateTimer;
 	QTimer m_levelTimer;
+	QElapsedTimer m_regReadbackClock;
 	std::vector<int> m_gains;
 	RTLSDRInput* m_sampleSource;
     int m_sampleRate;

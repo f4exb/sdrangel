@@ -24,9 +24,6 @@
 #include <QDebug>
 #include <QGroupBox>
 #include <QFrame>
-#include <QAbstractItemView>
-#include <QHeaderView>
-#include <QTableWidget>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QSlider>
@@ -69,6 +66,7 @@
 #include "gui/messagedialog.h"
 #include "gui/buttonswitch.h"
 #include "gui/dialpopup.h"
+#include "gui/levelmeter.h"
 #include "gui/colormapper.h"
 #include "gui/glspectrum.h"
 #include "mainspectrum/mainspectrumgui.h"
@@ -994,7 +992,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	connect(deviceUISet->m_deviceAPI, &DeviceAPI::stateChanged, this, &RTLSDRGui::updateStatus);
 	connect(&m_levelTimer, &QTimer::timeout, this, &RTLSDRGui::updateLevel);
 	connect(&m_swAgcTimer, &QTimer::timeout, this, &RTLSDRGui::updateSwAgcReadback);
-	m_levelTimer.start(500);
+	m_levelTimer.start(100);
 	m_swAgcTimer.start(50);
 	// Progress polling while the auto-gain sweep is running: fast enough to show each step.
 	m_autoTimer.setTimerType(Qt::PreciseTimer);
@@ -1624,42 +1622,18 @@ void RTLSDRGui::updateStatus()
 
 void RTLSDRGui::updateLevel()
 {
-    updateRegisterReadback();
+    if (!m_regReadbackClock.isValid() || (m_regReadbackClock.elapsed() >= 500)) {
+        updateRegisterReadback();
+        m_regReadbackClock.restart();
+    }
 
     const int state = m_deviceUISet->m_deviceAPI->state();
-    const QColor normalColor = palette().color(QPalette::WindowText);
-    const QColor warnColor(255, 90, 90);
-    auto setReadoutText = [this, normalColor, warnColor](const QString &text, bool warning) {
-        if (!m_levelReadout) return;
-        m_levelReadout->setText(text);
-        QPalette pal = m_levelReadout->palette();
-        pal.setColor(QPalette::WindowText, warning ? warnColor : normalColor);
-        m_levelReadout->setPalette(pal);
-    };
-
     // StReady is a running engine that has not yet been started from the API/UI; the samples
     // are flowing in both cases, so both are worth showing a level for
     if ((state != DeviceAPI::StRunning) && (state != DeviceAPI::StReady)) {
-        if (m_levelTable) {
-            auto resetCell = [&](int row, int col, const QString &text) {
-                QTableWidgetItem *it = m_levelTable->item(row, col);
-                if (!it) return;
-                it->setText(text);
-                it->setForeground(QBrush(normalColor));
-                QFont f = it->font();
-                f.setBold(false);
-                it->setFont(f);
-            };
-            resetCell(0, 1, QStringLiteral("--"));
-            resetCell(0, 2, QStringLiteral("--"));
-            resetCell(0, 3, QStringLiteral("--"));
-            resetCell(1, 1, QStringLiteral("--"));
-            resetCell(1, 2, QStringLiteral("--"));
-            resetCell(1, 3, QStringLiteral("--"));
-        }
-        setReadoutText(tr("Pk --   RMS --   Clip --"), false);
-        if (m_levelReadout) {
-            m_levelReadout->setToolTip(tr("Level (dBFS)"));
+        if (m_levelMeter) {
+            m_levelMeter->reset();
+            m_levelMeter->setToolTip(tr("Sample level (dBFS): top trace average RMS, bottom trace instantaneous peak, tip peak hold"));
         }
         return;
     }
@@ -1667,35 +1641,13 @@ void RTLSDRGui::updateLevel()
     const float peak = m_sampleSource->getPeakDbfs();
     const float rms = m_sampleSource->getRmsDbfs();
     const float clip = m_sampleSource->getClipPercent();
-    const bool overload = clip >= 0.1f;
-    const float latchedPeak = m_sampleSource->getLatchedPeakDbfs();
-    const float latchedRms = m_sampleSource->getLatchedRmsDbfs();
-    const float latchedClip = m_sampleSource->getLatchedClipPercent();
 
-    if (m_levelTable) {
-        auto setCell = [&](int row, int col, const QString &text, bool warning) {
-            QTableWidgetItem *it = m_levelTable->item(row, col);
-            if (!it) return;
-            it->setText(text);
-            it->setForeground(QBrush(warning ? warnColor : normalColor));
-            QFont f = it->font();
-            f.setBold(warning);
-            it->setFont(f);
-        };
-
-        setCell(0, 1, QString::number(peak, 'f', 1), false);
-        setCell(0, 2, QString::number(rms, 'f', 1), false);
-        setCell(0, 3, QString::number(clip, 'f', 2), overload);
-        setCell(1, 1, QString::number(latchedPeak, 'f', 1), latchedPeak >= -0.5f);
-        setCell(1, 2, QString::number(latchedRms, 'f', 1), false);
-        setCell(1, 3, QString::number(latchedClip, 'f', 2), latchedClip > 0.0f);
-    }
-
-    setReadoutText(tr("Pk %1   RMS %2   Clip %3%")
-            .arg(peak, 0, 'f', 1).arg(rms, 0, 'f', 1).arg(clip, 0, 'f', 2),
-            overload);
-    if (m_levelReadout) {
-        m_levelReadout->setToolTip(tr("Live and max 10 s levels (dBFS)"));
+    if (m_levelMeter) {
+        const float avgNorm = qBound(0.0f, (100.0f + rms) / 100.0f, 1.0f);
+        const float peakNorm = qBound(0.0f, (100.0f + peak) / 100.0f, 1.0f);
+        m_levelMeter->levelChanged(avgNorm, peakNorm, 256);
+        m_levelMeter->setToolTip(tr("Sample level (dBFS)\nRMS: %1 dB\nPeak: %2 dB\nClip: %3%")
+                .arg(rms, 0, 'f', 1).arg(peak, 0, 'f', 1).arg(clip, 0, 'f', 2));
     }
 }
 
@@ -2079,56 +2031,28 @@ void RTLSDRGui::setupRegisterPanel()
     agcLayout->addWidget(m_advancedButton);
     if (ui->gridLayout_gain) ui->gridLayout_gain->addWidget(agcBox, 0, 3);
 
-    // ---- Sample levels table in the main device panel (always visible while adjusting) ----
-    m_levelTable = new QTableWidget(2, 4, host);
-    m_levelTable->setHorizontalHeaderLabels(QStringList{
-        tr("Window"), tr("Pk dBFS"), tr("RMS dBFS"), tr("Clip %")});
-    m_levelTable->verticalHeader()->setVisible(false);
-    m_levelTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_levelTable->setSelectionMode(QAbstractItemView::NoSelection);
-    m_levelTable->setFocusPolicy(Qt::NoFocus);
-    m_levelTable->setShowGrid(false);
-    m_levelTable->setAlternatingRowColors(false);
-    m_levelTable->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_levelTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_levelTable->setFrameShape(QFrame::NoFrame);
-    m_levelTable->setToolTip(tr("Levels (dBFS)"));
-    m_levelTable->horizontalHeader()->setHighlightSections(false);
-    m_levelTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    m_levelTable->setColumnWidth(0, 72);
-    m_levelTable->setColumnWidth(1, 84);
-    m_levelTable->setColumnWidth(2, 84);
-    m_levelTable->setColumnWidth(3, 76);
-    m_levelTable->horizontalHeader()->setFixedHeight(21);
-    m_levelTable->verticalHeader()->setDefaultSectionSize(19);
-    m_levelTable->setFixedSize(72 + 84 + 84 + 76 + 4, 21 + 2 * 19 + 4);
-    m_levelTable->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    auto makeItem = [&](int r, int c, const QString &text, Qt::Alignment align) {
-        QTableWidgetItem *it = new QTableWidgetItem(text);
-        it->setFlags(Qt::ItemIsEnabled);
-        it->setTextAlignment((int) align);
-        m_levelTable->setItem(r, c, it);
-    };
-    makeItem(0, 0, tr("live"), Qt::AlignLeft | Qt::AlignVCenter);
-    makeItem(0, 1, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    makeItem(0, 2, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    makeItem(0, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    makeItem(1, 0, tr("max 10 s"), Qt::AlignLeft | Qt::AlignVCenter);
-    makeItem(1, 1, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    makeItem(1, 2, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    makeItem(1, 3, QStringLiteral("--"), Qt::AlignRight | Qt::AlignVCenter);
-    if (QTableWidgetItem *h0 = m_levelTable->horizontalHeaderItem(0)) {
-        h0->setTextAlignment((int) (Qt::AlignLeft | Qt::AlignVCenter));
+    // ---- Sample level meter in the main device panel (always visible while adjusting) ----
+    {
+        QWidget *levelRow = new QWidget(host);
+        QHBoxLayout *levelLayout = new QHBoxLayout(levelRow);
+        levelLayout->setContentsMargins(0, 0, 0, 0);
+        levelLayout->setSpacing(4);
+        QLabel *levelUnits = new QLabel(tr("dB"), levelRow);
+        m_levelMeter = new LevelMeterSignalDB(levelRow);
+        m_levelMeter->setColorTheme(LevelMeterSignalDB::ColorGreenAndBlue);
+        m_levelMeter->setRange(-100, 0);
+        m_levelMeter->setAverageSmoothing(64);
+        m_levelMeter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        m_levelMeter->setMinimumSize(0, 26);
+        m_levelMeter->setMaximumHeight(28);
+        m_levelMeter->setToolTip(tr("Sample level (dBFS): top trace average RMS, bottom trace instantaneous peak, tip peak hold"));
+        levelLayout->addWidget(levelUnits);
+        levelLayout->addWidget(m_levelMeter, 1);
+        int levelsIndex = root->count();
+        const int lineIndex = root->indexOf(ui->line);
+        if (lineIndex >= 0) levelsIndex = lineIndex;
+        root->insertWidget(levelsIndex, levelRow);
     }
-    for (int c = 1; c < 4; c++) {
-        if (QTableWidgetItem *h = m_levelTable->horizontalHeaderItem(c)) {
-            h->setTextAlignment((int) (Qt::AlignRight | Qt::AlignVCenter));
-        }
-    }
-    int levelsIndex = root->count();
-    const int lineIndex = root->indexOf(ui->line);
-    if (lineIndex >= 0) levelsIndex = lineIndex;
-    root->insertWidget(levelsIndex, m_levelTable, 0, Qt::AlignHCenter);
 
     setupAdvancedDialog();
 
