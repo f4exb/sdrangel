@@ -72,8 +72,15 @@ public:
         {
             for (int fd : m_wakePipe)
             {
-                fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-                fcntl(fd, F_SETFD, FD_CLOEXEC);
+                int flags = fcntl(fd, F_GETFL, 0);
+                if ((flags < 0) || (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) || (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0))
+                {
+                    close(m_wakePipe[0]);
+                    close(m_wakePipe[1]);
+                    m_wakePipe[0] = -1;
+                    m_wakePipe[1] = -1;
+                    break;
+                }
             }
         }
         else
@@ -228,10 +235,31 @@ private:
         }
 
         m_name = QString::fromLocal8Bit(name);
+
         int flags = fcntl(m_fd, F_GETFL, 0);
-        fcntl(m_fd, F_SETFL, flags | O_NONBLOCK);
+        if (flags < 0)
+        {
+            error = macError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to get descriptor status flags"));
+            return false;
+        }
+        if (fcntl(m_fd, F_SETFL, flags | O_NONBLOCK) < 0)
+        {
+            error = macError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to set non-blocking mode"));
+            return false;
+        }
+
         flags = fcntl(m_fd, F_GETFD, 0);
-        fcntl(m_fd, F_SETFD, flags | FD_CLOEXEC);
+        if (flags < 0)
+        {
+            error = macError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to get descriptor flags"));
+            return false;
+        }
+        if (fcntl(m_fd, F_SETFD, flags | FD_CLOEXEC) < 0)
+        {
+            error = macError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to set close-on-exec"));
+            return false;
+        }
+
         info.name = m_name;
         info.index = if_nametoindex(name);
         info.mtu = m_configuration.mtu;
