@@ -67,6 +67,7 @@
 #include "gui/buttonswitch.h"
 #include "gui/dialpopup.h"
 #include "gui/levelmeter.h"
+#include "util/db.h"
 #include "gui/colormapper.h"
 #include "gui/glspectrum.h"
 #include "mainspectrum/mainspectrumgui.h"
@@ -993,7 +994,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
 	connect(deviceUISet->m_deviceAPI, &DeviceAPI::stateChanged, this, &RTLSDRGui::updateStatus);
 	connect(&m_levelTimer, &QTimer::timeout, this, &RTLSDRGui::updateLevel);
 	connect(&m_swAgcTimer, &QTimer::timeout, this, &RTLSDRGui::updateSwAgcReadback);
-	m_levelTimer.start(100);
+	m_levelTimer.start(50);
 	m_swAgcTimer.start(50);
 	// Progress polling while the auto-gain sweep is running: fast enough to show each step.
 	m_autoTimer.setTimerType(Qt::PreciseTimer);
@@ -1639,16 +1640,20 @@ void RTLSDRGui::updateLevel()
         return;
     }
 
-    const float peak = m_sampleSource->getPeakDbfs();
-    const float rms = m_sampleSource->getRmsDbfs();
+    double magsqAvg = 0.0, magsqPeak = 0.0;
+    int nbMagsqSamples = 1;
+    m_sampleSource->getMagSqLevels(magsqAvg, magsqPeak, nbMagsqSamples);
+    const double powDbAvg = CalcDb::dbPower(magsqAvg);
+    const double powDbPeak = CalcDb::dbPower(magsqPeak);
     const float clip = m_sampleSource->getClipPercent();
 
     if (m_levelMeter) {
-        const float avgNorm = qBound(0.0f, (100.0f + rms) / 100.0f, 1.0f);
-        const float peakNorm = qBound(0.0f, (100.0f + peak) / 100.0f, 1.0f);
-        m_levelMeter->levelChanged(avgNorm, peakNorm, 256);
-        m_levelMeter->setToolTip(tr("Sample level (dBFS)\nRMS: %1 dB\nPeak: %2 dB\nClip: %3%")
-                .arg(rms, 0, 'f', 1).arg(peak, 0, 'f', 1).arg(clip, 0, 'f', 2));
+        m_levelMeter->levelChanged(
+                (100.0f + powDbAvg) / 100.0f,
+                (100.0f + powDbPeak) / 100.0f,
+                nbMagsqSamples);
+        m_levelMeter->setToolTip(tr("Sample level (dBFS)\nAverage: %1 dB\nPeak: %2 dB\nClip: %3%")
+                .arg(powDbAvg, 0, 'f', 1).arg(powDbPeak, 0, 'f', 1).arg(clip, 0, 'f', 2));
     }
 }
 
@@ -2041,7 +2046,6 @@ void RTLSDRGui::setupRegisterPanel()
         m_levelMeter = new LevelMeterSignalDB(levelRow);
         m_levelMeter->setColorTheme(LevelMeterSignalDB::ColorGreenAndBlue);
         m_levelMeter->setRange(-100, 0);
-        m_levelMeter->setAverageSmoothing(64);
         m_levelMeter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::MinimumExpanding);
         m_levelMeter->setMinimumSize(0, 24);
         m_levelMeter->setFont(QFont(QStringLiteral("Liberation Mono"), 8));

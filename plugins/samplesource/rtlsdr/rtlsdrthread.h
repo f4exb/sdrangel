@@ -69,6 +69,9 @@ public:
     float windowPeakDbfs() const { return m_windowPeakDbfs.load(); }
     float windowRmsDbfs() const { return m_windowRmsDbfs.load(); }
     float windowClipPercent() const { return m_windowClipPercent.load(); }
+    // Same interval level API used by channel and RemoteTCPInput GUI meters:
+    // average/peak complex magnitude squared over the samples since the previous call.
+    void getMagSqLevels(double& avg, double& peak, int& nbSamples);
     int ifBandwidthHz() const { return m_ifBandwidthHz.load(); }
     static constexpr int kFreqErrorInvalid = -99999;
     static constexpr int kIfFreqRegInvalid = -99999999;
@@ -166,6 +169,13 @@ private:
     std::atomic<float> m_peakDbfs{0.0f};    //!< peak magnitude of the last block, 0 dBFS = full scale
     std::atomic<float> m_rmsDbfs{0.0f};     //!< RMS of the last block; falls while peak stays up if the tuner compresses
     std::atomic<float> m_clipPercent{0.0f}; //!< percentage of samples at a rail in the last block
+    // Interval meter levels accumulated from every callback block and consumed by the GUI.
+    QMutex m_magSqMutex;
+    double m_magSqSum{0.0};
+    double m_magSqPeak{0.0};
+    int m_magSqCount{0};
+    double m_magSqLevel{1e-12};
+    double m_magSqPeakLevel{1e-12};
     // Worst values over the current 10 s window. A one-pulse clip can sit between 500 ms GUI reads;
     // latching it catches it. Window length is 10 s of device samples, reset by the callback.
     std::atomic<float> m_latchedPeakDbfs{-120.0f};

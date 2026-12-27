@@ -233,6 +233,7 @@ public:
     float getPeakDbfs() const;
     float getRmsDbfs() const;
     float getClipPercent() const;
+    void getMagSqLevels(double& avg, double& peak, int& nbSamples);
     float getLatchedPeakDbfs() const;
     float getLatchedRmsDbfs() const;
     float getLatchedClipPercent() const;

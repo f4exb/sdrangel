@@ -1407,6 +1407,22 @@ static void fftRadix2(float *re, float *im, int n)
     }
 }
 
+void RTLSDRThread::getMagSqLevels(double& avg, double& peak, int& nbSamples)
+{
+    QMutexLocker locker(&m_magSqMutex);
+
+    if (m_magSqCount > 0) {
+        m_magSqLevel = m_magSqSum / (double) m_magSqCount;
+        m_magSqPeakLevel = m_magSqPeak;
+    }
+    avg = m_magSqLevel;
+    peak = m_magSqPeakLevel;
+    nbSamples = (m_magSqCount == 0) ? 1 : m_magSqCount;
+    m_magSqSum = 0.0;
+    m_magSqPeak = 0.0;
+    m_magSqCount = 0;
+}
+
 void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
 {
     if (len <= 0) {
@@ -1418,28 +1434,47 @@ void RTLSDRThread::accumulateLevel(const quint8 *inBuf, qint32 len)
     int peak = 0;
     qint32 clipped = 0;
     double sumSq = 0.0;
+    double blockMagSqSum = 0.0;
+    double blockMagSqPeak = 0.0;
 
-    for (qint32 i = 0; i < len; i++)
+    // Process I/Q pairs so the meter uses the same complex magnitude-squared convention as
+    // the channel and RemoteTCPInput meters.
+    for (qint32 i = 0; i < len; i += 2)
     {
-        quint8 v = inBuf[i];
-        int d = 127 - (int) v;
+        quint8 vi = inBuf[i];
+        int di = 127 - (int) vi;
+        if (di < 0) di = -di;
+        if (di > peak) peak = di;
+        sumSq += (double) di * (double) di;
+        if ((vi == 0) || (vi == 255)) clipped++;
 
-        if (d < 0) {
-            d = -d;
+        int dq = 0;
+        if (i + 1 < len) {
+            quint8 vq = inBuf[i + 1];
+            dq = 127 - (int) vq;
+            if (dq < 0) dq = -dq;
+            if (dq > peak) peak = dq;
+            sumSq += (double) dq * (double) dq;
+            if ((vq == 0) || (vq == 255)) clipped++;
         }
-        if (d > peak) {
-            peak = d;
-        }
-        sumSq += (double) d * (double) d;
-        if ((v == 0) || (v == 255)) {
-            clipped++;
-        }
+
+        const double magsq = ((double) di * di + (double) dq * dq) / (127.0 * 127.0);
+        blockMagSqSum += magsq;
+        if (magsq > blockMagSqPeak) blockMagSqPeak = magsq;
     }
 
     const double rms = std::sqrt(sumSq / (double) len);
     const float peakDb = peak > 0 ? 20.0f * std::log10((float) peak / 127.0f) : -120.0f;
     const float rmsDb = rms > 0.0 ? 20.0f * std::log10((float) (rms / 127.0)) : -120.0f;
     const float clipPct = 100.0f * (float) clipped / (float) len;
+
+    const int magSqSamples = (len + 1) / 2;
+    if (magSqSamples > 0) {
+        QMutexLocker locker(&m_magSqMutex);
+        m_magSqSum += blockMagSqSum;
+        if (blockMagSqPeak > m_magSqPeak) m_magSqPeak = blockMagSqPeak;
+        m_magSqCount += magSqSamples;
+    }
 
     m_peakDbfs.store(peakDb);
     m_rmsDbfs.store(rmsDb);

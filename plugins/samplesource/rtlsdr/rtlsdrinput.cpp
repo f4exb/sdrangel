@@ -1008,6 +1008,17 @@ float RTLSDRInput::getClipPercent() const
     return m_rtlSDRThread ? m_rtlSDRThread->clipPercent() : 0.0f;
 }
 
+void RTLSDRInput::getMagSqLevels(double& avg, double& peak, int& nbSamples)
+{
+    if (m_rtlSDRThread) {
+        m_rtlSDRThread->getMagSqLevels(avg, peak, nbSamples);
+    } else {
+        avg = 1e-12;
+        peak = 1e-12;
+        nbSamples = 1;
+    }
+}
+
 float RTLSDRInput::getLatchedPeakDbfs() const
 {
     return m_rtlSDRThread ? m_rtlSDRThread->latchedPeakDbfs() : -120.0f;
