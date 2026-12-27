@@ -978,6 +978,7 @@ RTLSDRGui::RTLSDRGui(DeviceUISet *deviceUISet, QWidget* parent) :
     setupRegisterPanel();
     DialPopup::addPopupsToChildDials(this);
     sizeToContents();
+    getContents()->setStyleSheet("#RTLSDRGui { background-color: rgb(64, 64, 64); }");
     m_helpURL = "plugins/samplesource/rtlsdr/readme.md";
 	ui->centerFrequency->setColorMapper(ColorMapper(ColorMapper::GrayGold));
 	updateFrequencyLimits();
@@ -2036,16 +2037,15 @@ void RTLSDRGui::setupRegisterPanel()
         QWidget *levelRow = new QWidget(host);
         QHBoxLayout *levelLayout = new QHBoxLayout(levelRow);
         levelLayout->setContentsMargins(0, 0, 0, 0);
-        levelLayout->setSpacing(4);
         QLabel *levelUnits = new QLabel(tr("dB"), levelRow);
         m_levelMeter = new LevelMeterSignalDB(levelRow);
         m_levelMeter->setColorTheme(LevelMeterSignalDB::ColorGreenAndBlue);
         m_levelMeter->setRange(-100, 0);
         m_levelMeter->setAverageSmoothing(64);
-        m_levelMeter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        m_levelMeter->setMinimumSize(0, 26);
-        m_levelMeter->setMaximumHeight(28);
-        m_levelMeter->setToolTip(tr("Sample level (dBFS): top trace average RMS, bottom trace instantaneous peak, tip peak hold"));
+        m_levelMeter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::MinimumExpanding);
+        m_levelMeter->setMinimumSize(0, 24);
+        m_levelMeter->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+        m_levelMeter->setToolTip(tr("Level meter (dB) top trace: average, bottom trace: instantaneous peak, tip: peak hold"));
         levelLayout->addWidget(levelUnits);
         levelLayout->addWidget(m_levelMeter, 1);
         int levelsIndex = root->count();

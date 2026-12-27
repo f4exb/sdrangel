@@ -30,7 +30,6 @@
   </property>
   <property name="font">
    <font>
-    <family>Liberation Sans</family>
     <pointsize>9</pointsize>
    </font>
   </property>
@@ -39,7 +38,7 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="spacing">
-    <number>3</number>
+    <number>2</number>
    </property>
    <property name="leftMargin">
     <number>2</number>
@@ -127,8 +126,8 @@
        </property>
        <property name="font">
         <font>
-         <family>Liberation Mono</family>
          <pointsize>16</pointsize>
+         <bold>false</bold>
         </font>
        </property>
        <property name="cursor">
@@ -231,6 +230,13 @@
       </widget>
      </item>
     </layout>
+   </item>
+   <item>
+    <widget class="Line" name="line_ppm">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+    </widget>
    </item>
    <item>
     <layout class="QGridLayout" name="gridLayout_corr">
@@ -424,8 +430,8 @@
        </property>
        <property name="font">
         <font>
-         <family>Liberation Mono</family>
          <pointsize>12</pointsize>
+         <bold>false</bold>
         </font>
        </property>
        <property name="cursor">
@@ -517,6 +523,13 @@
     </layout>
    </item>
    <item>
+    <widget class="Line" name="line_direct">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+    </widget>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout_direct">
      <item>
       <widget class="QLabel" name="tunerType">
@@ -584,7 +597,6 @@
        </property>
        <property name="font">
         <font>
-         <family>Liberation Mono</family>
          <pointsize>12</pointsize>
         </font>
        </property>
