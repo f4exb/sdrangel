@@ -2049,8 +2049,13 @@ void RTLSDRGui::setupRegisterPanel()
         levelLayout->addWidget(levelUnits);
         levelLayout->addWidget(m_levelMeter, 1);
         int levelsIndex = root->count();
-        const int lineIndex = root->indexOf(ui->line);
-        if (lineIndex >= 0) levelsIndex = lineIndex;
+        const int line3Index = root->indexOf(ui->line_3);
+        if (line3Index >= 0) {
+            levelsIndex = line3Index + 1; // directly above the Gain row
+        } else {
+            const int lineIndex = root->indexOf(ui->line);
+            if (lineIndex >= 0) levelsIndex = lineIndex;
+        }
         root->insertWidget(levelsIndex, levelRow);
     }
 
