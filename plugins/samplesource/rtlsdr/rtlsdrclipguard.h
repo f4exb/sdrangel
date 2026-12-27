@@ -22,10 +22,10 @@
 
 // ADS-B clip guard. It ignores the RMS target (ADS-B pulse RMS is low even for strong
 // aircraft) and regulates peak headroom instead:
-//   - any ADC clipping (clipPct > 0), or a 20 ms step peak at or above -1 dBFS, drops the
+//   - any ADC clipping (clipPct > 0), or a 20 ms step peak at or above -3 dBFS, drops the
 //     gain by the profile backoff (2 dB); clipping is always acted on, even in the holdoff;
 //   - otherwise the gain crawls slowly toward the level that puts the recent peak at
-//     -6.5 dBFS: up at 20 dB per 15 s (~1.33 dB/s) when peaks are lower than that, held
+//     -9.0 dBFS: up at 20 dB per 15 s (~1.33 dB/s) when peaks are lower than that, held
 //     when they are at or above it, with a short exponential settle near the target.
 // The recent peak is the worst step peak seen with a slow release (~0.2 dB/s), so the
 // backed-off headroom is remembered through short quiet gaps and the gain does not climb
@@ -35,8 +35,8 @@ struct RtlSdrClipGuardParams
 {
     int holdoffSteps = 8;                   // ~0.16 s at the 20 ms control period
     float peakDecayPerStepDb = 0.004f;      // ~0.2 dB/s at 20 ms control steps
-    float peakGuardDb = -1.0f;              // near-full-scale peak limit (triggers backoff)
-    float targetPeakDb = -6.5f;             // headroom target for upward gain adjustment
+    float peakGuardDb = -3.0f;              // peak limit (triggers backoff), 3 dB below full scale
+    float targetPeakDb = -9.0f;             // headroom target for upward gain adjustment
     float maxRiseStepDb = 20.0f / 750.0f;   // 20 dB over 15 s at 20 ms steps (~1.33 dB/s)
     float riseGain = 0.2f;                  // fraction of remaining headroom per step near target
 };

@@ -32,8 +32,8 @@ struct RtlSdrSwAgcCustomProfile
     double clipThresholdPct = 0.1;
 
     // Peak / clip guard loop
-    double peakGuardDb = -1.0;
-    double targetPeakDb = -6.5;
+    double peakGuardDb = -3.0;
+    double targetPeakDb = -9.0;
     double peakDecayPerStepDb = 0.004;
     double maxRiseStepDb = 20.0 / 750.0;
     double riseGain = 0.2;

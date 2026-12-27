@@ -794,7 +794,7 @@ public:
             RtlSdrSwAgcCustomProfile p = RtlSdrSwAgcCustomProfile::defaults();
             p.mode = RtlSdrSwAgcCustomProfile::MODE_CLIP_GUARD;
             p.clipBackoffDb = 2.0;
-            p.peakGuardDb = -1.0; p.targetPeakDb = -6.5; p.holdoffSteps = 8;
+            p.peakGuardDb = -3.0; p.targetPeakDb = -9.0; p.holdoffSteps = 8;
             p.peakDecayPerStepDb = 0.004; p.maxRiseStepDb = 20.0 / 750.0; p.riseGain = 0.2;
             setProfile(p);
             setStatus(tr("Copied the ADS-B clip guard constants."));
