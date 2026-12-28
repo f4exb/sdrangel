@@ -732,7 +732,7 @@ margin-bottom: 20px;
     },
     "aeroChannel" : {
       "type" : "integer",
-      "description" : "Which Aero rate and channel is tuned. 0 600 bps P, 1 1200 bps P, 2 10500 bps P, 3 600 bps R, 4 1200 bps R, 5 600 bps T, 6 1200 bps T. Only used when mode is 3"
+      "description" : "Which Aero rate and channel is tuned. 0 600 bps P, 1 1200 bps P, 2 10500 bps P, 3 600 bps R, 4 1200 bps R, 5 600 bps T, 6 1200 bps T, 7 8400 bps C (Aero-C voice). Only used when mode is 3"
     },
     "iridiumBandwidth" : {
       "type" : "integer",
@@ -788,6 +788,19 @@ margin-bottom: 20px;
     },
     "logEnabled" : {
       "type" : "integer"
+    },
+    "volume" : {
+      "type" : "number",
+      "format" : "float",
+      "description" : "Aero-C 8400 bps voice audio volume, 0 to 2"
+    },
+    "audioMute" : {
+      "type" : "integer",
+      "description" : "Mute Aero-C 8400 bps voice audio (1 for muted, 0 for unmuted)"
+    },
+    "audioDeviceName" : {
+      "type" : "string",
+      "description" : "Audio output device for Aero-C 8400 bps voice"
     },
     "scopeCh1" : {
       "type" : "integer",

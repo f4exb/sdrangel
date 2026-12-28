@@ -96,6 +96,15 @@ public:
     qint32 getLogEnabled();
     void setLogEnabled(qint32 log_enabled);
 
+    float getVolume();
+    void setVolume(float volume);
+
+    qint32 getAudioMute();
+    void setAudioMute(qint32 audio_mute);
+
+    QString* getAudioDeviceName();
+    void setAudioDeviceName(QString* audio_device_name);
+
     qint32 getScopeCh1();
     void setScopeCh1(qint32 scope_ch1);
 
@@ -192,6 +201,15 @@ private:
 
     qint32 log_enabled;
     bool m_log_enabled_isSet;
+
+    float volume;
+    bool m_volume_isSet;
+
+    qint32 audio_mute;
+    bool m_audio_mute_isSet;
+
+    QString* audio_device_name;
+    bool m_audio_device_name_isSet;
 
     qint32 scope_ch1;
     bool m_scope_ch1_isSet;

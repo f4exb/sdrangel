@@ -18,6 +18,7 @@
 
 #include <limits>
 #include <cstdint>
+#include <cmath>
 #include <algorithm>
 #include <iterator>
 #include <QDockWidget>
@@ -46,6 +47,8 @@
 #include "gui/basicchannelsettingsdialog.h"
 #include "gui/devicestreamselectiondialog.h"
 #include "gui/crightclickenabler.h"
+#include "gui/audioselectdialog.h"
+#include "gui/dialogpositioner.h"
 #include "gui/udpsettingsdialog.h"
 
 #include <QJsonObject>
@@ -510,6 +513,33 @@ void AcarsDemodGUI::on_aeroChannel_currentIndexChanged(int value)
     // Each Aero rate has its own occupied bandwidth, so changing rate should move the
     // filter with it
     applyModeBandwidth();
+}
+
+void AcarsDemodGUI::on_volume_valueChanged(int value)
+{
+    m_settings.m_volume = value / 100.0;
+    ui->volumeText->setText(QString("%1").arg(value / 100.0, 0, 'f', 2));
+    applySettings();
+}
+
+void AcarsDemodGUI::on_audioMute_toggled(bool checked)
+{
+    m_settings.m_audioMute = checked;
+    applySettings();
+}
+
+void AcarsDemodGUI::audioSelect(const QPoint& p)
+{
+    AudioSelectDialog audioSelect(DSPEngine::instance()->getAudioDeviceManager(), m_settings.m_audioDeviceName);
+    audioSelect.move(p);
+    new DialogPositioner(&audioSelect, false);
+    audioSelect.exec();
+
+    if (audioSelect.m_selected)
+    {
+        m_settings.m_audioDeviceName = audioSelect.m_audioDeviceName;
+        applySettings();
+    }
 }
 
 // A suitable default channel bandwidth for the mode, in hundreds of Hz: plain ACARS is
@@ -1060,6 +1090,10 @@ AcarsDemodGUI::AcarsDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Bas
     CRightClickEnabler *displayChartClickEnabler = new CRightClickEnabler(ui->displayChart);
     connect(displayChartClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(clearChart(const QPoint &)));
 
+    CRightClickEnabler *audioMuteRightClickEnabler = new CRightClickEnabler(ui->audioMute);
+    connect(audioMuteRightClickEnabler, SIGNAL(rightClick(const QPoint &)), this, SLOT(audioSelect(const QPoint &)));
+    ui->audioMute->setStyleSheet("QToolButton { background:rgb(79,79,79); }");
+
     displaySettings();
 
     makeUIConnections();
@@ -1232,6 +1266,12 @@ void AcarsDemodGUI::updateModeDependentWidgets()
     // The rate and channel selector only means anything in Aero mode, and so does the
     // link quality readout - it needs a continuous carrier to average over
     ui->aeroChannel->setVisible(aero);
+    // Aero-C voice controls only apply to the 8400 bps C channel
+    const bool voice = aero && (m_settings.m_aeroChannel == AcarsAeroReceiver::Submode8400C);
+    ui->volumeLabel->setVisible(voice);
+    ui->volume->setVisible(voice);
+    ui->volumeText->setVisible(voice);
+    ui->audioMute->setVisible(voice);
     // Iridium scans the whole tuned width rather than one channel
     ui->iridiumBandwidth->setVisible(m_settings.m_mode == AcarsDemodSettings::Iridium);
     const bool iridium = (m_settings.m_mode == AcarsDemodSettings::Iridium);
@@ -1295,6 +1335,10 @@ void AcarsDemodGUI::displaySettings()
     ui->aeroChannel->setCurrentIndex(m_settings.m_aeroChannel);
     ui->iridiumBandwidth->setCurrentIndex(m_settings.m_iridiumBandwidth);
     updateModeDependentWidgets();
+
+    ui->volume->setValue((int) std::lround(m_settings.m_volume * 100.0));
+    ui->volumeText->setText(QString("%1").arg(ui->volume->value() / 100.0, 0, 'f', 2));
+    ui->audioMute->setChecked(m_settings.m_audioMute);
 
     ui->rfBWText->setText(QString("%1k").arg(m_settings.m_rfBandwidth / 1000.0, 0, 'f', 1));
     ui->rfBW->setValue(m_settings.m_rfBandwidth / 100.0);
@@ -1507,6 +1551,8 @@ void AcarsDemodGUI::makeUIConnections()
     QObject::connect(ui->mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_mode_currentIndexChanged);
     QObject::connect(ui->aeroChannel, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_aeroChannel_currentIndexChanged);
     QObject::connect(ui->iridiumBandwidth, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_iridiumBandwidth_currentIndexChanged);
+    QObject::connect(ui->volume, &QDial::valueChanged, this, &AcarsDemodGUI::on_volume_valueChanged);
+    QObject::connect(ui->audioMute, &QToolButton::toggled, this, &AcarsDemodGUI::on_audioMute_toggled);
     QObject::connect(ui->rfBW, &QSlider::valueChanged, this, &AcarsDemodGUI::on_rfBW_valueChanged);
     QObject::connect(ui->threshold, &QDial::valueChanged, this, &AcarsDemodGUI::on_threshold_valueChanged);
     QObject::connect(ui->filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_filter_currentIndexChanged);

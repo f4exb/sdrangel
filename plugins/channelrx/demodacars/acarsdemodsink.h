@@ -26,6 +26,9 @@
 #include "dsp/channelsamplesink.h"
 #include "dsp/nco.h"
 #include "dsp/interpolator.h"
+#include "audio/audiofifo.h"
+#include "audio/audioblockwriter.h"
+#include "audio/audiorateconverter.h"
 #include "util/movingaverage.h"
 #include "util/messagequeue.h"
 
@@ -34,6 +37,7 @@
 #include "acarsvdl2.h"
 #include "acarshfdl.h"
 #include "acarsaero.h"
+#include "acarsaerovocoder.h"
 #include "acarsiridium.h"
 #include "acarsiridiumscanner.h"
 #include "acarsiridiumfftengine.h"
@@ -54,6 +58,10 @@ public:
     void setScopeSink(ScopeVis* scopeSink) { m_scopeSink = scopeSink; }
     void applyChannelSettings(int channelSampleRate, int channelFrequencyOffset, bool force = false);
     void applySettings(const AcarsDemodSettings& settings, bool force = false);
+    void applyAudioSampleRate(int sampleRate);
+    AudioFifo *getAudioFifo() { return &m_audioFifo; }
+    void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel("1:" + label); }
+    int getAudioSampleRate() const { return m_audioSampleRate; }
     void setMessageQueueToChannel(MessageQueue *messageQueue) { m_messageQueueToChannel = messageQueue; }
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
 
@@ -123,6 +131,11 @@ private:
     ChannelAPI *m_channel;
     int m_channelSampleRate;
     int m_channelFrequencyOffset;
+    int m_audioSampleRate;
+    AudioFifo m_audioFifo;
+    AudioRateConverter m_audioRateConverter;
+    AudioBlockWriter m_audioWriter;
+    AcarsAeroVocoder m_aeroVocoder;
 
     NCO m_nco;
     Interpolator m_interpolator;
@@ -183,6 +196,7 @@ private:
     int m_demodBufferFill;
 
     void processOneSample(Complex &ci);
+    void processVoiceFrame(const AcarsAeroReceiver::Frame& frame);
     void logIridiumSummary();
     void sampleToScope(Real ch1, Real ch2);
     Real scopeChannel(int selection, const Complex& ci, Real magsq) const;

@@ -262,7 +262,7 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Aero rate and channel. Unlike HFDL these are properties of the frequency tuned, not something the receiver can detect. P is the ground station's continuous stream, R and T are bursts from the aircraft.</string>
+         <string>Aero rate and channel. Unlike HFDL these are properties of the frequency tuned, not something the receiver can detect. P is the ground station's continuous stream, R and T are bursts from the aircraft, and C is the 8400 bps Aero-C voice channel (AMBE 4800x3600 decoded to audio).</string>
         </property>
         <item>
          <property name="text">
@@ -299,6 +299,74 @@
           <string>1200 bps T</string>
          </property>
         </item>
+        <item>
+         <property name="text">
+          <string>8400 bps C</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="volumeLabel">
+        <property name="text">
+         <string>Vol</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QDial" name="volume">
+        <property name="maximumSize">
+         <size>
+          <width>24</width>
+          <height>24</height>
+         </size>
+        </property>
+        <property name="toolTip">
+         <string>Aero-C voice volume</string>
+        </property>
+        <property name="minimum">
+         <number>0</number>
+        </property>
+        <property name="maximum">
+         <number>200</number>
+        </property>
+        <property name="value">
+         <number>100</number>
+        </property>
+        <property name="notchesVisible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="volumeText">
+        <property name="minimumSize">
+         <size>
+          <width>32</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="text">
+         <string>1.00</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QToolButton" name="audioMute">
+        <property name="toolTip">
+         <string>Left: Mute/unmute Aero-C voice. Right: select audio output device</string>
+        </property>
+        <property name="text">
+         <string>...</string>
+        </property>
+        <property name="icon">
+         <iconset resource="../../../sdrgui/resources/res.qrc">
+          <normaloff>:/sound_on.png</normaloff>
+          <normalon>:/sound_off.png</normalon>:/sound_on.png</iconset>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
        </widget>
       </item>
       <item>

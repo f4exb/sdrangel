@@ -18,9 +18,12 @@
 
 #include <QColor>
 
+#include <cmath>
+
 #include "dsp/dspengine.h"
 #include "util/simpleserializer.h"
 #include "settings/serializable.h"
+#include "audio/audiodevicemanager.h"
 #include "acarsdemodsettings.h"
 #include "acarsaero.h"
 
@@ -58,6 +61,9 @@ void AcarsDemodSettings::resetToDefaults()
     m_displayChart = false;
     m_logFilename = "acars_log.csv";
     m_logEnabled = false;
+    m_volume = 1.0f;
+    m_audioMute = false;
+    m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
     // The airframes.io ACARS (acarsdec) station type ingests UDP on 5550; only some
     // other station types (e.g. VDL2/vdlm2dec on 5555) are TCP
 
@@ -121,6 +127,9 @@ QByteArray AcarsDemodSettings::serialize() const
     s.writeS32(39, m_mode);
     s.writeS32(53, m_aeroChannel);
     s.writeS32(56, m_iridiumBandwidth);
+    s.writeFloat(57, m_volume);
+    s.writeBool(58, m_audioMute);
+    s.writeString(59, m_audioDeviceName);
     // Key 40 stored the opposite question, "show these frames", so it is written
     // inverted rather than moved to a new key - that way an existing preset keeps
     // behaving exactly as it did, whichever way it was set
@@ -241,6 +250,15 @@ bool AcarsDemodSettings::deserialize(const QByteArray& data)
         d.readS32(56, &m_iridiumBandwidth, AcarsDemodSettings::IridiumScanWidths - 1);
         if ((m_iridiumBandwidth < 0) || (m_iridiumBandwidth >= AcarsDemodSettings::IridiumScanWidths)) {
             m_iridiumBandwidth = AcarsDemodSettings::IridiumScanWidths - 1;
+        }
+        d.readFloat(57, &m_volume, 1.0f);
+        if ((m_volume < 0.0f) || (m_volume > 2.0f) || std::isnan(m_volume)) {
+            m_volume = 1.0f;
+        }
+        d.readBool(58, &m_audioMute, false);
+        d.readString(59, &m_audioDeviceName, AudioDeviceManager::m_defaultDeviceName);
+        if (m_audioDeviceName.isEmpty()) {
+            m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
         }
         bool displayNoInfo = false;
         d.readBool(40, &displayNoInfo, false);

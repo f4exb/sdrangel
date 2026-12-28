@@ -196,6 +196,9 @@ private slots:
     void on_mode_currentIndexChanged(int value);
     void on_aeroChannel_currentIndexChanged(int value);
     void on_iridiumBandwidth_currentIndexChanged(int value);
+    void on_volume_valueChanged(int value);
+    void on_audioMute_toggled(bool checked);
+    void audioSelect(const QPoint &p);
     void on_gsTable_clicked();
     void gsTableContextMenu(QPoint pos);
     void on_rfBW_valueChanged(int index);

@@ -2096,8 +2096,8 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
     }
     e.m_address = address;
 
-    static const char *channelNames[] = { "P", "R", "T" };
-    const char *channel = ((frame.m_channel >= 0) && (frame.m_channel <= AcarsAeroReceiver::ChannelT))
+    static const char *channelNames[] = { "P", "R", "T", "C" };
+    const char *channel = ((frame.m_channel >= 0) && (frame.m_channel <= AcarsAeroReceiver::ChannelC))
                         ? channelNames[frame.m_channel] : "?";
     e.m_protocol = QString("Aero %1").arg(channel);
     e.m_bitRate = frame.m_bitRate;
@@ -2105,6 +2105,24 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
     e.m_label = frame.m_bytes.empty() ? QString()
               : QString("%1").arg(frame.m_bytes[0], 2, 16, QChar('0')).toUpper();
     e.m_labelDecode = QString::fromStdString(frame.m_type);
+
+    if (frame.m_isVoice)
+    {
+        // Aero-C 8400 bps voice superframe: 25 AMBE 4800x3600 frames, 0.5 s
+        e.m_label = "C";
+        e.m_labelDecode = "Aero-C voice (AMBE 4800x3600)";
+        e.m_text = QString("%1 voice frames").arg(frame.m_voice.size() / 12);
+        e.m_textDecode = e.m_text;
+        e.m_fullDecode = e.m_text;
+        if (frame.m_gesId)
+        {
+            e.m_mode = QString("%1").arg(frame.m_gesId, 2, 16, QChar('0')).toUpper();
+            const char *ges = AcarsAeroReceiver::gesName(frame.m_gesId);
+            e.m_modeDecode = ges ? QString(ges) : QString();
+        }
+        emit rowReady(e);
+        return;
+    }
 
     // A signal unit with neither address is a broadcast - the system and EIRP tables
     // describe the satellite and its beams rather than talking to any one aircraft. It
@@ -2160,6 +2178,16 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
             decode.append(QString("Transmit %1 MHz (%2)")
                 .arg(AcarsAeroReceiver::cChannelTransmitMHz(txChannel), 0, 'f', 4)
                 .arg((b[8] & 0x80) ? "spot beam" : "global beam"));
+        }
+        break;
+
+    case AcarsAeroReceiver::SuCallProgress:
+    case AcarsAeroReceiver::SuTelephonyAck:
+        if (b.size() >= 5)
+        {
+            decode.append(QString("AES %1")
+                .arg(((b[1] << 16) | (b[2] << 8) | b[3]), 6, 16, QChar('0')).toUpper());
+            decode.append(QString("GES %1").arg(b[4], 2, 16, QChar('0')).toUpper());
         }
         break;
 

@@ -117,12 +117,14 @@ struct AcarsDemodSettings
     bool m_displayChart;            //!< Show the frames-per-second chart
     QString m_logFilename;
     bool m_logEnabled;
+    Real m_volume;                  //!< Aero-C 8400 bps voice volume (0 to 2)
+    bool m_audioMute;               //!< Mute Aero-C voice
+    QString m_audioDeviceName;      //!< Audio output device for Aero-C voice
 
 
     quint32 m_rgbColor;
     QString m_title;
     Serializable *m_channelMarker;
-    QString m_audioDeviceName;
     int m_streamIndex; //!< MIMO channel. Not relevant when connected to SI (single Rx).
     bool m_useReverseAPI;
     QString m_reverseAPIAddress;
