@@ -1117,6 +1117,7 @@ bool RTLSDRGui::handleMessage(const Message& message)
         auto& notif = (const RTLSDRInput::MsgStartStop&) message;
         blockApplySettings(true);
         ui->startStop->setChecked(notif.getStartStop());
+        refreshDeviceCapabilities();
         blockApplySettings(false);
 
         return true;
@@ -2064,21 +2065,60 @@ void RTLSDRGui::setupRegisterPanel()
     }
 
     setupAdvancedDialog();
+    refreshDeviceCapabilities();
+}
 
-    m_rawAccess = m_sampleSource && m_sampleSource->hasRawRegisterAccess();
-    if (!m_rawAccess) {
-        const QList<QWidget*> rawWidgets = {
-            m_cSwAgc, m_comboSwAgcProfile, m_swAgcEditButton, m_comboGainDistribution,
-            m_dLnaGain, m_cLnaMode, m_dMixGain, m_cMixMode, m_dVgaCode,
-            m_sLnaVthHigh, m_sLnaVthLow, m_sMixVthHigh, m_sMixVthLow,
-            m_sPdet3Gain, m_sPdet1Gain, m_sPdet2Gain, m_sPdetClock,
-            m_cPdet1, m_cPdet3, m_cAgcClkEnb, m_cFilterExt,
-            m_firCombo, m_firEditButton, m_comboAgcClock, m_cRfFilt
-        };
-        for (QWidget *w : rawWidgets) {
-            if (w) w->setEnabled(false);
-        }
-        if (m_rawNotice) m_rawNotice->setVisible(true);
+void RTLSDRGui::refreshDeviceCapabilities()
+{
+    if (!m_sampleSource) {
+        return;
+    }
+
+    const bool rawAccess = m_sampleSource->hasRawRegisterAccess();
+    const rtlsdr_tuner tunerType = m_sampleSource->getTunerType();
+    const bool rawChanged = (rawAccess != m_rawAccess);
+    m_rawAccess = rawAccess;
+    m_agcGainLadder = m_rawAccess
+            && ((tunerType == RTLSDR_TUNER_R820T) || (tunerType == RTLSDR_TUNER_R828D));
+    m_gains = m_sampleSource->getGains();
+
+    // The tuner is only known after a successful open. If the device was missing when
+    // the source was constructed, the first successful Start/recovery must update the
+    // panel instead of leaving it stuck on "Tuner: Unknown" with every raw control
+    // disabled forever.
+    ui->tunerType->setText("Tuner: " + m_sampleSource->getTunerName());
+    const bool offsetTuningEnabled =
+            (tunerType != RTLSDR_TUNER_R820T) && (tunerType != RTLSDR_TUNER_R828D);
+    ui->offsetTuning->setEnabled(offsetTuningEnabled);
+
+    const QList<QWidget*> rawWidgets = {
+        m_cSwAgc, m_comboSwAgcProfile, m_swAgcProfileButton, m_swAgcEditButton,
+        m_comboGainDistribution,
+        m_dLnaGain, m_cLnaMode, m_dMixGain, m_cMixMode, m_dVgaCode,
+        m_sLnaVthHigh, m_sLnaVthLow, m_sMixVthHigh, m_sMixVthLow,
+        m_sPdet3Gain, m_sPdet1Gain, m_sPdet2Gain, m_sPdetClock,
+        m_cPdet1, m_cPdet3, m_cFilterExt,
+        m_firCombo, m_firEditButton, m_comboAgcClock, m_cRfFilt,
+        m_sSwAgcTarget, m_sSwAgcTargetBox
+    };
+    for (QWidget *w : rawWidgets) {
+        if (w) w->setEnabled(m_rawAccess);
+    }
+    // Clock enable is intentionally fixed on (PLL lock requires it); never enable it
+    // through the capability refresh.
+    if (m_cAgcClkEnb) {
+        m_cAgcClkEnb->setEnabled(false);
+    }
+    if (m_rawNotice) {
+        m_rawNotice->setVisible(!m_rawAccess);
+    }
+    if (m_dLnaGain) m_dLnaGain->setEnabled(m_rawAccess && !m_settings.m_swAgc);
+    if (m_dMixGain) m_dMixGain->setEnabled(m_rawAccess && !m_settings.m_swAgc);
+    if (m_dVgaCode) m_dVgaCode->setEnabled(m_rawAccess && !m_settings.m_swAgc);
+
+    if (rawChanged) {
+        displayGains();
+        updateRegisterReadback();
     }
 }
 
@@ -2412,7 +2452,7 @@ void RTLSDRGui::setupAdvancedDialog()
         return w;
     };
     QWidget *pdet1GainRow = pdetSliderRow(
-            &m_sPdet1Gain, 7, qBound(0, m_settings.m_pdet1Gain, 7), &m_rbPdet1Gain, pdetBox);
+            &m_sPdet1Gain, 7, 7 - qBound(0, m_settings.m_pdet1Gain, 7), &m_rbPdet1Gain, pdetBox);
     QWidget *pdet2GainRow = pdetSliderRow(
             &m_sPdet2Gain, 7, qBound(0, m_settings.m_pdet2Gain, 7), &m_rbPdet2Gain, pdetBox);
     QWidget *pdet3GainRow = pdetSliderRow(
@@ -2455,9 +2495,9 @@ void RTLSDRGui::setupAdvancedDialog()
     pdet3RowLayout->addWidget(m_cPdet3);
     pdet3RowLayout->addWidget(pdet3GainRow, 1);
 
-    pdetGainForm->addRow(tr("PDET1 gain"), pdet1Row);
-    pdetGainForm->addRow(tr("PDET2 gain"), pdet2GainRow);
-    pdetGainForm->addRow(tr("PDET3 gain"), pdet3Row);
+    pdetGainForm->addRow(tr("PDET1 backoff (raw)"), pdet1Row);
+    pdetGainForm->addRow(tr("PDET2 trim (raw)"), pdet2GainRow);
+    pdetGainForm->addRow(tr("PDET3 backoff (raw)"), pdet3Row);
 
     // ---- IF filter / FIR ----
     QGroupBox *filterBox = new QGroupBox(tr("Filters / IF"), page);
@@ -2645,9 +2685,9 @@ void RTLSDRGui::setupAdvancedDialog()
         (*btn)->setToolTip(tip);
         return *btn;
     };
-    m_sPdet3Gain->setToolTip(tr("PDET3 take-off (mixer)"));
-    m_sPdet1Gain->setToolTip(tr("PDET1 take-off (LNA)"));
-    m_sPdet2Gain->setToolTip(tr("PDET2 take-off (LNA narrow)"));
+    m_sPdet3Gain->setToolTip(tr("PDET3 mixer backoff (higher = earlier backoff)"));
+    m_sPdet1Gain->setToolTip(tr("PDET1 LNA backoff: slider right = earlier backoff; number is the actual raw PDET1_GAIN (0..7)"));
+    m_sPdet2Gain->setToolTip(tr("PDET2 narrowband trim (raw take-off, not monotonic)"));
     auto connectPdetSlider = [this](QSlider *sl, int RTLSDRSettings::*member, const char *key) {
         connect(sl, &QSlider::valueChanged, this, [this, member, key](int v) {
             m_settings.*member = v;
@@ -2657,7 +2697,14 @@ void RTLSDRGui::setupAdvancedDialog()
         });
     };
     connectPdetSlider(m_sPdet3Gain, &RTLSDRSettings::m_pdet3Gain, "pdet3Gain");
-    connectPdetSlider(m_sPdet1Gain, &RTLSDRSettings::m_pdet1Gain, "pdet1Gain");
+    // PDET1_GAIN is an inverted take-off field: lower raw value = earlier LNA backoff.
+    // The slider is normalised so moving right always increases backoff.
+    connect(m_sPdet1Gain, &QSlider::valueChanged, this, [this](int v) {
+        m_settings.m_pdet1Gain = qBound(0, 7 - v, 7);
+        m_regEditHold.restart();
+        m_settingsKeys.append("pdet1Gain");
+        sendSettings(200);
+    });
     connectPdetSlider(m_sPdet2Gain, &RTLSDRSettings::m_pdet2Gain, "pdet2Gain");
 
     // ---- Shared AGC clock and detector timing ----
@@ -2717,6 +2764,47 @@ void RTLSDRGui::setupAdvancedDialog()
     });
     filterForm->addRow(tr("RF filter bypass"), m_cRfFilt);
 
+    // ---- R820T raw diagnostics (readable block R00..R0F) ----
+    QGroupBox *diagnosticsBox = new QGroupBox(tr("R820T diagnostics"), page);
+    QFormLayout *diagnosticsForm = new QFormLayout(diagnosticsBox);
+    compactForm(diagnosticsForm);
+    m_rbRawBlock = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbRawBlock->setFont(QFont(QStringLiteral("Liberation Mono"), 8));
+    m_rbRawBlock->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbRawBlock->setToolTip(tr("Live readable R820T block R00..R0F (one 16-byte I2C read)"));
+    diagnosticsForm->addRow(tr("Registers"), m_rbRawBlock);
+    m_rbR01 = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbR01->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbR01->setToolTip(tr("R01 read-only 6-bit ADC; low 6 bits follow the live signal/IF level (0..63)"));
+    diagnosticsForm->addRow(tr("R01 ADC readout"), m_rbR01);
+    {
+        QWidget *rangeRow = new QWidget(diagnosticsBox);
+        QHBoxLayout *rangeLayout = new QHBoxLayout(rangeRow);
+        rangeLayout->setContentsMargins(0, 0, 0, 0);
+        rangeLayout->setSpacing(4);
+        m_rbR01Range = new QLabel(QStringLiteral("min --  max --"), rangeRow);
+        m_rbR01Range->setToolTip(tr("R01 low 6 bits (0..63) seen since reset"));
+        m_r01ResetButton = new QPushButton(tr("Reset"), rangeRow);
+        m_r01ResetButton->setFixedHeight(21);
+        m_r01ResetButton->setToolTip(tr("Reset R01 min/max range"));
+        connect(m_r01ResetButton, &QPushButton::clicked, this, [this]() {
+            m_r01Min = 256;
+            m_r01Max = -1;
+            updateRegisterReadback();
+        });
+        rangeLayout->addWidget(m_rbR01Range, 1);
+        rangeLayout->addWidget(m_r01ResetButton);
+        diagnosticsForm->addRow(tr("R01 min/max"), rangeRow);
+    }
+    m_rbR02 = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbR02->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbR02->setToolTip(tr("R02 read-only VCO/status indicator; bits 5:0 vary with band"));
+    diagnosticsForm->addRow(tr("R02 status / VCO"), m_rbR02);
+    m_rbR04 = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbR04->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbR04->setToolTip(tr("R04 read-only status / filter calibration result"));
+    diagnosticsForm->addRow(tr("R04 status"), m_rbR04);
+
     // ---- Page order: SAGC first, then gain controls, thresholds, PDET, clocks, filters ----
     pageLayout->addWidget(sagcBox);
     pageLayout->addWidget(stagesBox);
@@ -2724,6 +2812,7 @@ void RTLSDRGui::setupAdvancedDialog()
     pageLayout->addWidget(pdetBox);
     pageLayout->addWidget(clockBox);
     pageLayout->addWidget(filterBox);
+    pageLayout->addWidget(diagnosticsBox);
     pageLayout->addWidget(freqBox);
     pageLayout->addStretch(1);
 
@@ -2919,9 +3008,17 @@ void RTLSDRGui::updateFreqErrorReadback()
 void RTLSDRGui::updateRegisterReadback()
 {
     updateFreqErrorReadback();
+    const int r00 = m_sampleSource->getReg00();
+    const int r01 = m_sampleSource->getReg01();
+    const int r02 = m_sampleSource->getReg02();
+    const int r04 = m_sampleSource->getReg04();
     const int r05 = m_sampleSource->getReg05();
     const int r06 = m_sampleSource->getReg06();
     const int r07 = m_sampleSource->getReg07();
+    const int r08 = m_sampleSource->getReg08();
+    const int r09 = m_sampleSource->getReg09();
+    const int r0a = m_sampleSource->getReg0a();
+    const int r0b = m_sampleSource->getReg0b();
     const int r0c = m_sampleSource->getReg0c();
     const int r0d = m_sampleSource->getReg0d();
     const int r0e = m_sampleSource->getReg0e();
@@ -3062,7 +3159,7 @@ void RTLSDRGui::updateRegisterReadback()
     // R1C..R1E are write-only above the readable block: the controls show the settings last
     // written (also when changed through the Web API).
     if (m_sPdet3Gain) { const QSignalBlocker b(m_sPdet3Gain); m_sPdet3Gain->setValue(qBound(0, m_settings.m_pdet3Gain, 15)); }
-    if (m_sPdet1Gain) { const QSignalBlocker b(m_sPdet1Gain); m_sPdet1Gain->setValue(qBound(0, m_settings.m_pdet1Gain, 7)); }
+    if (m_sPdet1Gain) { const QSignalBlocker b(m_sPdet1Gain); m_sPdet1Gain->setValue(7 - qBound(0, m_settings.m_pdet1Gain, 7)); }
     if (m_sPdet2Gain) { const QSignalBlocker b(m_sPdet2Gain); m_sPdet2Gain->setValue(qBound(0, m_settings.m_pdet2Gain, 7)); }
     if (m_sPdetClock) { const QSignalBlocker b(m_sPdetClock); m_sPdetClock->setValue(qBound(0, m_settings.m_pdetClock, 63)); }
     if (m_cFilterExt) { const QSignalBlocker b(m_cFilterExt); m_cFilterExt->setChecked(m_settings.m_filterExt); }
@@ -3109,6 +3206,50 @@ void RTLSDRGui::updateRegisterReadback()
         {
             m_rbAgcReadback->setToolTip(tr("R03 readback unavailable"));
         }
+    }
+    if (m_rbRawBlock || m_rbR01 || m_rbR02 || m_rbR04)
+    {
+        auto hex2 = [](int v) {
+            return v < 0 ? QStringLiteral("--") : QString::asprintf("0x%02X", v);
+        };
+        if (m_rbRawBlock)
+        {
+            m_rbRawBlock->setText(
+                tr("R00-R07: %1 %2 %3 %4 %5 %6 %7 %8\n"
+                   "R08-R0F: %9 %10 %11 %12 %13 %14 %15 %16")
+                    .arg(hex2(r00), hex2(r01), hex2(r02), hex2(r3), hex2(r04), hex2(r05), hex2(r06), hex2(r07),
+                         hex2(r08), hex2(r09), hex2(r0a), hex2(r0b), hex2(r0c), hex2(r0d), hex2(r0e), hex2(r0f)));
+        }
+        if (m_rbR01)
+        {
+            if (r01 >= 0)
+            {
+                const int adc = r01 & 0x3f;
+                if (adc < m_r01Min) m_r01Min = adc;
+                if (adc > m_r01Max) m_r01Max = adc;
+                m_rbR01->setText(tr("%1  ADC %2 / 63").arg(hex2(r01)).arg(adc));
+                if (m_rbR01Range)
+                    m_rbR01Range->setText(tr("min %1  max %2").arg(m_r01Min).arg(m_r01Max));
+            }
+            else
+            {
+                m_rbR01->setText(QStringLiteral("--"));
+                if (m_rbR01Range) m_rbR01Range->setText(tr("min --  max --"));
+            }
+        }
+        if (m_rbR02)
+        {
+            if (r02 >= 0)
+            {
+                const QString low6 = QString::number(r02 & 0x3f, 16)
+                        .toUpper().rightJustified(2, QLatin1Char('0'));
+                m_rbR02->setText(tr("%1  (bits 5:0 = 0x%2)").arg(hex2(r02), low6));
+            }
+            else
+                m_rbR02->setText(QStringLiteral("--"));
+        }
+        if (m_rbR04)
+            m_rbR04->setText(hex2(r04));
     }
     if (r0e >= 0)
     {

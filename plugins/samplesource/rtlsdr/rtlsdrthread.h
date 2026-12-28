@@ -95,6 +95,7 @@ public:
     int deStageBest() const { return m_deStageBest.load(); }
     int deBestLna() const { return m_deBestLna.load(); }
     void clearDeResult() { m_deRan.store(false); }
+    int reg00() const { return m_reg00.load(); }
     int reg01() const { return m_reg01.load(); }
     int reg02() const { return m_reg02.load(); }
     int reg03() const { return m_reg03.load(); }
@@ -102,6 +103,10 @@ public:
     int reg05() const { return m_reg05.load(); }
     int reg06() const { return m_reg06.load(); }
     int reg07() const { return m_reg07.load(); }
+    int reg08() const { return m_reg08.load(); }
+    int reg09() const { return m_reg09.load(); }
+    int reg0a() const { return m_reg0a.load(); }
+    int reg0b() const { return m_reg0b.load(); }
     int reg0f() const { return m_reg0f.load(); }
     int reg0c() const { return m_reg0c.load(); }
     int reg0d() const { return m_reg0d.load(); }
@@ -263,7 +268,7 @@ private:
     // lets SAGC settle, enables each hardware AGC in turn, and derives its actual gain from the
     // VAGC word change while SAGC holds the output level.
     QTimer m_agcProbeTimer;
-    QTimer m_swAgcReadbackTimer; //!< refreshes R03/R05/R07 while SAGC runs so hardware-owned gains stay live
+    QTimer m_chipReadbackTimer; //!< periodic R00..R0F readback so R03/R05/R07/R01 diagnostics stay live
     QElapsedTimer m_agcProbeClock;
     std::atomic<bool> m_agcProbeRequested{false};
     std::atomic<int> m_agcProbeState{0};
@@ -326,6 +331,7 @@ private:
     void snrEstimate();
     void accumulateLevel(const quint8 *inBuf, qint32 len);
 
+    std::atomic<int> m_reg00{-1};
     std::atomic<int> m_reg01{-1};
     std::atomic<int> m_reg02{-1};
     std::atomic<int> m_reg03{-1};
@@ -333,6 +339,10 @@ private:
     std::atomic<int> m_reg05{-1};
     std::atomic<int> m_reg06{-1};
     std::atomic<int> m_reg07{-1};
+    std::atomic<int> m_reg08{-1};
+    std::atomic<int> m_reg09{-1};
+    std::atomic<int> m_reg0a{-1};
+    std::atomic<int> m_reg0b{-1};
     std::atomic<int> m_reg0c{-1};
     std::atomic<int> m_reg0d{-1};
     std::atomic<int> m_reg0e{-1};

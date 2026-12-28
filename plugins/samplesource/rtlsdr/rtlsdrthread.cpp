@@ -214,7 +214,7 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     m_centerTimer.moveToThread(m_controlThread);
     m_adsbAgcTimer.moveToThread(m_controlThread);
     m_agcProbeTimer.moveToThread(m_controlThread);
-    m_swAgcReadbackTimer.moveToThread(m_controlThread);
+    m_chipReadbackTimer.moveToThread(m_controlThread);
     m_controlThread->start();
 
     connect(&m_inputMessageQueue, &MessageQueue::messageEnqueued, m_controlContext, [this]() { handleInputMessages(); });
@@ -224,8 +224,8 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     connect(&m_adsbAgcTimer, &QTimer::timeout, m_controlContext, [this]() { adsbAgcTick(); });
     m_agcProbeTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_agcProbeTimer, &QTimer::timeout, m_controlContext, [this]() { agcProbeTick(); });
-    connect(&m_swAgcReadbackTimer, &QTimer::timeout, m_controlContext, [this]() {
-        if (m_swAgcActive.load() && !m_stopping.load() && !controlFaulted()) {
+    connect(&m_chipReadbackTimer, &QTimer::timeout, m_controlContext, [this]() {
+        if (!m_stopping.load() && !controlFaulted()) {
             readChipRegisters();
         }
     });
@@ -233,6 +233,7 @@ RTLSDRThread::RTLSDRThread(rtlsdr_dev_t* dev, SampleSinkFifo* sampleFifo, Replay
     // Initial settings already include USB register writes; run them in the control thread.
     QMetaObject::invokeMethod(m_controlContext, [this, settings]() {
         applySettings(settings, QStringList(), true);
+        m_chipReadbackTimer.start(250);
     }, Qt::BlockingQueuedConnection);
 }
 
@@ -357,7 +358,7 @@ void RTLSDRThread::shutdownControl()
         m_centerTimer.stop();
         m_adsbAgcTimer.stop();
         m_agcProbeTimer.stop();
-        m_swAgcReadbackTimer.stop();
+        m_chipReadbackTimer.stop();
         m_adsbAgcRunning = false;
     };
     if (m_controlThread->isRunning()) {
@@ -2079,6 +2080,7 @@ void RTLSDRThread::readChipRegisters()
         return;
     }
 
+    m_reg00.store(block[0x00]);
     m_reg01.store(block[0x01]);
     m_reg02.store(block[0x02]);
     m_reg03.store(block[0x03]);
@@ -2086,6 +2088,10 @@ void RTLSDRThread::readChipRegisters()
     m_reg05.store(block[0x05]);
     m_reg06.store(block[0x06]);
     m_reg07.store(block[0x07]);
+    m_reg08.store(block[0x08]);
+    m_reg09.store(block[0x09]);
+    m_reg0a.store(block[0x0a]);
+    m_reg0b.store(block[0x0b]);
     m_reg0c.store(block[0x0c]);
     m_reg0d.store(block[0x0d]);
     m_reg0e.store(block[0x0e]);
@@ -2541,14 +2547,13 @@ bool RTLSDRThread::swAgcStart()
     m_rawControlErrors.store(0);
     m_swAgcActive.store(true);
     readChipRegisters();
-    m_swAgcReadbackTimer.start(250);
+    m_chipReadbackTimer.start(250);
     return true;
 }
 
 void RTLSDRThread::swAgcStop(bool /*vgaMode*/)
 {
     m_swAgcActive.store(false);
-    m_swAgcReadbackTimer.stop();
     m_centerTimer.stop();
     m_swAgcDriven.store(-99999);
     // Do not release the VGA pin or IF_AGC_MAN: when Software AGC is switched off, the

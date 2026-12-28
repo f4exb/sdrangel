@@ -69,6 +69,7 @@ public:
 private:
     void setupRegisterPanel();
     void setupAdvancedDialog();
+    void refreshDeviceCapabilities();
     void setSwAgcProfileIndex(int idx);
     void applyShowControls();  // Normal (stock) / Wide visibility of the added controls
     void fitWindowHeight();
@@ -115,6 +116,14 @@ private:
     QLabel *m_rbPdetClock = nullptr;
     QLabel *m_rbPdetBits = nullptr;
     QLabel *m_rbAgcReadback = nullptr;
+    QLabel *m_rbRawBlock = nullptr;
+    QLabel *m_rbR01 = nullptr;
+    QLabel *m_rbR01Range = nullptr;
+    QLabel *m_rbR02 = nullptr;
+    QLabel *m_rbR04 = nullptr;
+    QPushButton *m_r01ResetButton = nullptr;
+    int m_r01Min = 256;
+    int m_r01Max = -1;
     QComboBox *m_comboAgcClock = nullptr;
     QLabel *m_rbAgcClock = nullptr;
     QLabel *m_rbIfBw = nullptr;

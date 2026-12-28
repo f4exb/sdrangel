@@ -29,6 +29,7 @@
 #include <QNetworkReply>
 #include <QBuffer>
 #include <QTimer>
+#include <QThread>
 
 #include "SWGDeviceSettings.h"
 #include "SWGRtlSdrSettings.h"
@@ -78,6 +79,7 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 	m_rtlSDRThread(nullptr),
 	m_workerGeneration(0),
 	m_deviceNeedsReopen(false),
+	m_recoveryThread(nullptr),
 	m_restartAttempts(0),
 	m_autoRestart(false),
 	m_handleOpen(false),
@@ -113,8 +115,19 @@ RTLSDRInput::RTLSDRInput(DeviceAPI *deviceAPI) :
 RTLSDRInput::~RTLSDRInput()
 {
     qDebug("RTLSDRInput::~RTLSDRInput");
+    m_autoRestart.store(false);
     m_healthTimer.stop();
     m_restartTimer.stop();
+
+    // Stop an in-place recovery before touching the handle or the FIFO. Its thread uses
+    // this object, so it must have finished before the object is torn down.
+    if (m_recoveryThread) {
+        QThread *recovery = m_recoveryThread;
+        m_recoveryThread = nullptr;
+        QObject::disconnect(recovery, nullptr, this, nullptr);
+        recovery->wait();
+        delete recovery;
+    }
 
     // A queued finished() signal can still carry a lambda that refers to this
     // object: a configuration reload deletes the source while the worker exits.
@@ -183,10 +196,14 @@ bool RTLSDRInput::openDevice()
     char serial[256];
     int numberOfGains;
 
-    if (!m_sampleFifo.setSize(96000 * 4))
-    {
-        qCritical("RTLSDRInput::openDevice: Could not allocate SampleFifo");
-        return false;
+    // Keep the FIFO allocation across a reopen during in-place recovery: the DSP engine
+    // keeps draining it while the device is reset, and setSize() clears the ring.
+    if (m_sampleFifo.size() != (unsigned int) (96000 * 4)) {
+        if (!m_sampleFifo.setSize(96000 * 4))
+        {
+            qCritical("RTLSDRInput::openDevice: Could not allocate SampleFifo");
+            return false;
+        }
     }
 
     m_sampleFifo.setWrittenSignalRateDivider(32);
@@ -308,6 +325,94 @@ void RTLSDRInput::init()
     applySettings(m_settings, QList<QString>(), true);
 }
 
+void RTLSDRInput::startWorkerLocked()
+{
+    qDebug("RTLSDRInput::start");
+
+    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings, this);
+
+    // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
+    // own. Identify the worker by a generation counter, and guard the receiver with a
+    // QPointer: a configuration reload can delete this source while a finished()
+    // signal is still queued.
+    quint64 generation = ++m_workerGeneration;
+    QPointer<RTLSDRInput> self(this);
+    connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
+        if (!self) {
+            return; // the source was deleted while the signal was queued
+        }
+
+        bool engineStillRunning = false;
+        {
+            // This handler runs in the source's thread while start() and stop()
+            // run in the DSP engine thread. Take the same mutex as they do, so
+            // an exit that overlaps a restart cannot clear the new worker.
+            QMutexLocker mutexLocker(&m_mutex);
+            if (generation != m_workerGeneration) {
+                return; // worker was already replaced or stopped normally
+            }
+            // Join the control thread before dropping the pointer; the worker also does
+            // this at the end of run(), and it is idempotent.
+            if (m_rtlSDRThread) {
+                const float lastGainDb = m_rtlSDRThread->swAgcGainDb();
+                if (m_rtlSDRThread->swAgcActive() && lastGainDb >= 0.0f) {
+                    m_settings.m_swAgcGainDb = lastGainDb;
+                }
+                m_rtlSDRThread->shutdownControl();
+            }
+            m_rtlSDRThread = nullptr;
+            m_running = false; // allow the recovery to create a new worker
+            // librtlsdr leaves its async transfers in an unusable state when
+            // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
+            // that handle crashes in libusb, so force a close/reopen before
+            // streaming again.
+            m_deviceNeedsReopen = true;
+            m_devLostElapsed.start();
+            m_autoRestart = true; // resume streaming once the device is back
+            if (m_workerElapsed.isValid() && (m_workerElapsed.elapsed() > m_restartResetMs)) {
+                m_restartAttempts = 0; // streaming had settled before this glitch
+            }
+            engineStillRunning = (m_deviceAPI->state() == DeviceAPI::StRunning);
+        }
+
+        if (engineStillRunning) {
+            // Keep the engine and the channel/GUI state running: recovery reopens the
+            // device and starts a fresh worker in place instead of tearing the device
+            // engine down and showing a stop/restart cycle.
+            qWarning("RTLSDRInput: USB error; resetting the device and resuming streaming");
+        } else {
+            qWarning("RTLSDRInput: USB error; scheduling recovery");
+        }
+        scheduleRestart();
+    });
+    // connect deleteLater after the handler above so the handler runs first and
+    // clears m_rtlSDRThread while the object is still alive
+    connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
+
+    m_rtlSDRThread->startWork();
+    m_running = true;
+    m_workerElapsed.start();
+    m_autoRestart = false;
+
+    // The worker's constructor already applied these settings on the control thread,
+    // before streaming started. Applying them again here queued a second full force
+    // apply (tuner re-init, retune, FIR upload, raw register reads) on top of the live
+    // bulk stream, which is when the control endpoint stalls (-9) began.
+    if (m_guiMessageQueue) {
+        // Refresh the GUI's device capabilities and Run button on every (re)start.
+        m_guiMessageQueue->push(MsgStartStop::create(true));
+    }
+
+    // Watch the link for the whole run. start() can run on the DSP engine thread while
+    // RTLSDRInput (and its QTimer) lives in the GUI thread, so arm the timer in the
+    // object's own thread.
+    QMetaObject::invokeMethod(this, [this]() {
+        if (m_running) {
+            m_healthTimer.start(1000);
+        }
+    }, Qt::QueuedConnection);
+}
+
 bool RTLSDRInput::start()
 {
 	QMutexLocker mutexLocker(&m_mutex);
@@ -347,89 +452,50 @@ bool RTLSDRInput::start()
         m_devLostElapsed.invalidate();
     }
 
-    qDebug("RTLSDRInput::start");
-
-    m_rtlSDRThread = new RTLSDRThread(m_dev, &m_sampleFifo, &m_replayBuffer, m_settings, this);
-
-    // rtlsdr_read_async() can return after a USB glitch, ending the worker on its
-    // own. Stop the engine so the GUI does not show a running device with no data.
-    // Identify the worker by a generation counter, and guard the receiver with a
-    // QPointer: a configuration reload can delete this source while a finished()
-    // signal is still queued.
-    quint64 generation = ++m_workerGeneration;
-    QPointer<RTLSDRInput> self(this);
-    connect(m_rtlSDRThread, &QThread::finished, this, [this, self, generation]() {
-        if (!self) {
-            return; // the source was deleted while the signal was queued
-        }
-        {
-            // This handler runs in the source's thread while start() and stop()
-            // run in the DSP engine thread. Take the same mutex as they do, so
-            // an exit that overlaps a restart cannot clear the new worker.
-            QMutexLocker mutexLocker(&m_mutex);
-            if (generation != m_workerGeneration) {
-                return; // worker was already replaced or stopped normally
-            }
-            // Join the control thread before dropping the pointer; the worker also does
-            // this at the end of run(), and it is idempotent.
-            if (m_rtlSDRThread) {
-                const float lastGainDb = m_rtlSDRThread->swAgcGainDb();
-                if (m_rtlSDRThread->swAgcActive() && lastGainDb >= 0.0f) {
-                    m_settings.m_swAgcGainDb = lastGainDb;
-                }
-                m_rtlSDRThread->shutdownControl();
-            }
-            m_rtlSDRThread = nullptr;
-            m_running = false; // allow a later start() to create a new worker
-            // librtlsdr leaves its async transfers in an unusable state when
-            // rtlsdr_read_async() returns after a USB error (dev_lost). Reusing
-            // that handle on the next start() crashes in libusb, so force a
-            // close/reopen before streaming again.
-            m_deviceNeedsReopen = true;
-            m_devLostElapsed.start();
-            m_autoRestart = true; // resume streaming once the device is back
-            if (m_workerElapsed.isValid() && (m_workerElapsed.elapsed() > m_restartResetMs)) {
-                m_restartAttempts = 0; // streaming had settled before this glitch
-            }
-        }
-        m_deviceAPI->stopDeviceEngine();
-        if (m_guiMessageQueue) {
-            m_guiMessageQueue->push(MsgStartStop::create(false));
-        }
-        qWarning("RTLSDRInput: streaming stopped after a USB error; scheduling automatic recovery");
-        scheduleRestart();
-    });
-    // connect deleteLater after the handler above so the handler runs first and
-    // clears m_rtlSDRThread while the object is still alive
-    connect(m_rtlSDRThread, &QThread::finished, m_rtlSDRThread, &QObject::deleteLater);
-
-	m_rtlSDRThread->startWork();
-	m_running = true;
-	m_workerElapsed.start();
-
-    if (m_autoRestart && m_guiMessageQueue) {
-        // This start came from the automatic recovery: put the Run button back.
-        m_guiMessageQueue->push(MsgStartStop::create(true));
-    }
-    m_autoRestart = false;
-
-    // The worker's constructor already applied these settings on the control thread,
-    // before streaming started. Applying them again here queued a second full force
-    // apply (tuner re-init, retune, FIR upload, raw register reads) on top of the live
-    // bulk stream, which is when the control endpoint stalls (-9) began.
-	mutexLocker.unlock();
-
-    // Watch the link for the whole run, not just once shortly after start, and stop the
-    // engine promptly if unrecovered control-transfer failures accumulate. start() can run
-    // on the DSP engine thread while RTLSDRInput (and its QTimer) lives in the GUI thread,
-    // so arm the timer in the object's own thread.
-    QMetaObject::invokeMethod(this, [this]() {
-        if (m_running) {
-            m_healthTimer.start(1000);
-        }
-    }, Qt::QueuedConnection);
-
+    startWorkerLocked();
 	return true;
+}
+
+void RTLSDRInput::recoverDevice(const RTLSDRSettings& settings)
+{
+    Q_UNUSED(settings);
+
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+
+        if (!m_autoRestart.load() || m_running.load()) {
+            return;
+        }
+
+        // Release the lost handle and open/initialise a fresh one. openDevice() runs the
+        // full RTL2832U baseband and R820T initialisation and resets the USB endpoint
+        // buffers, which is the device reset a Stop/Start or recovery needs.
+        closeDevice();
+
+        if (!openDevice()) {
+            m_deviceNeedsReopen = true;
+            scheduleRestart();
+            return;
+        }
+    }
+
+    QMetaObject::invokeMethod(this, [this]() { finishRecovery(); }, Qt::QueuedConnection);
+}
+
+void RTLSDRInput::finishRecovery()
+{
+    QMutexLocker mutexLocker(&m_mutex);
+
+    if (!m_autoRestart.load() || m_running.load() || (m_deviceAPI->state() != DeviceAPI::StRunning)) {
+        return;
+    }
+
+    if (!m_dev || m_deviceNeedsReopen || m_rtlSDRThread) {
+        scheduleRestart();
+        return;
+    }
+
+    startWorkerLocked();
 }
 
 void RTLSDRInput::requestAutoRestart()
@@ -457,21 +523,14 @@ void RTLSDRInput::scheduleRestart()
             return; // a retry is already armed
         }
 
-        // 2, 4, 8, 16, 30, 30... seconds; the first attempt after a settled stream
-        // starts at 2 s because the handler clears the attempt count. After a few
-        // consecutive failures settle at one probe a minute, so a dongle that is
-        // stuck off the bus (or in a Code 10 state) is not hammered forever. The
-        // timer only runs while auto-restart is wanted: restartAfterError()
-        // re-checks the request and the running state when it fires.
-        int delayMs = 2000 << qMin(m_restartAttempts, 4);
-
-        if (delayMs > 30000) {
-            delayMs = 30000;
-        }
-
-        if (m_restartAttempts >= 6) {
-            delayMs = 60000;
-        }
+        // Try again almost immediately after a transient USB glitch, then back off so a
+        // dongle that is stuck off the bus (or in a Code 10 state) is not hammered: the
+        // first attempt after a settled stream starts at 100 ms. The timer only runs while
+        // auto-restart is wanted: restartAfterError() re-checks the request and the running
+        // state when it fires.
+        static const int kRetryDelaysMs[] = {100, 300, 1000, 2000, 5000, 10000, 30000, 60000};
+        const int delayIdx = qMin(m_restartAttempts, (int) (sizeof(kRetryDelaysMs) / sizeof(kRetryDelaysMs[0])) - 1);
+        const int delayMs = kRetryDelaysMs[delayIdx];
         ++m_restartAttempts;
 
         qWarning("RTLSDRInput::scheduleRestart: retrying in %d ms (attempt %d)", delayMs, m_restartAttempts);
@@ -489,6 +548,33 @@ void RTLSDRInput::restartAfterError()
     // when it is already running.
     if (m_running.load() || !m_autoRestart.load()) {
         return; // already running again, or the user stopped the device
+    }
+
+    if (m_recoveryThread) {
+        return; // a recovery thread is already running
+    }
+
+    // If the device engine is still running (the worker died on a USB error), reopen
+    // the device in place without stopping the engine, GUI or channels. Opening the USB
+    // device can block in libusb while the dongle is off the bus, so do it on a helper
+    // thread instead of freezing the GUI.
+    if (m_deviceAPI->state() == DeviceAPI::StRunning) {
+        RTLSDRSettings settingsSnapshot = m_settings;
+        qWarning("RTLSDRInput::restartAfterError: resetting device and resuming streaming (attempt %d)",
+                 m_restartAttempts);
+        QThread *recovery = QThread::create([this, settingsSnapshot]() {
+            recoverDevice(settingsSnapshot);
+        });
+        m_recoveryThread = recovery;
+        QObject::connect(recovery, &QThread::finished, this, [this, recovery]() {
+            if (m_recoveryThread == recovery) {
+                m_recoveryThread = nullptr;
+            }
+            recovery->wait();
+            recovery->deleteLater();
+        }, Qt::QueuedConnection);
+        recovery->start();
+        return;
     }
 
     // Do not ask the engine to start while the dongle cannot actually be opened:
@@ -545,39 +631,26 @@ void RTLSDRInput::checkDeviceResponsive()
 
         errors = rawErrors;
         m_healthTimer.stop();
-        m_rtlSDRThread->stopWork();
+        RTLSDRThread *worker = m_rtlSDRThread;
         m_rtlSDRThread = nullptr;
         ++m_workerGeneration; // ignore the finished() signal from this stop
+        if (worker) {
+            worker->stopWork();
+            worker->shutdownControl();
+        }
         m_running = false;
         m_deviceNeedsReopen = true;
         m_devLostElapsed.start();
-        m_autoRestart = true; // schedule a bounded reopen/recovery attempt
-        m_restartAttempts = 0;
+        m_autoRestart = true; // reset/reopen the device and resume streaming in place
+        if (m_workerElapsed.isValid() && (m_workerElapsed.elapsed() > m_restartResetMs)) {
+            m_restartAttempts = 0;
+        }
     }
 
-    qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, the device is not responding", errors);
+    qCritical("RTLSDRInput::checkDeviceResponsive: %d control transfer(s) failed, resetting the device", errors);
 
-    // Stop the engine before raising the error: gotoError() does not stop the
-    // baseband sinks, and a later Stop would return early from StError.
-    m_deviceAPI->stopDeviceEngine();
-
-    // The error state recolours the Run/Stop button but leaves it checked, so the
-    // next click would send Stop instead of Run.
-    if (m_guiMessageQueue) {
-        m_guiMessageQueue->push(MsgStartStop::create(false));
-    }
-
-    // Put the device in the error state with a message the operator can act on,
-    // instead of leaving a "running" device that produces nothing and a Run
-    // button that cannot work.
-    if (m_deviceAPI->getDeviceEngineInputMessageQueue()) {
-        m_deviceAPI->getDeviceEngineInputMessageQueue()->push(
-            new DSPAcquisitionError(QStringLiteral("RTL-SDR device is not responding. Press Reload, or replug the device, then Run."))
-        );
-    }
-
-    // Keep trying in the background with the bounded device-present check; a user Stop
-    // still cancels this immediately.
+    // Keep the engine running and recover in place; a user Stop still cancels this
+    // immediately through stop().
     scheduleRestart();
 }
 
@@ -671,10 +744,6 @@ void RTLSDRInput::stop()
 {
 	QMutexLocker mutexLocker(&m_mutex);
 
-    if (!m_running) {
-        return;
-    }
-
     // A user stop wins over a pending automatic restart: the timer may still
     // fire once, but restartAfterError() sees no auto-restart request.
     m_autoRestart = false;
@@ -682,6 +751,10 @@ void RTLSDRInput::stop()
         m_healthTimer.stop();
         m_restartTimer.stop();
     }, Qt::QueuedConnection);
+
+    if (!m_running && !m_rtlSDRThread && !m_dev) {
+        return;
+    }
 
     qDebug("RTLSDRInput::stop");
 
@@ -699,11 +772,17 @@ void RTLSDRInput::stop()
         }
 
 		m_rtlSDRThread->stopWork();
+        m_rtlSDRThread->shutdownControl();
 		m_rtlSDRThread = nullptr; // Deleted automatically when thread finishes
 	}
 
 	++m_workerGeneration; // ignore the finished() signal from this normal stop
 	m_running = false;
+
+    // Stop must release the USB device and power the tuner down. The next Start opens
+    // and initialises a fresh handle, which also resets a dongle left in a bad state
+    // instead of reusing a wedged handle.
+    closeDevice();
 }
 
 QByteArray RTLSDRInput::serialize() const
@@ -1919,6 +1998,7 @@ void RTLSDRInput::requestDeStop() { if (m_rtlSDRThread) m_rtlSDRThread->requestD
 void RTLSDRInput::requestDeStart() { if (m_rtlSDRThread) m_rtlSDRThread->requestDeStart(); }
 bool RTLSDRInput::isDeRunning() const { return m_rtlSDRThread ? m_rtlSDRThread->deRunning() : false; }
 float RTLSDRInput::getSnrDb() const { return m_rtlSDRThread ? m_rtlSDRThread->snrDb() : -1.0f; }
+int RTLSDRInput::getReg00() const { return m_rtlSDRThread ? m_rtlSDRThread->reg00() : -1; }
 int RTLSDRInput::getReg01() const { return m_rtlSDRThread ? m_rtlSDRThread->reg01() : -1; }
 int RTLSDRInput::getReg02() const { return m_rtlSDRThread ? m_rtlSDRThread->reg02() : -1; }
 int RTLSDRInput::getReg03() const { return m_rtlSDRThread ? m_rtlSDRThread->reg03() : -1; }
@@ -1926,6 +2006,10 @@ int RTLSDRInput::getReg04() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0
 int RTLSDRInput::getReg05() const { return m_rtlSDRThread ? m_rtlSDRThread->reg05() : -1; }
 int RTLSDRInput::getReg06() const { return m_rtlSDRThread ? m_rtlSDRThread->reg06() : -1; }
 int RTLSDRInput::getReg07() const { return m_rtlSDRThread ? m_rtlSDRThread->reg07() : -1; }
+int RTLSDRInput::getReg08() const { return m_rtlSDRThread ? m_rtlSDRThread->reg08() : -1; }
+int RTLSDRInput::getReg09() const { return m_rtlSDRThread ? m_rtlSDRThread->reg09() : -1; }
+int RTLSDRInput::getReg0a() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0a() : -1; }
+int RTLSDRInput::getReg0b() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0b() : -1; }
 int RTLSDRInput::getReg0c() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0c() : -1; }
 int RTLSDRInput::getReg0d() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0d() : -1; }
 int RTLSDRInput::getReg0e() const { return m_rtlSDRThread ? m_rtlSDRThread->reg0e() : -1; }

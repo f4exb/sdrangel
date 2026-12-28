@@ -37,6 +37,7 @@
 
 class DeviceAPI;
 class RTLSDRThread;
+class QThread;
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -71,6 +72,7 @@ public:
     bool getFirTaps(int taps[16]) const;
     bool hasRawRegisterAccess() const;
     void clearDeResult();
+    int getReg00() const;
     int getReg01() const;
     int getReg02() const;
     int getReg03() const;
@@ -78,6 +80,10 @@ public:
     int getReg05() const;
     int getReg06() const;
     int getReg07() const;
+    int getReg08() const;
+    int getReg09() const;
+    int getReg0a() const;
+    int getReg0b() const;
     int getReg0c() const;
     int getReg0d() const;
     int getReg0e() const;
@@ -264,6 +270,7 @@ private:
 	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
 	QTimer m_restartTimer;      //!< restarts streaming after the worker ends on a USB error
 	QTimer m_healthTimer;       //!< periodic control-link health check while streaming
+	QThread *m_recoveryThread;  //!< reopens the USB device off the GUI thread during in-place recovery
 	int m_restartAttempts;      //!< consecutive auto-restart attempts, cleared once streaming has been stable for a while
 	std::atomic<bool> m_autoRestart; //!< the worker died on its own and streaming should resume automatically
 	std::atomic<bool> m_handleOpen;  //!< true while m_dev owns a live librtlsdr handle
@@ -282,6 +289,9 @@ private:
 
 	bool openDevice();
 	void closeDevice();
+	void startWorkerLocked();
+	void recoverDevice(const RTLSDRSettings& settings);
+	void finishRecovery();
 	void rollbackThreadSettings(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
 			const QStringList& failedKeys);
 	void scheduleRestart();

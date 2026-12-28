@@ -992,8 +992,11 @@ temp folder (`C:\Users\donal\AppData\Local\Temp\opencode`).
   drift of manual LNA 15. The glitch is therefore an internal loop-state catch-up after the
   hardware AGC has been idle, not a permanent gain change.
 - **What the chip reports:** in LNA AGC mode R05[4] clears but R05[3:0] stays at the last
-  manual index (15); the RF indicator R03 changed from 0xF3 in manual to 0xF0 in AGC. The
-  selected internal LNA AGC gain is not available as a simple register index.
+  manual index (15); the RF indicator R03 changed from 0xF3 in manual to 0xF0 in AGC.
+  (Corrected 2026-12-27: R03 does carry the live hardware-AGC gain indices — low nibble =
+  LNA index, high nibble = mixer index — decoded by `rtlsdr_r82xx_decode_gain()`; see
+  readme.md. The earlier claim that the selected LNA AGC gain was not available as a
+  register index was wrong.)
 - **R16 and R26 are write-only through the raw read API:** R820T read mode always streams from
   R0 through the last register before STOP, and the RTL2832 bridge stalls reads longer than 16
   bytes (24 bytes fails). Only the readable block R0..R0F is available, so R16 (0x10) and R26

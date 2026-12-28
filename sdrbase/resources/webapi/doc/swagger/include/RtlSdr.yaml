@@ -268,17 +268,17 @@ RtlSdrSettings:
       type: integer
       minimum: 0
       maximum: 15
-      description: "R820T R1C[7:4] PDET3_GAIN (0..15, write-only; 2 after librtlsdr init)."
+      description: "R820T R1C[7:4] PDET3_GAIN (raw 0..15, write-only; 2 after librtlsdr init). Higher raw value = earlier/stronger mixer backoff; GUI slider is PDET3 backoff."
     pdet1Gain:
       type: integer
       minimum: 0
       maximum: 7
-      description: "R820T R1D[5:3] PDET1_GAIN (0..7, write-only; 3 after librtlsdr init)."
+      description: "R820T R1D[5:3] PDET1_GAIN (raw 0..7, write-only; 3 after librtlsdr init). Lower raw value = earlier/stronger LNA backoff; GUI slider direction is normalized as PDET1 backoff (right = earlier, position = 7 - raw) but the numeric readout shows the raw value."
     pdet2Gain:
       type: integer
       minimum: 0
       maximum: 7
-      description: "R820T R1D[2:0] PDET2_GAIN (0..7, write-only; 5 after librtlsdr init)."
+      description: "R820T R1D[2:0] PDET2_GAIN (raw 0..7, write-only; 5 after librtlsdr init). Narrowband take-off trim, non-monotonic; GUI shows raw trim."
     pdetClock:
       type: integer
       minimum: 0
@@ -343,16 +343,16 @@ RtlSdrReport:
       description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."
     reg01:
       type: integer
-      description: "Live R82xx register 0x01 (status)."
+      description: "Live R82xx register 0x01: read-only status/level ADC. Low 6 bits form a live 0..63 signal/IF level reading; the datasheet bit fields are undefined and it is not a PDET3-only readout."
     reg02:
       type: integer
-      description: "Live R82xx register 0x02: bit 6 PLL lock flag, bits 5:0 VCO indicator."
+      description: "Live R82xx register 0x02: read-only status/VCO indicator. Bits 5:0 vary with band; the remaining bits are not fully documented for this chip."
     reg03:
       type: integer
-      description: "Live R82xx register 0x03: RF indicator - the gain the AGC has actually selected."
+      description: "Live R82xx register 0x03: RF indicator - the live LNA/mixer gain indices while the hardware AGC owns the stage (low nibble LNA, high nibble mixer). Manual stages leave R03 reading 0xFF."
     reg04:
       type: integer
-      description: "Live R82xx register 0x04 (status / filter calibration result)."
+      description: "Live R82xx register 0x04 (read-only status / filter calibration result; raw byte, exact fields undocumented)."
     reg05:
       type: integer
       description: "Live R82xx register 0x05 (LNA gain mode and index)."
