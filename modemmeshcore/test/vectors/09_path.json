@@ -1,0 +1,23 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "path.dest_hash": "0b",
+            "path.extra_hex": "deadbeef",
+            "path.path_hex": "aabb",
+            "path.sender_name": "alice",
+            "path.sender_pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "path.src_hash": "79"
+        },
+        "key_label": "contact:alice",
+        "payload_type": 8,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|path from=alice hops=2 extra=4"
+    },
+    "frame_hex": "22000b7984742df3772e31b014e45ad9de68d70255bd",
+    "keys": "identity=a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0; contact:alice=79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "name": "path"
+}

@@ -259,11 +259,14 @@ private:
         case 1:
         default:
         {
+            // CR 4/5: single parity bit, even parity (p4 = XOR of the four
+            // data bits, so valid codewords have an even number of ones).
+            // A parity error is an odd-weight codeword; it cannot be corrected.
             int ones = 0;
             for (unsigned int i = 0; i < cwLen; i++) {
                 ones += codeword[i] ? 1 : 0;
             }
-            if ((ones % 2) == 0) {
+            if ((ones % 2) != 0) {
                 error = true;
             }
             break;

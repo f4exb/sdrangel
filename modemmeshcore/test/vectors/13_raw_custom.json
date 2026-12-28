@@ -1,0 +1,18 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "custom.hex": "deadbeef01"
+        },
+        "key_label": "",
+        "payload_type": 15,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|raw_custom len=5"
+    },
+    "frame_hex": "3e00deadbeef01",
+    "keys": "",
+    "name": "raw_custom"
+}

@@ -115,11 +115,10 @@ QString buildMeshcoreCommandFromSettings(const MeshcoreModSettings& s)
     }
 
     case MeshcoreModSettings::MessageAck: {
-        if (s.m_meshDestPubKeyHex.isEmpty() || s.m_meshAckMsgHashHex.isEmpty()) {
+        if (s.m_meshAckMsgHashHex.isEmpty()) {
             return QString();
         }
         toks << "type=ack"
-             << "dest=" + s.m_meshDestPubKeyHex
              << "msg_hash=" + s.m_meshAckMsgHashHex;
         break;
     }

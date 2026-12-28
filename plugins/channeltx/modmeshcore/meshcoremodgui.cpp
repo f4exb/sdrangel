@@ -231,7 +231,7 @@ void MeshcoreModGUI::applyMeshcoreProfileFromSelection()
         return;
     }
 
-    const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
+    const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
     modemmeshcore::TxRadioSettings meshRadio;
     QString error;
 
@@ -386,7 +386,7 @@ void MeshcoreModGUI::rebuildMeshcoreChannelOptions()
         modemmeshcore::TxRadioSettings meshRadio;
         QString error;
         const int channelNum = meshChannel + 1; // planner expects 1-based channel_num
-        const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
+        const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
 
         if (!modemmeshcore::Packet::deriveTxRadioSettings(command, meshRadio, error))
         {
@@ -757,7 +757,7 @@ MeshcoreModGUI::MeshcoreModGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, B
         "  MESHCORE: type=advert; seed=<hex64>; name=Foo\n"
         "  MESHCORE: type=txt_msg; seed=<hex64>; dest=<hex64>; text=Hello\n"
         "  MESHCORE: type=grp_txt; channel=public; text=Hello group\n"
-        "  MESHCORE: type=ack; dest=<hex64>; msg_hash=<hex8>\n"
+        "  MESHCORE: type=ack; msg_hash=<hex8 or hex12>\n"
         "Optional radio overrides on any command: sf=, bw=, cr=, sync=, "
         "freq=, preamble="));
     ui->msgLabel->setToolTip(tr("Message payload editor."));
@@ -1090,14 +1090,13 @@ void MeshcoreModGUI::setupMeshcoreIdentityControls()
                                        MeshcoreModSettings::MessageAck);
     m_meshIdMessageTypeCombo->setToolTip(
         tr("MeshCore wire packet type to encode + transmit. ADVERT broadcasts "
-           "our identity; the other types build packets from the dest pubkey "
-           "/ channel / text fields below."));
+           "our identity; the other types build packets from the fields below."));
     form->addRow(tr("Type"), m_meshIdMessageTypeCombo);
 
     m_meshIdDestPubEdit = new QLineEdit(m_meshIdPanel);
     m_meshIdDestPubEdit->setPlaceholderText(QStringLiteral("64 hex chars"));
     m_meshIdDestPubEdit->setToolTip(
-        tr("Destination pubkey (64 hex). Used by TXT_MSG, ANON_REQ, ACK. "
+        tr("Destination pubkey (64 hex). Used by TXT_MSG and ANON_REQ. "
            "Paste from a companion's contact share."));
     form->addRow(tr("Dest pubkey"), m_meshIdDestPubEdit);
 
@@ -1194,8 +1193,7 @@ void MeshcoreModGUI::updateMeshcoreMessageTypeFields()
     const auto t = m_settings.m_messageType;
     const bool needsDest =
         (t == MeshcoreModSettings::MessageTxtMsg)
-        || (t == MeshcoreModSettings::MessageAnonReq)
-        || (t == MeshcoreModSettings::MessageAck);
+        || (t == MeshcoreModSettings::MessageAnonReq);
     const bool needsChannel = (t == MeshcoreModSettings::MessageGrpTxt);
     m_meshIdDestPubEdit->setEnabled(needsDest);
     m_meshIdChannelEdit->setEnabled(needsChannel);

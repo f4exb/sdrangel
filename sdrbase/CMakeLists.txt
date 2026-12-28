@@ -633,6 +633,7 @@ set(sdrbase_HEADERS
     util/jplhorizons.h
     util/kiwisdrlist.h
     util/lfsr.h
+    util/lora_preamble_detect.h
     util/ltegold.h
     util/maidenhead.h
     util/message.h

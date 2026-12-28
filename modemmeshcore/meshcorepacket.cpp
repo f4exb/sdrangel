@@ -84,15 +84,6 @@ bool Packet::decodeFrame(const QByteArray& frame, DecodeResult& result, const QS
 {
     result = DecodeResult();
 
-    decoder::ParsedHeader hdr;
-    if (!decoder::parseHeader(frame, hdr)) {
-        return false;
-    }
-    result.isFrame = true;
-    result.routeType = hdr.routeType;
-    result.payloadType = hdr.payloadType;
-    result.payloadVer = hdr.version;
-
     QVector<decoder::KeySpec> keys;
     if (!keySpecList.isEmpty()) {
         QString tmpErr;
@@ -103,17 +94,7 @@ bool Packet::decodeFrame(const QByteArray& frame, DecodeResult& result, const QS
         }
     }
 
-    switch (hdr.payloadType)
-    {
-    case PayloadAdvert:  return decoder::decodeAdvert(frame, hdr, result);
-    case PayloadAck:     return decoder::decodeAck(frame, hdr, result);
-    case PayloadTxt:     return decoder::decodeTxtMsg(frame, hdr, keys, result);
-    case PayloadGrpTxt:  return decoder::decodeGrpTxt(frame, hdr, keys, result);
-    case PayloadAnonReq: return decoder::decodeAnonReq(frame, hdr, keys, result);
-    default:
-        // Envelope decoded; payload-type-specific decoder not implemented yet.
-        return true;
-    }
+    return decoder::decodeWireFrame(frame, result, keys);
 }
 
 bool Packet::validateKeySpecList(const QString& keySpecList, QString& error, int* keyCount)

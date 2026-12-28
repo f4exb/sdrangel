@@ -77,14 +77,14 @@ void MeshcoreDemodSettings::resetToDefaults()
 {
     // MeshCore EU defaults — match MeshcoreModSettings::resetToDefaults
     // so demod decodes mod's frames out of the box.  Per user request:
-    // SF=8, BW=62.5 kHz, preamble=16, CR=4/8.
+    // SF=8, BW=62.5 kHz, preamble=32, CR=4/8.
     m_bandwidthIndex = 18;          // 62500 Hz
     m_spreadFactor = 8;
     m_deBits = 0;
     m_decodeActive = true;
     m_eomSquelchTenths = 60;
     m_nbSymbolsMax = 1023;
-    m_preambleChirps = 16;   // MeshCore: 16 for SF>8, 32 for SF<9 (profile overrides)
+    m_preambleChirps = 32;   // MeshCore: 32 for SF < 9, 16 for SF > 8 (profile overrides)
     m_packetLength = 237;
     m_nbParityBits = 4;             // CR 4/8 (MeshCore EU)
     m_sendViaUDP = false;
@@ -201,7 +201,7 @@ bool MeshcoreDemodSettings::deserialize(const QByteArray& data)
         d.readU32(11, &m_nbSymbolsMax, 1023);
         d.readS32(12, &m_packetLength, 237);
         d.readS32(13, &m_nbParityBits, 1);
-        d.readU32(17, &m_preambleChirps, 16);
+        d.readU32(17, &m_preambleChirps, 32);
         d.readBool(19, &m_invertRamps, false);
         d.readBool(20, &m_useReverseAPI, false);
         d.readString(21, &m_reverseAPIAddress, "127.0.0.1");
