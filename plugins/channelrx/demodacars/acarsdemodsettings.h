@@ -26,6 +26,7 @@
 #include "util/aircraftreport.h"
 
 class Serializable;
+class Feature;
 
 // Number of columns in the table.
 #define ACARSDEMOD_COLUMNS 23
@@ -39,6 +40,16 @@ struct AcarsDemodSettings
         Aero = 3,       //!< Inmarsat Classic Aero: L band satellite, ACARS over signal units
         Iridium = 4,    //!< Iridium: L band satellite, burst DQPSK from low earth orbit.
         ModeCount
+    };
+
+    struct AvailableAMBEFeature
+    {
+        int m_featureIndex = 0;
+        Feature *m_feature = nullptr;
+
+        AvailableAMBEFeature() = default;
+        AvailableAMBEFeature(const AvailableAMBEFeature&) = default;
+        AvailableAMBEFeature& operator=(const AvailableAMBEFeature&) = default;
     };
 
     // The protocol tag an AircraftReport gets for a given mode.
@@ -120,6 +131,8 @@ struct AcarsDemodSettings
     Real m_volume;                  //!< Aero-C 8400 bps voice volume (0 to 2)
     bool m_audioMute;               //!< Mute Aero-C voice
     QString m_audioDeviceName;      //!< Audio output device for Aero-C voice
+    int m_ambeFeatureIndex;         //!< AMBE feature index for Aero-C voice (-1 when not using a feature)
+    bool m_connectAMBE;             //!< Use an AMBE feature for Aero-C voice instead of mbevocoder
 
 
     quint32 m_rgbColor;

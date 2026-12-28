@@ -30,6 +30,20 @@
 #include "acarsdemod.h"
 #include "acarsdemodsink.h"
 
+// SerialDV::DVRate4800x3600 in serialDV >= 1.2.0 (AMBE-1000 compatible rate index 2)
+static constexpr int ACARSAERO_AMBE_RATE_4800X3600 = 14;
+
+// Aero-C (JAERO / libaeroambe) packs the 96 channel bits LSB first within each
+// byte. The AMBE-3000 AMBE-1000 compatibility mode takes them in DVSI channel
+// order, MSB first, as the USB-3000 hard-decision channel format does.
+static uint8_t reverseBits8(uint8_t v)
+{
+    v = (uint8_t) (((v & 0xF0) >> 4) | ((v & 0x0F) << 4));
+    v = (uint8_t) (((v & 0xCC) >> 2) | ((v & 0x33) << 2));
+    v = (uint8_t) (((v & 0xAA) >> 1) | ((v & 0x55) << 1));
+    return v;
+}
+
 AcarsDemodSink::AcarsDemodSink(AcarsDemod *acarsDemod) :
         m_scopeSink(nullptr),
         m_acarsDemod(acarsDemod),
@@ -38,6 +52,7 @@ AcarsDemodSink::AcarsDemodSink(AcarsDemod *acarsDemod) :
         m_channelFrequencyOffset(0),
         m_audioSampleRate(48000),
         m_audioFifo(48000),
+        m_ambeAudioFifo(48000),
         m_audioWriter(&m_audioFifo, 1.0),
         m_interpolatorDistance(1.0f),
         m_interpolatorDistanceRemain(0.0f),
@@ -57,6 +72,7 @@ AcarsDemodSink::AcarsDemodSink(AcarsDemod *acarsDemod) :
     m_demodBuffer.resize(1<<12);
     m_scopeBuffer.resize(m_scopeBufferSize);
     m_scopeBegin.resize(1);
+    m_ambeAudioBuffer.resize(25 * AcarsAeroVocoder::m_samplesPerFrame);
 
     applySettings(m_settings, true);
     applyChannelSettings(m_channelSampleRate, m_channelFrequencyOffset, true);
@@ -64,10 +80,35 @@ AcarsDemodSink::AcarsDemodSink(AcarsDemod *acarsDemod) :
 
 AcarsDemodSink::~AcarsDemodSink()
 {
+    setAmbePort(nullptr); // the feature's workers hold the FIFO, which goes with this sink
+}
+
+void AcarsDemodSink::setAmbePort(std::shared_ptr<MbeEncoderPort> port)
+{
+    std::shared_ptr<MbeEncoderPort> previous;
+
+    {
+        QMutexLocker locker(&m_ambePortMutex);
+        previous = m_ambePort;
+        m_ambePort = port;
+    }
+
+    if (previous != port)
+    {
+        if (previous)
+        {
+            DSPReleaseMbeClient release(&m_ambeAudioFifo);
+            previous->handleMessage(release);
+        }
+
+        m_ambeAudioFifo.clear();
+    }
 }
 
 void AcarsDemodSink::feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end)
 {
+    drainAmbeAudio();
+
     Complex ci;
 
     if ((m_settings.m_mode == AcarsDemodSettings::Iridium)
@@ -417,12 +458,83 @@ static Real effectiveRfBandwidth(const AcarsDemodSettings& settings)
     return settings.m_rfBandwidth;
 }
 
+void AcarsDemodSink::drainAmbeAudio()
+{
+    // read() takes the FIFO lock, unlike fill(); the buffer holds a whole 25 frame
+    // Aero-C superframe (25 * 160 samples)
+    const uint32_t n = m_ambeAudioFifo.read((quint8 *) m_ambeAudioBuffer.data(),
+                                            (uint32_t) m_ambeAudioBuffer.size());
+
+    if ((n == 0) || (m_audioSampleRate <= 0) || m_settings.m_audioMute) {
+        return;
+    }
+
+    const double volume = m_settings.m_volume;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        long l = std::lround((double) m_ambeAudioBuffer[i].l * volume);
+        long r = std::lround((double) m_ambeAudioBuffer[i].r * volume);
+
+        if (l > 32767) {
+            l = 32767;
+        } else if (l < -32768) {
+            l = -32768;
+        }
+        if (r > 32767) {
+            r = 32767;
+        } else if (r < -32768) {
+            r = -32768;
+        }
+
+        AudioSample sample;
+        sample.l = (qint16) l;
+        sample.r = (qint16) r;
+        m_audioRateConverter.push(sample, m_audioWriter);
+    }
+}
+
 void AcarsDemodSink::processVoiceFrame(const AcarsAeroReceiver::Frame& frame)
 {
     const int frames = (int) frame.m_voice.size() / AcarsAeroVocoder::m_frameBytes;
 
     if (frames <= 0) {
         return;
+    }
+
+    // An AMBE feature decodes the 12 byte 4800x3600 channel frames directly. Its PCM is
+    // written at 8 kHz into m_ambeAudioFifo and passed through the same volume, mute and
+    // audio-rate conversion as the software vocoder below.
+    if (const std::shared_ptr<MbeEncoderPort> port = ambePort())
+    {
+        if (port->isOpen())
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                const uint8_t *src = &frame.m_voice[(size_t) i * AcarsAeroVocoder::m_frameBytes];
+                uint8_t mbeFrame[AcarsAeroVocoder::m_frameBytes];
+
+                for (int b = 0; b < AcarsAeroVocoder::m_frameBytes; b++) {
+                    mbeFrame[b] = reverseBits8(src[b]);
+                }
+
+                DSPPushMbeFrame msg(
+                    mbeFrame,
+                    ACARSAERO_AMBE_RATE_4800X3600,
+                    30,     // volume index 30 is unity; volume is applied on drain
+                    3,      // mono on both channels
+                    false,  // no high-pass filter
+                    1,      // 8 kHz, resampled on drain
+                    &m_ambeAudioFifo
+                );
+
+                if (!port->handleMessage(msg)) {
+                    return; // the feature went away; software resumes next frame
+                }
+            }
+
+            return;
+        }
     }
 
     for (int i = 0; i < frames; i++)
@@ -584,6 +696,14 @@ void AcarsDemodSink::applySettings(const AcarsDemodSettings& settings, bool forc
         m_audioWriter.flush();      // play what is held back before muting
     }
 
+    if ((settings.m_ambeFeatureIndex != m_settings.m_ambeFeatureIndex)
+     || (settings.m_connectAMBE != m_settings.m_connectAMBE) || force)
+    {
+        m_aeroVocoder.reset();
+        m_audioWriter.discard();
+        m_ambeAudioFifo.clear();
+    }
+
     // Reconfiguring reallocates and resets the receiver, which throws away a transmission in
     // progress, so only do it when something it cares about has actually moved
     if ((settings.m_correlationThreshold != m_settings.m_correlationThreshold) || force)
@@ -610,6 +730,7 @@ void AcarsDemodSink::applySettings(const AcarsDemodSettings& settings, bool forc
                                AcarsAeroReceiver::submodeChannel(settings.m_aeroChannel));
         m_aeroVocoder.reset();
         m_audioWriter.discard();
+        m_ambeAudioFifo.clear();
     }
 
     m_settings = settings;

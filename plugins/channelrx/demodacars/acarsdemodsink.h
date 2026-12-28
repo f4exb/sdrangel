@@ -20,12 +20,15 @@
 #define INCLUDE_ACARSDEMODSINK_H
 
 #include <QVector>
+#include <QMutex>
 
+#include <memory>
 #include <vector>
 
 #include "dsp/channelsamplesink.h"
 #include "dsp/nco.h"
 #include "dsp/interpolator.h"
+#include "dsp/dspcommands.h"
 #include "audio/audiofifo.h"
 #include "audio/audioblockwriter.h"
 #include "audio/audiorateconverter.h"
@@ -61,6 +64,8 @@ public:
     void applyAudioSampleRate(int sampleRate);
     AudioFifo *getAudioFifo() { return &m_audioFifo; }
     void setAudioFifoLabel(const QString& label) { m_audioFifo.setLabel("1:" + label); }
+    //! The AMBE feature's port, or none (called from the channel thread)
+    void setAmbePort(std::shared_ptr<MbeEncoderPort> port);
     int getAudioSampleRate() const { return m_audioSampleRate; }
     void setMessageQueueToChannel(MessageQueue *messageQueue) { m_messageQueueToChannel = messageQueue; }
     void setChannel(ChannelAPI *channel) { m_channel = channel; }
@@ -133,6 +138,10 @@ private:
     int m_channelFrequencyOffset;
     int m_audioSampleRate;
     AudioFifo m_audioFifo;
+    AudioFifo m_ambeAudioFifo;          //!< 8 kHz stereo decoded by the AMBE feature, drained on the DSP thread
+    AudioVector m_ambeAudioBuffer;
+    std::shared_ptr<MbeEncoderPort> m_ambePort;
+    QMutex m_ambePortMutex;
     AudioRateConverter m_audioRateConverter;
     AudioBlockWriter m_audioWriter;
     AcarsAeroVocoder m_aeroVocoder;
@@ -197,11 +206,17 @@ private:
 
     void processOneSample(Complex &ci);
     void processVoiceFrame(const AcarsAeroReceiver::Frame& frame);
+    void drainAmbeAudio();
     void logIridiumSummary();
     void sampleToScope(Real ch1, Real ch2);
     Real scopeChannel(int selection, const Complex& ci, Real magsq) const;
 
     MessageQueue *getMessageQueueToChannel() { return m_messageQueueToChannel; }
+    std::shared_ptr<MbeEncoderPort> ambePort()
+    {
+        QMutexLocker locker(&m_ambePortMutex);
+        return m_ambePort;
+    }
 };
 
 #endif // INCLUDE_ACARSDEMODSINK_H

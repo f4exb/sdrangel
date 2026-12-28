@@ -75,6 +75,7 @@ public:
         m_sink.getMagSqLevels(avg, peak, nbSamples);
     }
     void setMessageQueueToChannel(MessageQueue *messageQueue) { m_sink.setMessageQueueToChannel(messageQueue); }
+    void setAMBEPort(std::shared_ptr<MbeEncoderPort> port) { m_sink.setAmbePort(port); }
     void setBasebandSampleRate(int sampleRate);
     ScopeVis *getScopeSink() { return &m_scopeSink; }
     void setChannel(ChannelAPI *channel);

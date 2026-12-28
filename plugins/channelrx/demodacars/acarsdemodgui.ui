@@ -307,6 +307,26 @@
        </widget>
       </item>
       <item>
+       <widget class="QLabel" name="vocoderLabel">
+        <property name="text">
+         <string>Voc</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="vocoder">
+        <property name="minimumSize">
+         <size>
+          <width>100</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="toolTip">
+         <string>Vocoder that decodes Aero-C voice: mbevocoder in software, or a device through an AMBE feature</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QLabel" name="volumeLabel">
         <property name="text">
          <string>Vol</string>

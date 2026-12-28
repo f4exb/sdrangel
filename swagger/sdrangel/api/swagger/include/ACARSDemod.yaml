@@ -61,6 +61,12 @@ ACARSDemodSettings:
     audioDeviceName:
       description: "Audio output device for Aero-C 8400 bps voice"
       type: string
+    connectAMBE:
+      description: "Use an AMBE feature for Aero-C 8400 bps voice decoding instead of mbevocoder (1 for yes, 0 for no)"
+      type: integer
+    ambeFeatureIndex:
+      description: "Index of the AMBE feature to use for Aero-C voice decoding when connectAMBE is 1"
+      type: integer
     scopeCh1:
       description: "Which internal signal the scope shows on channel 1"
       type: integer

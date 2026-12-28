@@ -64,6 +64,8 @@ void AcarsDemodSettings::resetToDefaults()
     m_volume = 1.0f;
     m_audioMute = false;
     m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
+    m_ambeFeatureIndex = -1;
+    m_connectAMBE = false;
     // The airframes.io ACARS (acarsdec) station type ingests UDP on 5550; only some
     // other station types (e.g. VDL2/vdlm2dec on 5555) are TCP
 
@@ -130,6 +132,8 @@ QByteArray AcarsDemodSettings::serialize() const
     s.writeFloat(57, m_volume);
     s.writeBool(58, m_audioMute);
     s.writeString(59, m_audioDeviceName);
+    s.writeS32(60, m_ambeFeatureIndex);
+    s.writeBool(61, m_connectAMBE);
     // Key 40 stored the opposite question, "show these frames", so it is written
     // inverted rather than moved to a new key - that way an existing preset keeps
     // behaving exactly as it did, whichever way it was set
@@ -260,6 +264,11 @@ bool AcarsDemodSettings::deserialize(const QByteArray& data)
         if (m_audioDeviceName.isEmpty()) {
             m_audioDeviceName = AudioDeviceManager::m_defaultDeviceName;
         }
+        d.readS32(60, &m_ambeFeatureIndex, -1);
+        if (m_ambeFeatureIndex < -1) {
+            m_ambeFeatureIndex = -1;
+        }
+        d.readBool(61, &m_connectAMBE, false);
         bool displayNoInfo = false;
         d.readBool(40, &displayNoInfo, false);
         m_hideNoInfo = !displayNoInfo;

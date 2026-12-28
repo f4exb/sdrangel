@@ -40,12 +40,15 @@
 #include "dsp/dspcommands.h"
 #include "device/deviceapi.h"
 #include "feature/feature.h"
+#include "feature/featureset.h"
 #include "util/db.h"
 #include "maincore.h"
 
 #include "acarsdemodworker.h"
 
 MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgConfigureAcarsDemod, Message)
+MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgQueryAvailableAMBEFeatures, Message)
+MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgReportAvailableAMBEFeatures, Message)
 MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgVdl2Frame, Message)
 MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgAcarsPacket, MainCore::MsgPacket)
 MESSAGE_CLASS_DEFINITION(AcarsDemod::MsgHfdlFrame, Message)
@@ -58,7 +61,9 @@ const char * const AcarsDemod::m_channelId = "ACARSDemod";
 AcarsDemod::AcarsDemod(DeviceAPI *deviceAPI) :
         ChannelAPI(m_channelIdURI, ChannelAPI::StreamSingleSink),
         m_deviceAPI(deviceAPI),
-        m_basebandSampleRate(0)
+        m_basebandSampleRate(0),
+        m_centerFrequency(0),
+        m_connectedAMBEFeature(nullptr)
 {
     setObjectName(m_channelId);
 
@@ -95,6 +100,20 @@ AcarsDemod::AcarsDemod(DeviceAPI *deviceAPI) :
         this,
         &AcarsDemod::networkManagerFinished
     );
+    QObject::connect(
+        MainCore::instance(),
+        &MainCore::featureAdded,
+        this,
+        &AcarsDemod::handleFeatureAdded
+    );
+    QObject::connect(
+        MainCore::instance(),
+        &MainCore::featureRemoved,
+        this,
+        &AcarsDemod::handleFeatureRemoved
+    );
+
+    scanAvailableAMBEFeatures();
 }
 
 AcarsDemod::~AcarsDemod()
@@ -106,6 +125,18 @@ AcarsDemod::~AcarsDemod()
         this,
         &AcarsDemod::networkManagerFinished
     );
+    QObject::disconnect(
+        MainCore::instance(),
+        &MainCore::featureAdded,
+        this,
+        &AcarsDemod::handleFeatureAdded
+    );
+    QObject::disconnect(
+        MainCore::instance(),
+        &MainCore::featureRemoved,
+        this,
+        &AcarsDemod::handleFeatureRemoved
+    );
     delete m_networkManager;
     m_deviceAPI->removeChannelSinkAPI(this);
     m_deviceAPI->removeChannelSink(this, true);
@@ -113,6 +144,8 @@ AcarsDemod::~AcarsDemod()
     if (m_basebandSink->isRunning()) {
         stop();
     }
+
+    connectAMBEFeature(nullptr);
 
     // The sink has stopped, so nothing new reaches the worker - but frames it already
     // queued are still being processed, and those read the sink (getMagSq() for the feed
@@ -162,6 +195,11 @@ void AcarsDemod::start()
     m_basebandSink->startWork();
     m_thread.start();
 
+    // The feature's worker may still hold the FIFO from before a stop; reconnect its port
+    if (m_connectedAMBEPort) {
+        m_basebandSink->setAMBEPort(m_connectedAMBEPort);
+    }
+
     DSPSignalNotification *dspMsg = new DSPSignalNotification(m_basebandSampleRate, m_centerFrequency);
     m_basebandSink->getInputMessageQueue()->push(dspMsg);
 
@@ -172,6 +210,9 @@ void AcarsDemod::start()
 void AcarsDemod::stop()
 {
     qDebug("AcarsDemod::stop");
+    if (m_connectedAMBEPort) {
+        m_basebandSink->setAMBEPort(nullptr); // release the FIFO while the sink is stopped
+    }
     m_basebandSink->stopWork();
     m_thread.quit();
     m_thread.wait();
@@ -209,6 +250,11 @@ bool AcarsDemod::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (MsgQueryAvailableAMBEFeatures::match(cmd))
+    {
+        notifyUpdateAMBEFeatures();
+        return true;
+    }
     else
     {
         return false;
@@ -243,6 +289,33 @@ void AcarsDemod::applySettings(const AcarsDemodSettings& settings, bool force)
 
     QList<QString> reverseAPIKeys;
 
+    if ((settings.m_connectAMBE != m_settings.m_connectAMBE)
+     || (settings.m_ambeFeatureIndex != m_settings.m_ambeFeatureIndex) || force)
+    {
+        // The selected AMBE feature, or none. An index that matches nothing disconnects
+        // rather than leaving the previous feature in place.
+        Feature *selected = nullptr;
+
+        if (settings.m_connectAMBE)
+        {
+            for (const auto& feature : m_availableAMBEFeatures)
+            {
+                if (feature.m_featureIndex == settings.m_ambeFeatureIndex) {
+                    selected = feature.m_feature;
+                    break;
+                }
+            }
+        }
+
+        connectAMBEFeature(selected);
+    }
+
+    if ((settings.m_connectAMBE != m_settings.m_connectAMBE) || force) {
+        reverseAPIKeys.append("connectAMBE");
+    }
+    if ((settings.m_ambeFeatureIndex != m_settings.m_ambeFeatureIndex) || force) {
+        reverseAPIKeys.append("ambeFeatureIndex");
+    }
     if ((settings.m_inputFrequencyOffset != m_settings.m_inputFrequencyOffset) || force) {
         reverseAPIKeys.append("inputFrequencyOffset");
     }
@@ -553,6 +626,16 @@ void AcarsDemod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("audioMute")) {
         settings.m_audioMute = swg->getAudioMute() != 0;
     }
+    if (channelSettingsKeys.contains("connectAMBE")) {
+        settings.m_connectAMBE = swg->getConnectAmbe() != 0;
+    }
+    if (channelSettingsKeys.contains("ambeFeatureIndex"))
+    {
+        const int featureIndex = swg->getAmbeFeatureIndex();
+        if (featureIndex >= -1) {
+            settings.m_ambeFeatureIndex = featureIndex;
+        }
+    }
     if (channelSettingsKeys.contains("scopeCh1")) {
         settings.m_scopeCh1 = (int) swg->getScopeCh1();
     }
@@ -625,6 +708,8 @@ void AcarsDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& re
     swg->setLogEnabled(settings.m_logEnabled);
     swg->setVolume(settings.m_volume);
     swg->setAudioMute(settings.m_audioMute ? 1 : 0);
+    swg->setAmbeFeatureIndex(settings.m_ambeFeatureIndex);
+    swg->setConnectAmbe(settings.m_connectAMBE ? 1 : 0);
     swg->setScopeCh1(settings.m_scopeCh1);
     swg->setScopeCh2(settings.m_scopeCh2);
     swg->setRgbColor(settings.m_rgbColor);
@@ -738,6 +823,12 @@ void AcarsDemod::webapiFormatChannelSettings(
     if (channelSettingsKeys.contains("audioMute") || force) {
         swg->setAudioMute(settings.m_audioMute ? 1 : 0);
     }
+    if (channelSettingsKeys.contains("connectAMBE") || force) {
+        swg->setConnectAmbe(settings.m_connectAMBE ? 1 : 0);
+    }
+    if (channelSettingsKeys.contains("ambeFeatureIndex") || force) {
+        swg->setAmbeFeatureIndex(settings.m_ambeFeatureIndex);
+    }
     if (channelSettingsKeys.contains("scopeCh1") || force) {
         swg->setScopeCh1(settings.m_scopeCh1);
     }
@@ -783,6 +874,88 @@ void AcarsDemod::webapiFormatChannelSettings(
     }
     if (channelSettingsKeys.contains("reverseAPIAddress") || force) {
         swg->setReverseApiAddress(new QString(settings.m_reverseAPIAddress));
+    }
+}
+
+void AcarsDemod::scanAvailableAMBEFeatures()
+{
+    MainCore *mainCore = MainCore::instance();
+    int nbFeatures = mainCore->getFeatureeSets()[0]->getNumberOfFeatures();
+    m_availableAMBEFeatures.clear();
+
+    for (int i = 0; i < nbFeatures; i++)
+    {
+        Feature *feature = mainCore->getFeatureeSets()[0]->getFeatureAt(i);
+
+        if (feature->getURI() == "sdrangel.feature.ambe") {
+            m_availableAMBEFeatures[feature] = AcarsDemodSettings::AvailableAMBEFeature{i, feature};
+        }
+    }
+}
+
+void AcarsDemod::notifyUpdateAMBEFeatures()
+{
+    if (getMessageQueueToGUI())
+    {
+        MsgReportAvailableAMBEFeatures *msg = MsgReportAvailableAMBEFeatures::create();
+        msg->getFeatures() = m_availableAMBEFeatures.values();
+        getMessageQueueToGUI()->push(msg);
+    }
+}
+
+void AcarsDemod::connectAMBEFeature(Feature *feature)
+{
+    std::shared_ptr<MbeEncoderPort> port;
+
+    if (feature)
+    {
+        DSPGetMbeEncoderPort msg;
+
+        if (feature->handleMessage(msg)) {
+            port = msg.getPort();
+        }
+    }
+
+    m_connectedAMBEFeature = port ? feature : nullptr;
+    m_connectedAMBEPort = port;
+
+    if (m_basebandSink) {
+        m_basebandSink->setAMBEPort(port);
+    }
+}
+
+void AcarsDemod::handleFeatureAdded(int featureSetIndex, Feature *feature)
+{
+    if (featureSetIndex != 0) {
+        return;
+    }
+
+    if ((feature->getURI() == "sdrangel.feature.ambe") && !m_availableAMBEFeatures.contains(feature))
+    {
+        m_availableAMBEFeatures[feature] = AcarsDemodSettings::AvailableAMBEFeature{feature->getIndexInFeatureSet(), feature};
+
+        if (m_settings.m_connectAMBE && (m_settings.m_ambeFeatureIndex == feature->getIndexInFeatureSet())) {
+            connectAMBEFeature(feature);
+        }
+
+        notifyUpdateAMBEFeatures();
+    }
+}
+
+void AcarsDemod::handleFeatureRemoved(int featureSetIndex, Feature *feature)
+{
+    if (featureSetIndex != 0) {
+        return;
+    }
+
+    if (feature == m_connectedAMBEFeature) {
+        connectAMBEFeature(nullptr);
+    }
+
+    if (m_availableAMBEFeatures.contains(feature))
+    {
+        m_availableAMBEFeatures.remove(feature);
+        notifyUpdateAMBEFeatures();
     }
 }
 
