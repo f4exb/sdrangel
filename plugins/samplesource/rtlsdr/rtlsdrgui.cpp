@@ -2775,15 +2775,15 @@ void RTLSDRGui::setupAdvancedDialog()
     diagnosticsForm->addRow(tr("Registers"), m_rbRawBlock);
     m_rbR01 = new QLabel(QStringLiteral("--"), diagnosticsBox);
     m_rbR01->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_rbR01->setToolTip(tr("R01 read-only 6-bit ADC; low 6 bits follow the live signal/IF level (0..63)"));
-    diagnosticsForm->addRow(tr("R01 ADC readout"), m_rbR01);
+    m_rbR01->setToolTip(tr("R01 read-only: [7:6] fixed 10, [5:0] ADC for detector 3 (0..63)"));
+    diagnosticsForm->addRow(tr("R01 fields"), m_rbR01);
     {
         QWidget *rangeRow = new QWidget(diagnosticsBox);
         QHBoxLayout *rangeLayout = new QHBoxLayout(rangeRow);
         rangeLayout->setContentsMargins(0, 0, 0, 0);
         rangeLayout->setSpacing(4);
-        m_rbR01Range = new QLabel(QStringLiteral("min --  max --"), rangeRow);
-        m_rbR01Range->setToolTip(tr("R01 low 6 bits (0..63) seen since reset"));
+        m_rbR01Range = new QLabel(QStringLiteral("ADC min --  max --"), rangeRow);
+        m_rbR01Range->setToolTip(tr("R01 [5:0] ADC (detector 3) min/max (0..63) since reset"));
         m_r01ResetButton = new QPushButton(tr("Reset"), rangeRow);
         m_r01ResetButton->setFixedHeight(21);
         m_r01ResetButton->setToolTip(tr("Reset R01 min/max range"));
@@ -3224,17 +3224,21 @@ void RTLSDRGui::updateRegisterReadback()
         {
             if (r01 >= 0)
             {
+                const int fixed = (r01 >> 6) & 0x03;
                 const int adc = r01 & 0x3f;
                 if (adc < m_r01Min) m_r01Min = adc;
                 if (adc > m_r01Max) m_r01Max = adc;
-                m_rbR01->setText(tr("%1  ADC %2 / 63").arg(hex2(r01)).arg(adc));
+                m_rbR01->setText(tr("%1  [7:6]=%2  [5:0] ADC(det3)=%3 / 63")
+                        .arg(hex2(r01),
+                             QString::number(fixed, 2).rightJustified(2, QLatin1Char('0')),
+                             QString::number(adc)));
                 if (m_rbR01Range)
-                    m_rbR01Range->setText(tr("min %1  max %2").arg(m_r01Min).arg(m_r01Max));
+                    m_rbR01Range->setText(tr("ADC min %1  max %2").arg(m_r01Min).arg(m_r01Max));
             }
             else
             {
                 m_rbR01->setText(QStringLiteral("--"));
-                if (m_rbR01Range) m_rbR01Range->setText(tr("min --  max --"));
+                if (m_rbR01Range) m_rbR01Range->setText(tr("ADC min --  max --"));
             }
         }
         if (m_rbR02)

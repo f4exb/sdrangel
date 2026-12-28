@@ -343,10 +343,10 @@ RtlSdrReport:
       description: "Device-side SNR in tenths of a dB: signal power in the FM channel against the noise floor in the outer passband, from the raw samples. -1 when the estimator has no reading yet."
     reg01:
       type: integer
-      description: "Live R82xx register 0x01: read-only status/level ADC. Low 6 bits form a live 0..63 signal/IF level reading; the datasheet bit fields are undefined and it is not a PDET3-only readout."
+      description: "Live R82xx register 0x01: read-only detector-3 ADC. Bits [7:6] are fixed 10; bits [5:0] are ADC (Analog-Digital Converter for detector 3, 0..63), enabled by R12[7] SW_ADC (0 = on, 1 = off; off reads 0x80)."
     reg02:
       type: integer
-      description: "Live R82xx register 0x02: read-only status/VCO indicator. Bits 5:0 vary with band; the remaining bits are not fully documented for this chip."
+      description: "Live R82xx register 0x02: read-only status/VCO indicator. Bit [7] is fixed 1, bit [6] is VCO_LOCK (0 = unlocked, 1 = locked), bits [5:0] are VCO_INDICATOR (0 = minimum frequency, 63 = maximum)."
     reg03:
       type: integer
       description: "Live R82xx register 0x03: RF indicator - the live LNA/mixer gain indices while the hardware AGC owns the stage (low nibble LNA, high nibble mixer). Manual stages leave R03 reading 0xFF."
