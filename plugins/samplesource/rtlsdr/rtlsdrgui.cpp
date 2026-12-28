@@ -2773,20 +2773,28 @@ void RTLSDRGui::setupAdvancedDialog()
     m_rbRawBlock->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_rbRawBlock->setToolTip(tr("Live readable R820T block R00..R0F (one 16-byte I2C read)"));
     diagnosticsForm->addRow(tr("Registers"), m_rbRawBlock);
+    m_rbR01Bit7 = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbR01Bit7->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbR01Bit7->setToolTip(tr("R01[7] read-only status bit, fixed 1"));
+    diagnosticsForm->addRow(tr("R01[7]"), m_rbR01Bit7);
+    m_rbR01Bit6 = new QLabel(QStringLiteral("--"), diagnosticsBox);
+    m_rbR01Bit6->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_rbR01Bit6->setToolTip(tr("R01[6] read-only status bit, fixed 0"));
+    diagnosticsForm->addRow(tr("R01[6]"), m_rbR01Bit6);
     m_rbR01 = new QLabel(QStringLiteral("--"), diagnosticsBox);
     m_rbR01->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_rbR01->setToolTip(tr("R01 read-only: [7:6] fixed 10, [5:0] ADC for detector 3 (0..63)"));
-    diagnosticsForm->addRow(tr("R01 fields"), m_rbR01);
+    m_rbR01->setToolTip(tr("R01[5:0] ADC3 reading: internal power-detector 3 analog reading (0..63)"));
+    diagnosticsForm->addRow(tr("R01[5:0] ADC3"), m_rbR01);
     {
         QWidget *rangeRow = new QWidget(diagnosticsBox);
         QHBoxLayout *rangeLayout = new QHBoxLayout(rangeRow);
         rangeLayout->setContentsMargins(0, 0, 0, 0);
         rangeLayout->setSpacing(4);
-        m_rbR01Range = new QLabel(QStringLiteral("ADC min --  max --"), rangeRow);
-        m_rbR01Range->setToolTip(tr("R01 [5:0] ADC (detector 3) min/max (0..63) since reset"));
+        m_rbR01Range = new QLabel(QStringLiteral("ADC3 min --  max --"), rangeRow);
+        m_rbR01Range->setToolTip(tr("R01 ADC3 reading min/max (0..63) since reset"));
         m_r01ResetButton = new QPushButton(tr("Reset"), rangeRow);
         m_r01ResetButton->setFixedHeight(21);
-        m_r01ResetButton->setToolTip(tr("Reset R01 min/max range"));
+        m_r01ResetButton->setToolTip(tr("Reset R01 ADC3 min/max range"));
         connect(m_r01ResetButton, &QPushButton::clicked, this, [this]() {
             m_r01Min = 256;
             m_r01Max = -1;
@@ -2794,7 +2802,7 @@ void RTLSDRGui::setupAdvancedDialog()
         });
         rangeLayout->addWidget(m_rbR01Range, 1);
         rangeLayout->addWidget(m_r01ResetButton);
-        diagnosticsForm->addRow(tr("R01 min/max"), rangeRow);
+        diagnosticsForm->addRow(tr("R01[5:0] min/max"), rangeRow);
     }
     m_rbR02 = new QLabel(QStringLiteral("--"), diagnosticsBox);
     m_rbR02->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -3220,25 +3228,35 @@ void RTLSDRGui::updateRegisterReadback()
                     .arg(hex2(r00), hex2(r01), hex2(r02), hex2(r3), hex2(r04), hex2(r05), hex2(r06), hex2(r07),
                          hex2(r08), hex2(r09), hex2(r0a), hex2(r0b), hex2(r0c), hex2(r0d), hex2(r0e), hex2(r0f)));
         }
-        if (m_rbR01)
+        if (m_rbR01Bit7 || m_rbR01Bit6 || m_rbR01)
         {
             if (r01 >= 0)
             {
-                const int fixed = (r01 >> 6) & 0x03;
-                const int adc = r01 & 0x3f;
-                if (adc < m_r01Min) m_r01Min = adc;
-                if (adc > m_r01Max) m_r01Max = adc;
-                m_rbR01->setText(tr("%1  [7:6]=%2  [5:0] ADC(det3)=%3 / 63")
-                        .arg(hex2(r01),
-                             QString::number(fixed, 2).rightJustified(2, QLatin1Char('0')),
-                             QString::number(adc)));
+                const int b7 = (r01 >> 7) & 1;
+                const int b6 = (r01 >> 6) & 1;
+                const int adc3 = r01 & 0x3f;
+                if (adc3 < m_r01Min) m_r01Min = adc3;
+                if (adc3 > m_r01Max) m_r01Max = adc3;
+                if (m_rbR01Bit7)
+                    m_rbR01Bit7->setText(tr("%1 (fixed 1)%2").arg(b7).arg(b7 == 1 ? QString() : tr(" [unexpected]")));
+                if (m_rbR01Bit6)
+                    m_rbR01Bit6->setText(tr("%1 (fixed 0)%2").arg(b6).arg(b6 == 0 ? QString() : tr(" [unexpected]")));
+                if (m_rbR01)
+                {
+                    const QString adcHex = QString::number(adc3, 16).toUpper()
+                            .rightJustified(2, QLatin1Char('0'));
+                    m_rbR01->setText(tr("%1 / 63  (0x%2, %3%)")
+                            .arg(adc3).arg(adcHex).arg(qRound(100.0 * adc3 / 63.0)));
+                }
                 if (m_rbR01Range)
-                    m_rbR01Range->setText(tr("ADC min %1  max %2").arg(m_r01Min).arg(m_r01Max));
+                    m_rbR01Range->setText(tr("ADC3 min %1  max %2").arg(m_r01Min).arg(m_r01Max));
             }
             else
             {
-                m_rbR01->setText(QStringLiteral("--"));
-                if (m_rbR01Range) m_rbR01Range->setText(tr("ADC min --  max --"));
+                if (m_rbR01Bit7) m_rbR01Bit7->setText(QStringLiteral("--"));
+                if (m_rbR01Bit6) m_rbR01Bit6->setText(QStringLiteral("--"));
+                if (m_rbR01) m_rbR01->setText(QStringLiteral("--"));
+                if (m_rbR01Range) m_rbR01Range->setText(tr("ADC3 min --  max --"));
             }
         }
         if (m_rbR02)

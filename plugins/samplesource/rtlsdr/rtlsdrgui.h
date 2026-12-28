@@ -117,6 +117,8 @@ private:
     QLabel *m_rbPdetBits = nullptr;
     QLabel *m_rbAgcReadback = nullptr;
     QLabel *m_rbRawBlock = nullptr;
+    QLabel *m_rbR01Bit7 = nullptr;
+    QLabel *m_rbR01Bit6 = nullptr;
     QLabel *m_rbR01 = nullptr;
     QLabel *m_rbR01Range = nullptr;
     QLabel *m_rbR02 = nullptr;
