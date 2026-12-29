@@ -20,8 +20,7 @@
 #include <QDebug>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QEventLoop>
-#include <QTimer>
+#include <QThread>
 
 #include <cmath>
 
@@ -190,6 +189,11 @@ void RigCtlServerWorker::acceptConnection()
 void RigCtlServerWorker::getCommand()
 {
     QMutexLocker mutexLocker(&m_mutex);
+
+    if (!m_clientConnection) {
+        return;
+    }
+
     char cmd[m_CmdLength];
     qint64 len;
     rig_errcode_e rigCtlRC;
@@ -625,13 +629,9 @@ bool RigCtlServerWorker::changeModem(const char *newMode, const char *newModemId
         return false;
     }
 
-    // wait for channel switchover
-    QEventLoop loop;
-    QTimer *timer = new QTimer(this);
-    connect(timer, SIGNAL(timeout()), &loop, SLOT(quit()));
-    timer->start(200);
-    loop.exec();
-    delete timer;
+    // Wait for channel switchover. Do not run an event loop here: this is called from a signal of
+    // the client connection, which must not be deleted before that signal has returned.
+    QThread::msleep(200);
 
     // when a new channel is created it is put last in the list
     qDebug("RigCtlServerWorker::changeModem: created %s at %d", newModemId, nbChannels-1);

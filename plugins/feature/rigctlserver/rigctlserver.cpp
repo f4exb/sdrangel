@@ -96,6 +96,7 @@ void RigCtlServer::stop()
         // the TCP server and its connection belong to the worker thread and must be deleted there
         QMetaObject::invokeMethod(m_worker, &RigCtlServerWorker::stopWork, Qt::BlockingQueuedConnection);
     } else {
+        // the server and its connection were already deleted when the thread was stopped
         m_worker->stopWork();
     }
 
