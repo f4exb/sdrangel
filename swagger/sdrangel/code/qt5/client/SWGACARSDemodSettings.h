@@ -105,12 +105,6 @@ public:
     QString* getAudioDeviceName();
     void setAudioDeviceName(QString* audio_device_name);
 
-    qint32 getAmbeFeatureIndex();
-    void setAmbeFeatureIndex(qint32 ambe_feature_index);
-
-    qint32 getConnectAmbe();
-    void setConnectAmbe(qint32 connect_ambe);
-
     qint32 getScopeCh1();
     void setScopeCh1(qint32 scope_ch1);
 
@@ -216,12 +210,6 @@ private:
 
     QString* audio_device_name;
     bool m_audio_device_name_isSet;
-
-    qint32 ambe_feature_index;
-    bool m_ambe_feature_index_isSet;
-
-    qint32 connect_ambe;
-    bool m_connect_ambe_isSet;
 
     qint32 scope_ch1;
     bool m_scope_ch1_isSet;

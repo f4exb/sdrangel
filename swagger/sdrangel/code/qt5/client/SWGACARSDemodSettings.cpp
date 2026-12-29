@@ -68,10 +68,6 @@ SWGACARSDemodSettings::SWGACARSDemodSettings() {
     m_audio_mute_isSet = false;
     audio_device_name = nullptr;
     m_audio_device_name_isSet = false;
-    ambe_feature_index = 0;
-    m_ambe_feature_index_isSet = false;
-    connect_ambe = 0;
-    m_connect_ambe_isSet = false;
     scope_ch1 = 0;
     m_scope_ch1_isSet = false;
     scope_ch2 = 0;
@@ -148,10 +144,6 @@ SWGACARSDemodSettings::init() {
     m_audio_mute_isSet = false;
     audio_device_name = new QString("");
     m_audio_device_name_isSet = false;
-    ambe_feature_index = 0;
-    m_ambe_feature_index_isSet = false;
-    connect_ambe = 0;
-    m_connect_ambe_isSet = false;
     scope_ch1 = 0;
     m_scope_ch1_isSet = false;
     scope_ch2 = 0;
@@ -288,10 +280,6 @@ SWGACARSDemodSettings::fromJsonObject(QJsonObject &pJson) {
 
     ::SWGSDRangel::setValue(&audio_device_name, pJson["audioDeviceName"], "QString", "QString");
 
-    ::SWGSDRangel::setValue(&ambe_feature_index, pJson["ambeFeatureIndex"], "qint32", "");
-
-    ::SWGSDRangel::setValue(&connect_ambe, pJson["connectAMBE"], "qint32", "");
-
     ::SWGSDRangel::setValue(&scope_ch1, pJson["scopeCh1"], "qint32", "");
     
     ::SWGSDRangel::setValue(&scope_ch2, pJson["scopeCh2"], "qint32", "");
@@ -395,12 +383,6 @@ SWGACARSDemodSettings::asJsonObject() {
     }
     if(audio_device_name != nullptr && *audio_device_name != QString("")){
         toJsonValue(QString("audioDeviceName"), audio_device_name, obj, QString("QString"));
-    }
-    if(m_ambe_feature_index_isSet){
-        obj->insert("ambeFeatureIndex", QJsonValue(ambe_feature_index));
-    }
-    if(m_connect_ambe_isSet){
-        obj->insert("connectAMBE", QJsonValue(connect_ambe));
     }
     if(m_scope_ch1_isSet){
         obj->insert("scopeCh1", QJsonValue(scope_ch1));
@@ -649,26 +631,6 @@ SWGACARSDemodSettings::setAudioDeviceName(QString* audio_device_name) {
 }
 
 qint32
-SWGACARSDemodSettings::getAmbeFeatureIndex() {
-    return ambe_feature_index;
-}
-void
-SWGACARSDemodSettings::setAmbeFeatureIndex(qint32 ambe_feature_index) {
-    this->ambe_feature_index = ambe_feature_index;
-    this->m_ambe_feature_index_isSet = true;
-}
-
-qint32
-SWGACARSDemodSettings::getConnectAmbe() {
-    return connect_ambe;
-}
-void
-SWGACARSDemodSettings::setConnectAmbe(qint32 connect_ambe) {
-    this->connect_ambe = connect_ambe;
-    this->m_connect_ambe_isSet = true;
-}
-
-qint32
 SWGACARSDemodSettings::getScopeCh1() {
     return scope_ch1;
 }
@@ -871,12 +833,6 @@ SWGACARSDemodSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(audio_device_name && *audio_device_name != QString("")){
-            isObjectUpdated = true; break;
-        }
-        if(m_ambe_feature_index_isSet){
-            isObjectUpdated = true; break;
-        }
-        if(m_connect_ambe_isSet){
             isObjectUpdated = true; break;
         }
         if(m_scope_ch1_isSet){

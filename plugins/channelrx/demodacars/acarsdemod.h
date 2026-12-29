@@ -19,10 +19,8 @@
 #ifndef INCLUDE_ACARSDEMOD_H
 #define INCLUDE_ACARSDEMOD_H
 
-#include <memory>
 #include <vector>
 
-#include <QList>
 #include <QNetworkRequest>
 #include <QUdpSocket>
 #include <QThread>
@@ -31,7 +29,6 @@
 #include <QTextStream>
 
 #include "dsp/basebandsamplesink.h"
-#include "dsp/dspcommands.h"
 #include "channel/channelapi.h"
 #include "util/message.h"
 #include "maincore.h"       // MsgAcarsPacket subclasses MainCore::MsgPacket
@@ -47,7 +44,6 @@ class QNetworkReply;
 class QThread;
 class DeviceAPI;
 class AcarsDemodWorker;
-class Feature;
 
 class AcarsDemod : public BasebandSampleSink, public ChannelAPI {
 public:
@@ -71,38 +67,6 @@ public:
             Message(),
             m_settings(settings),
             m_force(force)
-        { }
-    };
-
-    class MsgQueryAvailableAMBEFeatures : public Message {
-        MESSAGE_CLASS_DECLARATION
-
-    public:
-        static MsgQueryAvailableAMBEFeatures* create() {
-            return new MsgQueryAvailableAMBEFeatures();
-        }
-
-    protected:
-        MsgQueryAvailableAMBEFeatures() :
-            Message()
-        { }
-    };
-
-    class MsgReportAvailableAMBEFeatures : public Message {
-        MESSAGE_CLASS_DECLARATION
-
-    public:
-        QList<AcarsDemodSettings::AvailableAMBEFeature>& getFeatures() { return m_availableFeatures; }
-
-        static MsgReportAvailableAMBEFeatures* create() {
-            return new MsgReportAvailableAMBEFeatures();
-        }
-
-    private:
-        QList<AcarsDemodSettings::AvailableAMBEFeature> m_availableFeatures;
-
-        MsgReportAvailableAMBEFeatures() :
-            Message()
         { }
     };
 
@@ -336,18 +300,12 @@ private:
     AcarsDemodSettings m_settings;
     int m_basebandSampleRate; //!< stored from device message used when starting baseband sink
     qint64 m_centerFrequency;
-    QHash<Feature*, AcarsDemodSettings::AvailableAMBEFeature> m_availableAMBEFeatures;
-    Feature *m_connectedAMBEFeature;   //!< Feature the sink was given, identity only
-    std::shared_ptr<MbeEncoderPort> m_connectedAMBEPort;   //!< Its port, which the sink calls
 
     QNetworkAccessManager *m_networkManager;
     QNetworkRequest m_networkRequest;
 
     virtual bool handleMessage(const Message& cmd);
     void applySettings(const AcarsDemodSettings& settings, bool force = false);
-    void scanAvailableAMBEFeatures();
-    void notifyUpdateAMBEFeatures();
-    void connectAMBEFeature(Feature *feature);
     void webapiReverseSendSettings(QList<QString>& channelSettingsKeys, const AcarsDemodSettings& settings, bool force);
     void webapiFormatChannelSettings(
         QList<QString>& channelSettingsKeys,
@@ -358,8 +316,7 @@ private:
 
 private slots:
     void networkManagerFinished(QNetworkReply *reply);
-    void handleFeatureAdded(int featureSetIndex, Feature *feature);
-    void handleFeatureRemoved(int featureSetIndex, Feature *feature);
+
 };
 
 #endif // INCLUDE_ACARSDEMOD_H

@@ -99,7 +99,6 @@ private:
     AcarsDemodSettings m_settings;
     bool m_doApplySettings;
     ScopeVis* m_scopeVis;
-    QList<AcarsDemodSettings::AvailableAMBEFeature> m_availableAMBEFeatures;
 
     AcarsDemod* m_acarsDemod;
     qint64 m_deviceCenterFrequency;
@@ -172,7 +171,6 @@ private:
     void applySettings(bool force = false);
     void displaySettings();
     void updateModeDependentWidgets();
-    void updateAMBEFeaturesList();
     void applyModeBandwidth();
     void updateChannelMarker();
     void updateGsTable();
@@ -200,7 +198,6 @@ private slots:
     void on_iridiumBandwidth_currentIndexChanged(int value);
     void on_volume_valueChanged(int value);
     void on_audioMute_toggled(bool checked);
-    void on_vocoder_currentIndexChanged(int index);
     void audioSelect(const QPoint &p);
     void on_gsTable_clicked();
     void gsTableContextMenu(QPoint pos);

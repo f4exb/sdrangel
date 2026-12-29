@@ -92,11 +92,11 @@ Changing either resets the demodulator and sets a default RF bandwidth.
 Each demodulator runs at its own fixed channel sample rate, which the channelizer is
 set to when the mode is selected.
 
-For Aero-C 8,400 bps C mode a vocoder selector, volume dial, volume readout and mute/speaker
-button appear beside the selector. The vocoder selector chooses between the software
-`mbevocoder` decoder and any AMBE feature added to the system; when no AMBE feature is present
-only `mbevocoder` is shown and the selector is disabled. Right click the speaker button to
-choose the audio output device.
+For Aero-C 8,400 bps C mode a volume dial, volume readout and mute/speaker button appear
+beside the selector. Right click the speaker button to choose the audio output device.
+Aero-C voice is decoded by the built-in `mbevocoder` with the Inmarsat Aero variant of
+AMBE 4800x3600; the AMBE feature (AMBE-3000/DV3000) is not used because its standard
+4800x3600 rates use different parameter tables and cannot decode the Aero variant.
 
 | Mode             | Sample rate | Symbol rate |Samples per symbol|
 |------------------|-------------|-------------|------------------|
@@ -250,9 +250,8 @@ parts have arrived - and the selected block.
 * Protocol - Which link the frame arrived on: `ACARS`, `VDL-2`, `HFDL`, or `Aero` followed by the channel it came on - `Aero P`, `Aero R`, `Aero T` or `Aero C`.
 * Rate (bps) - The bit rate the frame was sent at: 2400 for ACARS, 31500 for VDL-2, 300 to 1800 for HFDL and 600, 1200, 10500 or 8400 for Aero.
 
-In Aero-C 8400 bps mode the vocoder selector chooses the voice decoder, the volume dial controls
-the decoded voice level and the speaker button mutes it. Right click the speaker button to select
-the audio output device.
+In Aero-C 8400 bps mode the volume dial controls the decoded voice level and the speaker button mutes it.
+Right click the speaker button to select the audio output device.
 
 <h3>VDL-2 Link Frames</h3>
 

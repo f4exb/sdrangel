@@ -448,13 +448,6 @@ bool AcarsDemodGUI::handleMessage(const Message& message)
         updateAbsoluteCenterFrequency();
         return true;
     }
-    else if (AcarsDemod::MsgReportAvailableAMBEFeatures::match(message))
-    {
-        AcarsDemod::MsgReportAvailableAMBEFeatures& report = (AcarsDemod::MsgReportAvailableAMBEFeatures&) message;
-        m_availableAMBEFeatures = report.getFeatures();
-        updateAMBEFeaturesList();
-        return true;
-    }
     return false;
 }
 
@@ -532,22 +525,6 @@ void AcarsDemodGUI::on_volume_valueChanged(int value)
 void AcarsDemodGUI::on_audioMute_toggled(bool checked)
 {
     m_settings.m_audioMute = checked;
-    applySettings();
-}
-
-void AcarsDemodGUI::on_vocoder_currentIndexChanged(int index)
-{
-    if (index < 0) {
-        return;
-    }
-
-    const int feature = ui->vocoder->itemData(index).toInt();
-    m_settings.m_connectAMBE = feature >= 0;
-
-    if (feature >= 0) {
-        m_settings.m_ambeFeatureIndex = feature;
-    }
-
     applySettings();
 }
 
@@ -975,7 +952,6 @@ AcarsDemodGUI::AcarsDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Bas
 
     m_acarsDemod = reinterpret_cast<AcarsDemod*>(rxChannel);
     m_acarsDemod->setMessageQueueToGUI(getInputMessageQueue());
-    m_acarsDemod->getInputMessageQueue()->push(AcarsDemod::MsgQueryAvailableAMBEFeatures::create()); // features already open
 
 
     connect(&MainCore::instance()->getMasterTimer(), SIGNAL(timeout()), this, SLOT(tick())); // 50 ms
@@ -1292,8 +1268,6 @@ void AcarsDemodGUI::updateModeDependentWidgets()
     ui->aeroChannel->setVisible(aero);
     // Aero-C voice controls only apply to the 8400 bps C channel
     const bool voice = aero && (m_settings.m_aeroChannel == AcarsAeroReceiver::Submode8400C);
-    ui->vocoderLabel->setVisible(voice);
-    ui->vocoder->setVisible(voice);
     ui->volumeLabel->setVisible(voice);
     ui->volume->setVisible(voice);
     ui->volumeText->setVisible(voice);
@@ -1318,48 +1292,6 @@ void AcarsDemodGUI::updateModeDependentWidgets()
     }
 
     updateChannelMarker();
-}
-
-void AcarsDemodGUI::updateAMBEFeaturesList()
-{
-    ui->vocoder->blockSignals(true);
-    ui->vocoder->clear();
-    ui->vocoder->addItem(QString("mbevocoder"), -1);
-
-    for (int i = 0; i < m_availableAMBEFeatures.count(); i++)
-    {
-        ui->vocoder->addItem(tr("AMBE F:%1").arg(m_availableAMBEFeatures[i].m_featureIndex),
-            m_availableAMBEFeatures[i].m_featureIndex);
-    }
-
-    if (m_availableAMBEFeatures.isEmpty())
-    {
-        ui->vocoder->setCurrentIndex(0);
-        ui->vocoder->setEnabled(false);
-    }
-    else
-    {
-        int select = 0;
-
-        if (m_settings.m_connectAMBE && (m_settings.m_ambeFeatureIndex >= 0))
-        {
-            select = ui->vocoder->findData(m_settings.m_ambeFeatureIndex);
-
-            // A feature not here now (removed, or a preset loaded before it) is shown as asked
-            // for, not replaced: the channel connects it again when it comes back
-            if (select < 0)
-            {
-                ui->vocoder->addItem(tr("AMBE F:%1 (absent)").arg(m_settings.m_ambeFeatureIndex),
-                    m_settings.m_ambeFeatureIndex);
-                select = ui->vocoder->count() - 1;
-            }
-        }
-
-        ui->vocoder->setCurrentIndex(select);
-        ui->vocoder->setEnabled(true);
-    }
-
-    ui->vocoder->blockSignals(false);
 }
 
 // The published HFDL channel frequency is the suppressed SSB carrier, with the whole
@@ -1402,7 +1334,6 @@ void AcarsDemodGUI::displaySettings()
     ui->mode->setCurrentIndex(m_settings.m_mode);
     ui->aeroChannel->setCurrentIndex(m_settings.m_aeroChannel);
     ui->iridiumBandwidth->setCurrentIndex(m_settings.m_iridiumBandwidth);
-    updateAMBEFeaturesList();
     updateModeDependentWidgets();
 
     ui->volume->setValue((int) std::lround(m_settings.m_volume * 100.0));
@@ -1622,7 +1553,6 @@ void AcarsDemodGUI::makeUIConnections()
     QObject::connect(ui->iridiumBandwidth, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_iridiumBandwidth_currentIndexChanged);
     QObject::connect(ui->volume, &QDial::valueChanged, this, &AcarsDemodGUI::on_volume_valueChanged);
     QObject::connect(ui->audioMute, &QToolButton::toggled, this, &AcarsDemodGUI::on_audioMute_toggled);
-    QObject::connect(ui->vocoder, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_vocoder_currentIndexChanged);
     QObject::connect(ui->rfBW, &QSlider::valueChanged, this, &AcarsDemodGUI::on_rfBW_valueChanged);
     QObject::connect(ui->threshold, &QDial::valueChanged, this, &AcarsDemodGUI::on_threshold_valueChanged);
     QObject::connect(ui->filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AcarsDemodGUI::on_filter_currentIndexChanged);
