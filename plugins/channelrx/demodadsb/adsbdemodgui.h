@@ -797,7 +797,14 @@ private:
     QDateTimeAxis *m_xAxis;
     QValueAxis *m_fpsYAxis;
     QValueAxis *m_aircraftYAxis;
-    QDateTime m_averageTime;
+    // Chart points are averaged into fixed 10-second buckets so every part of the
+    // trace has the same resolution, instead of old data being averaged and the
+    // recent tail showing raw one-second noise.
+    qint64 m_rateBucketStart = -1;
+    double m_rateBucketAdsbSum = 0.0;
+    double m_rateBucketModesSum = 0.0;
+    double m_rateBucketAircraftSum = 0.0;
+    int m_rateBucketSamples = 0;
 
 #ifdef QT_TEXTTOSPEECH_FOUND
     QTextToSpeech *m_speech;
@@ -865,7 +872,6 @@ private:
     void enterEvent(EnterEventType*);
 
     void plotChart();
-    void averageSeries(QLineSeries *series, const QDateTime& startTime, const QDateTime& endTime);
     void legendMarkerClicked();
 
 private slots:

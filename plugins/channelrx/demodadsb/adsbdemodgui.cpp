@@ -3137,40 +3137,6 @@ void ADSBDemodGUI::tick()
         flushMapUpdates();
     }
 
-    // Averaging old chart data happens once a minute
-    if ((m_tickCount % (ticksPerSecond * 60)) == 0)
-    {
-        // Average data 10 minutes old over 1 minute, so we don't have too many points
-        const int ageMins = 10;
-        const int averagePeriodMins = 1;
-        if ((m_tickCount % (ticksPerSecond*60*averagePeriodMins)) == 0)
-        {
-            QDateTime endTime, startTime;
-
-            if (m_averageTime.isValid())
-            {
-                startTime = m_averageTime;
-                endTime = startTime.addSecs(averagePeriodMins*60);
-            }
-            else
-            {
-                endTime = QDateTime::currentDateTime().addSecs(-ageMins*60);
-                startTime = endTime.addSecs(-averagePeriodMins*60);
-            }
-
-            if (m_aircraftSeries) {
-                averageSeries(m_aircraftSeries, startTime, endTime);
-            }
-            if (m_modesFrameRateSeries) {
-                averageSeries(m_modesFrameRateSeries, startTime, endTime);
-            }
-            if (m_adsbFrameRateSeries) {
-                averageSeries(m_adsbFrameRateSeries, startTime, endTime);
-            }
-
-            m_averageTime = endTime;
-        }
-    }
 }
 
 // The coverage outlines the tracker sends points for
@@ -3195,78 +3161,61 @@ void ADSBDemodGUI::initCoverageDisplay()
 void ADSBDemodGUI::rates(double adsbRate, double modesRate, int activeAircraft)
 {
     QDateTime currentDateTime = QDateTime::currentDateTime();
-    bool xAtMax = true;
+    const qint64 nowMs = currentDateTime.toMSecsSinceEpoch();
+    const qint64 bucketMs = 10000;
+    const qint64 bucketStart = (nowMs / bucketMs) * bucketMs;
 
-    if (m_adsbFrameRateSeries)
+    if (bucketStart != m_rateBucketStart)
     {
-        if (m_adsbFrameRateSeries->count() > 0) {
-            xAtMax = m_adsbFrameRateSeries->at(m_adsbFrameRateSeries->count() - 1).x() == m_xAxis->max().toMSecsSinceEpoch();
+        m_rateBucketStart = bucketStart;
+        m_rateBucketAdsbSum = 0.0;
+        m_rateBucketModesSum = 0.0;
+        m_rateBucketAircraftSum = 0.0;
+        m_rateBucketSamples = 0;
+    }
+    m_rateBucketAdsbSum += adsbRate;
+    m_rateBucketModesSum += modesRate;
+    m_rateBucketAircraftSum += activeAircraft;
+    ++m_rateBucketSamples;
+
+    const double adsbAvg = m_rateBucketAdsbSum / m_rateBucketSamples;
+    const double modesAvg = m_rateBucketModesSum / m_rateBucketSamples;
+    const double aircraftAvg = m_rateBucketAircraftSum / m_rateBucketSamples;
+
+    auto appendOrUpdate = [nowMs, bucketStart](QLineSeries *series, double value)
+    {
+        if (!series) {
+            return;
         }
-        m_adsbFrameRateSeries->append(currentDateTime.toMSecsSinceEpoch(), adsbRate);
+        const int count = series->count();
+        if (count > 0 && series->at(count - 1).x() >= bucketStart) {
+            series->replace(count - 1, QPointF(nowMs, value));
+        } else {
+            series->append(QPointF(nowMs, value));
+        }
+    };
+
+    bool xAtMax = true;
+    if (m_adsbFrameRateSeries && (m_adsbFrameRateSeries->count() > 0)) {
+        xAtMax = m_adsbFrameRateSeries->at(m_adsbFrameRateSeries->count() - 1).x() == m_xAxis->max().toMSecsSinceEpoch();
     }
-    if (m_modesFrameRateSeries) {
-        m_modesFrameRateSeries->append(currentDateTime.toMSecsSinceEpoch(), modesRate);
-    }
+    appendOrUpdate(m_adsbFrameRateSeries, adsbAvg);
+    appendOrUpdate(m_modesFrameRateSeries, modesAvg);
+    appendOrUpdate(m_aircraftSeries, aircraftAvg);
     if (m_xAxis && xAtMax) {
         m_xAxis->setMax(currentDateTime);
     }
     if (m_fpsYAxis)
     {
-        if (m_fpsYAxis->max() < adsbRate) {
-            m_fpsYAxis->setMax(roundUpNearestHundred(adsbRate));
+        if (m_fpsYAxis->max() < adsbAvg) {
+            m_fpsYAxis->setMax(roundUpNearestHundred(adsbAvg));
         }
-        if (m_fpsYAxis->max() < modesRate) {
-            m_fpsYAxis->setMax(roundUpNearestHundred(modesRate));
-        }
-    }
-    if (m_aircraftSeries)
-    {
-        m_aircraftSeries->append(currentDateTime.toMSecsSinceEpoch(), activeAircraft);
-        if (m_aircraftYAxis->max() < activeAircraft + 1) {
-            m_aircraftYAxis->setMax(activeAircraft + 1);
+        if (m_fpsYAxis->max() < modesAvg) {
+            m_fpsYAxis->setMax(roundUpNearestHundred(modesAvg));
         }
     }
-}
-
-// Replace data in series between specified times with its average
-void ADSBDemodGUI::averageSeries(QLineSeries *series, const QDateTime& startTime, const QDateTime& endTime)
-{
-    int startIdx = 0;
-    int endIdx = -1;
-
-    // The points are epoch milliseconds, so compare them as such. Making a QDateTime of
-    // each meant a local time zone lookup per point, under a lock Qt shares between all
-    // threads, walking back over 10 minutes of points in every series every minute - the
-    // same code in the ACARS demodulator was a ~450 ms GUI stall
-    const qint64 startMs = startTime.toMSecsSinceEpoch();
-    const qint64 endMs = endTime.toMSecsSinceEpoch();
-
-    for (int i = series->count() - 1; i >= 0; i--)
-    {
-        const qint64 ms = (qint64) series->at(i).x();
-
-        if ((endIdx == -1) && (ms <= endMs))
-        {
-            endIdx = i;
-        }
-        else if (ms < startMs)
-        {
-            startIdx = i + 1;
-            break;
-        }
-    }
-    int count = (endIdx - startIdx) + 1;
-
-    if ((endIdx != -1) && (count > 1))
-    {
-        double sum = 0.0;
-        for (int i = startIdx; i <= endIdx; i++) {
-            sum += series->at(i).y();
-        }
-        double avg = sum / count;
-        series->removePoints(startIdx, count);
-        qint64 midPoint = startTime.toMSecsSinceEpoch() + (endTime.toMSecsSinceEpoch() - startTime.toMSecsSinceEpoch()) / 2;
-        series->insert(startIdx, QPointF(midPoint, avg));
+    if (m_aircraftYAxis && (m_aircraftYAxis->max() < aircraftAvg + 1)) {
+        m_aircraftYAxis->setMax(aircraftAvg + 1);
     }
 }
 
@@ -4028,7 +3977,11 @@ void ADSBDemodGUI::clearChart(const QPoint& p)
         m_aircraftSeries->clear();
     }
     resetChartAxes();
-    m_averageTime = QDateTime();
+    m_rateBucketStart = -1;
+    m_rateBucketAdsbSum = 0.0;
+    m_rateBucketModesSum = 0.0;
+    m_rateBucketAircraftSum = 0.0;
+    m_rateBucketSamples = 0;
 }
 
 void ADSBDemodGUI::resetChartAxes()
