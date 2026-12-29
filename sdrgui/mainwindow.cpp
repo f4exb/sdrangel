@@ -53,6 +53,7 @@
 #include <QStatusBar>
 #include <QScreen>
 #include <QHash>
+#include <QScopedValueRollback>
 
 #include "device/devicegui.h"
 #include "device/deviceapi.h"
@@ -141,6 +142,7 @@ MainWindow::MainWindow(qtwebapp::LoggerWithFile *logger, const MainParser& parse
     m_mainCore(MainCore::instance()),
 	m_dspEngine(DSPEngine::instance()),
     m_connectionOverlayEnabled(false),
+    m_sampleSourceChangeInProgress(false),
 	m_lastEngineState(DeviceAPI::StNotStarted),
     m_dateTimeWidget(nullptr),
     m_showSystemWidget(nullptr),
@@ -3590,21 +3592,33 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
 {
     if (deviceSetIndex >= 0)
     {
-        qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
+        // The reload waits for the engine inside a nested event loop. Block a second
+        // reload from that loop (the source is detached while the first one runs) and
+        // refuse to run against a device whose source is not ready.
+        if (m_sampleSourceChangeInProgress) {
+            qWarning("MainWindow::sampleSourceChange: reload already in progress for deviceSet %d", deviceSetIndex);
+            return;
+        }
         DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+        DeviceSampleSource *oldSource = deviceUISet->m_deviceAPI->getSampleSource();
+        if (!oldSource) {
+            qWarning("MainWindow::sampleSourceChange: device source not ready for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        QScopedValueRollback<bool> reloadGuard(m_sampleSourceChangeInProgress, true);
+        qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
         // Match the physical device, not its description: a device that could not be
         // opened keeps the generic description, and the serial keeps two identical
         // dongles apart.
         QString hardwareId = deviceUISet->m_deviceAPI->getHardwareId();
         QString deviceSerial = deviceUISet->m_deviceAPI->getSamplingDeviceSerial();
-        QByteArray settings = deviceUISet->m_deviceAPI->getSampleSource()->serialize();
-        qint64 centerFrequency = deviceUISet->m_deviceAPI->getSampleSource()->getCenterFrequency();
+        QByteArray settings = oldSource->serialize();
+        qint64 centerFrequency = oldSource->getCenterFrequency();
         QPoint p = deviceUISet->m_deviceGUI->pos();
         workspace->removeFromMdiArea(deviceUISet->m_deviceGUI);
         deviceUISet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and input object
-        DeviceSampleSource *oldSource = deviceUISet->m_deviceAPI->getSampleSource();
         oldSource->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
         // Detach it from the engine before destroying it. The engine's source pointer is what the
         // Web API reads from its own thread, so it must be cleared by the engine thread before the
@@ -3623,12 +3637,14 @@ void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
         sampleSourceCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
         deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getHardwareId() == hardwareId
+        DeviceSampleSource *newSource = deviceUISet->m_deviceAPI->getSampleSource();
+        if (newSource
+            && deviceUISet->m_deviceAPI->getHardwareId() == hardwareId
             && deviceUISet->m_deviceAPI->getSamplingDeviceSerial() == deviceSerial)
         {
-            if (deviceUISet->m_deviceAPI->getSampleSource()->deserialize(settings))
+            if (newSource->deserialize(settings))
             {
-                deviceUISet->m_deviceAPI->getSampleSource()->setCenterFrequency(centerFrequency);
+                newSource->setCenterFrequency(centerFrequency);
             }
         }
         workspace->addToMdiArea(deviceUISet->m_deviceGUI);

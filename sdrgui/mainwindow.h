@@ -336,6 +336,7 @@ private:
 	QTimer m_statusTimer;
     QTimer m_connectionOverlayRefreshTimer;
     bool m_connectionOverlayEnabled;
+    bool m_sampleSourceChangeInProgress; //!< reload is running its nested event loop
 	int m_lastEngineState;
 
     QMenuBar *m_menuBar;
