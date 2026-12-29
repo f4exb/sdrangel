@@ -56,6 +56,9 @@ public:
     qint32 getSamplesPerBit();
     void setSamplesPerBit(qint32 samples_per_bit);
 
+    qint32 getChipsThreshold();
+    void setChipsThreshold(qint32 chips_threshold);
+
     qint32 getDemodModeS();
     void setDemodModeS(qint32 demod_mode_s);
 
@@ -170,6 +173,9 @@ private:
 
     qint32 samples_per_bit;
     bool m_samples_per_bit_isSet;
+
+    qint32 chips_threshold;
+    bool m_chips_threshold_isSet;
 
     qint32 demod_mode_s;
     bool m_demod_mode_s_isSet;

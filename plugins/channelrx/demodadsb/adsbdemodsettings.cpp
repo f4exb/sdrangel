@@ -467,7 +467,7 @@ void ADSBDemodSettings::applySettings(const QStringList& settingsKeys, const ADS
         m_correlationThreshold = settings.m_correlationThreshold;
     }
     if (settingsKeys.contains("chipsThreshold")) {
-        m_chipsThreshold = settings.m_chipsThreshold;
+        m_chipsThreshold = qBound(0, settings.m_chipsThreshold, 8);
     }
     if (settingsKeys.contains("samplesPerBit")) {
         m_samplesPerBit = settings.m_samplesPerBit;

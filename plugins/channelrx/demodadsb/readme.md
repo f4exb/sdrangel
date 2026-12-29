@@ -50,7 +50,7 @@ When unchecked, the QHN setting is automatically adjusted according to values re
 
 This specifies the channel sample rate the demodulator uses. Values of 2M-12MSa/s are supported, 2MSa/s steps. Ideally, this should be set to the same value as the baseband sample rate (the sample rate received from the radio). If it is different from the baseband sample rate, interpolation or decimation will be performed as needed to match the rates.
 
-2 or 4 MSa/s should give decent decodes. Higher rates may be experimented with if your hardware allows it (radio device and processing power). However the higher the rate the more processing power required.
+2 or 4 MSa/s should give decent decodes. Higher rates may be experimented with if your hardware allows it (radio device and processing power). However the higher the rate the more processing power required. On a 2.4 MSa/s RTL-SDR feed, 10 MSa/s recovered more weak frames than 4 MSa/s in offline replay of recorded IQ, at roughly double the CPU use; raise it gradually and check the log for `SampleSinkFifo` overflows. The default remains 4 MSa/s for real-time safety on slower machines.
 
 <h3>7: S - Demodulate Mode S frames</h3>
 
@@ -62,7 +62,11 @@ This sets the correlation threshold in dB between the received signal and expect
 
 <h3>9: PCE - Mode S Preamble Chip Errors</h3>
 
-Specifies the allowed number of errors in Mode S preambles. Higher values may allow more frames to be received, but increases the chance of decoding invalid frames.
+Specifies the allowed number of errors in non-ADS-B Mode S preambles (0..8). Higher values may allow more frames to be received, but increases the chance of decoding invalid frames. This setting is also available through the WebAPI as `chipsThreshold`.
+
+<h3>9a: Interpolator Phase Steps and Taps Per Phase</h3>
+
+These two dials tune the channel interpolator used to resample the baseband to the sample rate selected by `SR`. `Phase steps` (1..16) sets the fractional timing resolution and `Taps per phase` (1.0..6.0) sets the low-pass filter length. Higher values can improve weak-frame recovery but increase CPU use; raise them gradually and watch the log for `SampleSinkFifo` overflows. Defaults are tuned for real-time use on typical hardware; if the demodulator cannot keep up, lower `SR` first, then the interpolator settings.
 
 <h3>10: Download Aircraft Database</h3>
 

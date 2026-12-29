@@ -36,6 +36,8 @@ SWGADSBDemodSettings::SWGADSBDemodSettings() {
     m_correlation_threshold_isSet = false;
     samples_per_bit = 0;
     m_samples_per_bit_isSet = false;
+    chips_threshold = 0;
+    m_chips_threshold_isSet = false;
     demod_mode_s = 0;
     m_demod_mode_s_isSet = false;
     interpolator_phase_steps = 0;
@@ -118,6 +120,8 @@ SWGADSBDemodSettings::init() {
     m_correlation_threshold_isSet = false;
     samples_per_bit = 0;
     m_samples_per_bit_isSet = false;
+    chips_threshold = 0;
+    m_chips_threshold_isSet = false;
     demod_mode_s = 0;
     m_demod_mode_s_isSet = false;
     interpolator_phase_steps = 0;
@@ -274,6 +278,8 @@ SWGADSBDemodSettings::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&samples_per_bit, pJson["samplesPerBit"], "qint32", "");
     
+    ::SWGSDRangel::setValue(&chips_threshold, pJson["chipsThreshold"], "qint32", "");
+    
     ::SWGSDRangel::setValue(&demod_mode_s, pJson["demodModeS"], "qint32", "");
     
     ::SWGSDRangel::setValue(&interpolator_phase_steps, pJson["interpolatorPhaseSteps"], "qint32", "");
@@ -367,6 +373,9 @@ SWGADSBDemodSettings::asJsonObject() {
     }
     if(m_samples_per_bit_isSet){
         obj->insert("samplesPerBit", QJsonValue(samples_per_bit));
+    }
+    if(m_chips_threshold_isSet){
+        obj->insert("chipsThreshold", QJsonValue(chips_threshold));
     }
     if(m_demod_mode_s_isSet){
         obj->insert("demodModeS", QJsonValue(demod_mode_s));
@@ -509,6 +518,16 @@ void
 SWGADSBDemodSettings::setSamplesPerBit(qint32 samples_per_bit) {
     this->samples_per_bit = samples_per_bit;
     this->m_samples_per_bit_isSet = true;
+}
+
+qint32
+SWGADSBDemodSettings::getChipsThreshold() {
+    return chips_threshold;
+}
+void
+SWGADSBDemodSettings::setChipsThreshold(qint32 chips_threshold) {
+    this->chips_threshold = chips_threshold;
+    this->m_chips_threshold_isSet = true;
 }
 
 qint32
@@ -856,6 +875,9 @@ SWGADSBDemodSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_samples_per_bit_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_chips_threshold_isSet){
             isObjectUpdated = true; break;
         }
         if(m_demod_mode_s_isSet){

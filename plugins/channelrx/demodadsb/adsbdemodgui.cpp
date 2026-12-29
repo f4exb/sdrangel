@@ -1823,7 +1823,7 @@ QAction *ADSBDemodGUI::createCheckableItem(QString &text, int idx, bool checked)
 void ADSBDemodGUI::on_spb_currentIndexChanged(int value)
 {
     m_settings.m_samplesPerBit = (value + 1) * 2;
-    applySetting("samplesPerBi");
+    applySetting("samplesPerBit");
 }
 
 void ADSBDemodGUI::on_demodModeS_clicked(bool checked)
@@ -2955,14 +2955,10 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
     ui->phaseSteps->setValue(m_settings.m_interpolatorPhaseSteps);
     ui->tapsPerPhaseText->setText(QString("%1").arg(m_settings.m_interpolatorTapsPerPhase, 0, 'f', 1));
     ui->tapsPerPhase->setValue((int)(m_settings.m_interpolatorTapsPerPhase*10.0f));
-    // Enable these controls only for developers
-    if (1)
-    {
-        ui->phaseStepsText->setVisible(false);
-        ui->phaseSteps->setVisible(false);
-        ui->tapsPerPhaseText->setVisible(false);
-        ui->tapsPerPhase->setVisible(false);
-    }
+    ui->phaseStepsText->setVisible(true);
+    ui->phaseSteps->setVisible(true);
+    ui->tapsPerPhaseText->setVisible(true);
+    ui->tapsPerPhase->setVisible(true);
     ui->feed->setChecked(m_settings.m_feedEnabled);
 
     ui->flightPaths->setChecked(m_settings.m_flightPaths);

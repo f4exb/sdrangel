@@ -16,6 +16,11 @@ ADSBDemodSettings:
     samplesPerBit:
       type: integer
       description: "Number of input samples used to represent each bit."
+    chipsThreshold:
+      type: integer
+      minimum: 0
+      maximum: 8
+      description: "Number of allowed preamble chip errors for non-ADS-B Mode S frames."
     demodModeS:
       type: integer
       minimum: 0
