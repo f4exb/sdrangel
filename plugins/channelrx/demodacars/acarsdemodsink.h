@@ -19,6 +19,8 @@
 #ifndef INCLUDE_ACARSDEMODSINK_H
 #define INCLUDE_ACARSDEMODSINK_H
 
+#include <atomic>
+
 #include <QVector>
 
 #include <vector>
@@ -96,6 +98,9 @@ public:
         suRate = m_aeroReceiver.suRate();
     }
 
+    //! Aero-C voice superframes have been decoded in the last second or so (muted or not)
+    bool isAudioActive() const;
+
     void getMagSqLevels(double& avg, double& peak, int& nbSamples)
     {
         if (m_magsqCount > 0)
@@ -136,6 +141,10 @@ private:
     AudioRateConverter m_audioRateConverter;
     AudioBlockWriter m_audioWriter;
     AcarsAeroVocoder m_aeroVocoder;
+    std::atomic<qint64> m_lastAudioMs{0};  //!< When an Aero-C voice frame was last decoded, for the GUI's thread
+    //!< How long a decoded voice frame keeps the activity indication on. Superframes are
+    //!< 0.5 s apart, so this bridges a couple that were missed and clears after a call ends
+    static constexpr qint64 m_audioActiveHoldMs = 1500;
 
     NCO m_nco;
     Interpolator m_interpolator;

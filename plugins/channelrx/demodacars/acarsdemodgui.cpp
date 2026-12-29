@@ -919,6 +919,7 @@ AcarsDemodGUI::AcarsDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Bas
     m_progressDialog(nullptr),
     m_tableTimer(nullptr),
     m_scrollPending(false),
+    m_audioActive(false),
     m_chart(nullptr),
     m_aircraftSeries(nullptr),
     m_xAxis(nullptr),
@@ -1438,6 +1439,21 @@ void AcarsDemodGUI::tick()
             }
             ui->quality->setText(parts.join("  "));
         }
+    }
+
+    // The speaker button lights green while Aero-C voice frames are being received,
+    // muted or not - like the lock light of the DSD demodulator. Checking the mode and
+    // channel here as well clears it as soon as another mode or rate is selected, before
+    // the sink has been reconfigured.
+    const bool voice = (m_settings.m_mode == AcarsDemodSettings::Aero)
+        && (m_settings.m_aeroChannel == AcarsAeroReceiver::Submode8400C);
+    const bool audioActive = voice && m_acarsDemod->isAudioActive();
+    if (audioActive != m_audioActive)
+    {
+        ui->audioMute->setStyleSheet(audioActive
+            ? "QToolButton { background-color : green; }"
+            : "QToolButton { background:rgb(79,79,79); }");
+        m_audioActive = audioActive;
     }
 
     // Plot RX frame rate every second (master timer ticks every 50 ms)

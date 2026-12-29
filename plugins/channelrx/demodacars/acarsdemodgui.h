@@ -123,6 +123,7 @@ private:
     // message that arrived in the tick
     QTimer *m_tableTimer;
     bool m_scrollPending;
+    bool m_audioActive;             //!< Last activity state shown on the audio mute button
 
     // Maps a row of the table as displayed to the model row behind it
     int sourceRow(int viewRow) const;

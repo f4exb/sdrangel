@@ -94,6 +94,7 @@ set to when the mode is selected.
 
 For Aero-C 8,400 bps C mode a volume dial, volume readout and mute/speaker button appear
 beside the selector. Right click the speaker button to choose the audio output device.
+The button lights up in green while Aero-C voice frames are being received, muted or not.
 Aero-C voice is decoded by the built-in `mbevocoder` with the Inmarsat Aero variant of
 AMBE 4800x3600; the AMBE feature (AMBE-3000/DV3000) is not used because its standard
 4800x3600 rates use different parameter tables and cannot decode the Aero variant.
@@ -251,6 +252,7 @@ parts have arrived - and the selected block.
 * Rate (bps) - The bit rate the frame was sent at: 2400 for ACARS, 31500 for VDL-2, 300 to 1800 for HFDL and 600, 1200, 10500 or 8400 for Aero.
 
 In Aero-C 8400 bps mode the volume dial controls the decoded voice level and the speaker button mutes it.
+The speaker button lights up in green while Aero-C voice frames are being received, muted or not.
 Right click the speaker button to select the audio output device.
 
 <h3>VDL-2 Link Frames</h3>

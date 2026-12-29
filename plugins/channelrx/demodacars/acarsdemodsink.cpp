@@ -18,6 +18,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <QDateTime>
 
 #include <algorithm>
 
@@ -431,6 +432,10 @@ void AcarsDemodSink::processVoiceFrame(const AcarsAeroReceiver::Frame& frame)
         return;
     }
 
+    // For the GUI's speaker button: noted before the mute check, so the button shows
+    // voice frames being received whether they are being played or not
+    m_lastAudioMs = QDateTime::currentMSecsSinceEpoch();
+
     for (int i = 0; i < frames; i++)
     {
         short pcm[AcarsAeroVocoder::m_samplesPerFrame];
@@ -461,6 +466,11 @@ void AcarsDemodSink::processVoiceFrame(const AcarsAeroReceiver::Frame& frame)
             m_audioRateConverter.push(sample, m_audioWriter);
         }
     }
+}
+
+bool AcarsDemodSink::isAudioActive() const
+{
+    return QDateTime::currentMSecsSinceEpoch() - m_lastAudioMs.load() < m_audioActiveHoldMs;
 }
 
 void AcarsDemodSink::applyAudioSampleRate(int sampleRate)
@@ -551,6 +561,7 @@ void AcarsDemodSink::applyChannelSettings(int channelSampleRate, int channelFreq
             m_aeroReceiver.reset();
             m_aeroVocoder.reset();
             m_audioWriter.discard();
+            m_lastAudioMs = 0;  // a retune ends whatever voice was being received
         }
     }
 
@@ -616,6 +627,7 @@ void AcarsDemodSink::applySettings(const AcarsDemodSettings& settings, bool forc
                                AcarsAeroReceiver::submodeChannel(settings.m_aeroChannel));
         m_aeroVocoder.reset();
         m_audioWriter.discard();
+        m_lastAudioMs = 0;  // and so does a mode or rate change
     }
 
     m_settings = settings;

@@ -70,6 +70,7 @@ public:
     void getAeroQuality(double& evm, double& suRate) const {
         m_sink.getAeroQuality(evm, suRate);
     }
+    bool isAudioActive() const { return m_sink.isAudioActive(); }
 
     void getMagSqLevels(double& avg, double& peak, int& nbSamples) {
         m_sink.getMagSqLevels(avg, peak, nbSamples);
