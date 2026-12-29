@@ -473,49 +473,11 @@ void ADSBDemodSinkWorker::run()
 
             m_demodStats.m_correlatorMatches++;
 
-            // Cheaply validate the Mode S preamble chip pattern before decoding the full
-            // message. This avoids bit-demodulating noise candidates and also applies the
-            // PCE setting to ADS-B frames, not only the non-ADS-B Mode S path.
-            bool preambleOk = true;
-            if (m_settings.m_demodModeS)
-            {
-                int pIdx = readIdx;
-                unsigned short preamble = 0;
-                float preambleChips[16];
-
-                for (int bit = 0; bit < ADS_B_PREAMBLE_BITS; bit++)
-                {
-                    preambleChips[bit*2] = 0.0f;
-                    preambleChips[bit*2+1] = 0.0f;
-                    for (int i = 0; i < samplesPerChip; i++)
-                    {
-                        preambleChips[bit*2] += samples[pIdx+i];
-                        preambleChips[bit*2+1] += samples[pIdx+samplesPerChip+i];
-                    }
-                    pIdx += samplesPerBit;
-                }
-
-                float onesAvg = (preambleChips[0] + preambleChips[2] + preambleChips[7] + preambleChips[9]) / 4.0f;
-                float zerosAvg = (preambleChips[1] + preambleChips[3] + preambleChips[4] + preambleChips[5] + preambleChips[6]
-                    + preambleChips[8] + preambleChips[10] + preambleChips[11] + preambleChips[12]
-                    + preambleChips[13] + preambleChips[14] + preambleChips[15]) / 12.0f;
-                float midPoint = zerosAvg + (onesAvg - zerosAvg) / 2.0f;
-                for (int i = 0; i < 16; i++)
-                {
-                    unsigned chip = preambleChips[i] > midPoint;
-                    preamble |= chip << (15-i);
-                }
-
-                const unsigned short expectedPreamble = 0xa140;
-                preambleOk = (popcount(expectedPreamble ^ preamble) <= m_settings.m_chipsThreshold);
-            }
-
-            if (!preambleOk)
-            {
-                m_demodStats.m_preambleFails++;
-            }
-            else
-            {
+            // ADS-B DF17/DF18 frames are validated by the preamble correlation ratio above
+            // and by the 24-bit CRC below (including single/two-bit CRC correction). Do not
+            // hard-reject them on an exact 16-chip preamble match: on weak signals one or
+            // two noisy preamble chips misclassify, rejecting frames that still pass CRC.
+            // The PCE threshold stays applied to the non-ADS-B Mode S branch below.
             // Skip over preamble
             startIdx += samplesPerBit*ADS_B_PREAMBLE_BITS;
 
@@ -828,7 +790,6 @@ void ADSBDemodSinkWorker::run()
             else
             {
                 m_demodStats.m_typeFails++;
-            }
             }
         }
 
