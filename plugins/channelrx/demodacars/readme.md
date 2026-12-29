@@ -162,6 +162,15 @@ the satellite, its beams and its channels.
 In **VDL-2**, these are the supervisory and link management responses - `RR`, `RNR`,
 `REJ`, `SREJ`, `DM`, `DISC`, `UA`, `FRMR` and `U`.
 
+In **Aero-C voice** (8,400 bps), these are the AMBE voice superframes that name no
+aircraft with a known registration. A voice superframe is logged every 0.5 s for the
+whole of a call, and it names its aircraft only when its sub-data carries a call
+progress or telephony acknowledge signal unit, which hold the AES - the aircraft's
+24-bit ICAO address. The registration is resolved from that address through the
+aircraft database (13), so download it to see the voice frames matched to aircraft;
+without it, or for a frame whose sub-data holds neither signal unit, there is no
+registration and it is hidden.
+
 <h3>11: Display Chart</h3>
 
 When checked, displays a chart plotting the number of frames received per second for each mode. See below.

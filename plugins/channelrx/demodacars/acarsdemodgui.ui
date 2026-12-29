@@ -645,7 +645,7 @@
       <item>
        <widget class="ButtonSwitch" name="noInfo">
         <property name="toolTip">
-         <string>Hide frames that carry no usable information: VDL-2 supervisory and link management responses (RR, RNR, REJ, SREJ, DM, DISC, UA, FRMR, U) and Aero satellite housekeeping (system tables, EIRP table, fill-in and reserved signal units). Checked by default. Uncheck to show every frame received, including those already hidden</string>
+         <string>Hide frames that carry no usable information: VDL-2 supervisory and link management responses (RR, RNR, REJ, SREJ, DM, DISC, UA, FRMR, U), Aero satellite housekeeping (system tables, EIRP table, fill-in and reserved signal units), and Aero-C voice superframes that name no aircraft with a known registration (the AES address is matched against the aircraft database). Checked by default. Uncheck to show every frame received, including those already hidden</string>
         </property>
         <property name="text">
          <string/>

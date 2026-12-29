@@ -2114,6 +2114,16 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
         e.m_text = QString("%1 voice frames").arg(frame.m_voice.size() / 12);
         e.m_textDecode = e.m_text;
         e.m_fullDecode = e.m_text;
+        // A voice superframe is logged every 0.5 s for the whole of a call, and only
+        // the ones naming an aircraft with a known registration are of any use. The
+        // AES - the aircraft's 24-bit ICAO address - is carried only in the call
+        // progress and telephony acknowledge SUs in the frame's sub-data, and is
+        // resolved to a registration through the aircraft database above, so a frame
+        // whose sub-data holds neither of those SUs, or an AES the database does not
+        // know, has no registration. Hidden by the default "Hide frames with no
+        // usable information" switch, like the VDL-2 acknowledgements and the Aero
+        // satellite housekeeping.
+        e.m_noInfo = report.m_registration.isEmpty();
         if (frame.m_gesId)
         {
             e.m_mode = QString("%1").arg(frame.m_gesId, 2, 16, QChar('0')).toUpper();
