@@ -23,9 +23,12 @@ jobs:
             runner: ubuntu-26.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write  # upload the package to the GitHub release
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Install dependencies

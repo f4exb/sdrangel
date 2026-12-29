@@ -3,6 +3,9 @@ name: Check Git attributes
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check-gitattributes:
     runs-on: ubuntu-latest
@@ -10,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check for line ending violations

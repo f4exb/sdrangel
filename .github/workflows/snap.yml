@@ -9,6 +9,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build_snap:
     runs-on: ${{ matrix.runner }}
@@ -23,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Get version
@@ -54,6 +58,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build_snap
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # upload the package to the GitHub release
     steps:
       - uses: actions/download-artifact@v8
         with:

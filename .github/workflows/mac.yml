@@ -8,14 +8,20 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build_mac_x64:
     runs-on: macos-15-intel
+    permissions:
+      contents: write  # upload the package to the GitHub release
     env:
       MACOSX_DEPLOYMENT_TARGET: 12.0
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Update brew
@@ -88,9 +94,12 @@ jobs:
 
   build_mac_arm64:
     runs-on: macos-15
+    permissions:
+      contents: write  # upload the package to the GitHub release
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Update brew

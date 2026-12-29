@@ -15,9 +15,12 @@ jobs:
       matrix:
        os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write  # upload the package to the GitHub release
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Install dependencies

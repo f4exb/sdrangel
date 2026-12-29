@@ -12,6 +12,9 @@ jobs:
   build:
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
+    permissions:
+      actions: read    # SignPath reads the job details and the unsigned artifact
+      contents: write  # upload the installer to the GitHub release
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Print env

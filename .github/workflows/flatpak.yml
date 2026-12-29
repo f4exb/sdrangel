@@ -9,11 +9,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build_flatpak:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # upload the package to the GitHub release
     env:
       ARCH: x86_64
     container:
@@ -22,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Get version
