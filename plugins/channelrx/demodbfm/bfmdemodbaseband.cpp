@@ -101,7 +101,12 @@ void BFMDemodBaseband::setChannel(ChannelAPI *channel)
 void BFMDemodBaseband::handleData()
 {
     QMutexLocker mutexLocker(&m_mutex);
-    FlushDenormals flushDenormals; // closed squelch: the filters decay on zeros
+    // A closed squelch feeds zeros to the demodulator's recursive state: the de-emphasis IIRs,
+    // the pilot PLL (narrowband, its state stalls at a few subnormal ULPs instead of reaching
+    // zero) and the RDS filters. Their denormal tail also fills the history of the interpolator
+    // that resamples the audio. With denormals treated as zero that state ends at zero, which
+    // costs the same as an open squelch instead of pinning the thread at 100% of a core.
+    FlushDenormals flushDenormals;
 
     while ((m_sampleFifo.fill() > 0) && (m_inputMessageQueue.size() == 0))
     {

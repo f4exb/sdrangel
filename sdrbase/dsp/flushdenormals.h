@@ -19,7 +19,9 @@
 
 #include <cstdint>
 
-#if defined(__SSE2__) || defined(_M_X64)
+// SSE2: GCC and Clang define __SSE2__, MSVC defines _M_X64 for 64 bit and _M_IX86_FP for 32 bit
+#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && (_M_IX86_FP >= 2))
+#define SDR_FLUSHDENORMALS_X86
 #include <xmmintrin.h>
 #endif
 
@@ -28,10 +30,19 @@
  * lifetime of the object, then restores the previous mode.
  *
  * A recursive filter fed with zeros decays into denormal numbers and, because of rounding, may
- * never reach zero. Arithmetic on denormals can be many times slower than on normal numbers.
+ * never reach zero: a narrowband filter such as PhaseLock's biquad or LowPassFilterRC stalls at
+ * a few subnormal units in the last place rather than flushing to zero. Arithmetic on denormals
+ * can be many times slower than on normal numbers, and a FIR filter fed the decaying tail is as
+ * slow, its history being full of them.
+ *
  * The mode belongs to the thread, so create the object in the thread that does the processing.
+ * On x86 restoring MXCSR also restores its sticky exception flags, so those raised while the
+ * object was alive are cleared; nothing reads them.
+ *
+ * Supported: x86 with SSE2 (GCC, Clang and MSVC, 32 or 64 bit) and AArch64 (GCC, Clang).
+ * On any other architecture, such as 32 bit ARM or MSVC ARM64, the object does nothing.
  */
-class FlushDenormals
+class FlushDenormals final
 {
 public:
     FlushDenormals() :
@@ -46,7 +57,7 @@ public:
     FlushDenormals& operator=(const FlushDenormals&) = delete;
 
 private:
-#if defined(__SSE2__) || defined(_M_X64)
+#ifdef SDR_FLUSHDENORMALS_X86
     using Mode = unsigned int;
     static constexpr Mode m_flushBits = 0x8040; //!< MXCSR: flush to zero (bit 15), denormals are zero (bit 6)
     static Mode getMode() { return _mm_getcsr(); }
@@ -57,6 +68,7 @@ private:
     static Mode getMode() { Mode mode; __asm__ __volatile__("mrs %0, fpcr" : "=r"(mode)); return mode; }
     static void setMode(Mode mode) { __asm__ __volatile__("msr fpcr, %0" : : "r"(mode)); }
 #else
+    // No way to flush denormals here (32 bit ARM, MSVC ARM64, ...): leave the FP mode alone
     using Mode = unsigned int;
     static constexpr Mode m_flushBits = 0; // not supported: no change
     static Mode getMode() { return 0; }
@@ -65,5 +77,9 @@ private:
 
     const Mode m_savedMode;
 };
+
+#ifdef SDR_FLUSHDENORMALS_X86
+#undef SDR_FLUSHDENORMALS_X86
+#endif
 
 #endif // INCLUDE_DSP_FLUSHDENORMALS_H
