@@ -30,7 +30,7 @@ else()
 endif()
 set(AIRSPYHF_TAG "9b7ef82cf37e732b9d2b2adbdd9d9ce8fee446ca")
 set(PERSEUS_TAG afefa23e3140ac79d845acb68cf0beeb86d09028)
-set(MIRISDR_TAG "1d57ab26026520326cd4adb93386b1090074bb5a")
+set(MIRISDR_TAG "154ff16594c61d48b759a96d81408e0de1eb95ff")
 set(LIBSIGMF_TAG "new-namespaces")
 
 set(PTHREADS4W_TAG "Version-2-11-0-release")

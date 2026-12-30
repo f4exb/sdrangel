@@ -505,7 +505,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/BertoldVdb/libmirisdr-6.git
-        commit: 1d57ab26026520326cd4adb93386b1090074bb5a
+        commit: 154ff16594c61d48b759a96d81408e0de1eb95ff
 
   - name: soapy
     buildsystem: cmake-ninja
