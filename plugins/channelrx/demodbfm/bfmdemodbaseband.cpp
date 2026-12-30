@@ -22,6 +22,7 @@
 #include "dsp/dspengine.h"
 #include "dsp/dspcommands.h"
 #include "dsp/downchannelizer.h"
+#include "dsp/flushdenormals.h"
 #include "dsp/spectrumvis.h"
 
 #include "bfmdemodreport.h"
@@ -100,6 +101,7 @@ void BFMDemodBaseband::setChannel(ChannelAPI *channel)
 void BFMDemodBaseband::handleData()
 {
     QMutexLocker mutexLocker(&m_mutex);
+    FlushDenormals flushDenormals; // closed squelch: the filters decay on zeros
 
     while ((m_sampleFifo.fill() > 0) && (m_inputMessageQueue.size() == 0))
     {

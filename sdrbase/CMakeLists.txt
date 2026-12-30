@@ -449,6 +449,7 @@ set(sdrbase_HEADERS
     dsp/fftwengine.h
     dsp/fftwindow.h
     dsp/filterrc.h
+    dsp/flushdenormals.h
     dsp/filtermbe.h
     dsp/filerecord.h
     dsp/filerecordinterface.h
