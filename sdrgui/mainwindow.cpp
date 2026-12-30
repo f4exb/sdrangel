@@ -974,7 +974,12 @@ void RemoveAllDeviceSetsFSM::removeNext()
 {
     qDebug() << "RemoveAllDeviceSetsFSM::removeNext";
     if (m_mainWindow->m_deviceUIs.size() > 0) {
-        m_mainWindow->removeDeviceSet(m_mainWindow->m_deviceUIs.size() - 1);
+        if (!m_mainWindow->removeDeviceSet(m_mainWindow->m_deviceUIs.size() - 1)) {
+            // Removal was refused because a device reload is in progress. Retry once it can
+            // finish, otherwise close/load-configuration FSMs would wait forever for
+            // deviceSetRemoved.
+            QTimer::singleShot(100, this, [this]() { removeNext(); });
+        }
     } else {
         emit m_mainWindow->allDeviceSetsRemoved();
     }
@@ -1875,11 +1880,11 @@ void MainWindow::sampleMIMOCreateUI(
     spectrumGUI->setTitle(samplingDevice->displayedName.split(" ")[0]);
 }
 
-void MainWindow::removeDeviceSet(int deviceSetIndex)
+bool MainWindow::removeDeviceSet(int deviceSetIndex)
 {
     qDebug("MainWindow::removeDeviceSet: index: %d", deviceSetIndex);
     if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size())) {
-        return;
+        return false;
     }
 
     // Do not remove a set while it is reloading, and do not remove a lower-index set while a
@@ -1888,13 +1893,14 @@ void MainWindow::removeDeviceSet(int deviceSetIndex)
         if (deviceSetIndex <= reloadingIndex) {
             qWarning("MainWindow::removeDeviceSet: reload in progress for deviceSet %d; refusing removal of %d",
                 reloadingIndex, deviceSetIndex);
-            return;
+            return false;
         }
     }
 
     RemoveDeviceSetFSM *fsm = new RemoveDeviceSetFSM(this, deviceSetIndex);
     connect(fsm, &RemoveDeviceSetFSM::finished, fsm, &RemoveDeviceSetFSM::deleteLater);
     fsm->start();
+    return true;
     }
 
 void MainWindow::removeAllDeviceSets()

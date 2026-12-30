@@ -380,7 +380,7 @@ private:
 	void closeEvent(QCloseEvent*) final;
 	void applySettings();
 
-    void removeDeviceSet(int deviceSetIndex);
+    bool removeDeviceSet(int deviceSetIndex);
     void removeLastDeviceSet();
     void removeAllDeviceSets();
     void addFeatureSet();
