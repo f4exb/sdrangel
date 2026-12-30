@@ -973,12 +973,22 @@ RemoveAllDeviceSetsFSM::RemoveAllDeviceSetsFSM(MainWindow *mainWindow, QObject *
 void RemoveAllDeviceSetsFSM::removeNext()
 {
     qDebug() << "RemoveAllDeviceSetsFSM::removeNext";
+    if (m_retryPending) {
+        return;
+    }
+
     if (m_mainWindow->m_deviceUIs.size() > 0) {
         if (!m_mainWindow->removeDeviceSet(m_mainWindow->m_deviceUIs.size() - 1)) {
             // Removal was refused because a device reload is in progress. Retry once it can
             // finish, otherwise close/load-configuration FSMs would wait forever for
-            // deviceSetRemoved.
-            QTimer::singleShot(100, this, [this]() { removeNext(); });
+            // deviceSetRemoved. Use one retry at a time: removeNext() is also re-entered by
+            // deviceSetRemoved transitions, and two timers could otherwise launch concurrent
+            // removals for the same index.
+            m_retryPending = true;
+            QTimer::singleShot(100, this, [this]() {
+                m_retryPending = false;
+                removeNext();
+            });
         }
     } else {
         emit m_mainWindow->allDeviceSetsRemoved();

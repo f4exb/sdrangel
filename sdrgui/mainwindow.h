@@ -209,6 +209,7 @@ public:
 
 private:
 
+    bool m_retryPending = false;
     void removeNext();
 
 };
