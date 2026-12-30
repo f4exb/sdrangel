@@ -441,7 +441,8 @@ void AddSampleSourceFSM::addDeviceUI()
     m_mainWindow->sampleSourceCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
     if (!m_deviceUISet->m_deviceGUI)
     {
-        qWarning("AddSampleSourceFSM::addDeviceUI: no GUI for device set %d", m_deviceSetIndex);
+        qWarning("AddSampleSourceFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
         return;
     }
 
@@ -565,7 +566,8 @@ void AddSampleSinkFSM::addDeviceUI()
     m_mainWindow->sampleSinkCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
     if (!m_deviceUISet->m_deviceGUI)
     {
-        qWarning("AddSampleSinkFSM::addDeviceUI: no GUI for device set %d", m_deviceSetIndex);
+        qWarning("AddSampleSinkFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
         return;
     }
 
@@ -696,7 +698,8 @@ void AddSampleMIMOFSM::addDeviceUI()
     m_mainWindow->sampleMIMOCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
     if (!m_deviceUISet->m_deviceGUI)
     {
-        qWarning("AddSampleMIMOFSM::addDeviceUI: no GUI for device set %d", m_deviceSetIndex);
+        qWarning("AddSampleMIMOFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
         return;
     }
 
@@ -924,7 +927,14 @@ void RemoveDeviceSetFSM::removeDeviceSet()
         DeviceUISet *xDeviceUISet = m_mainWindow->m_deviceUIs[i];
         xDeviceUISet->setIndex(i);
         const DeviceGUI *deviceGUI = m_mainWindow->m_deviceUIs[i]->m_deviceGUI;
-        Workspace *deviceWorkspace = m_mainWindow->m_workspaces[deviceGUI->getWorkspaceIndex()];
+        if (!deviceGUI) {
+            continue;
+        }
+        int workspaceIndex = deviceGUI->getWorkspaceIndex();
+        if ((workspaceIndex < 0) || (workspaceIndex >= (int) m_mainWindow->m_workspaces.size())) {
+            continue;
+        }
+        Workspace *deviceWorkspace = m_mainWindow->m_workspaces[workspaceIndex];
 
         QObject::disconnect(
             deviceGUI,
@@ -1868,8 +1878,18 @@ void MainWindow::sampleMIMOCreateUI(
 void MainWindow::removeDeviceSet(int deviceSetIndex)
 {
     qDebug("MainWindow::removeDeviceSet: index: %d", deviceSetIndex);
-    if (deviceSetIndex >= (int) m_deviceUIs.size()) {
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size())) {
         return;
+    }
+
+    // Do not remove a set while it is reloading, and do not remove a lower-index set while a
+    // higher-index set reloads: removing it would renumber the reloading set mid-operation.
+    for (int reloadingIndex : m_deviceReloadInProgress) {
+        if (deviceSetIndex <= reloadingIndex) {
+            qWarning("MainWindow::removeDeviceSet: reload in progress for deviceSet %d; refusing removal of %d",
+                reloadingIndex, deviceSetIndex);
+            return;
+        }
     }
 
     RemoveDeviceSetFSM *fsm = new RemoveDeviceSetFSM(this, deviceSetIndex);
@@ -2119,12 +2139,20 @@ void MainWindow::saveConfiguration(Configuration *configuration)
         deviceUISet->saveDeviceSetSettings(&deviceSetPresets.back());
         deviceSetPresets.back().setSpectrumGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_mainSpectrumGUI));
         deviceSetPresets.back().setSpectrumWorkspaceIndex(deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
-        deviceSetPresets.back().setDeviceGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_deviceGUI));
-        deviceSetPresets.back().setDeviceWorkspaceIndex(deviceUISet->m_deviceGUI->getWorkspaceIndex());
-        qDebug("MainWindow::saveConfiguration: %s device in workspace %d spectrum in %d",
-            qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()),
-            deviceUISet->m_deviceGUI->getWorkspaceIndex(),
-            deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
+        if (deviceUISet->m_deviceGUI)
+        {
+            deviceSetPresets.back().setDeviceGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_deviceGUI));
+            deviceSetPresets.back().setDeviceWorkspaceIndex(deviceUISet->m_deviceGUI->getWorkspaceIndex());
+            qDebug("MainWindow::saveConfiguration: %s device in workspace %d spectrum in %d",
+                qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()),
+                deviceUISet->m_deviceGUI->getWorkspaceIndex(),
+                deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
+        }
+        else
+        {
+            qWarning("MainWindow::saveConfiguration: %s has no device GUI; saving without device geometry",
+                qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()));
+        }
     }
 
     m_featureUIs[0]->saveFeatureSetSettings(&configuration->getFeatureSetPreset());
@@ -2582,7 +2610,12 @@ bool MainWindow::handleMessage(const Message& cmd)
 
         if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_deviceUIs.size()))
         {
-            Workspace *workspace = m_workspaces[m_deviceUIs[deviceSetIndex]->m_deviceGUI->getWorkspaceIndex()];
+            DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+            int workspaceIndex = deviceUISet->m_deviceGUI ? deviceUISet->m_deviceGUI->getWorkspaceIndex() : 0;
+            if ((workspaceIndex < 0) || (workspaceIndex >= (int) m_workspaces.size())) {
+                workspaceIndex = 0;
+            }
+            Workspace *workspace = m_workspaces.isEmpty() ? nullptr : m_workspaces[workspaceIndex];
             sampleDeviceChange(notif.getDeviceType(), notif.getDeviceSetIndex(), notif.getDeviceIndex(), workspace);
         }
 
@@ -2596,8 +2629,8 @@ bool MainWindow::handleMessage(const Message& cmd)
         if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_deviceUIs.size()))
         {
             const DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-            int deviceWorkspaceIndex = deviceUISet->m_deviceGUI->getWorkspaceIndex();
-            deviceWorkspaceIndex = deviceWorkspaceIndex < m_workspaces.size() ? deviceWorkspaceIndex : 0;
+            int deviceWorkspaceIndex = deviceUISet->m_deviceGUI ? deviceUISet->m_deviceGUI->getWorkspaceIndex() : 0;
+            deviceWorkspaceIndex = (deviceWorkspaceIndex >= 0 && deviceWorkspaceIndex < m_workspaces.size()) ? deviceWorkspaceIndex : 0;
             int channelRegistrationIndex;
 
             if (deviceUISet->m_deviceMIMOEngine)
@@ -2619,7 +2652,9 @@ bool MainWindow::handleMessage(const Message& cmd)
                 channelRegistrationIndex = notif.getChannelRegistrationIndex();
             }
 
-            channelAddClicked(m_workspaces[deviceWorkspaceIndex], deviceSetIndex, channelRegistrationIndex);
+            if (!m_workspaces.isEmpty()) {
+                channelAddClicked(m_workspaces[deviceWorkspaceIndex], deviceSetIndex, channelRegistrationIndex);
+            }
         }
 
         return true;
