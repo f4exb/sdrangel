@@ -132,6 +132,7 @@ void ScopeVis::setTraceSize(uint32_t traceSize, bool emitSignal)
 {
     m_traceSize = traceSize;
     m_traces.resize(m_traceSize);
+    m_traces.resetControls();
     m_traceDiscreteMemory.resize(m_traceSize);
     initTraceBuffers();
 
@@ -546,6 +547,7 @@ void ScopeVis::processMemoryTrace()
         TraceBackDiscreteMemory::moveIt(mend, mbegin, -m_traceSize);
         std::vector<ComplexVector::const_iterator> mbegin_tb(mbegin.size());
         TraceBackDiscreteMemory::moveIt(mbegin, mbegin_tb, -m_maxTraceDelay);
+        m_traces.resetControls(); // discard any partial live trace data in the current buffer
         m_nbSamples = m_traceSize + m_maxTraceDelay;
 
         processTraces(mbegin_tb, m_maxTraceDelay, true); // traceback
@@ -1090,6 +1092,12 @@ bool ScopeVis::handleMessage(const Message& message)
         MsgScopeVisNGMemoryTrace& conf = (MsgScopeVisNGMemoryTrace&) message;
         uint32_t memoryIndex = conf.getMemoryIndex();
         qDebug() << "ScopeVis::handleMessage: MsgScopeVisNGMemoryTrace: " << memoryIndex;
+
+        if (memoryIndex > m_traceDiscreteMemory.maxIndex())
+        {
+            qDebug() << "ScopeVis::handleMessage: MsgScopeVisNGMemoryTrace: memory index not available: " << memoryIndex;
+            return true;
+        }
 
         if (memoryIndex != m_currentTraceMemoryIndex)
         {

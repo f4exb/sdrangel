@@ -674,6 +674,10 @@ private:
                     it->resize(2*m_traceSize); // was multiplied by 4
                 }
             }
+
+            // Resizing invalidates all stored trace history
+            m_currentMemIndex = 0;
+            m_maxMemIndex = 0;
     	}
 
     	/**
