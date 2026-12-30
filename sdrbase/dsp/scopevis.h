@@ -524,6 +524,7 @@ private:
 
     	void resize(uint32_t size) {
     		m_traceBuffer.resize(size);
+    		m_endPoint = m_traceBuffer.getCurrent();
     	}
 
     	void reset() {
