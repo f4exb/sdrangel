@@ -38,7 +38,7 @@ InterferometerBaseband::InterferometerBaseband(int fftSize) :
     m_correlator(fftSize),
     m_spectrumSink(nullptr),
     m_scopeSink(nullptr),
-    m_localSampleSource(nullptr),
+    m_localSampleSource(),
     m_play(false)
 {
     m_sampleMIFifo.init(2, 96000 * 8);
@@ -169,18 +169,21 @@ void InterferometerBaseband::run()
             }
         }
 
-        if (m_localSampleSource && m_play)
+        if (m_play)
         {
-            if ((m_correlator.getCorrType() == InterferometerSettings::CorrelationFFT)
-                || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFT)
-                || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFT2)
-                || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFTStar))
+            if (auto source = m_localSampleSource.lock())
             {
-                m_localSampleSource->getSampleFifo()->write(m_correlator.m_scorr.begin(), m_correlator.m_scorr.begin() + m_correlator.m_processed);
-            }
-            else
-            {
-                m_localSampleSource->getSampleFifo()->write(m_correlator.m_tcorr.begin(), m_correlator.m_tcorr.begin() + m_correlator.m_processed);
+                if ((m_correlator.getCorrType() == InterferometerSettings::CorrelationFFT)
+                    || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFT)
+                    || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFT2)
+                    || (m_correlator.getCorrType() == InterferometerSettings::CorrelationIFFTStar))
+                {
+                    source->getSampleFifo()->write(m_correlator.m_scorr.begin(), m_correlator.m_scorr.begin() + m_correlator.m_processed);
+                }
+                else
+                {
+                    source->getSampleFifo()->write(m_correlator.m_tcorr.begin(), m_correlator.m_tcorr.begin() + m_correlator.m_processed);
+                }
             }
         }
     }
@@ -269,8 +272,9 @@ bool InterferometerBaseband::handleMessage(const Message& cmd)
     {
         QMutexLocker mutexLocker(&m_mutex);
         MsgConfigureLocalDeviceSampleSource& notif  = (MsgConfigureLocalDeviceSampleSource&) cmd;
-        qDebug() << "InterferometerBaseband::handleMessage: MsgConfigureLocalDeviceSampleSource: " << notif.getDeviceSampleSource();
-        m_localSampleSource = notif.getDeviceSampleSource();
+        auto source = notif.getDeviceSampleSource();
+        qDebug() << "InterferometerBaseband::handleMessage: MsgConfigureLocalDeviceSampleSource: " << source.get();
+        m_localSampleSource = source;
 
         return  true;
     }

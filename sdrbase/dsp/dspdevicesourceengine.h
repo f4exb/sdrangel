@@ -34,6 +34,7 @@
 
 class DeviceSampleSource;
 class BasebandSampleSink;
+struct SourceDestroyState;
 
 class SDRBASE_API DSPDeviceSourceEngine : public QObject {
 	Q_OBJECT
@@ -62,7 +63,9 @@ public:
 	void setSourceSequence(int sequence); //!< Set the sample source sequence in type
 	DeviceSampleSource *getSource(); //!< Raw pointer for GUI-thread use; prefer getSourceShared cross-thread
 	std::shared_ptr<DeviceSampleSource> getSourceShared() const; //!< Lifetime-safe reference for cross-thread readers
+	std::shared_ptr<SourceDestroyState> getSourceDestroyState() const; //!< Completion state for the current source's deleter
 	void clearSourceReference(); //!< Release the engine's reference (engine thread must be stopped)
+	static bool waitForSourceDestroyed(const std::shared_ptr<SourceDestroyState>& state, int timeoutMs = 5000);
 
 	void addSink(BasebandSampleSink* sink); //!< Add a sample sink
 	void removeSink(BasebandSampleSink* sink, bool deleting); //!< Remove a sample sink
@@ -86,6 +89,7 @@ private:
 
 	DeviceSampleSource* m_deviceSampleSource;
 	std::shared_ptr<DeviceSampleSource> m_sourceRef;
+	std::shared_ptr<SourceDestroyState> m_sourceDestroyState;
 	mutable QMutex m_sourceRefMutex;
 	int m_sampleSourceSequence;
 
@@ -138,7 +142,8 @@ private:
 	State gotoError(const QString& errorMsg); //!< Go to an error state
 	void setState(State state);
 
-	void handleSetSource(const std::shared_ptr<DeviceSampleSource>& source); //!< Manage source setting
+	void handleSetSource(const std::shared_ptr<DeviceSampleSource>& source,
+            const std::shared_ptr<SourceDestroyState>& destroyState); //!< Manage source setting
     bool handleMessage(const Message& cmd);
 
 private slots:

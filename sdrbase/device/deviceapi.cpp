@@ -209,11 +209,30 @@ std::shared_ptr<DeviceSampleSource> DeviceAPI::getSampleSourceShared()
     }
 }
 
+std::shared_ptr<SourceDestroyState> DeviceAPI::getSampleSourceDestroyState()
+{
+    if (m_deviceSourceEngine) {
+        return m_deviceSourceEngine->getSourceDestroyState();
+    } else {
+        return std::shared_ptr<SourceDestroyState>();
+    }
+}
+
 void DeviceAPI::releaseSampleSource()
 {
     if (m_deviceSourceEngine) {
         m_deviceSourceEngine->clearSourceReference();
     }
+}
+
+bool DeviceAPI::releaseSampleSourceAndWait(int timeoutMs)
+{
+    if (!m_deviceSourceEngine) {
+        return true;
+    }
+    std::shared_ptr<SourceDestroyState> destroyState = m_deviceSourceEngine->getSourceDestroyState();
+    m_deviceSourceEngine->clearSourceReference();
+    return DSPDeviceSourceEngine::waitForSourceDestroyed(destroyState, timeoutMs);
 }
 
 DeviceSampleSink *DeviceAPI::getSampleSink()
@@ -323,35 +342,103 @@ MessageQueue *DeviceAPI::getDeviceEngineInputMessageQueue()
     }
 }
 
-MessageQueue *DeviceAPI::getSamplingDeviceInputMessageQueue()
+bool DeviceAPI::pushToSamplingDeviceInputMessageQueue(Message *message)
+{
+    if (!message) {
+        return false;
+    }
+
+    MessageQueue *queue = nullptr;
+
+    if (m_deviceSourceEngine) {
+        auto source = m_deviceSourceEngine->getSourceShared();
+        if (source) {
+            queue = source->getInputMessageQueue();
+        }
+    } else if (m_deviceSinkEngine) {
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        if (sink) {
+            queue = sink->getInputMessageQueue();
+        }
+    } else if (m_deviceMIMOEngine) {
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        if (mimo) {
+            queue = mimo->getInputMessageQueue();
+        }
+    }
+
+    if (!queue) {
+        delete message;
+        return false;
+    }
+
+    queue->push(message);
+    return true;
+}
+
+bool DeviceAPI::pushToSamplingDeviceGUIMessageQueue(Message *message)
+{
+    if (!message) {
+        return false;
+    }
+
+    MessageQueue *queue = nullptr;
+
+    if (m_deviceSourceEngine) {
+        auto source = m_deviceSourceEngine->getSourceShared();
+        if (source) {
+            queue = source->getMessageQueueToGUI();
+        }
+    } else if (m_deviceSinkEngine) {
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        if (sink) {
+            queue = sink->getMessageQueueToGUI();
+        }
+    } else if (m_deviceMIMOEngine) {
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        if (mimo) {
+            queue = mimo->getMessageQueueToGUI();
+        }
+    }
+
+    if (!queue) {
+        delete message;
+        return false;
+    }
+
+    queue->push(message);
+    return true;
+}
+
+bool DeviceAPI::hasSamplingDeviceInputMessageQueue()
 {
     if (m_deviceSourceEngine) {
         auto source = m_deviceSourceEngine->getSourceShared();
-        return source ? source->getInputMessageQueue() : nullptr;
+        return source && (source->getInputMessageQueue() != nullptr);
     } else if (m_deviceSinkEngine) {
         DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
-        return sink ? sink->getInputMessageQueue() : nullptr;
+        return sink && (sink->getInputMessageQueue() != nullptr);
     } else if (m_deviceMIMOEngine) {
         DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
-        return mimo ? mimo->getInputMessageQueue() : nullptr;
+        return mimo && (mimo->getInputMessageQueue() != nullptr);
     } else {
-        return nullptr;
+        return false;
     }
 }
 
-MessageQueue *DeviceAPI::getSamplingDeviceGUIMessageQueue()
+bool DeviceAPI::hasSamplingDeviceGUIMessageQueue()
 {
     if (m_deviceSourceEngine) {
         auto source = m_deviceSourceEngine->getSourceShared();
-        return source ? source->getMessageQueueToGUI() : nullptr;
+        return source && (source->getMessageQueueToGUI() != nullptr);
     } else if (m_deviceSinkEngine) {
         DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
-        return sink ? sink->getMessageQueueToGUI() : nullptr;
+        return sink && (sink->getMessageQueueToGUI() != nullptr);
     } else if (m_deviceMIMOEngine) {
         DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
-        return mimo ? mimo->getMessageQueueToGUI() : nullptr;
+        return mimo && (mimo->getMessageQueueToGUI() != nullptr);
     } else {
-        return nullptr;
+        return false;
     }
 }
 

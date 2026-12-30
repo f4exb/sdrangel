@@ -741,13 +741,13 @@ bool PlutoSDRInput::applySettings(const PlutoSDRInputSettings& settings, const Q
                     settings.m_lpfFIRBW,
                     settings.m_LOppmTenths);
 
-            if ((*itSink)->getSamplingDeviceGUIMessageQueue())
+            if ((*itSink)->hasSamplingDeviceGUIMessageQueue())
             {
                 DevicePlutoSDRShared::MsgCrossReportToBuddy *msgToGUI = new DevicePlutoSDRShared::MsgCrossReportToBuddy(*msg);
-                (*itSink)->getSamplingDeviceGUIMessageQueue()->push(msgToGUI);
+                (*itSink)->pushToSamplingDeviceGUIMessageQueue(msgToGUI);
             }
 
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(msg);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(msg);
         }
     }
 

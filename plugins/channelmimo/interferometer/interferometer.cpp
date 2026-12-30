@@ -145,7 +145,7 @@ void Interferometer::startSinks()
         m_settings.m_log2Decim, m_settings.m_filterChainHash);
     m_basebandSink->getInputMessageQueue()->push(msg);
 
-    DeviceSampleSource *deviceSource = getLocalDevice(m_settings.m_localDeviceIndex);
+    auto deviceSource = getLocalDevice(m_settings.m_localDeviceIndex);
     InterferometerBaseband::MsgConfigureLocalDeviceSampleSource *msgDevice =
         InterferometerBaseband::MsgConfigureLocalDeviceSampleSource::create(deviceSource);
     m_basebandSink->getInputMessageQueue()->push(msgDevice);
@@ -221,7 +221,7 @@ void Interferometer::applySettings(const InterferometerSettings& settings, const
 
         if (m_running)
         {
-            DeviceSampleSource *deviceSource = getLocalDevice(settings.m_localDeviceIndex);
+            auto deviceSource = getLocalDevice(settings.m_localDeviceIndex);
             InterferometerBaseband::MsgConfigureLocalDeviceSampleSource *msg =
                 InterferometerBaseband::MsgConfigureLocalDeviceSampleSource::create(deviceSource);
             m_basebandSink->getInputMessageQueue()->push(msg);
@@ -389,9 +389,9 @@ void Interferometer::updateDeviceSetList()
 
         if (deviceSourceEngine)
         {
-            const DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+            auto deviceSource = deviceSourceEngine->getSourceShared();
 
-            if (deviceSource->getDeviceDescription() == "LocalInput") {
+            if (deviceSource && (deviceSource->getDeviceDescription() == "LocalInput")) {
                 m_localInputDeviceIndexes.append(deviceSetIndex);
             }
         }
@@ -438,7 +438,7 @@ void Interferometer::updateDeviceSetList()
     }
 }
 
-DeviceSampleSource *Interferometer::getLocalDevice(int deviceSetIndex)
+std::shared_ptr<DeviceSampleSource> Interferometer::getLocalDevice(int deviceSetIndex)
 {
     if (deviceSetIndex < 0) {
         return nullptr;
@@ -454,9 +454,11 @@ DeviceSampleSource *Interferometer::getLocalDevice(int deviceSetIndex)
 
         if (deviceSourceEngine)
         {
-            DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+            auto deviceSource = deviceSourceEngine->getSourceShared();
 
-            if (deviceSource->getDeviceDescription() == "LocalInput") {
+            if (!deviceSource) {
+                qDebug("Interferometer::getLocalDevice: source device at index %u is not available", deviceSetIndex);
+            } else if (deviceSource->getDeviceDescription() == "LocalInput") {
                 return deviceSource;
             } else {
                 qDebug("Interferometer::getLocalDevice: source device at index %u is not a Local Input source", deviceSetIndex);
@@ -483,7 +485,7 @@ void Interferometer::propagateSampleRateAndFrequency(int deviceSetIndex, uint32_
         << " log2Decim: " <<  log2Decim
         << " frequency: " << m_centerFrequency + m_frequencyOffset;
 
-    DeviceSampleSource *deviceSource = getLocalDevice(deviceSetIndex);
+    auto deviceSource = getLocalDevice(deviceSetIndex);
 
     if (deviceSource)
     {

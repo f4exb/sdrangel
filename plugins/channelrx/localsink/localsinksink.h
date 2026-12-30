@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QThread>
+#include <memory>
 
 #include "dsp/channelsamplesink.h"
 
@@ -42,13 +43,13 @@ public:
 
     void setSpectrumSink(SpectrumVis* spectrumSink) { m_spectrumSink = spectrumSink; }
     void applySettings(const LocalSinkSettings& settings, const QList<QString>& settingsKeys, bool force = false);
-    void start(DeviceSampleSource *deviceSource);
+    void start(std::shared_ptr<DeviceSampleSource> deviceSource);
     void stop();
     bool isRunning() const { return m_running; }
     void setSampleRate(int sampleRate);
 
 private:
-    DeviceSampleSource *m_deviceSource;
+    std::weak_ptr<DeviceSampleSource> m_deviceSource;
     SampleSinkFifo m_sampleFifo;
     LocalSinkSettings m_settings;
     LocalSinkWorker *m_sinkWorker;

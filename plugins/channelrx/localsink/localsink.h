@@ -21,6 +21,7 @@
 
 #include <QMutex>
 #include <QNetworkRequest>
+#include <memory>
 
 #include "dsp/basebandsamplesink.h"
 #include "dsp/spectrumvis.h"
@@ -169,7 +170,7 @@ private:
     static void validateFilterChainHash(LocalSinkSettings& settings);
     void calculateFrequencyOffset(uint32_t log2Decim, uint32_t filterChainHash);
     void updateDeviceSetList();
-    DeviceSampleSource *getLocalDevice(int index);
+    std::shared_ptr<DeviceSampleSource> getLocalDevice(int index);
     void startProcessing();
     void stopProcessing();
 

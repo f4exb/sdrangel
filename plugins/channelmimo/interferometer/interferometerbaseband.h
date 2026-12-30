@@ -23,6 +23,7 @@
 
 #include <QObject>
 #include <QRecursiveMutex>
+#include <memory>
 
 #include "dsp/samplemififo.h"
 #include "util/message.h"
@@ -108,20 +109,20 @@ public:
         MESSAGE_CLASS_DECLARATION
 
     public:
-        static MsgConfigureLocalDeviceSampleSource* create(DeviceSampleSource *deviceSampleSource) {
+        static MsgConfigureLocalDeviceSampleSource* create(std::shared_ptr<DeviceSampleSource> deviceSampleSource) {
             return new MsgConfigureLocalDeviceSampleSource(deviceSampleSource);
         }
 
-        DeviceSampleSource *getDeviceSampleSource() const { return m_deviceSampleSource; }
+        std::shared_ptr<DeviceSampleSource> getDeviceSampleSource() const { return m_deviceSampleSource.lock(); }
 
     private:
 
-        MsgConfigureLocalDeviceSampleSource(DeviceSampleSource *deviceSampleSource) :
+        MsgConfigureLocalDeviceSampleSource(std::shared_ptr<DeviceSampleSource> deviceSampleSource) :
             Message(),
             m_deviceSampleSource(deviceSampleSource)
         { }
 
-        DeviceSampleSource *m_deviceSampleSource;
+        std::weak_ptr<DeviceSampleSource> m_deviceSampleSource;
     };
 
     InterferometerBaseband(int fftSize);
@@ -155,7 +156,7 @@ private:
 	MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
     QRecursiveMutex m_mutex;
     unsigned int m_lastStream;
-    DeviceSampleSource *m_localSampleSource;
+    std::weak_ptr<DeviceSampleSource> m_localSampleSource;
     bool m_play;
 
 private slots:

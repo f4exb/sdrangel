@@ -580,7 +580,7 @@ bool LimeSDRMIMO::handleMessage(const Message& message)
         }
         else
         {
-            if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+            if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
             {
                 MsgReportStreamInfo *report = MsgReportStreamInfo::create(
                         false, // Success
@@ -592,7 +592,7 @@ bool LimeSDRMIMO::handleMessage(const Message& message)
                         0,     // status.droppedPackets,
                         0,     // status.linkRate,
                         0);    // status.timestamp);
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 

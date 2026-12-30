@@ -857,7 +857,7 @@ bool SoapySDROutput::handleMessage(const Message& message)
     }
     else if (MsgGetStreamInfo::match(message))
     {
-        if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+        if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
         {
             if (m_thread && m_running)
             {
@@ -873,12 +873,12 @@ bool SoapySDROutput::handleMessage(const Message& message)
                         underflows,
                         errors
                         );
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
             else
             {
                 MsgReportStreamInfo *report = MsgReportStreamInfo::create(false, false, 0, 0);
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -1316,7 +1316,7 @@ bool SoapySDROutput::applySettings(const SoapySDROutputSettings& settings, bool 
                     2,
                     settings.m_devSampleRate,
                     false);
-            itSource->getSamplingDeviceInputMessageQueue()->push(report);
+            itSource->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         for (const auto &itSink : sinkBuddies)
@@ -1327,7 +1327,7 @@ bool SoapySDROutput::applySettings(const SoapySDROutputSettings& settings, bool 
                     2,
                     settings.m_devSampleRate,
                     false);
-            itSink->getSamplingDeviceInputMessageQueue()->push(report);
+            itSink->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 
@@ -1341,14 +1341,14 @@ bool SoapySDROutput::applySettings(const SoapySDROutputSettings& settings, bool 
         {
             DeviceSoapySDRShared::MsgReportDeviceArgsChange *report = DeviceSoapySDRShared::MsgReportDeviceArgsChange::create(
                     settings.m_deviceArgSettings);
-            itSource->getSamplingDeviceInputMessageQueue()->push(report);
+            itSource->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         for (const auto &itSink : sinkBuddies)
         {
             DeviceSoapySDRShared::MsgReportDeviceArgsChange *report = DeviceSoapySDRShared::MsgReportDeviceArgsChange::create(
                     settings.m_deviceArgSettings);
-            itSink->getSamplingDeviceInputMessageQueue()->push(report);
+            itSink->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

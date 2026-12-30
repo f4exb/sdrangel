@@ -46,6 +46,18 @@
 #include "mainserver.h"
 #include "util/profiler.h"
 
+namespace {
+// Per-device-set guard: remove only this index on exit, preserving guards inserted by
+// other device sets during a nested event loop.
+struct DeviceReloadGuard
+{
+    QSet<int>& set;
+    int index;
+    DeviceReloadGuard(QSet<int>& s, int i) : set(s), index(i) { set.insert(index); }
+    ~DeviceReloadGuard() { set.remove(index); }
+};
+}
+
 MainServer *MainServer::m_instance = nullptr;
 
 MainServer::MainServer(qtwebapp::LoggerWithFile *logger, const MainParser& parser, QObject *parent) :
@@ -405,20 +417,34 @@ void MainServer::addMIMODevice()
 
 void MainServer::removeLastDevice()
 {
+    if (m_mainCore->m_deviceSets.empty()) {
+        return;
+    }
+
     auto removedTabIndex = (int) (m_mainCore->m_deviceSets.size() - 1);
+    if (m_deviceReloadInProgress.contains(removedTabIndex)) {
+        qWarning("MainServer::removeLastDevice: device set %d is being reloaded - ignoring remove", removedTabIndex);
+        return;
+    }
 
     if (m_mainCore->m_deviceSets.back()->m_deviceSourceEngine) // source set
     {
         // deletes old UI and input object
         m_mainCore->m_deviceSets.back()->freeChannels();      // destroys the channel instances
         m_mainCore->m_deviceSets.back()->m_deviceAPI->resetSamplingDeviceId();
-        m_mainCore->m_deviceSets.back()->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
-
-        m_dspEngine->removeLastDeviceSourceEngine();
 
         DeviceAPI *sourceAPI = m_mainCore->m_deviceSets.back()->m_deviceAPI;
+        std::shared_ptr<SourceDestroyState> destroyState = sourceAPI->getSampleSourceDestroyState();
+        m_dspEngine->removeLastDeviceSourceEngine();
+
         delete m_mainCore->m_deviceSets.back();
         sourceAPI->releaseSampleSource(); // engine owns the source; release before deleting API
+        if (destroyState
+            && !DSPDeviceSourceEngine::waitForSourceDestroyed(destroyState, 5000))
+        {
+            qWarning("MainServer::removeLastDevice: timed out waiting for source destruction");
+        }
+        sourceAPI->clearBuddiesLists(); // after closeDevice() so buddy checks still see peers (#2721)
         delete sourceAPI;
     }
     else if (m_mainCore->m_deviceSets.back()->m_deviceSinkEngine) // sink set
@@ -426,13 +452,13 @@ void MainServer::removeLastDevice()
         // deletes old UI and output object
         m_mainCore->m_deviceSets.back()->freeChannels();
         m_mainCore->m_deviceSets.back()->m_deviceAPI->resetSamplingDeviceId();
-        m_mainCore->m_deviceSets.back()->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
         m_dspEngine->removeLastDeviceSinkEngine();
 
         DeviceAPI *sinkAPI = m_mainCore->m_deviceSets.back()->m_deviceAPI;
         delete m_mainCore->m_deviceSets.back();
         delete sinkAPI->getSampleSink();
+        sinkAPI->clearBuddiesLists(); // after delete so closeDevice() still saw buddies (#2721)
         delete sinkAPI;
     }
     else if (m_mainCore->m_deviceSets.back()->m_deviceMIMOEngine) // MIMO set
@@ -445,6 +471,7 @@ void MainServer::removeLastDevice()
         DeviceAPI *mimoAPI = m_mainCore->m_deviceSets.back()->m_deviceAPI;
         delete m_mainCore->m_deviceSets.back();
         delete mimoAPI->getSampleMIMO();
+        mimoAPI->clearBuddiesLists();
         delete mimoAPI;
     }
 
@@ -454,12 +481,26 @@ void MainServer::removeLastDevice()
 
 void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
 {
-    if (deviceSetIndex >= 0)
+    if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
+        if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+            qWarning("MainServer::changeSampleSource: reload already in progress for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if ((selectedDeviceIndex < 0)
+            || (selectedDeviceIndex >= DeviceEnumerator::instance()->getNbRxSamplingDevices()))
+        {
+            qWarning("MainServer::changeSampleSource: invalid Rx device index %d", selectedDeviceIndex);
+            return;
+        }
+        DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
+
         qDebug("MainServer::changeSampleSource: deviceSet at %d", deviceSetIndex);
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
         deviceSet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
         deviceSet->m_deviceAPI->stopDeviceEngine();
+        std::shared_ptr<SourceDestroyState> destroyState =
+            deviceSet->m_deviceAPI->getSampleSourceDestroyState();
 
         // Detach the old input from the engine; it owns the source via shared_ptr and
         // cross-thread readers keep shared references until they finish.
@@ -473,8 +514,13 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
             loop.exec();
             QObject::disconnect(conn);
         }
+        if (destroyState
+            && !DSPDeviceSourceEngine::waitForSourceDestroyed(destroyState, 5000))
+        {
+            qWarning("MainServer::changeSampleSource: timed out waiting for old source destruction");
+        }
         deviceSet->m_deviceAPI->resetSamplingDeviceId();
-        deviceSet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
+        deviceSet->m_deviceAPI->clearBuddiesLists(); // after old source closed (#2721)
 
         const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(selectedDeviceIndex);
         deviceSet->m_deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
@@ -547,8 +593,20 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
 
 void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
 {
-    if (deviceSetIndex >= 0)
+    if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
+        if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+            qWarning("MainServer::changeSampleSink: reload already in progress for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if ((selectedDeviceIndex < 0)
+            || (selectedDeviceIndex >= DeviceEnumerator::instance()->getNbTxSamplingDevices()))
+        {
+            qWarning("MainServer::changeSampleSink: invalid Tx device index %d", selectedDeviceIndex);
+            return;
+        }
+        DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
+
         qDebug("MainServer::changeSampleSink: device set at %d", deviceSetIndex);
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
         deviceSet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
@@ -631,8 +689,20 @@ void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
 
 void MainServer::changeSampleMIMO(int deviceSetIndex, int selectedDeviceIndex)
 {
-    if (deviceSetIndex >= 0)
+    if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
+        if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+            qWarning("MainServer::changeSampleMIMO: reload already in progress for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if ((selectedDeviceIndex < 0)
+            || (selectedDeviceIndex >= DeviceEnumerator::instance()->getNbMIMOSamplingDevices()))
+        {
+            qWarning("MainServer::changeSampleMIMO: invalid MIMO device index %d", selectedDeviceIndex);
+            return;
+        }
+        DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
+
         qDebug("MainServer::changeSampleMIMO: device set at %d", deviceSetIndex);
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
         deviceSet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings

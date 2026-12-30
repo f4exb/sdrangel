@@ -386,7 +386,7 @@ bool HackRFInput::applySettings(const HackRFInputSettings& settings, const QList
             {
                 DeviceAPI *buddy = m_deviceAPI->getSourceBuddies()[0];
                 DeviceHackRFShared::MsgSynchronizeSampleRate *sampleRateMsg = DeviceHackRFShared::MsgSynchronizeSampleRate::create(settings.m_devSampleRate);
-                buddy->getSamplingDeviceInputMessageQueue()->push(sampleRateMsg);
+                buddy->pushToSamplingDeviceInputMessageQueue(sampleRateMsg);
             }
         }
 	}
