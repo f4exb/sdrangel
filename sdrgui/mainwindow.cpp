@@ -3700,19 +3700,20 @@ struct DeviceReloadGuard
 };
 
 // Setting a device on an engine only posts a message, so the pointer the engine and the Web API
-// use stays live until that message is handled. Wait for the engine to confirm the swap before
-// the caller destroys the instance; the wait is bounded so a stalled engine cannot freeze the GUI.
-static void clearDeviceFromEngine(QObject *engine, const std::function<void()> &clear)
+// use does not change until that message is handled. Wait for the engine to confirm the swap before
+// the caller destroys the old instance or gets the new one from the engine; the wait is bounded so
+// a stalled engine cannot freeze the GUI.
+static void changeDeviceInEngine(QObject *engine, const std::function<void()> &change)
 {
     if (!engine)
     {
-        clear();
+        change();
         return;
     }
 
     QEventLoop loop;
     QMetaObject::Connection conn = QObject::connect(engine, SIGNAL(sampleSet()), &loop, SLOT(quit()));
-    clear();
+    change();
     QTimer::singleShot(3000, &loop, &QEventLoop::quit);
     loop.exec();
     QObject::disconnect(conn);
@@ -3772,7 +3773,7 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     // object stays alive until they finish. Wait for destroy()/closeDevice() to finish
     // before clearing buddies or opening the replacement, otherwise a deferred close can
     // see empty buddy lists and a same-hardware reload can collide with the old instance.
-    clearDeviceFromEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
+    changeDeviceInEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
         deviceAPI->setSampleSource(nullptr);
     });
     if (oldDestroyState
@@ -3788,7 +3789,9 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     deviceAPI->resetSamplingDeviceId();
     deviceAPI->clearBuddiesLists(); // clear old API buddies lists after old source closed (#2721)
 
-    sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    changeDeviceInEngine(deviceAPI->getDeviceSourceEngine(), [this, deviceSetIndex, &newDeviceIndex, deviceUISet]() {
+        sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    });
     DeviceSampleSource *newSource = deviceAPI->getSampleSource();
     if (!newSource) {
         qWarning("MainWindow::sampleSourceChange: could not create source for deviceSet %d", deviceSetIndex);
@@ -3861,7 +3864,7 @@ bool MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Worksp
     if (oldSink) {
         oldSink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     }
-    clearDeviceFromEngine(deviceAPI->getDeviceSinkEngine(), [deviceAPI]() {
+    changeDeviceInEngine(deviceAPI->getDeviceSinkEngine(), [deviceAPI]() {
         deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
     });
     deviceUISet->m_deviceGUI = nullptr;
@@ -3949,7 +3952,7 @@ bool MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
     if (oldMIMO) {
         oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     }
-    clearDeviceFromEngine(deviceAPI->getDeviceMIMOEngine(), [deviceAPI]() {
+    changeDeviceInEngine(deviceAPI->getDeviceMIMOEngine(), [deviceAPI]() {
         deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
     });
     deviceUISet->m_deviceGUI = nullptr;
@@ -3961,7 +3964,9 @@ bool MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
         deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
     }
 
-    sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    changeDeviceInEngine(deviceAPI->getDeviceMIMOEngine(), [this, deviceSetIndex, &newDeviceIndex, deviceUISet]() {
+        sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    });
     DeviceSampleMIMO *newMIMO = deviceAPI->getSampleMIMO();
     if (!newMIMO) {
         qWarning("MainWindow::sampleMIMOChange: could not create MIMO device for deviceSet %d", deviceSetIndex);
