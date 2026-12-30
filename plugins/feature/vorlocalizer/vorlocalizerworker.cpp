@@ -215,8 +215,8 @@ quint64 VorLocalizerWorker::getDeviceCenterFrequency(int deviceIndex)
         DeviceSet *deviceSet = deviceSets[deviceIndex];
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            return source->getCenterFrequency();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            return source ? source->getCenterFrequency() : 0;
         }
         else if (deviceSet->m_deviceSinkEngine)
         {
@@ -235,8 +235,8 @@ int VorLocalizerWorker::getDeviceSampleRate(int deviceIndex)
         DeviceSet *deviceSet = deviceSets[deviceIndex];
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            return source->getSampleRate();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            return source ? source->getSampleRate() : 0;
         }
         else if (deviceSet->m_deviceSinkEngine)
         {

@@ -119,7 +119,7 @@ uint32_t ChannelAnalyzer::getNumberOfDeviceStreams() const
 
 int ChannelAnalyzer::getBasebandSampleRate()
 {
-    DeviceSampleSource *source = m_deviceAPI->getSampleSource();
+    auto source = m_deviceAPI->getSampleSourceShared();
 
     if (source) {
         m_basebandSampleRate = source->getSampleRate();

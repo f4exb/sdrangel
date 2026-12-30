@@ -26,6 +26,7 @@
 #include <QTimer>
 #include <QMutex>
 #include <QWaitCondition>
+#include <memory>
 #include "dsp/dsptypes.h"
 #include "util/messagequeue.h"
 #include "export.h"
@@ -57,9 +58,11 @@ public:
 	bool startAcquisition(); //!< Start acquisition sequence
 	void stopAcquistion();   //!< Stop acquisition sequence
 
-	void setSource(DeviceSampleSource* source); //!< Set the sample source type
+	void setSource(DeviceSampleSource* source); //!< Set the sample source type (takes ownership)
 	void setSourceSequence(int sequence); //!< Set the sample source sequence in type
-	DeviceSampleSource *getSource() { return m_deviceSampleSource; }
+	DeviceSampleSource *getSource(); //!< Raw pointer for GUI-thread use; prefer getSourceShared cross-thread
+	std::shared_ptr<DeviceSampleSource> getSourceShared() const; //!< Lifetime-safe reference for cross-thread readers
+	void clearSourceReference(); //!< Release the engine's reference (engine thread must be stopped)
 
 	void addSink(BasebandSampleSink* sink); //!< Add a sample sink
 	void removeSink(BasebandSampleSink* sink, bool deleting); //!< Remove a sample sink
@@ -82,6 +85,8 @@ private:
 	QString m_deviceDescription;
 
 	DeviceSampleSource* m_deviceSampleSource;
+	std::shared_ptr<DeviceSampleSource> m_sourceRef;
+	mutable QMutex m_sourceRefMutex;
 	int m_sampleSourceSequence;
 
 	using BasebandSampleSinks = std::list<BasebandSampleSink *>;
@@ -133,7 +138,7 @@ private:
 	State gotoError(const QString& errorMsg); //!< Go to an error state
 	void setState(State state);
 
-	void handleSetSource(DeviceSampleSource* source); //!< Manage source setting
+	void handleSetSource(const std::shared_ptr<DeviceSampleSource>& source); //!< Manage source setting
     bool handleMessage(const Message& cmd);
 
 private slots:

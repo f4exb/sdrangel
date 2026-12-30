@@ -127,12 +127,12 @@ class SDRBASE_API DSPSetSource : public Message {
 	MESSAGE_CLASS_DECLARATION
 
 public:
-	DSPSetSource(DeviceSampleSource* sampleSource) : Message(), m_sampleSource(sampleSource) { }
+	DSPSetSource(std::shared_ptr<DeviceSampleSource> sampleSource) : Message(), m_sampleSource(std::move(sampleSource)) { }
 
-	DeviceSampleSource* getSampleSource() const { return m_sampleSource; }
+	const std::shared_ptr<DeviceSampleSource>& getSampleSource() const { return m_sampleSource; }
 
 private:
-	DeviceSampleSource* m_sampleSource;
+	std::shared_ptr<DeviceSampleSource> m_sampleSource;
 };
 
 class SDRBASE_API DSPSetSink : public Message {

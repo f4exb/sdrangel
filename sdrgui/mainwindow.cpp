@@ -877,7 +877,7 @@ void RemoveDeviceSetFSM::removeDeviceSet()
     delete m_deviceUISet;
     if (m_deviceSourceEngine)
     {
-        delete deviceAPI->getSampleSource();
+        deviceAPI->releaseSampleSource(); // engine owns the source now; release it before clearing buddies (#2721)
         deviceAPI->clearBuddiesLists(); // after the delete, so closeDevice() still saw its buddies (#2721)
         delete m_deviceSourceEngine;
     }
@@ -3658,6 +3658,7 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     }
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
     DeviceSampleSource *oldSource = deviceAPI->getSampleSource();
+    const bool hadOldSource = (oldSource != nullptr);
     qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
 
     // Match the physical device, not its description: a device that could not be
@@ -3667,7 +3668,7 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     QString deviceSerial = deviceAPI->getSamplingDeviceSerial();
     QByteArray settings;
     qint64 centerFrequency = 0;
-    if (oldSource) {
+    if (hadOldSource) {
         settings = oldSource->serialize();
         centerFrequency = oldSource->getCenterFrequency();
     }
@@ -3675,13 +3676,14 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     workspace->removeFromMdiArea(deviceUISet->m_deviceGUI);
     deviceAPI->stopDeviceEngine();
 
-    // deletes old UI and input object
-    if (oldSource) {
+    // deletes old UI and input object. The engine owns the source via shared_ptr and
+    // releases it when detached below, so do not delete it here.
+    if (hadOldSource) {
         oldSource->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
     }
-    // Detach it from the engine before destroying it. The engine's source pointer is what the
-    // Web API reads from its own thread, so it must be cleared by the engine thread before the
-    // instance goes away.
+    // Detach it from the engine before destroying it. The engine's source reference is
+    // released on the engine thread; cross-thread readers hold shared references so the
+    // object stays alive until they finish.
     clearDeviceFromEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
         deviceAPI->setSampleSource(nullptr);
     });
@@ -3690,9 +3692,6 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     deviceUISet->m_deviceGUI = nullptr;
     delete oldDeviceGUI;
     deviceAPI->resetSamplingDeviceId();
-    if (oldSource && deviceAPI->getPluginInterface()) {
-        deviceAPI->getPluginInterface()->deleteSampleSourcePluginInstanceInput(oldSource);
-    }
     deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
     sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
@@ -3707,7 +3706,7 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         return false;
     }
     deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-    if (oldSource
+    if (hadOldSource
         && deviceAPI->getHardwareId() == hardwareId
         && deviceAPI->getSamplingDeviceSerial() == deviceSerial)
     {

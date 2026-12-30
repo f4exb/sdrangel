@@ -70,8 +70,8 @@ bool ChannelWebAPIUtils::getDeviceSettings(unsigned int deviceIndex, SWGSDRangel
         }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            if (source == nullptr) {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
                 qDebug() << "ChannelWebAPIUtils::getDeviceSettings - device source not ready " << deviceIndex;
                 return false;
             }
@@ -141,8 +141,8 @@ bool ChannelWebAPIUtils::getDeviceReport(unsigned int deviceIndex, SWGSDRangel::
         }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            if (source == nullptr) {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
                 // A configuration reload detaches the source before recreating it; the
                 // GUI can still receive position updates during that interval.
                 qDebug() << "ChannelWebAPIUtils::getDeviceReport: device source not ready " << deviceIndex;
@@ -435,7 +435,7 @@ bool ChannelWebAPIUtils::setCenterFrequency(unsigned int deviceIndex, double fre
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             }
@@ -875,8 +875,8 @@ bool ChannelWebAPIUtils::run(unsigned int deviceIndex, int subsystemIndex)
         }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            if (source == nullptr) {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
                 qWarning() << "ChannelWebAPIUtils::run - device source not ready " << deviceIndex;
                 return false;
             }
@@ -942,8 +942,8 @@ bool ChannelWebAPIUtils::stop(unsigned int deviceIndex, int subsystemIndex)
         }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
-            if (source == nullptr) {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
                 qWarning() << "ChannelWebAPIUtils::stop - device source not ready " << deviceIndex;
                 return false;
             }
@@ -1516,7 +1516,7 @@ bool ChannelWebAPIUtils::patchDeviceSetting(unsigned int deviceIndex, const QStr
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            if (DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource()) {
+            if (auto source = deviceSet->m_deviceAPI->getSampleSourceShared()) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             } else if (DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink()) {
                 httpRC = sink->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
@@ -1574,7 +1574,7 @@ bool ChannelWebAPIUtils::patchDeviceSetting(unsigned int deviceIndex, const QStr
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            if (DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource()) {
+            if (auto source = deviceSet->m_deviceAPI->getSampleSourceShared()) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             } else if (DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink()) {
                 httpRC = sink->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
@@ -2270,7 +2270,7 @@ void DeviceOpener::deviceChanged(int index)
     // Apply device settings
     QString errorMessage;
     bool opened = false;
-    DeviceSampleSource *source = m_device ? m_device->getSampleSource() : nullptr;
+    auto source = m_device ? m_device->getSampleSourceShared() : std::shared_ptr<DeviceSampleSource>();
     if (source == nullptr) {
         qWarning() << "DeviceOpener::deviceChanged: device source not ready for device set" << m_deviceSetIndex;
     } else if (200 == source->webapiSettingsPutPatch(false, m_settingsKeys, *m_response, errorMessage)) {

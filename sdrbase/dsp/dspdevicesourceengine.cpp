@@ -26,17 +26,38 @@
 #include <algorithm>
 #include <cmath>
 #include <stdio.h>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QThread>
 #include "dsp/dspcommands.h"
 #include "dsp/iqimbalanceguard.h"
 #include "samplesinkfifo.h"
 
+namespace {
+// Sources must be destroyed on the owner (application) thread because their QObject
+// connections, timers and plugin cleanup expect that thread. A shared_ptr reader on a
+// worker/HTTP thread can drop the last reference, so hand the actual destroy back to the
+// application thread instead of deleting from the reader's thread.
+void destroySourceOnOwnerThread(DeviceSampleSource *source)
+{
+    if (!source) {
+        return;
+    }
+    QCoreApplication *app = QCoreApplication::instance();
+    if (!app || QThread::currentThread() == app->thread()) {
+        source->destroy();
+    } else {
+        QMetaObject::invokeMethod(app, [source]() { source->destroy(); }, Qt::QueuedConnection);
+    }
+}
+}
+
 DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
 	QObject(parent),
     m_uid(uid),
 	m_state(State::StNotStarted),
 	m_deviceSampleSource(nullptr),
+	m_sourceRef(),
 	m_sampleSourceSequence(0),
 	m_basebandSampleSinks(),
 	m_sampleRate(0),
@@ -57,6 +78,7 @@ DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
 DSPDeviceSourceEngine::~DSPDeviceSourceEngine()
 {
 	qDebug("DSPDeviceSourceEngine::~DSPDeviceSourceEngine");
+    clearSourceReference();
 }
 
 void DSPDeviceSourceEngine::setState(State state)
@@ -96,8 +118,34 @@ void DSPDeviceSourceEngine::stopAcquistion()
 void DSPDeviceSourceEngine::setSource(DeviceSampleSource* source)
 {
 	qDebug("DSPDeviceSourceEngine::setSource");
-	auto *cmd = new DSPSetSource(source);
+    std::shared_ptr<DeviceSampleSource> ref = source
+        ? std::shared_ptr<DeviceSampleSource>(source, &destroySourceOnOwnerThread)
+        : std::shared_ptr<DeviceSampleSource>();
+	auto *cmd = new DSPSetSource(std::move(ref));
     getInputMessageQueue()->push(cmd);
+}
+
+DeviceSampleSource *DSPDeviceSourceEngine::getSource()
+{
+    QMutexLocker locker(&m_sourceRefMutex);
+    return m_deviceSampleSource;
+}
+
+std::shared_ptr<DeviceSampleSource> DSPDeviceSourceEngine::getSourceShared() const
+{
+    QMutexLocker locker(&m_sourceRefMutex);
+    return m_sourceRef;
+}
+
+void DSPDeviceSourceEngine::clearSourceReference()
+{
+    std::shared_ptr<DeviceSampleSource> oldRef;
+    {
+        QMutexLocker locker(&m_sourceRefMutex);
+        oldRef = std::move(m_sourceRef);
+        m_deviceSampleSource = nullptr;
+    }
+    oldRef.reset();
 }
 
 void DSPDeviceSourceEngine::setSourceSequence(int sequence)
@@ -486,11 +534,18 @@ DSPDeviceSourceEngine::State DSPDeviceSourceEngine::gotoError(const QString& err
 	return State::StError;
 }
 
-void DSPDeviceSourceEngine::handleSetSource(DeviceSampleSource* source)
+void DSPDeviceSourceEngine::handleSetSource(const std::shared_ptr<DeviceSampleSource>& source)
 {
 	gotoIdle();
 
-	m_deviceSampleSource = source;
+    std::shared_ptr<DeviceSampleSource> oldRef;
+    {
+        QMutexLocker locker(&m_sourceRefMutex);
+        oldRef = std::move(m_sourceRef);
+        m_sourceRef = source;
+        m_deviceSampleSource = source.get();
+    }
+    oldRef.reset();
 
 	if (m_deviceSampleSource)
 	{
@@ -610,7 +665,7 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
 	}
 	else if (DSPSetSource::match(message))
     {
-        auto cmd = (const DSPSetSource&) message;
+        const auto& cmd = (const DSPSetSource&) message;
 		handleSetSource(cmd.getSampleSource());
 		emit sampleSet();
 		return true;

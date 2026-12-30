@@ -23,6 +23,7 @@
 #include <QString>
 #include <QTimer>
 #include <QRecursiveMutex>
+#include <memory>
 
 #include "settings/serializableinterface.h"
 #include "export.h"
@@ -88,6 +89,8 @@ public:
     void setSampleSink(DeviceSampleSink* sink);       //!< Set the device sample sink (single Tx)
     void setSampleMIMO(DeviceSampleMIMO* mimo);       //!< Set the device sample MIMO
     DeviceSampleSource *getSampleSource();            //!< Return pointer to the device sample source (single Rx) or nullptr
+    std::shared_ptr<DeviceSampleSource> getSampleSourceShared(); //!< Lifetime-safe source reference for cross-thread use
+    void releaseSampleSource();                       //!< Drop the engine's source reference (engine thread must be stopped)
     DeviceSampleSink *getSampleSink();                //!< Return pointer to the device sample sink (single Tx) or nullptr
     DeviceSampleMIMO *getSampleMIMO();                //!< Return pointer to the device sample MIMO or nullptr
 

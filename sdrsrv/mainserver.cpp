@@ -22,6 +22,8 @@
 #include <QDebug>
 #include <QSysInfo>
 #include <QResource>
+#include <QEventLoop>
+#include <QTimer>
 
 #include "dsp/dspengine.h"
 #include "dsp/dspdevicesourceengine.h"
@@ -416,7 +418,7 @@ void MainServer::removeLastDevice()
 
         DeviceAPI *sourceAPI = m_mainCore->m_deviceSets.back()->m_deviceAPI;
         delete m_mainCore->m_deviceSets.back();
-        delete sourceAPI->getSampleSource();
+        sourceAPI->releaseSampleSource(); // engine owns the source; release before deleting API
         delete sourceAPI;
     }
     else if (m_mainCore->m_deviceSets.back()->m_deviceSinkEngine) // sink set
@@ -459,10 +461,19 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
         deviceSet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
         deviceSet->m_deviceAPI->stopDeviceEngine();
 
-        // deletes old UI and input object
+        // Detach the old input from the engine; it owns the source via shared_ptr and
+        // cross-thread readers keep shared references until they finish.
+        if (deviceSet->m_deviceSourceEngine) {
+            QEventLoop loop;
+            QMetaObject::Connection conn = QObject::connect(
+                deviceSet->m_deviceSourceEngine, &DSPDeviceSourceEngine::sampleSet,
+                &loop, &QEventLoop::quit);
+            deviceSet->m_deviceAPI->setSampleSource(nullptr);
+            QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+            loop.exec();
+            QObject::disconnect(conn);
+        }
         deviceSet->m_deviceAPI->resetSamplingDeviceId();
-        deviceSet->m_deviceAPI->getPluginInterface()->deleteSampleSourcePluginInstanceInput(
-                deviceSet->m_deviceAPI->getSampleSource());
         deviceSet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
         const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(selectedDeviceIndex);

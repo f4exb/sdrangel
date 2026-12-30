@@ -983,7 +983,7 @@ int WebAPIAdapter::instancePresetPost(
     int deviceCenterFrequency = 0;
 
     if (deviceSet->m_deviceSourceEngine) { // Rx
-        DeviceSampleSource *source = deviceSet->m_deviceSourceEngine->getSource();
+        auto source = deviceSet->m_deviceSourceEngine->getSourceShared();
         if (source == nullptr) {
             error.init();
             *error.getMessage() = QString("Device is not ready");
@@ -2323,7 +2323,7 @@ int WebAPIAdapter::devicesetDeviceSettingsGet(
 
         if (deviceSet->m_deviceSourceEngine) // Single Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source == nullptr) {
                 *error.getMessage() = QString("Device is not ready");
                 return 503;
@@ -2394,7 +2394,7 @@ int WebAPIAdapter::devicesetDeviceActionsPost(
             }
             else
             {
-                DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+                auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
                 if (source == nullptr) {
                     *error.getMessage() = QString("Device is not ready");
                     return 503;
@@ -2558,7 +2558,7 @@ int WebAPIAdapter::devicesetDeviceSettingsPutPatch(
             }
             else
             {
-                DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+                auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
                 if (source == nullptr) {
                     *error.getMessage() = QString("Device is not ready");
                     return 503;
@@ -2636,7 +2636,7 @@ int WebAPIAdapter::devicesetDeviceRunGet(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source == nullptr) {
                 *error.getMessage() = QString("Device is not ready");
                 return 503;
@@ -2715,7 +2715,7 @@ int WebAPIAdapter::devicesetDeviceRunPost(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source == nullptr) {
                 *error.getMessage() = QString("Device is not ready");
                 return 503;
@@ -2794,7 +2794,7 @@ int WebAPIAdapter::devicesetDeviceRunDelete(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source == nullptr) {
                 *error.getMessage() = QString("Device is not ready");
                 return 503;
@@ -2873,7 +2873,7 @@ int WebAPIAdapter::devicesetDeviceReportGet(
 
         if (deviceSet->m_deviceSourceEngine) // Single Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source == nullptr) {
                 *error.getMessage() = QString("Device is not ready");
                 return 503;
@@ -4291,7 +4291,7 @@ void WebAPIAdapter::getDeviceSet(SWGSDRangel::SWGDeviceSet *swgDeviceSet, const 
         samplingDevice->setDeviceNbStreams(deviceSet->m_deviceAPI->getDeviceNbItems());
         samplingDevice->setDeviceStreamIndex(deviceSet->m_deviceAPI->getDeviceItemIndex());
         deviceSet->m_deviceAPI->getDeviceEngineStateStr(*samplingDevice->getState());
-        DeviceSampleSource *sampleSource = deviceSet->m_deviceSourceEngine->getSource();
+        auto sampleSource = deviceSet->m_deviceSourceEngine->getSourceShared();
 
         if (sampleSource) {
             samplingDevice->setCenterFrequency(sampleSource->getCenterFrequency());

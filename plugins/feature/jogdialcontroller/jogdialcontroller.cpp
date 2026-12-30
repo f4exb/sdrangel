@@ -622,9 +622,12 @@ void JogdialController::stepFrequency(int step)
 
             if (sourceEngine)
             {
-                quint64 frequency = sourceEngine->getSource()->getCenterFrequency();
-                qDebug("JogdialController::stepFrequency: frequency: %llu", frequency);
-                sourceEngine->getSource()->setCenterFrequency(frequency + step*1000LL);
+                auto source = sourceEngine->getSourceShared();
+                if (source) {
+                    quint64 frequency = source->getCenterFrequency();
+                    qDebug("JogdialController::stepFrequency: frequency: %llu", frequency);
+                    source->setCenterFrequency(frequency + step*1000LL);
+                }
             }
 
             if (sinkEngine)
