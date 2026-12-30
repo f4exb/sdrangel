@@ -153,6 +153,9 @@ void BladeRF1InputSettings::applySettings(const QStringList& settingsKeys, const
     if (settingsKeys.contains("bandwidth")) {
         m_bandwidth = settings.m_bandwidth;
     }
+    if (settingsKeys.contains("log2Decim")) {
+        m_log2Decim = settings.m_log2Decim;
+    }
     if (settingsKeys.contains("fcPos")) {
         m_fcPos = settings.m_fcPos;
     }

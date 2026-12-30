@@ -162,6 +162,9 @@ void BladeRF2InputSettings::applySettings(const QStringList& settingsKeys, const
     if (settingsKeys.contains("dcBlock")) {
         m_dcBlock = settings.m_dcBlock;
     }
+    if (settingsKeys.contains("iqCorrection")) {
+        m_iqCorrection = settings.m_iqCorrection;
+    }
     if (settingsKeys.contains("transverterMode")) {
         m_transverterMode = settings.m_transverterMode;
     }
