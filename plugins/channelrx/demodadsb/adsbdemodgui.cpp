@@ -125,21 +125,26 @@ public:
             m_fontKeys.clear();
             m_lastWidthUpdate = now;
         }
+        // Round up, otherwise the widest text can be elided in its own block
+        const QFontMetricsF metrics(opt.fontMetrics);
+        const auto textWidth = [&metrics](const QString& text) { return (int) std::ceil(metrics.horizontalAdvance(text)); };
         int maxWidth = 0;
         if (m_fontKeys.value(index.column()) == fontKey)
         {
             maxWidth = m_maxWidth.value(index.column(), 0);
-            if (maxWidth < opt.fontMetrics.horizontalAdvance(opt.text)) {
-                maxWidth = opt.fontMetrics.horizontalAdvance(opt.text);
+            if (maxWidth < textWidth(opt.text)) {
+                maxWidth = textWidth(opt.text);
                 m_maxWidth[index.column()] = maxWidth;
             }
         }
         else
         {
+            // Localised numbers can be wider than the raw values below
+            maxWidth = textWidth(opt.text);
             for (int row = 0; row < model->rowCount(); row++) {
                 const QString text = model->index(row, index.column()).data(Qt::DisplayRole).toString();
                 if (!text.isEmpty()) {
-                    maxWidth = std::max(maxWidth, opt.fontMetrics.horizontalAdvance(text));
+                    maxWidth = std::max(maxWidth, textWidth(text));
                 }
             }
             m_maxWidth[index.column()] = maxWidth;
