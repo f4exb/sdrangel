@@ -47,11 +47,8 @@ Bladerf1InputThread::~Bladerf1InputThread()
 
 void Bladerf1InputThread::startWork()
 {
-	m_startWaitMutex.lock();
+	m_running = true; // before start: the thread may stop by itself at once, on a stream error
 	start();
-	while(!m_running)
-		m_startWaiter.wait(&m_startWaitMutex, 100);
-	m_startWaitMutex.unlock();
 }
 
 void Bladerf1InputThread::stopWork()
@@ -73,9 +70,6 @@ void Bladerf1InputThread::setFcPos(int fcPos)
 void Bladerf1InputThread::run()
 {
 	int res;
-
-	m_running = true;
-	m_startWaiter.wakeAll();
 
 	while(m_running) {
 		if((res = bladerf_sync_rx(m_dev, m_buf, BLADERF_BLOCKSIZE, NULL, 10000)) < 0) {

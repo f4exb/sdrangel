@@ -21,9 +21,9 @@
 #ifndef INCLUDE_BLADERFINPUTTHREAD_H
 #define INCLUDE_BLADERFINPUTTHREAD_H
 
+#include <atomic>
+
 #include <QThread>
-#include <QMutex>
-#include <QWaitCondition>
 #include <libbladeRF.h>
 #include "dsp/samplesinkfifo.h"
 #include "dsp/decimators.h"
@@ -44,9 +44,7 @@ public:
     void setIQOrder(bool iqOrder) { m_iqOrder = iqOrder; }
 
 private:
-	QMutex m_startWaitMutex;
-	QWaitCondition m_startWaiter;
-	bool m_running;
+	std::atomic<bool> m_running;
 
 	struct bladerf* m_dev;
 	qint16 m_buf[2*BLADERF_BLOCKSIZE];

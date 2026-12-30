@@ -40,11 +40,8 @@ Bladerf1OutputThread::~Bladerf1OutputThread()
 
 void Bladerf1OutputThread::startWork()
 {
-	m_startWaitMutex.lock();
+	m_running = true; // before start: the thread may stop by itself at once, on a stream error
 	start();
-	while(!m_running)
-		m_startWaiter.wait(&m_startWaitMutex, 100);
-	m_startWaitMutex.unlock();
 }
 
 void Bladerf1OutputThread::stopWork()
@@ -61,9 +58,6 @@ void Bladerf1OutputThread::setLog2Interpolation(unsigned int log2_interp)
 void Bladerf1OutputThread::run()
 {
 	int res;
-
-	m_running = true;
-	m_startWaiter.wakeAll();
 
 	while (m_running)
 	{
