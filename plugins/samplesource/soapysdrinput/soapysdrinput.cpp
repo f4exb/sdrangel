@@ -1301,7 +1301,7 @@ bool SoapySDRInput::applySettings(const SoapySDRInputSettings& settings, bool fo
                     (int) settings.m_fcPos,
                     settings.m_devSampleRate,
                     true);
-            itSource->getSamplingDeviceInputMessageQueue()->push(report);
+            itSource->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         for (const auto &itSink : sinkBuddies)
@@ -1312,7 +1312,7 @@ bool SoapySDRInput::applySettings(const SoapySDRInputSettings& settings, bool fo
                     (int) settings.m_fcPos,
                     settings.m_devSampleRate,
                     true);
-            itSink->getSamplingDeviceInputMessageQueue()->push(report);
+            itSink->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 
@@ -1326,14 +1326,14 @@ bool SoapySDRInput::applySettings(const SoapySDRInputSettings& settings, bool fo
         {
             DeviceSoapySDRShared::MsgReportDeviceArgsChange *report = DeviceSoapySDRShared::MsgReportDeviceArgsChange::create(
                     settings.m_deviceArgSettings);
-            itSource->getSamplingDeviceInputMessageQueue()->push(report);
+            itSource->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         for (const auto &itSink : sinkBuddies)
         {
             DeviceSoapySDRShared::MsgReportDeviceArgsChange *report = DeviceSoapySDRShared::MsgReportDeviceArgsChange::create(
                     settings.m_deviceArgSettings);
-            itSink->getSamplingDeviceInputMessageQueue()->push(report);
+            itSink->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

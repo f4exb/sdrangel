@@ -698,7 +698,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
 
         if (m_streamId.handle && (LMS_GetStreamStatus(&m_streamId, &status) == 0))
         {
-            if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+            if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
             {
                 MsgReportStreamInfo *report = MsgReportStreamInfo::create(
                         true, // Success
@@ -710,12 +710,12 @@ bool LimeSDRInput::handleMessage(const Message& message)
                         status.droppedPackets,
                         status.linkRate,
                         status.timestamp);
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
         else
         {
-            if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+            if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
             {
                 MsgReportStreamInfo *report = MsgReportStreamInfo::create(
                         false, // Success
@@ -727,7 +727,7 @@ bool LimeSDRInput::handleMessage(const Message& message)
                         0,     // status.droppedPackets,
                         0,     // status.linkRate,
                         0);    // status.timestamp);
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -752,10 +752,10 @@ bool LimeSDRInput::handleMessage(const Message& message)
         }
 
         // send to oneself
-        if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+        if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
         {
             DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
-            m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+            m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
         }
 
         // send to source buddies
@@ -764,10 +764,10 @@ bool LimeSDRInput::handleMessage(const Message& message)
 
         for (; itSource != sourceBuddies.end(); ++itSource)
         {
-            if ((*itSource)->getSamplingDeviceGUIMessageQueue())
+            if ((*itSource)->hasSamplingDeviceGUIMessageQueue())
             {
                 DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
-                (*itSource)->getSamplingDeviceGUIMessageQueue()->push(report);
+                (*itSource)->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -777,10 +777,10 @@ bool LimeSDRInput::handleMessage(const Message& message)
 
         for (; itSink != sinkBuddies.end(); ++itSink)
         {
-            if ((*itSink)->getSamplingDeviceGUIMessageQueue())
+            if ((*itSink)->hasSamplingDeviceGUIMessageQueue())
             {
                 DeviceLimeSDRShared::MsgReportDeviceInfo *report = DeviceLimeSDRShared::MsgReportDeviceInfo::create(chipTemperatures, boardTemperature, gpioPins);
-                (*itSink)->getSamplingDeviceGUIMessageQueue()->push(report);
+                (*itSink)->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -1384,7 +1384,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
                     m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         // send to sink buddies
@@ -1395,7 +1395,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
                     m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
     else if (forwardChangeRxDSP)
@@ -1417,7 +1417,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportBuddyChange *report = DeviceLimeSDRShared::MsgReportBuddyChange::create(
                     m_settings.m_devSampleRate, m_settings.m_log2HardDecim, m_settings.m_centerFrequency, true, m_deviceShared.m_channel / 2);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
     else if (forwardChangeOwnDSP)
@@ -1440,7 +1440,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportClockSourceChange *report = DeviceLimeSDRShared::MsgReportClockSourceChange::create(
                     m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         // send to sink buddies
@@ -1451,7 +1451,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportClockSourceChange *report = DeviceLimeSDRShared::MsgReportClockSourceChange::create(
                     m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 
@@ -1465,7 +1465,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportClockSourceChange *report = DeviceLimeSDRShared::MsgReportClockSourceChange::create(
                     m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         // send to sink buddies
@@ -1476,7 +1476,7 @@ bool LimeSDRInput::applySettings(const LimeSDRInputSettings& requestedSettings, 
         {
             DeviceLimeSDRShared::MsgReportClockSourceChange *report = DeviceLimeSDRShared::MsgReportClockSourceChange::create(
                     m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

@@ -200,6 +200,41 @@ DeviceSampleSource *DeviceAPI::getSampleSource()
     }
 }
 
+std::shared_ptr<DeviceSampleSource> DeviceAPI::getSampleSourceShared()
+{
+    if (m_deviceSourceEngine) {
+        return m_deviceSourceEngine->getSourceShared();
+    } else {
+        return std::shared_ptr<DeviceSampleSource>();
+    }
+}
+
+std::shared_ptr<SourceDestroyState> DeviceAPI::getSampleSourceDestroyState()
+{
+    if (m_deviceSourceEngine) {
+        return m_deviceSourceEngine->getSourceDestroyState();
+    } else {
+        return std::shared_ptr<SourceDestroyState>();
+    }
+}
+
+void DeviceAPI::releaseSampleSource()
+{
+    if (m_deviceSourceEngine) {
+        m_deviceSourceEngine->clearSourceReference();
+    }
+}
+
+bool DeviceAPI::releaseSampleSourceAndWait(int timeoutMs)
+{
+    if (!m_deviceSourceEngine) {
+        return true;
+    }
+    std::shared_ptr<SourceDestroyState> destroyState = m_deviceSourceEngine->getSourceDestroyState();
+    m_deviceSourceEngine->clearSourceReference();
+    return DSPDeviceSourceEngine::waitForSourceDestroyed(destroyState, timeoutMs);
+}
+
 DeviceSampleSink *DeviceAPI::getSampleSink()
 {
     if (m_deviceSinkEngine) {
@@ -307,29 +342,103 @@ MessageQueue *DeviceAPI::getDeviceEngineInputMessageQueue()
     }
 }
 
-MessageQueue *DeviceAPI::getSamplingDeviceInputMessageQueue()
+bool DeviceAPI::pushToSamplingDeviceInputMessageQueue(Message *message)
+{
+    if (!message) {
+        return false;
+    }
+
+    MessageQueue *queue = nullptr;
+
+    if (m_deviceSourceEngine) {
+        auto source = m_deviceSourceEngine->getSourceShared();
+        if (source) {
+            queue = source->getInputMessageQueue();
+        }
+    } else if (m_deviceSinkEngine) {
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        if (sink) {
+            queue = sink->getInputMessageQueue();
+        }
+    } else if (m_deviceMIMOEngine) {
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        if (mimo) {
+            queue = mimo->getInputMessageQueue();
+        }
+    }
+
+    if (!queue) {
+        delete message;
+        return false;
+    }
+
+    queue->push(message);
+    return true;
+}
+
+bool DeviceAPI::pushToSamplingDeviceGUIMessageQueue(Message *message)
+{
+    if (!message) {
+        return false;
+    }
+
+    MessageQueue *queue = nullptr;
+
+    if (m_deviceSourceEngine) {
+        auto source = m_deviceSourceEngine->getSourceShared();
+        if (source) {
+            queue = source->getMessageQueueToGUI();
+        }
+    } else if (m_deviceSinkEngine) {
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        if (sink) {
+            queue = sink->getMessageQueueToGUI();
+        }
+    } else if (m_deviceMIMOEngine) {
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        if (mimo) {
+            queue = mimo->getMessageQueueToGUI();
+        }
+    }
+
+    if (!queue) {
+        delete message;
+        return false;
+    }
+
+    queue->push(message);
+    return true;
+}
+
+bool DeviceAPI::hasSamplingDeviceInputMessageQueue()
 {
     if (m_deviceSourceEngine) {
-        return m_deviceSourceEngine->getSource()->getInputMessageQueue();
+        auto source = m_deviceSourceEngine->getSourceShared();
+        return source && (source->getInputMessageQueue() != nullptr);
     } else if (m_deviceSinkEngine) {
-        return m_deviceSinkEngine->getSink()->getInputMessageQueue();
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        return sink && (sink->getInputMessageQueue() != nullptr);
     } else if (m_deviceMIMOEngine) {
-        return m_deviceMIMOEngine->getMIMO()->getInputMessageQueue();
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        return mimo && (mimo->getInputMessageQueue() != nullptr);
     } else {
-        return nullptr;
+        return false;
     }
 }
 
-MessageQueue *DeviceAPI::getSamplingDeviceGUIMessageQueue()
+bool DeviceAPI::hasSamplingDeviceGUIMessageQueue()
 {
     if (m_deviceSourceEngine) {
-        return m_deviceSourceEngine->getSource()->getMessageQueueToGUI();
+        auto source = m_deviceSourceEngine->getSourceShared();
+        return source && (source->getMessageQueueToGUI() != nullptr);
     } else if (m_deviceSinkEngine) {
-        return m_deviceSinkEngine->getSink()->getMessageQueueToGUI();
+        DeviceSampleSink *sink = m_deviceSinkEngine->getSink();
+        return sink && (sink->getMessageQueueToGUI() != nullptr);
     } else if (m_deviceMIMOEngine) {
-        return m_deviceMIMOEngine->getMIMO()->getMessageQueueToGUI();
+        DeviceSampleMIMO *mimo = m_deviceMIMOEngine->getMIMO();
+        return mimo && (mimo->getMessageQueueToGUI() != nullptr);
     } else {
-        return nullptr;
+        return false;
     }
 }
 
@@ -479,9 +588,10 @@ QList<quint64> DeviceAPI::getCenterFrequency() const
 {
     QList<quint64> frequencies;
 
-    if (m_deviceSourceEngine && m_deviceSourceEngine->getSource())
+    auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+    if (source)
     {
-        frequencies.append(m_deviceSourceEngine->getSource()->getCenterFrequency());
+        frequencies.append(source->getCenterFrequency());
     }
     else if (m_deviceSinkEngine && m_deviceSinkEngine->getSink())
     {
@@ -501,9 +611,10 @@ QList<quint64> DeviceAPI::getCenterFrequency() const
 
 void DeviceAPI::setCenterFrequency(QList<quint64> centerFrequency)
 {
-    if (m_deviceSourceEngine && m_deviceSourceEngine->getSource())
+    auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+    if (source)
     {
-        m_deviceSourceEngine->getSource()->setCenterFrequency(centerFrequency[0]);
+        source->setCenterFrequency(centerFrequency[0]);
     }
     else if (m_deviceSinkEngine && m_deviceSinkEngine->getSink())
     {
@@ -528,8 +639,9 @@ QByteArray DeviceAPI::serialize() const
 {
     SimpleSerializer s(1);
 
-    if (m_deviceSourceEngine && m_deviceSourceEngine->getSource()) {
-        s.writeBlob(1, m_deviceSourceEngine->getSource()->serialize());
+    auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+    if (source) {
+        s.writeBlob(1, source->serialize());
     }
     if (m_deviceSinkEngine && m_deviceSinkEngine->getSink()) {
         s.writeBlob(2, m_deviceSinkEngine->getSink()->serialize());
@@ -554,11 +666,12 @@ bool DeviceAPI::deserialize(const QByteArray& data)
         QByteArray bdata;
         QList<quint64> centerFrequency;
 
-        if (m_deviceSourceEngine && m_deviceSourceEngine->getSource())
+        auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+        if (source)
         {
             d.readBlob(1, &bdata);
             if (bdata.size() > 0) {
-                m_deviceSourceEngine->getSource()->deserialize(bdata);
+                source->deserialize(bdata);
             }
         }
         if (m_deviceSinkEngine && m_deviceSinkEngine->getSink())
@@ -601,9 +714,10 @@ void DeviceAPI::loadSamplingDeviceSettings(const Preset* preset)
             qDebug("DeviceAPI::loadSamplingDeviceSettings: deserializing source %s[%d]: %s",
                 qPrintable(m_samplingDeviceId), m_samplingDeviceSequence, qPrintable(m_samplingDeviceSerial));
 
-            if (m_deviceSourceEngine->getSource() != nullptr) // Server flavor
+            auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+            if (source) // Server flavor
             {
-                m_deviceSourceEngine->getSource()->deserialize(*sourceConfig);
+                source->deserialize(*sourceConfig);
             }
             else
             {
@@ -617,9 +731,10 @@ void DeviceAPI::loadSamplingDeviceSettings(const Preset* preset)
         }
 
         // set center frequency anyway
-        if (m_deviceSourceEngine->getSource())
+        auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+        if (source)
         {
-            m_deviceSourceEngine->getSource()->setCenterFrequency(centerFrequency);
+            source->setCenterFrequency(centerFrequency);
         }
         else
         {
@@ -698,10 +813,11 @@ void DeviceAPI::saveSamplingDeviceSettings(Preset* preset)
         qDebug("DeviceAPI::saveSamplingDeviceSettings: serializing source %s[%d]: %s",
             qPrintable(m_samplingDeviceId), m_samplingDeviceSequence, qPrintable(m_samplingDeviceSerial));
 
-        if (m_deviceSourceEngine->getSource()) // Server flavor
+        auto source = m_deviceSourceEngine ? m_deviceSourceEngine->getSourceShared() : std::shared_ptr<DeviceSampleSource>();
+        if (source) // Server flavor
         {
-            preset->addOrUpdateDeviceConfig(m_samplingDeviceId, m_samplingDeviceSerial, m_samplingDeviceSequence, m_deviceSourceEngine->getSource()->serialize());
-            preset->setCenterFrequency(m_deviceSourceEngine->getSource()->getCenterFrequency());
+            preset->addOrUpdateDeviceConfig(m_samplingDeviceId, m_samplingDeviceSerial, m_samplingDeviceSequence, source->serialize());
+            preset->setCenterFrequency(source->getCenterFrequency());
         }
         else
         {

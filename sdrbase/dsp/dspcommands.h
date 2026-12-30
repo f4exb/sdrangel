@@ -22,6 +22,7 @@
 
 #include <QString>
 #include <QMutex>
+#include <QWaitCondition>
 
 #include <algorithm>
 #include <functional>
@@ -123,16 +124,52 @@ private:
 	QString m_errorMessage;
 };
 
+// Tracks completion of the actual source destruction on the owner thread. The custom
+// shared_ptr deleter may only queue the QObject destroy call from a worker/HTTP thread; this
+// lets the owner wait until closeDevice()/destroy() has actually finished before clearing
+// buddy lists or opening the replacement device.
+struct SDRBASE_API SourceDestroyState {
+    mutable QMutex mutex;
+    mutable QWaitCondition condition;
+    bool destroyed = false;
+
+    void markDestroyed()
+    {
+        QMutexLocker locker(&mutex);
+        destroyed = true;
+        condition.wakeAll();
+    }
+
+    bool isDestroyed() const
+    {
+        QMutexLocker locker(&mutex);
+        return destroyed;
+    }
+
+    bool wait(int timeoutMs) const
+    {
+        QMutexLocker locker(&mutex);
+        if (!destroyed) {
+            condition.wait(&mutex, static_cast<unsigned long>(timeoutMs));
+        }
+        return destroyed;
+    }
+};
+
 class SDRBASE_API DSPSetSource : public Message {
 	MESSAGE_CLASS_DECLARATION
 
 public:
-	DSPSetSource(DeviceSampleSource* sampleSource) : Message(), m_sampleSource(sampleSource) { }
+	DSPSetSource(std::shared_ptr<DeviceSampleSource> sampleSource,
+            std::shared_ptr<SourceDestroyState> destroyState = std::shared_ptr<SourceDestroyState>())
+        : Message(), m_sampleSource(std::move(sampleSource)), m_destroyState(std::move(destroyState)) { }
 
-	DeviceSampleSource* getSampleSource() const { return m_sampleSource; }
+	const std::shared_ptr<DeviceSampleSource>& getSampleSource() const { return m_sampleSource; }
+	const std::shared_ptr<SourceDestroyState>& getDestroyState() const { return m_destroyState; }
 
 private:
-	DeviceSampleSource* m_sampleSource;
+	std::shared_ptr<DeviceSampleSource> m_sampleSource;
+	std::shared_ptr<SourceDestroyState> m_destroyState;
 };
 
 class SDRBASE_API DSPSetSink : public Message {

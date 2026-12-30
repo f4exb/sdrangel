@@ -888,7 +888,7 @@ bool BladeRF2Output::applySettings(const BladeRF2OutputSettings& settings, const
                     2,
                     settings.m_devSampleRate, // need to forward actual rate to the Rx side
                     false);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 
@@ -906,7 +906,7 @@ bool BladeRF2Output::applySettings(const BladeRF2OutputSettings& settings, const
                     2,
                     settings.m_devSampleRate,
                     false);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

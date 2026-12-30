@@ -88,8 +88,12 @@ DeviceUISet::~DeviceUISet()
 
 void DeviceUISet::setIndex(int deviceSetIndex)
 {
-    m_deviceGUI->setIndex(deviceSetIndex);
-    m_mainSpectrumGUI->setIndex(deviceSetIndex);
+    if (m_deviceGUI) {
+        m_deviceGUI->setIndex(deviceSetIndex);
+    }
+    if (m_mainSpectrumGUI) {
+        m_mainSpectrumGUI->setIndex(deviceSetIndex);
+    }
 
     for (auto& channelRegistation : m_channelInstanceRegistrations) {
         channelRegistation.m_gui->setDeviceSetIndex(deviceSetIndex);
@@ -322,7 +326,13 @@ void DeviceUISet::saveDeviceSetSettings(Preset* preset) const
     preset->setSpectrumConfig(m_spectrumGUI->serialize());
     preset->setSpectrumWorkspaceIndex(m_mainSpectrumGUI->getWorkspaceIndex());
     preset->setSpectrumGeometry(MDIUtils::saveMDIGeometry(m_mainSpectrumGUI));
-    preset->setDeviceGeometry(MDIUtils::saveMDIGeometry(m_deviceGUI));
+    if (m_deviceGUI) {
+        preset->setDeviceGeometry(MDIUtils::saveMDIGeometry(m_deviceGUI));
+        preset->setDeviceWorkspaceIndex(m_deviceGUI->getWorkspaceIndex());
+    } else {
+        preset->setDeviceGeometry(QByteArray());
+        preset->setDeviceWorkspaceIndex(0);
+    }
     preset->setShowSpectrum(m_spectrumGUI->isVisible());
     preset->setSelectedDevice(Preset::SelectedDevice{
         m_deviceAPI->getSamplingDeviceId(),
@@ -330,7 +340,6 @@ void DeviceUISet::saveDeviceSetSettings(Preset* preset) const
         (int) m_deviceAPI->getSamplingDeviceSequence(),
         (int) m_deviceAPI->getDeviceItemIndex()
     });
-    preset->setDeviceWorkspaceIndex(m_deviceGUI->getWorkspaceIndex());
     preset->clearChannels();
 
     if (m_deviceSourceEngine) // source device

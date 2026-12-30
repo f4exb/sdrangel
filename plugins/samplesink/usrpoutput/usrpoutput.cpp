@@ -303,10 +303,10 @@ bool USRPOutput::reopenFailedBuddyDevice()
 
     // The buddies' GUIs were filled while the device couldn't be opened
     for (DeviceAPI *buddy : m_deviceAPI->getSourceBuddies()) {
-        buddy->getSamplingDeviceInputMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceOpened::create());
+        buddy->pushToSamplingDeviceInputMessageQueue(DeviceUSRPShared::MsgReportDeviceOpened::create());
     }
     for (DeviceAPI *buddy : m_deviceAPI->getSinkBuddies()) {
-        buddy->getSamplingDeviceInputMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceOpened::create());
+        buddy->pushToSamplingDeviceInputMessageQueue(DeviceUSRPShared::MsgReportDeviceOpened::create());
     }
 
     return true;
@@ -1180,7 +1180,7 @@ bool USRPOutput::handleMessage(const Message& message)
     }
     else if (MsgGetStreamInfo::match(message))
     {
-        if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+        if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
         {
             QMutexLocker threadLocker(&m_threadMutex);
 
@@ -1198,12 +1198,12 @@ bool USRPOutput::handleMessage(const Message& message)
                         droppedPackets,
                         DeviceUSRP::txRateFixed(m_deviceShared.m_deviceParams, m_deviceShared.m_channel)
                         );
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
             else
             {
                 MsgReportStreamInfo *report = MsgReportStreamInfo::create(false, false, 0, 0);
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -1387,7 +1387,7 @@ void USRPOutput::forwardChangeAllDSP()
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
                 deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, false, m_deviceShared.m_channel);
-        (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+        (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
     }
 
     // send to source buddies
@@ -1398,7 +1398,7 @@ void USRPOutput::forwardChangeAllDSP()
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
                 deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, false, m_deviceShared.m_channel);
-        (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+        (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
     }
 
     reportRatesToGUI();
@@ -1420,7 +1420,7 @@ void USRPOutput::forwardChangeTxDSP()
     {
         DeviceUSRPShared::MsgReportBuddyChange *report = DeviceUSRPShared::MsgReportBuddyChange::create(
                 deviceSampleRate(), m_settings.m_centerFrequency, m_settings.m_loOffset, m_settings.m_masterClockRate, false, m_deviceShared.m_channel);
-        (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+        (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
     }
 }
 
@@ -1482,11 +1482,11 @@ void USRPOutput::reportSampleRateStatus()
 void USRPOutput::forwardClockSource()
 {
     // send to GUI in case requested clock isn't detected
-    if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+    if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
     {
         DeviceUSRPShared::MsgReportClockSourceChange *report = DeviceUSRPShared::MsgReportClockSourceChange::create(
                 m_settings.m_clockSource);
-        m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+        m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
     }
 
     // send to source buddies
@@ -1497,7 +1497,7 @@ void USRPOutput::forwardClockSource()
     {
         DeviceUSRPShared::MsgReportClockSourceChange *report = DeviceUSRPShared::MsgReportClockSourceChange::create(
                 m_settings.m_clockSource);
-        (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+        (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
     }
 
     // send to sink buddies
@@ -1508,28 +1508,28 @@ void USRPOutput::forwardClockSource()
     {
         DeviceUSRPShared::MsgReportClockSourceChange *report = DeviceUSRPShared::MsgReportClockSourceChange::create(
                 m_settings.m_clockSource);
-        (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+        (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
     }
 }
 
 // Forward device info to our GUI and the GUIs of all buddies
 void USRPOutput::forwardDeviceInfo(bool temperatureValid, float temperature)
 {
-    if (m_deviceAPI->getSamplingDeviceGUIMessageQueue()) {
-        m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
+    if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue()) {
+        m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
     }
 
     for (const auto& buddy : m_deviceAPI->getSourceBuddies())
     {
-        if (buddy->getSamplingDeviceGUIMessageQueue()) {
-            buddy->getSamplingDeviceGUIMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
+        if (buddy->hasSamplingDeviceGUIMessageQueue()) {
+            buddy->pushToSamplingDeviceGUIMessageQueue(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
         }
     }
 
     for (const auto& buddy : m_deviceAPI->getSinkBuddies())
     {
-        if (buddy->getSamplingDeviceGUIMessageQueue()) {
-            buddy->getSamplingDeviceGUIMessageQueue()->push(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
+        if (buddy->hasSamplingDeviceGUIMessageQueue()) {
+            buddy->pushToSamplingDeviceGUIMessageQueue(DeviceUSRPShared::MsgReportDeviceInfo::create(temperatureValid, temperature));
         }
     }
 }

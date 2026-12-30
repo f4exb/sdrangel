@@ -30,7 +30,7 @@ MESSAGE_CLASS_DEFINITION(LocalSinkBaseband::MsgConfigureLocalDeviceSampleSource,
 MESSAGE_CLASS_DEFINITION(LocalSinkBaseband::MsgSetSpectrumSampleRateAndFrequency, Message)
 
 LocalSinkBaseband::LocalSinkBaseband() :
-    m_localSampleSource(nullptr),
+    m_localSampleSource(),
     m_spectrumVis(nullptr)
 {
     m_sampleFifo.setSize(SampleSinkFifo::getSizePolicy(48000));
@@ -46,7 +46,6 @@ LocalSinkBaseband::LocalSinkBaseband() :
     );
 
     connect(&m_inputMessageQueue, SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()));
-    m_sink.start(m_localSampleSource);
 }
 
 LocalSinkBaseband::~LocalSinkBaseband()
@@ -133,11 +132,16 @@ bool LocalSinkBaseband::handleMessage(const Message& cmd)
     {
         QMutexLocker mutexLocker(&m_mutex);
         MsgConfigureLocalDeviceSampleSource& notif  = (MsgConfigureLocalDeviceSampleSource&) cmd;
-        qDebug() << "LocalSinkBaseband::handleMessage: MsgConfigureLocalDeviceSampleSource: " << notif.getDeviceSampleSource();
-        m_localSampleSource = notif.getDeviceSampleSource();
+        auto source = notif.getDeviceSampleSource();
+        qDebug() << "LocalSinkBaseband::handleMessage: MsgConfigureLocalDeviceSampleSource: " << source.get();
+        m_localSampleSource = source;
 
         if (m_sink.isRunning()) {
-            m_sink.start(m_localSampleSource);
+            if (source) {
+                m_sink.start(source);
+            } else {
+                m_sink.stop();
+            }
         }
 
         return  true;

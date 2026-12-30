@@ -570,6 +570,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     delete:
       description: Deletes a preset
       operationId: instancePresetDelete
@@ -1749,6 +1751,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     put:
       description: Apply all settings unconditionally (force)
       operationId: devicesetDeviceSettingsPut
@@ -1779,6 +1783,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     patch:
       description: Apply settings differentially (no force)
       operationId: devicesetDeviceSettingsPatch
@@ -1809,6 +1815,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
 
   /sdrangel/deviceset/{deviceSetIndex}/device/run:
     x-swagger-router-controller: deviceset
@@ -1840,6 +1848,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     post:
       description: start device for a single subsystem device (Rx or Tx)
       operationId: devicesetDeviceRunPost
@@ -1874,6 +1884,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     delete:
       description: stop device for a single subsystem device (Rx or Tx)
       operationId: devicesetDeviceRunDelete
@@ -1908,6 +1920,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
 
   /sdrangel/deviceset/{deviceSetIndex}/subdevice/{subsystemIndex}/run:
     x-swagger-router-controller: deviceset
@@ -1944,6 +1958,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     post:
       description: start device for a multi-subsystem device (Rx/Tx combination i.e. MIMO)
       operationId: devicesetDeviceSubsystemRunPost
@@ -1983,6 +1999,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
     delete:
       description: stop device for a multi-subsystem device (Rx/Tx combination i.e. MIMO)
       operationId: devicesetDeviceSubsystemRunDelete
@@ -2022,6 +2040,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
 
   /sdrangel/deviceset/{deviceSetIndex}/device/report:
     x-swagger-router-controller: deviceset
@@ -2053,6 +2073,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
 
 
   /sdrangel/deviceset/{deviceSetIndex}/channels/report:
@@ -2122,6 +2144,8 @@ paths:
           $ref: "#/responses/Response_500"
         "501":
           $ref: "#/responses/Response_501"
+        "503":
+          $ref: "#/responses/Response_503"
 
   /sdrangel/deviceset/{deviceSetIndex}/device/workspace:
     x-swagger-router-controller: deviceset
@@ -3860,5 +3884,9 @@ responses:
 
   Response_501:
     description: Function not implemented
+    schema:
+      $ref: "#/definitions/ErrorResponse"
+  Response_503:
+    description: Device is not ready
     schema:
       $ref: "#/definitions/ErrorResponse"

@@ -439,6 +439,12 @@ void AddSampleSourceFSM::addDevice()
 void AddSampleSourceFSM::addDeviceUI()
 {
     m_mainWindow->sampleSourceCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
+    if (!m_deviceUISet->m_deviceGUI)
+    {
+        qWarning("AddSampleSourceFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
+        return;
+    }
 
     m_deviceUISet->m_deviceGUI->setWorkspaceIndex(m_deviceWorkspace->getIndex());
     m_deviceUISet->m_mainSpectrumGUI->setWorkspaceIndex(m_spectrumWorkspace->getIndex());
@@ -558,6 +564,12 @@ void AddSampleSinkFSM::addDevice()
 void AddSampleSinkFSM::addDeviceUI()
 {
     m_mainWindow->sampleSinkCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
+    if (!m_deviceUISet->m_deviceGUI)
+    {
+        qWarning("AddSampleSinkFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
+        return;
+    }
 
     m_deviceUISet->m_deviceGUI->setWorkspaceIndex(m_deviceWorkspace->getIndex());
     m_deviceUISet->m_mainSpectrumGUI->setWorkspaceIndex(m_spectrumWorkspace->getIndex());
@@ -684,6 +696,12 @@ void AddSampleMIMOFSM::addDevice()
 void AddSampleMIMOFSM::addDeviceUI()
 {
     m_mainWindow->sampleMIMOCreateUI(m_deviceSetIndex, m_deviceIndex, m_deviceUISet);
+    if (!m_deviceUISet->m_deviceGUI)
+    {
+        qWarning("AddSampleMIMOFSM::addDeviceUI: no GUI for device set %d; removing incomplete set", m_deviceSetIndex);
+        m_mainWindow->removeDeviceSet(m_deviceSetIndex);
+        return;
+    }
 
     m_deviceUISet->m_deviceGUI->setWorkspaceIndex(m_deviceWorkspace->getIndex());
     m_deviceUISet->m_mainSpectrumGUI->setWorkspaceIndex(m_spectrumWorkspace->getIndex());
@@ -818,18 +836,23 @@ void RemoveDeviceSetFSM::removeUI()
 
     m_deviceUISet->freeChannels();      // destroys the channel instances
     if (m_deviceSourceEngine) {
-        m_deviceUISet->m_deviceAPI->getSampleSource()->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
+        DeviceSampleSource *source = m_deviceUISet->m_deviceAPI->getSampleSource();
+        if (source) source->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
     } else if (m_deviceSinkEngine) {
-        m_deviceUISet->m_deviceAPI->getSampleSink()->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        DeviceSampleSink *sink = m_deviceUISet->m_deviceAPI->getSampleSink();
+        if (sink) sink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     } else {
-        m_deviceUISet->m_deviceAPI->getSampleMIMO()->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+        DeviceSampleMIMO *mimo = m_deviceUISet->m_deviceAPI->getSampleMIMO();
+        if (mimo) mimo->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     }
     // As for features: QObject only drops an object's connections in ~QObject, so a signal can
     // still reach the GUI after the derived destructor has deleted its ui object.
     DeviceGUI *deviceGUI = m_deviceUISet->m_deviceGUI;
     m_deviceUISet->m_deviceGUI = nullptr;
-    QObject::disconnect(m_deviceUISet->m_deviceAPI, nullptr, deviceGUI, nullptr);
-    delete deviceGUI;
+    if (deviceGUI) {
+        QObject::disconnect(m_deviceUISet->m_deviceAPI, nullptr, deviceGUI, nullptr);
+        delete deviceGUI;
+    }
     m_deviceUISet->m_deviceAPI->resetSamplingDeviceId();
     // Buddy lists are cleared in removeDeviceSet(), after the sample source/sink is deleted (#2721).
 }
@@ -871,8 +894,14 @@ void RemoveDeviceSetFSM::removeDeviceSet()
     delete m_deviceUISet;
     if (m_deviceSourceEngine)
     {
-        delete deviceAPI->getSampleSource();
-        deviceAPI->clearBuddiesLists(); // after the delete, so closeDevice() still saw its buddies (#2721)
+        // The source is destroyed on this thread (or queued here by a worker's last
+        // shared_ptr release). Wait for destroy()/closeDevice() to finish before clearing
+        // buddies: plugins such as LimeSDR inspect buddy lists to decide whether to close
+        // shared hardware (#2721).
+        if (!deviceAPI->releaseSampleSourceAndWait(5000)) {
+            qWarning("RemoveDeviceSetFSM::removeDeviceSet: timed out waiting for source destruction");
+        }
+        deviceAPI->clearBuddiesLists();
         delete m_deviceSourceEngine;
     }
     else if (m_deviceSinkEngine)
@@ -898,7 +927,14 @@ void RemoveDeviceSetFSM::removeDeviceSet()
         DeviceUISet *xDeviceUISet = m_mainWindow->m_deviceUIs[i];
         xDeviceUISet->setIndex(i);
         const DeviceGUI *deviceGUI = m_mainWindow->m_deviceUIs[i]->m_deviceGUI;
-        Workspace *deviceWorkspace = m_mainWindow->m_workspaces[deviceGUI->getWorkspaceIndex()];
+        if (!deviceGUI) {
+            continue;
+        }
+        int workspaceIndex = deviceGUI->getWorkspaceIndex();
+        if ((workspaceIndex < 0) || (workspaceIndex >= (int) m_mainWindow->m_workspaces.size())) {
+            continue;
+        }
+        Workspace *deviceWorkspace = m_mainWindow->m_workspaces[workspaceIndex];
 
         QObject::disconnect(
             deviceGUI,
@@ -937,8 +973,23 @@ RemoveAllDeviceSetsFSM::RemoveAllDeviceSetsFSM(MainWindow *mainWindow, QObject *
 void RemoveAllDeviceSetsFSM::removeNext()
 {
     qDebug() << "RemoveAllDeviceSetsFSM::removeNext";
+    if (m_retryPending) {
+        return;
+    }
+
     if (m_mainWindow->m_deviceUIs.size() > 0) {
-        m_mainWindow->removeDeviceSet(m_mainWindow->m_deviceUIs.size() - 1);
+        if (!m_mainWindow->removeDeviceSet(m_mainWindow->m_deviceUIs.size() - 1)) {
+            // Removal was refused because a device reload is in progress. Retry once it can
+            // finish, otherwise close/load-configuration FSMs would wait forever for
+            // deviceSetRemoved. Use one retry at a time: removeNext() is also re-entered by
+            // deviceSetRemoved transitions, and two timers could otherwise launch concurrent
+            // removals for the same index.
+            m_retryPending = true;
+            QTimer::singleShot(100, this, [this]() {
+                m_retryPending = false;
+                removeNext();
+            });
+        }
     } else {
         emit m_mainWindow->allDeviceSetsRemoved();
     }
@@ -1420,12 +1471,27 @@ void MainWindow::sampleSourceCreateUI(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleSource *source = deviceAPI ? deviceAPI->getSampleSource() : nullptr;
+    if (!source || !deviceAPI->getPluginInterface()) {
+        qWarning("MainWindow::sampleSourceCreateUI: device source not ready for deviceSet %d", deviceSetIndex);
+        return;
+    }
+    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex);
+    const PluginInterface::SamplingDevice *selectedDevice = samplingDevice;
+    if (!samplingDevice) {
+        qWarning("MainWindow::sampleSourceCreateUI: no sampling device for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QWidget *gui;
     DeviceGUI *deviceGUI = deviceAPI->getPluginInterface()->createSampleSourcePluginInstanceGUI(
             deviceAPI->getSamplingDeviceId(),
             &gui,
             deviceUISet
         );
+    if (!deviceGUI) {
+        qWarning("MainWindow::sampleSourceCreateUI: could not create source UI for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QObject::connect(
         deviceGUI,
         &DeviceGUI::moveToWorkspace,
@@ -1463,16 +1529,14 @@ void MainWindow::sampleSourceCreateUI(
         &MainWindow::openDeviceSetPresetsDialog
     );
 
-    deviceAPI->getSampleSource()->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
+    source->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
     deviceUISet->m_deviceGUI = deviceGUI;
     deviceGUI->setWindowOwner(deviceAPI);
-    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex);
-    const PluginInterface::SamplingDevice *selectedDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex); // FIXME: Why not use samplingDevice?
     deviceUISet->m_selectedDeviceId = selectedDevice->id;
     deviceUISet->m_selectedDeviceSerial = selectedDevice->serial;
     deviceUISet->m_selectedDeviceSequence = selectedDevice->sequence;
     deviceUISet->m_selectedDeviceItemImdex = selectedDevice->deviceItemIndex;
-    deviceUISet->m_deviceAPI->getSampleSource()->init();
+    source->init();
     // Finalize GUI setup and add it to workspace MDI
     deviceGUI->setDeviceType(DeviceGUI::DeviceRx);
     deviceGUI->setIndex(deviceSetIndex);
@@ -1582,12 +1646,27 @@ void MainWindow::sampleSinkCreateUI(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleSink *sink = deviceAPI ? deviceAPI->getSampleSink() : nullptr;
+    if (!sink || !deviceAPI->getPluginInterface()) {
+        qWarning("MainWindow::sampleSinkCreateUI: device sink not ready for deviceSet %d", deviceSetIndex);
+        return;
+    }
+    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getTxSamplingDevice(deviceIndex);
+    const PluginInterface::SamplingDevice *selectedDevice = samplingDevice;
+    if (!samplingDevice) {
+        qWarning("MainWindow::sampleSinkCreateUI: no sampling device for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QWidget *gui;
     DeviceGUI *deviceGUI = deviceAPI->getPluginInterface()->createSampleSinkPluginInstanceGUI(
             deviceAPI->getSamplingDeviceId(),
             &gui,
             deviceUISet
         );
+    if (!deviceGUI) {
+        qWarning("MainWindow::sampleSinkCreateUI: could not create sink UI for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QObject::connect(
         deviceGUI,
         &DeviceGUI::moveToWorkspace,
@@ -1625,16 +1704,14 @@ void MainWindow::sampleSinkCreateUI(
         &MainWindow::openDeviceSetPresetsDialog
     );
 
-    deviceAPI->getSampleSink()->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
+    sink->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
     deviceUISet->m_deviceGUI = deviceGUI;
     deviceGUI->setWindowOwner(deviceAPI);
-    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getTxSamplingDevice(deviceIndex);
-    const PluginInterface::SamplingDevice *selectedDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex); // FIXME: Why getRxSamplingDevice?
     deviceUISet->m_selectedDeviceId = selectedDevice->id;
     deviceUISet->m_selectedDeviceSerial = selectedDevice->serial;
     deviceUISet->m_selectedDeviceSequence = selectedDevice->sequence;
     deviceUISet->m_selectedDeviceItemImdex = selectedDevice->deviceItemIndex;
-    deviceUISet->m_deviceAPI->getSampleSink()->init();
+    sink->init();
     // Finalize GUI setup and add it to workspace MDI
     deviceGUI->setDeviceType(DeviceGUI::DeviceTx);
     deviceGUI->setIndex(deviceSetIndex);
@@ -1725,12 +1802,27 @@ void MainWindow::sampleMIMOCreateUI(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleMIMO *mimo = deviceAPI ? deviceAPI->getSampleMIMO() : nullptr;
+    if (!mimo || !deviceAPI->getPluginInterface()) {
+        qWarning("MainWindow::sampleMIMOCreateUI: device MIMO not ready for deviceSet %d", deviceSetIndex);
+        return;
+    }
+    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getMIMOSamplingDevice(deviceIndex);
+    const PluginInterface::SamplingDevice *selectedDevice = samplingDevice;
+    if (!samplingDevice) {
+        qWarning("MainWindow::sampleMIMOCreateUI: no sampling device for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QWidget *gui;
     DeviceGUI *deviceGUI = deviceAPI->getPluginInterface()->createSampleMIMOPluginInstanceGUI(
             deviceAPI->getSamplingDeviceId(),
             &gui,
             deviceUISet
         );
+    if (!deviceGUI) {
+        qWarning("MainWindow::sampleMIMOCreateUI: could not create MIMO UI for deviceSet %d", deviceSetIndex);
+        return;
+    }
     QObject::connect(
         deviceGUI,
         &DeviceGUI::moveToWorkspace,
@@ -1768,16 +1860,14 @@ void MainWindow::sampleMIMOCreateUI(
         &MainWindow::openDeviceSetPresetsDialog
     );
 
-    deviceAPI->getSampleMIMO()->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
+    mimo->setMessageQueueToGUI(deviceGUI->getInputMessageQueue());
     deviceUISet->m_deviceGUI = deviceGUI;
     deviceGUI->setWindowOwner(deviceAPI);
-    const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getMIMOSamplingDevice(deviceIndex);
-    const PluginInterface::SamplingDevice *selectedDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex); // FIXME: Why getRxSamplingDevice?
     deviceUISet->m_selectedDeviceId = selectedDevice->id;
     deviceUISet->m_selectedDeviceSerial = selectedDevice->serial;
     deviceUISet->m_selectedDeviceSequence = selectedDevice->sequence;
     deviceUISet->m_selectedDeviceItemImdex = selectedDevice->deviceItemIndex;
-    deviceUISet->m_deviceAPI->getSampleMIMO()->init();
+    mimo->init();
     // Finalize GUI setup and add it to workspace MDI
     deviceGUI->setDeviceType(DeviceGUI::DeviceMIMO);
     deviceGUI->setIndex(deviceSetIndex);
@@ -1800,16 +1890,27 @@ void MainWindow::sampleMIMOCreateUI(
     spectrumGUI->setTitle(samplingDevice->displayedName.split(" ")[0]);
 }
 
-void MainWindow::removeDeviceSet(int deviceSetIndex)
+bool MainWindow::removeDeviceSet(int deviceSetIndex)
 {
     qDebug("MainWindow::removeDeviceSet: index: %d", deviceSetIndex);
-    if (deviceSetIndex >= (int) m_deviceUIs.size()) {
-        return;
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size())) {
+        return false;
+    }
+
+    // Do not remove a set while it is reloading, and do not remove a lower-index set while a
+    // higher-index set reloads: removing it would renumber the reloading set mid-operation.
+    for (int reloadingIndex : m_deviceReloadInProgress) {
+        if (deviceSetIndex <= reloadingIndex) {
+            qWarning("MainWindow::removeDeviceSet: reload in progress for deviceSet %d; refusing removal of %d",
+                reloadingIndex, deviceSetIndex);
+            return false;
+        }
     }
 
     RemoveDeviceSetFSM *fsm = new RemoveDeviceSetFSM(this, deviceSetIndex);
     connect(fsm, &RemoveDeviceSetFSM::finished, fsm, &RemoveDeviceSetFSM::deleteLater);
     fsm->start();
+    return true;
     }
 
 void MainWindow::removeAllDeviceSets()
@@ -2054,12 +2155,20 @@ void MainWindow::saveConfiguration(Configuration *configuration)
         deviceUISet->saveDeviceSetSettings(&deviceSetPresets.back());
         deviceSetPresets.back().setSpectrumGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_mainSpectrumGUI));
         deviceSetPresets.back().setSpectrumWorkspaceIndex(deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
-        deviceSetPresets.back().setDeviceGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_deviceGUI));
-        deviceSetPresets.back().setDeviceWorkspaceIndex(deviceUISet->m_deviceGUI->getWorkspaceIndex());
-        qDebug("MainWindow::saveConfiguration: %s device in workspace %d spectrum in %d",
-            qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()),
-            deviceUISet->m_deviceGUI->getWorkspaceIndex(),
-            deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
+        if (deviceUISet->m_deviceGUI)
+        {
+            deviceSetPresets.back().setDeviceGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_deviceGUI));
+            deviceSetPresets.back().setDeviceWorkspaceIndex(deviceUISet->m_deviceGUI->getWorkspaceIndex());
+            qDebug("MainWindow::saveConfiguration: %s device in workspace %d spectrum in %d",
+                qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()),
+                deviceUISet->m_deviceGUI->getWorkspaceIndex(),
+                deviceUISet->m_mainSpectrumGUI->getWorkspaceIndex());
+        }
+        else
+        {
+            qWarning("MainWindow::saveConfiguration: %s has no device GUI; saving without device geometry",
+                qPrintable(deviceUISet->m_deviceAPI->getSamplingDeviceId()));
+        }
     }
 
     m_featureUIs[0]->saveFeatureSetSettings(&configuration->getFeatureSetPreset());
@@ -2517,7 +2626,12 @@ bool MainWindow::handleMessage(const Message& cmd)
 
         if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_deviceUIs.size()))
         {
-            Workspace *workspace = m_workspaces[m_deviceUIs[deviceSetIndex]->m_deviceGUI->getWorkspaceIndex()];
+            DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+            int workspaceIndex = deviceUISet->m_deviceGUI ? deviceUISet->m_deviceGUI->getWorkspaceIndex() : 0;
+            if ((workspaceIndex < 0) || (workspaceIndex >= (int) m_workspaces.size())) {
+                workspaceIndex = 0;
+            }
+            Workspace *workspace = m_workspaces.isEmpty() ? nullptr : m_workspaces[workspaceIndex];
             sampleDeviceChange(notif.getDeviceType(), notif.getDeviceSetIndex(), notif.getDeviceIndex(), workspace);
         }
 
@@ -2531,8 +2645,8 @@ bool MainWindow::handleMessage(const Message& cmd)
         if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_deviceUIs.size()))
         {
             const DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-            int deviceWorkspaceIndex = deviceUISet->m_deviceGUI->getWorkspaceIndex();
-            deviceWorkspaceIndex = deviceWorkspaceIndex < m_workspaces.size() ? deviceWorkspaceIndex : 0;
+            int deviceWorkspaceIndex = deviceUISet->m_deviceGUI ? deviceUISet->m_deviceGUI->getWorkspaceIndex() : 0;
+            deviceWorkspaceIndex = (deviceWorkspaceIndex >= 0 && deviceWorkspaceIndex < m_workspaces.size()) ? deviceWorkspaceIndex : 0;
             int channelRegistrationIndex;
 
             if (deviceUISet->m_deviceMIMOEngine)
@@ -2554,7 +2668,9 @@ bool MainWindow::handleMessage(const Message& cmd)
                 channelRegistrationIndex = notif.getChannelRegistrationIndex();
             }
 
-            channelAddClicked(m_workspaces[deviceWorkspaceIndex], deviceSetIndex, channelRegistrationIndex);
+            if (!m_workspaces.isEmpty()) {
+                channelAddClicked(m_workspaces[deviceWorkspaceIndex], deviceSetIndex, channelRegistrationIndex);
+            }
         }
 
         return true;
@@ -3549,23 +3665,39 @@ void MainWindow::samplingDeviceChangeHandler(const DeviceGUI *deviceGUI, int new
     auto deviceType = (int) deviceGUI->getDeviceType();
     int deviceSetIndex = deviceGUI->getIndex();
     Workspace *workspace = m_workspaces[deviceGUI->getWorkspaceIndex()];
-    sampleDeviceChange(deviceType, deviceSetIndex, newDeviceIndex, workspace);
+    if (!sampleDeviceChange(deviceType, deviceSetIndex, newDeviceIndex, workspace)) {
+        statusBar()->showMessage(tr("Device change is already in progress or failed"), 3000);
+    }
 }
 
-void MainWindow::sampleDeviceChange(int deviceType, int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
+bool MainWindow::sampleDeviceChange(int deviceType, int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
 {
     qDebug("MainWindow::sampleDeviceChange: deviceType: %d deviceSetIndex: %d newDeviceIndex: %d",
         deviceType, deviceSetIndex, newDeviceIndex);
+    bool changed = false;
     if (deviceType == 0) {
-        sampleSourceChange(deviceSetIndex, newDeviceIndex, workspace);
+        changed = sampleSourceChange(deviceSetIndex, newDeviceIndex, workspace);
     } else if (deviceType == 1) {
-        sampleSinkChange(deviceSetIndex, newDeviceIndex, workspace);
+        changed = sampleSinkChange(deviceSetIndex, newDeviceIndex, workspace);
     } else if (deviceType == 2) {
-        sampleMIMOChange(deviceSetIndex, newDeviceIndex, workspace);
+        changed = sampleMIMOChange(deviceSetIndex, newDeviceIndex, workspace);
     }
-
-    emit MainCore::instance()->deviceChanged(deviceSetIndex);
+    if (changed) {
+        emit MainCore::instance()->deviceChanged(deviceSetIndex);
+    }
+    return changed;
 }
+
+// Per-device-set reentrancy guard. Do not use QScopedValueRollback<QSet<int>> here: it
+// restores the whole old set on scope exit, which would erase guards added by another
+// device set while this one was inside its nested event loop.
+struct DeviceReloadGuard
+{
+    QSet<int>& set;
+    int index;
+    DeviceReloadGuard(QSet<int>& s, int i) : set(s), index(i) { set.insert(index); }
+    ~DeviceReloadGuard() { set.remove(index); }
+};
 
 // Setting a device on an engine only posts a message, so the pointer the engine and the Web API
 // use stays live until that message is handled. Wait for the engine to confirm the swap before
@@ -3586,160 +3718,281 @@ static void clearDeviceFromEngine(QObject *engine, const std::function<void()> &
     QObject::disconnect(conn);
 }
 
-void MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
+bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
 {
-    if (deviceSetIndex >= 0)
-    {
-        qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
-        DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-        // Match the physical device, not its description: a device that could not be
-        // opened keeps the generic description, and the serial keeps two identical
-        // dongles apart.
-        QString hardwareId = deviceUISet->m_deviceAPI->getHardwareId();
-        QString deviceSerial = deviceUISet->m_deviceAPI->getSamplingDeviceSerial();
-        QByteArray settings = deviceUISet->m_deviceAPI->getSampleSource()->serialize();
-        qint64 centerFrequency = deviceUISet->m_deviceAPI->getSampleSource()->getCenterFrequency();
-        QPoint p = deviceUISet->m_deviceGUI->pos();
-        workspace->removeFromMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceAPI->stopDeviceEngine();
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size()) || !workspace) {
+        return false;
+    }
+    // Reload waits for the engine inside a nested event loop. Guard per device set so
+    // unrelated reloads can still proceed, and never refuse a broken set with a null
+    // source: reloading is what recreates it.
+    if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+        qWarning("MainWindow::sampleSourceChange: reload already in progress for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
 
-        // deletes old UI and input object
-        DeviceSampleSource *oldSource = deviceUISet->m_deviceAPI->getSampleSource();
+    DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+    if (!deviceUISet || !deviceUISet->m_deviceAPI) {
+        qWarning("MainWindow::sampleSourceChange: device set not ready for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleSource *oldSource = deviceAPI->getSampleSource();
+    const bool hadOldSource = (oldSource != nullptr);
+    std::shared_ptr<SourceDestroyState> oldDestroyState =
+        hadOldSource ? deviceAPI->getSampleSourceDestroyState() : std::shared_ptr<SourceDestroyState>();
+    qDebug("MainWindow::sampleSourceChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
+
+    // Match the physical device, not its description: a device that could not be
+    // opened keeps the generic description, and the serial keeps two identical
+    // dongles apart.
+    QString hardwareId = deviceAPI->getHardwareId();
+    QString deviceSerial = deviceAPI->getSamplingDeviceSerial();
+    QByteArray settings;
+    qint64 centerFrequency = 0;
+    if (hadOldSource) {
+        settings = oldSource->serialize();
+        centerFrequency = oldSource->getCenterFrequency();
+    }
+    DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
+    QPoint p = oldDeviceGUI ? oldDeviceGUI->pos() : QPoint(0, 0);
+    if (oldDeviceGUI) {
+        workspace->removeFromMdiArea(oldDeviceGUI);
+    }
+    deviceAPI->stopDeviceEngine();
+
+    // deletes old UI and input object. The engine owns the source via shared_ptr and
+    // releases it when detached below, so do not delete it here.
+    if (hadOldSource) {
         oldSource->setMessageQueueToGUI(nullptr); // have source stop sending messages to the GUI
-        // Detach it from the engine before destroying it. The engine's source pointer is what the
-        // Web API reads from its own thread, so it must be cleared by the engine thread before the
-        // instance goes away.
-        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceSourceEngine(), [&deviceUISet]() {
-            deviceUISet->m_deviceAPI->setSampleSource(nullptr);
-        });
-
-        DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
-        deviceUISet->m_deviceGUI = nullptr;
-        delete oldDeviceGUI;
-        deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSourcePluginInstanceInput(oldSource);
-        deviceUISet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
-
-        sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
-        sampleSourceCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
-        deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getHardwareId() == hardwareId
-            && deviceUISet->m_deviceAPI->getSamplingDeviceSerial() == deviceSerial)
-        {
-            if (deviceUISet->m_deviceAPI->getSampleSource()->deserialize(settings))
-            {
-                deviceUISet->m_deviceAPI->getSampleSource()->setCenterFrequency(centerFrequency);
-            }
-        }
-        workspace->addToMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceGUI->move(p);
-
-        QObject::connect(
-            deviceUISet->m_deviceGUI,
-            &DeviceGUI::addChannelEmitted,
-            this,
-            [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
-        );
     }
+    // Detach it from the engine before destroying it. The engine's source reference is
+    // released on the engine thread; cross-thread readers hold shared references so the
+    // object stays alive until they finish. Wait for destroy()/closeDevice() to finish
+    // before clearing buddies or opening the replacement, otherwise a deferred close can
+    // see empty buddy lists and a same-hardware reload can collide with the old instance.
+    clearDeviceFromEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
+        deviceAPI->setSampleSource(nullptr);
+    });
+    if (oldDestroyState
+        && !DSPDeviceSourceEngine::waitForSourceDestroyed(oldDestroyState, 5000))
+    {
+        qWarning("MainWindow::sampleSourceChange: timed out waiting for old source destruction");
+    }
+
+    deviceUISet->m_deviceGUI = nullptr;
+    if (oldDeviceGUI) {
+        delete oldDeviceGUI;
+    }
+    deviceAPI->resetSamplingDeviceId();
+    deviceAPI->clearBuddiesLists(); // clear old API buddies lists after old source closed (#2721)
+
+    sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    DeviceSampleSource *newSource = deviceAPI->getSampleSource();
+    if (!newSource) {
+        qWarning("MainWindow::sampleSourceChange: could not create source for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    sampleSourceCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
+    if (!deviceUISet->m_deviceGUI) {
+        qWarning("MainWindow::sampleSourceChange: could not create source UI for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
+    if (hadOldSource
+        && deviceAPI->getHardwareId() == hardwareId
+        && deviceAPI->getSamplingDeviceSerial() == deviceSerial)
+    {
+        if (newSource->deserialize(settings))
+        {
+            newSource->setCenterFrequency(centerFrequency);
+        }
+    }
+    workspace->addToMdiArea(deviceUISet->m_deviceGUI);
+    deviceUISet->m_deviceGUI->move(p);
+
+    QObject::connect(
+        deviceUISet->m_deviceGUI,
+        &DeviceGUI::addChannelEmitted,
+        this,
+        [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
+    );
+    return true;
 }
 
-void MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
+bool MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
 {
-    if (deviceSetIndex >= 0)
-    {
-        qDebug("MainWindow::sampleSinkChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
-        DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-        QString deviceDescription = deviceUISet->m_deviceAPI->getSampleSink()->getDeviceDescription();
-        QByteArray settings = deviceUISet->m_deviceAPI->getSampleSink()->serialize();
-        qint64 centerFrequency = deviceUISet->m_deviceAPI->getSampleSink()->getCenterFrequency();
-        QPoint p = deviceUISet->m_deviceGUI->pos();
-        workspace->removeFromMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
-        deviceUISet->m_deviceAPI->stopDeviceEngine();
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size()) || !workspace) {
+        return false;
+    }
+    if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+        qWarning("MainWindow::sampleSinkChange: reload already in progress for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
 
-        // deletes old UI and output object
-        DeviceSampleSink *oldSink = deviceUISet->m_deviceAPI->getSampleSink();
+    DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+    if (!deviceUISet || !deviceUISet->m_deviceAPI) {
+        qWarning("MainWindow::sampleSinkChange: device set not ready for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleSink *oldSink = deviceAPI->getSampleSink();
+    qDebug("MainWindow::sampleSinkChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
+
+    QString hardwareId = deviceAPI->getHardwareId();
+    QString deviceSerial = deviceAPI->getSamplingDeviceSerial();
+    QByteArray settings;
+    qint64 centerFrequency = 0;
+    if (oldSink) {
+        settings = oldSink->serialize();
+        centerFrequency = oldSink->getCenterFrequency();
+    }
+    DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
+    QPoint p = oldDeviceGUI ? oldDeviceGUI->pos() : QPoint(0, 0);
+    if (oldDeviceGUI) {
+        workspace->removeFromMdiArea(oldDeviceGUI);
+    }
+    deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
+    deviceAPI->stopDeviceEngine();
+
+    // deletes old UI and output object
+    if (oldSink) {
         oldSink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
-        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceSinkEngine(), [&deviceUISet]() {
-            deviceUISet->m_deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
-        });
-        DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
-        deviceUISet->m_deviceGUI = nullptr;
-        delete oldDeviceGUI;
-        deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(oldSink);
-        deviceUISet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
-
-        sampleSinkCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
-        sampleSinkCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
-        deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getSampleSink()->getDeviceDescription() == deviceDescription)
-        {
-            if (deviceUISet->m_deviceAPI->getSampleSink()->deserialize(settings))
-            {
-                deviceUISet->m_deviceAPI->getSampleSink()->setCenterFrequency(centerFrequency);
-            }
-        }
-        workspace->addToMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceGUI->move(p);
-
-        QObject::connect(
-            deviceUISet->m_deviceGUI,
-            &DeviceGUI::addChannelEmitted,
-            this,
-            [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
-        );
     }
+    clearDeviceFromEngine(deviceAPI->getDeviceSinkEngine(), [deviceAPI]() {
+        deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
+    });
+    deviceUISet->m_deviceGUI = nullptr;
+    if (oldDeviceGUI) {
+        delete oldDeviceGUI;
+    }
+    deviceAPI->resetSamplingDeviceId();
+    if (oldSink && deviceAPI->getPluginInterface()) {
+        deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(oldSink);
+    }
+    deviceAPI->clearBuddiesLists(); // clear old API buddies lists
+
+    sampleSinkCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    DeviceSampleSink *newSink = deviceAPI->getSampleSink();
+    if (!newSink) {
+        qWarning("MainWindow::sampleSinkChange: could not create sink for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    sampleSinkCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
+    if (!deviceUISet->m_deviceGUI) {
+        qWarning("MainWindow::sampleSinkChange: could not create sink UI for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
+    if (oldSink
+        && deviceAPI->getHardwareId() == hardwareId
+        && deviceAPI->getSamplingDeviceSerial() == deviceSerial)
+    {
+        if (newSink->deserialize(settings))
+        {
+            newSink->setCenterFrequency(centerFrequency);
+        }
+    }
+    workspace->addToMdiArea(deviceUISet->m_deviceGUI);
+    deviceUISet->m_deviceGUI->move(p);
+
+    QObject::connect(
+        deviceUISet->m_deviceGUI,
+        &DeviceGUI::addChannelEmitted,
+        this,
+        [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
+    );
+    return true;
 }
 
-void MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
+bool MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
 {
-    if (deviceSetIndex >= 0)
-    {
-        qDebug("MainWindow::sampleMIMOChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
-        DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
-        QString deviceDescription = deviceUISet->m_deviceAPI->getSampleMIMO()->getDeviceDescription();
-        QByteArray settings = deviceUISet->m_deviceAPI->getSampleMIMO()->serialize();
-        quint64 sourceCenterFrequency = deviceUISet->m_deviceAPI->getSampleMIMO()->getSourceCenterFrequency(0);
-        quint64 sinkCenterFrequency = deviceUISet->m_deviceAPI->getSampleMIMO()->getSinkCenterFrequency(0);
-        QPoint p = deviceUISet->m_deviceGUI->pos();
-        workspace->removeFromMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
-        deviceUISet->m_deviceAPI->stopDeviceEngine();
-
-        // deletes old UI and output object
-        DeviceSampleMIMO *oldMIMO = deviceUISet->m_deviceAPI->getSampleMIMO();
-        oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
-        clearDeviceFromEngine(deviceUISet->m_deviceAPI->getDeviceMIMOEngine(), [&deviceUISet]() {
-            deviceUISet->m_deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
-        });
-        DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
-        deviceUISet->m_deviceGUI = nullptr;
-        delete oldDeviceGUI;
-        deviceUISet->m_deviceAPI->resetSamplingDeviceId();
-        deviceUISet->m_deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
-
-        sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
-        sampleMIMOCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
-        deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
-        if (deviceUISet->m_deviceAPI->getSampleMIMO()->getDeviceDescription() == deviceDescription)
-        {
-            if (deviceUISet->m_deviceAPI->getSampleMIMO()->deserialize(settings))
-            {
-                deviceUISet->m_deviceAPI->getSampleMIMO()->setSourceCenterFrequency(sourceCenterFrequency, 0);
-                deviceUISet->m_deviceAPI->getSampleMIMO()->setSinkCenterFrequency(sinkCenterFrequency, 0);
-            }
-        }
-        workspace->addToMdiArea(deviceUISet->m_deviceGUI);
-        deviceUISet->m_deviceGUI->move(p);
-
-        QObject::connect(
-            deviceUISet->m_deviceGUI,
-            &DeviceGUI::addChannelEmitted,
-            this,
-            [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
-        );
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) m_deviceUIs.size()) || !workspace) {
+        return false;
     }
+    if (m_deviceReloadInProgress.contains(deviceSetIndex)) {
+        qWarning("MainWindow::sampleMIMOChange: reload already in progress for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceReloadGuard reloadGuard(m_deviceReloadInProgress, deviceSetIndex);
+
+    DeviceUISet *deviceUISet = m_deviceUIs[deviceSetIndex];
+    if (!deviceUISet || !deviceUISet->m_deviceAPI) {
+        qWarning("MainWindow::sampleMIMOChange: device set not ready for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    DeviceSampleMIMO *oldMIMO = deviceAPI->getSampleMIMO();
+    qDebug("MainWindow::sampleMIMOChange: deviceSet %d workspace: %d", deviceSetIndex, workspace->getIndex());
+
+    QString hardwareId = deviceAPI->getHardwareId();
+    QString deviceSerial = deviceAPI->getSamplingDeviceSerial();
+    QByteArray settings;
+    quint64 sourceCenterFrequency = 0;
+    quint64 sinkCenterFrequency = 0;
+    if (oldMIMO) {
+        settings = oldMIMO->serialize();
+        sourceCenterFrequency = oldMIMO->getSourceCenterFrequency(0);
+        sinkCenterFrequency = oldMIMO->getSinkCenterFrequency(0);
+    }
+    DeviceGUI *oldDeviceGUI = deviceUISet->m_deviceGUI;
+    QPoint p = oldDeviceGUI ? oldDeviceGUI->pos() : QPoint(0, 0);
+    if (oldDeviceGUI) {
+        workspace->removeFromMdiArea(oldDeviceGUI);
+    }
+    deviceAPI->saveSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // save old API settings
+    deviceAPI->stopDeviceEngine();
+
+    // deletes old UI and output object
+    if (oldMIMO) {
+        oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
+    }
+    clearDeviceFromEngine(deviceAPI->getDeviceMIMOEngine(), [deviceAPI]() {
+        deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
+    });
+    deviceUISet->m_deviceGUI = nullptr;
+    if (oldDeviceGUI) {
+        delete oldDeviceGUI;
+    }
+    deviceAPI->resetSamplingDeviceId();
+    if (oldMIMO && deviceAPI->getPluginInterface()) {
+        deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
+    }
+
+    sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    DeviceSampleMIMO *newMIMO = deviceAPI->getSampleMIMO();
+    if (!newMIMO) {
+        qWarning("MainWindow::sampleMIMOChange: could not create MIMO device for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    sampleMIMOCreateUI(deviceSetIndex, newDeviceIndex, deviceUISet);
+    if (!deviceUISet->m_deviceGUI) {
+        qWarning("MainWindow::sampleMIMOChange: could not create MIMO UI for deviceSet %d", deviceSetIndex);
+        return false;
+    }
+    deviceUISet->m_deviceGUI->setWorkspaceIndex(workspace->getIndex());
+    if (oldMIMO
+        && deviceAPI->getHardwareId() == hardwareId
+        && deviceAPI->getSamplingDeviceSerial() == deviceSerial)
+    {
+        if (newMIMO->deserialize(settings))
+        {
+            newMIMO->setSourceCenterFrequency(sourceCenterFrequency, 0);
+            newMIMO->setSinkCenterFrequency(sinkCenterFrequency, 0);
+        }
+    }
+    workspace->addToMdiArea(deviceUISet->m_deviceGUI);
+    deviceUISet->m_deviceGUI->move(p);
+
+    QObject::connect(
+        deviceUISet->m_deviceGUI,
+        &DeviceGUI::addChannelEmitted,
+        this,
+        [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
+    );
+    return true;
 }
 
 void MainWindow::channelMoveToDeviceSet(ChannelGUI *gui, int dsIndexDestination)

@@ -17,6 +17,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <memory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QBuffer>
@@ -378,7 +379,10 @@ void VORLocalizer::updateChannels()
 
         if (deviceSourceEngine)
         {
-            DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+            auto deviceSource = deviceSourceEngine->getSourceShared();
+            if (!deviceSource) {
+                continue;
+            }
             quint64 deviceCenterFrequency = deviceSource->getCenterFrequency();
             int basebandSampleRate = deviceSource->getSampleRate();
 
@@ -720,7 +724,10 @@ void VORLocalizer::handleChannelAdded(int deviceSetIndex, ChannelAPI *channel)
 
     if (deviceSourceEngine && (channel->getURI() == "sdrangel.channel.vordemod"))
     {
-        DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+        auto deviceSource = deviceSourceEngine->getSourceShared();
+        if (!deviceSource) {
+            return;
+        }
         quint64 deviceCenterFrequency = deviceSource->getCenterFrequency();
         int basebandSampleRate = deviceSource->getSampleRate();
         int chi = channel->getIndexInDeviceSet();

@@ -20,6 +20,7 @@
 #define INCLUDE_INTERFEROMETER_H
 
 #include <vector>
+#include <memory>
 #include <QNetworkRequest>
 
 #include "dsp/mimochannel.h"
@@ -37,7 +38,7 @@ class InterferometerBaseband;
 class QNetworkReply;
 class QNetworkAccessManager;
 class ObjectPipe;
-class DevieSampleSource;
+class DeviceSampleSource;
 class Interferometer: public MIMOChannel, public ChannelAPI
 {
 public:
@@ -201,7 +202,7 @@ private:
     static void validateFilterChainHash(InterferometerSettings& settings);
     void calculateFrequencyOffset(uint32_t log2Decim, uint32_t filterChainHash);
     void updateDeviceSetList();
-    DeviceSampleSource *getLocalDevice(int deviceSetIndex);
+    std::shared_ptr<DeviceSampleSource> getLocalDevice(int deviceSetIndex);
     void propagateSampleRateAndFrequency(int index, uint32_t log2Decim);
     void webapiReverseSendSettings(const QList<QString>& channelSettingsKeys, const InterferometerSettings& settings, bool force);
     void sendChannelSettings(

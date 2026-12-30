@@ -158,7 +158,7 @@ void LocalSink::startProcessing()
     m_basebandSink->reset();
     m_thread->start();
 
-    DeviceSampleSource *deviceSource = getLocalDevice(m_settings.m_localDeviceIndex);
+    auto deviceSource = getLocalDevice(m_settings.m_localDeviceIndex);
     LocalSinkBaseband::MsgConfigureLocalDeviceSampleSource *msgDevice =
         LocalSinkBaseband::MsgConfigureLocalDeviceSampleSource::create(deviceSource);
     m_basebandSink->getInputMessageQueue()->push(msgDevice);
@@ -265,7 +265,7 @@ bool LocalSink::deserialize(const QByteArray& data)
     }
 }
 
-DeviceSampleSource *LocalSink::getLocalDevice(int deviceSetIndex)
+std::shared_ptr<DeviceSampleSource> LocalSink::getLocalDevice(int deviceSetIndex)
 {
     if (deviceSetIndex < 0) {
         return nullptr;
@@ -281,9 +281,11 @@ DeviceSampleSource *LocalSink::getLocalDevice(int deviceSetIndex)
 
         if (deviceSourceEngine)
         {
-            DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+            auto deviceSource = deviceSourceEngine->getSourceShared();
 
-            if (deviceSource->getDeviceDescription() == "LocalInput") {
+            if (!deviceSource) {
+                qDebug("LocalSink::getLocalDevice: source device at index %u is not available", deviceSetIndex);
+            } else if (deviceSource->getDeviceDescription() == "LocalInput") {
                 return deviceSource;
             } else {
                 qDebug("LocalSink::getLocalDevice: source device at index %u is not a Local Input source", deviceSetIndex);
@@ -310,7 +312,7 @@ void LocalSink::propagateSampleRateAndFrequency(int deviceSetIndex, uint32_t log
         << " log2Decim: " <<  log2Decim
         << " frequency: " << m_centerFrequency + m_frequencyOffset;
 
-    DeviceSampleSource *deviceSource = getLocalDevice(deviceSetIndex);
+    auto deviceSource = getLocalDevice(deviceSetIndex);
 
     if (deviceSource)
     {
@@ -333,7 +335,7 @@ void LocalSink::applySettings(const LocalSinkSettings& settings, const QList<QSt
 
         if (m_running)
         {
-            DeviceSampleSource *deviceSource = getLocalDevice(settings.m_localDeviceIndex);
+            auto deviceSource = getLocalDevice(settings.m_localDeviceIndex);
             LocalSinkBaseband::MsgConfigureLocalDeviceSampleSource *msg =
                 LocalSinkBaseband::MsgConfigureLocalDeviceSampleSource::create(deviceSource);
             m_basebandSink->getInputMessageQueue()->push(msg);
@@ -820,9 +822,9 @@ void LocalSink::updateDeviceSetList()
 
         if (deviceSourceEngine)
         {
-            DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+            auto deviceSource = deviceSourceEngine->getSourceShared();
 
-            if (deviceSource->getDeviceDescription() == "LocalInput") {
+            if (deviceSource && (deviceSource->getDeviceDescription() == "LocalInput")) {
                 m_localInputDeviceIndexes.append(deviceIndex);
             }
         }

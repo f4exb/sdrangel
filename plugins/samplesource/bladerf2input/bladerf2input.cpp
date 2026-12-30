@@ -971,7 +971,7 @@ bool BladeRF2Input::applySettings(const BladeRF2InputSettings& settings, const Q
                     (int) settings.m_fcPos,
                     settings.m_devSampleRate,
                     true);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 
@@ -989,7 +989,7 @@ bool BladeRF2Input::applySettings(const BladeRF2InputSettings& settings, const Q
                     (int) settings.m_fcPos,
                     settings.m_devSampleRate,
                     true);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

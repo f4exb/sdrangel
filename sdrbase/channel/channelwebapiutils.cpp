@@ -56,31 +56,49 @@ bool ChannelWebAPIUtils::getDeviceSettings(unsigned int deviceIndex, SWGSDRangel
 {
     QString errorResponse;
     int httpRC;
+    deviceSet = nullptr;
 
     // Get current device settings
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr || deviceSet->m_deviceAPI == nullptr)
+        {
+            qDebug() << "ChannelWebAPIUtils::getDeviceSettings - device set not ready " << deviceIndex;
+            return false;
+        }
         if (deviceSet->m_deviceSourceEngine)
         {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
+                qDebug() << "ChannelWebAPIUtils::getDeviceSettings - device source not ready " << deviceIndex;
+                return false;
+            }
             deviceSettingsResponse.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceSettingsResponse.setDirection(0);
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
             httpRC = source->webapiSettingsGet(deviceSettingsResponse, errorResponse);
         }
         else if (deviceSet->m_deviceSinkEngine)
         {
+            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getDeviceSettings - device sink not ready " << deviceIndex;
+                return false;
+            }
             deviceSettingsResponse.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceSettingsResponse.setDirection(1);
-            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
             httpRC = sink->webapiSettingsGet(deviceSettingsResponse, errorResponse);
         }
         else if (deviceSet->m_deviceMIMOEngine)
         {
+            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getDeviceSettings - device MIMO not ready " << deviceIndex;
+                return false;
+            }
             deviceSettingsResponse.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceSettingsResponse.setDirection(2);
-            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
             httpRC = mimo->webapiSettingsGet(deviceSettingsResponse, errorResponse);
         }
         else
@@ -109,32 +127,51 @@ bool ChannelWebAPIUtils::getDeviceReport(unsigned int deviceIndex, SWGSDRangel::
 {
     QString errorResponse;
     int httpRC;
-    DeviceSet *deviceSet;
+    DeviceSet *deviceSet = nullptr;
 
     // Get device report
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr || deviceSet->m_deviceAPI == nullptr)
+        {
+            qDebug() << "ChannelWebAPIUtils::getDeviceReport: device set not ready " << deviceIndex;
+            return false;
+        }
         if (deviceSet->m_deviceSourceEngine)
         {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
+                // A configuration reload detaches the source before recreating it; the
+                // GUI can still receive position updates during that interval.
+                qDebug() << "ChannelWebAPIUtils::getDeviceReport: device source not ready " << deviceIndex;
+                return false;
+            }
             deviceReport.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceReport.setDirection(0);
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
             httpRC = source->webapiReportGet(deviceReport, errorResponse);
         }
         else if (deviceSet->m_deviceSinkEngine)
         {
+            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getDeviceReport: device sink not ready " << deviceIndex;
+                return false;
+            }
             deviceReport.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceReport.setDirection(1);
-            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
             httpRC = sink->webapiReportGet(deviceReport, errorResponse);
         }
         else if (deviceSet->m_deviceMIMOEngine)
         {
+            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getDeviceReport: device MIMO not ready " << deviceIndex;
+                return false;
+            }
             deviceReport.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             deviceReport.setDirection(2);
-            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
             httpRC = mimo->webapiReportGet(deviceReport, errorResponse);
         }
         else
@@ -240,16 +277,25 @@ bool ChannelWebAPIUtils::getChannelSettings(unsigned int deviceIndex, unsigned i
 {
     QString errorResponse;
     int httpRC;
-    DeviceSet *deviceSet;
+    DeviceSet *deviceSet = nullptr;
+    channel = nullptr;
 
     // Get current channel settings
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr) {
+            qDebug() << "ChannelWebAPIUtils::getChannelSettings: device set not ready " << deviceIndex;
+            return false;
+        }
         if (channelIndex < (unsigned int) deviceSet->getNumberOfChannels())
         {
             channel = deviceSet->getChannelAt(channelIndex);
+            if (channel == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getChannelSettings: channel not ready " << deviceIndex << ":" << channelIndex;
+                return false;
+            }
             httpRC = channel->webapiSettingsGet(channelSettingsResponse, errorResponse);
         }
         else
@@ -295,16 +341,24 @@ bool ChannelWebAPIUtils::getChannelReport(unsigned int deviceIndex, unsigned int
 {
     QString errorResponse;
     int httpRC;
-    DeviceSet *deviceSet;
+    DeviceSet *deviceSet = nullptr;
 
     // Get channel report
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr) {
+            qDebug() << "ChannelWebAPIUtils::getChannelReport: device set not ready " << deviceIndex;
+            return false;
+        }
         if (channelIndex < (unsigned int) deviceSet->getNumberOfChannels())
         {
             ChannelAPI *channel = deviceSet->getChannelAt(channelIndex);
+            if (channel == nullptr) {
+                qDebug() << "ChannelWebAPIUtils::getChannelReport: channel not ready " << deviceIndex << ":" << channelIndex;
+                return false;
+            }
             httpRC = channel->webapiReportGet(channelReport, errorResponse);
         }
         else
@@ -381,7 +435,7 @@ bool ChannelWebAPIUtils::setCenterFrequency(unsigned int deviceIndex, double fre
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
             if (source) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             }
@@ -807,37 +861,54 @@ bool ChannelWebAPIUtils::run(unsigned int deviceIndex, int subsystemIndex)
     SWGSDRangel::SWGDeviceState runResponse;
     QString errorResponse;
     int httpRC;
-    DeviceSet *deviceSet;
+    DeviceSet *deviceSet = nullptr;
 
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         runResponse.setState(new QString());
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr || deviceSet->m_deviceAPI == nullptr)
+        {
+            qWarning() << "ChannelWebAPIUtils::run - device set not ready " << deviceIndex;
+            return false;
+        }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
+                qWarning() << "ChannelWebAPIUtils::run - device source not ready " << deviceIndex;
+                return false;
+            }
             httpRC = source->webapiRun(1, runResponse, errorResponse);
         }
         else if (deviceSet->m_deviceSinkEngine)
         {
             DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                qWarning() << "ChannelWebAPIUtils::run - device sink not ready " << deviceIndex;
+                return false;
+            }
             httpRC = sink->webapiRun(1, runResponse, errorResponse);
         }
         else if (deviceSet->m_deviceMIMOEngine)
         {
             DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                qWarning() << "ChannelWebAPIUtils::run - device MIMO not ready " << deviceIndex;
+                return false;
+            }
             httpRC = mimo->webapiRun(1, subsystemIndex, runResponse, errorResponse);
         }
         else
         {
-            qDebug() << "ChannelWebAPIUtils::run - unknown device " << deviceIndex;
+            qWarning() << "ChannelWebAPIUtils::run - unknown device " << deviceIndex;
             return false;
         }
     }
     else
     {
-        qDebug() << "ChannelWebAPIUtils::run - no device " << deviceIndex;
+        qWarning() << "ChannelWebAPIUtils::run - no device " << deviceIndex;
         return false;
     }
 
@@ -857,37 +928,54 @@ bool ChannelWebAPIUtils::stop(unsigned int deviceIndex, int subsystemIndex)
     SWGSDRangel::SWGDeviceState runResponse;
     QString errorResponse;
     int httpRC;
-    DeviceSet *deviceSet;
+    DeviceSet *deviceSet = nullptr;
 
     std::vector<DeviceSet*> deviceSets = MainCore::instance()->getDeviceSets();
     if (deviceIndex < deviceSets.size())
     {
         runResponse.setState(new QString());
         deviceSet = deviceSets[deviceIndex];
+        if (deviceSet == nullptr || deviceSet->m_deviceAPI == nullptr)
+        {
+            qWarning() << "ChannelWebAPIUtils::stop - device set not ready " << deviceIndex;
+            return false;
+        }
         if (deviceSet->m_deviceSourceEngine)
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (!source) {
+                qWarning() << "ChannelWebAPIUtils::stop - device source not ready " << deviceIndex;
+                return false;
+            }
             httpRC = source->webapiRun(0, runResponse, errorResponse);
         }
         else if (deviceSet->m_deviceSinkEngine)
         {
             DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                qWarning() << "ChannelWebAPIUtils::stop - device sink not ready " << deviceIndex;
+                return false;
+            }
             httpRC = sink->webapiRun(0, runResponse, errorResponse);
         }
         else if (deviceSet->m_deviceMIMOEngine)
         {
             DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                qWarning() << "ChannelWebAPIUtils::stop - device MIMO not ready " << deviceIndex;
+                return false;
+            }
             httpRC = mimo->webapiRun(0, subsystemIndex, runResponse, errorResponse);
         }
         else
         {
-            qDebug() << "ChannelWebAPIUtils::stop - unknown device " << deviceIndex;
+            qWarning() << "ChannelWebAPIUtils::stop - unknown device " << deviceIndex;
             return false;
         }
     }
     else
     {
-        qDebug() << "ChannelWebAPIUtils::stop - no device " << deviceIndex;
+        qWarning() << "ChannelWebAPIUtils::stop - no device " << deviceIndex;
         return false;
     }
 
@@ -1344,13 +1432,13 @@ bool ChannelWebAPIUtils::runFeature(unsigned int featureSetIndex, unsigned int f
         }
         else
         {
-            qDebug() << "ChannelWebAPIUtils::runFeature - no feature " << featureSetIndex << ':' << featureIndex;
+            qWarning() << "ChannelWebAPIUtils::runFeature - no feature " << featureSetIndex << ':' << featureIndex;
             return false;
         }
     }
     else
     {
-        qDebug() << "ChannelWebAPIUtils::runFeature - no feature set " << featureSetIndex;
+        qWarning() << "ChannelWebAPIUtils::runFeature - no feature set " << featureSetIndex;
         return false;
     }
 
@@ -1386,13 +1474,13 @@ bool ChannelWebAPIUtils::stopFeature(unsigned int featureSetIndex, unsigned int 
         }
         else
         {
-            qDebug() << "ChannelWebAPIUtils::stopFeature - no feature " << featureSetIndex << ':' << featureIndex;
+            qWarning() << "ChannelWebAPIUtils::stopFeature - no feature " << featureSetIndex << ':' << featureIndex;
             return false;
         }
     }
     else
     {
-        qDebug() << "ChannelWebAPIUtils::stopFeature - no feature set " << featureSetIndex;
+        qWarning() << "ChannelWebAPIUtils::stopFeature - no feature set " << featureSetIndex;
         return false;
     }
 
@@ -1428,7 +1516,7 @@ bool ChannelWebAPIUtils::patchDeviceSetting(unsigned int deviceIndex, const QStr
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            if (DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource()) {
+            if (auto source = deviceSet->m_deviceAPI->getSampleSourceShared()) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             } else if (DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink()) {
                 httpRC = sink->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
@@ -1486,7 +1574,7 @@ bool ChannelWebAPIUtils::patchDeviceSetting(unsigned int deviceIndex, const QStr
             SWGSDRangel::SWGErrorResponse errorResponse2;
             delete jsonObj;
 
-            if (DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource()) {
+            if (auto source = deviceSet->m_deviceAPI->getSampleSourceShared()) {
                 httpRC = source->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
             } else if (DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink()) {
                 httpRC = sink->webapiSettingsPutPatch(false, deviceSettingsKeys, deviceSettingsResponse, *errorResponse2.getMessage());
@@ -2175,16 +2263,26 @@ void DeviceOpener::deviceSetAdded(int index, DeviceAPI *device)
 
 void DeviceOpener::deviceChanged(int index)
 {
-    (void) index;
+    if (index != m_deviceSetIndex) {
+        return; // another device set changed; keep waiting for our own set
+    }
 
     // Apply device settings
     QString errorMessage;
-    if (200 != m_device->getSampleSource()->webapiSettingsPutPatch(false, m_settingsKeys, *m_response, errorMessage)) {
-        qDebug() << "DeviceOpener::checkInitialised: webapiSettingsPutPatch failed: " << errorMessage;
+    bool opened = false;
+    auto source = m_device ? m_device->getSampleSourceShared() : std::shared_ptr<DeviceSampleSource>();
+    if (source == nullptr) {
+        qWarning() << "DeviceOpener::deviceChanged: device source not ready for device set" << m_deviceSetIndex;
+    } else if (200 == source->webapiSettingsPutPatch(false, m_settingsKeys, *m_response, errorMessage)) {
+        opened = true;
+    } else {
+        qWarning() << "DeviceOpener::deviceChanged: webapiSettingsPutPatch failed: " << errorMessage;
     }
 
-    // Signal device has been opened
-    emit deviceOpened(m_deviceSetIndex);
+    // Signal device has been opened only when settings were applied
+    if (opened) {
+        emit deviceOpened(m_deviceSetIndex);
+    }
 
     delete m_response;
     delete this;
