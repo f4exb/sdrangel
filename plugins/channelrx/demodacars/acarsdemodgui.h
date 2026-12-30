@@ -123,6 +123,7 @@ private:
     // message that arrived in the tick
     QTimer *m_tableTimer;
     bool m_scrollPending;
+    bool m_audioActive;             //!< Last activity state shown on the audio mute button
 
     // Maps a row of the table as displayed to the model row behind it
     int sourceRow(int viewRow) const;
@@ -196,6 +197,9 @@ private slots:
     void on_mode_currentIndexChanged(int value);
     void on_aeroChannel_currentIndexChanged(int value);
     void on_iridiumBandwidth_currentIndexChanged(int value);
+    void on_volume_valueChanged(int value);
+    void on_audioMute_toggled(bool checked);
+    void audioSelect(const QPoint &p);
     void on_gsTable_clicked();
     void gsTableContextMenu(QPoint pos);
     void on_rfBW_valueChanged(int index);

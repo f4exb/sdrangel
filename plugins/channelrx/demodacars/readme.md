@@ -3,6 +3,7 @@
 <h2>Introduction</h2>
 
 This plugin can be used to demodulate ACARS, VDL-2, HFDL, Aero and Iridium data packets, broadcast to and from aircraft.
+It also decodes Inmarsat Aero-C 8400 bps voice channels (AMBE 4800x3600) to audio.
 These packets can contain flight plans and other operational data as well as status information about the aircraft.
 
 ACARS uses MSK modulation at 2,400 baud, which is then AM modulated on to the VHF carrier.
@@ -28,7 +29,10 @@ HFDL uses M-PSK at 1,800 baud and frequencies are between 2 and 21 MHz. The acti
 frequencies in use are reported in squitters transmitted by the ground stations. These are combined by the demodulator and
 displayed in the Ground Station Table dialog. You can find an initial frequency to try on: https://hfdl.observer/
 
-Inmarsat Classic Aero (aviation SATCOM) uses MSK at 600 and 1,200 bps and OQPSK at 10,500 bps. The ground station to aircraft
+Inmarsat Classic Aero (aviation SATCOM) uses MSK at 600 and 1,200 bps, OQPSK at 10,500 bps for ACARS
+and signalling, and OQPSK at 8,400 bps for Aero-C circuit-mode voice (AMBE 3.6 kbps + 1.2 kbps FEC,
+25 AMBE frames per 0.5 s frame). On the 8,400 bps C channel the plugin decodes the voice to an audio
+output device, and also displays the three C-channel signalling signal units carried per frame. The ground station to aircraft
 (P channel) uplink is in L band around:
 
 | Region              | Id    | Satellite				  | Longitude | G->A Frequency   |
@@ -88,6 +92,13 @@ Changing either resets the demodulator and sets a default RF bandwidth.
 Each demodulator runs at its own fixed channel sample rate, which the channelizer is
 set to when the mode is selected.
 
+For Aero-C 8,400 bps C mode a volume dial, volume readout and mute/speaker button appear
+beside the selector. Right click the speaker button to choose the audio output device.
+The button lights up in green while Aero-C voice frames are being received, muted or not.
+Aero-C voice is decoded by the built-in `mbevocoder` with the Inmarsat Aero variant of
+AMBE 4800x3600; the AMBE feature (AMBE-3000/DV3000) is not used because its standard
+4800x3600 rates use different parameter tables and cannot decode the Aero variant.
+
 | Mode             | Sample rate | Symbol rate |Samples per symbol|
 |------------------|-------------|-------------|------------------|
 | ACARS            | 48 kS/s     | 2,400 Bd    | 20               |
@@ -96,6 +107,7 @@ set to when the mode is selected.
 | Aero, 600 bps    | 19.2 kS/s   | 600 Bd      | 32               |
 | Aero, 1,200 bps  | 19.2 kS/s   | 1,200 Bd    | 16               |
 | Aero, 10,500 bps | 105 kS/s    | 5,250 Bd    | 20               |
+| Aero, 8,400 bps C| 84 kS/s     | 4,200 Bd    | 20               |
 | Iridium          | 1-8 MS/s    | 25,000 Bd   | 5                |
 
 <h3>5: RF Bandwidth</h3>
@@ -112,6 +124,7 @@ and channel, from the combo boxes (4):
 | Aero  | 600 bps, P, R or T   | 1.2 kHz              |
 | Aero  | 1,200 bps, P, R or T | 2.4 kHz              |
 | Aero  | 10,500 bps P         | 13.1 kHz             |
+| Aero  | 8,400 bps C          | 10.5 kHz             |
 | Iridium | 25,000 Bd          | not used (see above) |
 
 <h3>6: Threshold</h3>
@@ -148,6 +161,15 @@ the satellite, its beams and its channels.
 
 In **VDL-2**, these are the supervisory and link management responses - `RR`, `RNR`,
 `REJ`, `SREJ`, `DM`, `DISC`, `UA`, `FRMR` and `U`.
+
+In **Aero-C voice** (8,400 bps), these are the AMBE voice superframes that name no
+aircraft with a known registration. A voice superframe is logged every 0.5 s for the
+whole of a call, and it names its aircraft only when its sub-data carries a call
+progress or telephony acknowledge signal unit, which hold the AES - the aircraft's
+24-bit ICAO address. The registration is resolved from that address through the
+aircraft database (13), so download it to see the voice frames matched to aircraft;
+without it, or for a frame whose sub-data holds neither signal unit, there is no
+registration and it is hidden.
 
 <h3>11: Display Chart</h3>
 
@@ -235,8 +257,12 @@ parts have arrived - and the selected block.
 * Lon (°) - Aircraft longitude extracted from the same sources, in decimal degrees; east is positive and west is negative.
 * Alt (ft) - Aircraft altitude extracted from an ADS-C or CPDLC position report, in feet.
 * Hex - The complete received ACARS frame rendered as hexadecimal bytes, including its framing, header, payload, check sequence, and terminating byte.
-* Protocol - Which link the frame arrived on: `ACARS`, `VDL-2`, `HFDL`, or `Aero` followed by the channel it came on - `Aero P`, `Aero R` or `Aero T`.
-* Rate (bps) - The bit rate the frame was sent at: 2400 for ACARS, 31500 for VDL-2, 300 to 1800 for HFDL and 600, 1200 or 10500 for Aero.
+* Protocol - Which link the frame arrived on: `ACARS`, `VDL-2`, `HFDL`, or `Aero` followed by the channel it came on - `Aero P`, `Aero R`, `Aero T` or `Aero C`.
+* Rate (bps) - The bit rate the frame was sent at: 2400 for ACARS, 31500 for VDL-2, 300 to 1800 for HFDL and 600, 1200, 10500 or 8400 for Aero.
+
+In Aero-C 8400 bps mode the volume dial controls the decoded voice level and the speaker button mutes it.
+The speaker button lights up in green while Aero-C voice frames are being received, muted or not.
+Right click the speaker button to select the audio output device.
 
 <h3>VDL-2 Link Frames</h3>
 

@@ -58,7 +58,8 @@ const char * const AcarsDemod::m_channelId = "ACARSDemod";
 AcarsDemod::AcarsDemod(DeviceAPI *deviceAPI) :
         ChannelAPI(m_channelIdURI, ChannelAPI::StreamSingleSink),
         m_deviceAPI(deviceAPI),
-        m_basebandSampleRate(0)
+        m_basebandSampleRate(0),
+        m_centerFrequency(0)
 {
     setObjectName(m_channelId);
 
@@ -293,6 +294,15 @@ void AcarsDemod::applySettings(const AcarsDemodSettings& settings, bool force)
     }
     if ((settings.m_displayChart != m_settings.m_displayChart) || force) {
         reverseAPIKeys.append("displayChart");
+    }
+    if ((settings.m_volume != m_settings.m_volume) || force) {
+        reverseAPIKeys.append("volume");
+    }
+    if ((settings.m_audioMute != m_settings.m_audioMute) || force) {
+        reverseAPIKeys.append("audioMute");
+    }
+    if ((settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force) {
+        reverseAPIKeys.append("audioDeviceName");
     }
     if ((settings.m_scopeCh1 != m_settings.m_scopeCh1) || force) {
         reverseAPIKeys.append("scopeCh1");
@@ -534,6 +544,16 @@ void AcarsDemod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("logEnabled")) {
         settings.m_logEnabled = (bool) swg->getLogEnabled();
     }
+    if (channelSettingsKeys.contains("volume"))
+    {
+        const float volume = swg->getVolume();
+        if ((volume >= 0.0f) && (volume <= 2.0f)) {
+            settings.m_volume = volume;
+        }
+    }
+    if (channelSettingsKeys.contains("audioMute")) {
+        settings.m_audioMute = swg->getAudioMute() != 0;
+    }
     if (channelSettingsKeys.contains("scopeCh1")) {
         settings.m_scopeCh1 = (int) swg->getScopeCh1();
     }
@@ -575,6 +595,9 @@ void AcarsDemod::webapiUpdateChannelSettings(
     if (channelSettingsKeys.contains("logFilename") && swg->getLogFilename()) {
         settings.m_logFilename = *swg->getLogFilename();
     }
+    if (channelSettingsKeys.contains("audioDeviceName") && swg->getAudioDeviceName()) {
+        settings.m_audioDeviceName = *swg->getAudioDeviceName();
+    }
     if (channelSettingsKeys.contains("title") && swg->getTitle()) {
         settings.m_title = *swg->getTitle();
     }
@@ -601,6 +624,8 @@ void AcarsDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& re
     swg->setUdpEnabled(settings.m_udpEnabled);
     swg->setUdpPort(settings.m_udpPort);
     swg->setLogEnabled(settings.m_logEnabled);
+    swg->setVolume(settings.m_volume);
+    swg->setAudioMute(settings.m_audioMute ? 1 : 0);
     swg->setScopeCh1(settings.m_scopeCh1);
     swg->setScopeCh2(settings.m_scopeCh2);
     swg->setRgbColor(settings.m_rgbColor);
@@ -617,6 +642,8 @@ void AcarsDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& re
                       settings.m_udpAddress);
     acarsApiSetString(swg, swg->getLogFilename(), &SWGSDRangel::SWGACARSDemodSettings::setLogFilename,
                       settings.m_logFilename);
+    acarsApiSetString(swg, swg->getAudioDeviceName(), &SWGSDRangel::SWGACARSDemodSettings::setAudioDeviceName,
+                      settings.m_audioDeviceName);
     acarsApiSetString(swg, swg->getTitle(), &SWGSDRangel::SWGACARSDemodSettings::setTitle,
                       settings.m_title);
     acarsApiSetString(swg, swg->getReverseApiAddress(), &SWGSDRangel::SWGACARSDemodSettings::setReverseApiAddress,
@@ -706,6 +733,12 @@ void AcarsDemod::webapiFormatChannelSettings(
     if (channelSettingsKeys.contains("logEnabled") || force) {
         swg->setLogEnabled(settings.m_logEnabled);
     }
+    if (channelSettingsKeys.contains("volume") || force) {
+        swg->setVolume(settings.m_volume);
+    }
+    if (channelSettingsKeys.contains("audioMute") || force) {
+        swg->setAudioMute(settings.m_audioMute ? 1 : 0);
+    }
     if (channelSettingsKeys.contains("scopeCh1") || force) {
         swg->setScopeCh1(settings.m_scopeCh1);
     }
@@ -742,6 +775,9 @@ void AcarsDemod::webapiFormatChannelSettings(
     }
     if (channelSettingsKeys.contains("logFilename") || force) {
         swg->setLogFilename(new QString(settings.m_logFilename));
+    }
+    if (channelSettingsKeys.contains("audioDeviceName") || force) {
+        swg->setAudioDeviceName(new QString(settings.m_audioDeviceName));
     }
     if (channelSettingsKeys.contains("title") || force) {
         swg->setTitle(new QString(settings.m_title));

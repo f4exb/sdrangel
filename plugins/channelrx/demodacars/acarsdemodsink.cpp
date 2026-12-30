@@ -18,6 +18,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDebug>
+#include <QDateTime>
 
 #include <algorithm>
 
@@ -36,6 +37,9 @@ AcarsDemodSink::AcarsDemodSink(AcarsDemod *acarsDemod) :
         m_channel(nullptr),
         m_channelSampleRate(ACARSDEMOD_CHANNEL_SAMPLE_RATE),
         m_channelFrequencyOffset(0),
+        m_audioSampleRate(48000),
+        m_audioFifo(48000),
+        m_audioWriter(&m_audioFifo, 1.0),
         m_interpolatorDistance(1.0f),
         m_interpolatorDistanceRemain(0.0f),
         m_magsq(0.0),
@@ -231,11 +235,22 @@ void AcarsDemodSink::processOneSample(Complex &ci)
             {
                 AcarsAeroReceiver::Frame frame = m_aeroReceiver.popFrame();
 
+                if (frame.m_isVoice)
+                {
+                    // Decode the 25 AMBE 4800x3600 frames to audio here on the DSP thread,
+                    // and still send the frame to the worker so the table can show it.
+                    processVoiceFrame(frame);
+                }
+
                 if (!getMessageQueueToChannel()) {
                     continue;
                 }
 
-                if (frame.m_isAcars)
+                if (frame.m_isVoice)
+                {
+                    getMessageQueueToChannel()->push(AcarsDemod::MsgAeroFrame::create(frame));
+                }
+                else if (frame.m_isAcars)
                 {
                     // Unlike VDL-2 and HFDL, an Aero signal unit chain reassembles to a
                     // COMPLETE ARINC 618 block starting at its own SOH, so there is no
@@ -403,6 +418,92 @@ static Real effectiveRfBandwidth(const AcarsDemodSettings& settings)
     return settings.m_rfBandwidth;
 }
 
+// Aero-C 8400 bps voice uses Inmarsat's variant of AMBE 4800x3600, whose
+// parameter tables and pitch law differ from the standard DVSI AMBE-1000/2000
+// and AMBE-3000 4800x3600 rates (e.g. the same b0 index is about 89 Hz in
+// Aero-C but about 142 Hz in the DV3000). An AMBE-3000/DV3000 through the AMBE
+// feature therefore cannot decode these frames and outputs garbled audio, so
+// the software vocoder is always used for Aero-C voice.
+void AcarsDemodSink::processVoiceFrame(const AcarsAeroReceiver::Frame& frame)
+{
+    const int frames = (int) frame.m_voice.size() / AcarsAeroVocoder::m_frameBytes;
+
+    if (frames <= 0) {
+        return;
+    }
+
+    // For the GUI's speaker button: noted before the mute check, so the button shows
+    // voice frames being received whether they are being played or not
+    m_lastAudioMs = QDateTime::currentMSecsSinceEpoch();
+
+    for (int i = 0; i < frames; i++)
+    {
+        short pcm[AcarsAeroVocoder::m_samplesPerFrame];
+
+        // Always advance the vocoder state, even when muted, so unmuting continues
+        // from the current call rather than an old prediction history.
+        m_aeroVocoder.decode(&frame.m_voice[(size_t) i * AcarsAeroVocoder::m_frameBytes], pcm);
+
+        if (m_settings.m_audioMute || (m_audioSampleRate <= 0)) {
+            continue;
+        }
+
+        const double volume = m_settings.m_volume;
+
+        for (int s = 0; s < AcarsAeroVocoder::m_samplesPerFrame; s++)
+        {
+            long v = std::lround((double) pcm[s] * volume);
+
+            if (v > 32767) {
+                v = 32767;
+            } else if (v < -32768) {
+                v = -32768;
+            }
+
+            AudioSample sample;
+            sample.l = (qint16) v;
+            sample.r = sample.l;
+            m_audioRateConverter.push(sample, m_audioWriter);
+        }
+    }
+}
+
+bool AcarsDemodSink::isAudioActive() const
+{
+    return QDateTime::currentMSecsSinceEpoch() - m_lastAudioMs.load() < m_audioActiveHoldMs;
+}
+
+void AcarsDemodSink::applyAudioSampleRate(int sampleRate)
+{
+    if (sampleRate < 0)
+    {
+        qWarning("AcarsDemodSink::applyAudioSampleRate: invalid sample rate: %d", sampleRate);
+        return;
+    }
+
+    qDebug("AcarsDemodSink::applyAudioSampleRate: audio rate: %d", sampleRate);
+    m_audioRateConverter.setRates(8000, sampleRate, 4000.0);
+    m_audioWriter.setSampleRate(sampleRate);
+    m_audioSampleRate = sampleRate;
+
+    if (m_channel)
+    {
+        QList<ObjectPipe*> pipes;
+        MainCore::instance()->getMessagePipes().getMessagePipes(m_channel, "reportdemod", pipes);
+
+        for (const auto& pipe : pipes)
+        {
+            MessageQueue *messageQueue = qobject_cast<MessageQueue*>(pipe->m_element);
+
+            if (messageQueue)
+            {
+                MainCore::MsgChannelDemodReport *msg = MainCore::MsgChannelDemodReport::create(m_channel, sampleRate);
+                messageQueue->push(msg);
+            }
+        }
+    }
+}
+
 void AcarsDemodSink::logIridiumSummary()
 {
     const int bursts = m_iridiumScanner.burstCount();
@@ -458,6 +559,9 @@ void AcarsDemodSink::applyChannelSettings(int channelSampleRate, int channelFreq
             m_vdl2Receiver.reset();
             m_hfdlReceiver.reset();
             m_aeroReceiver.reset();
+            m_aeroVocoder.reset();
+            m_audioWriter.discard();
+            m_lastAudioMs = 0;  // a retune ends whatever voice was being received
         }
     }
 
@@ -493,6 +597,10 @@ void AcarsDemodSink::applySettings(const AcarsDemodSettings& settings, bool forc
         m_nco.setFreq(-(m_channelFrequencyOffset + subcarrier), m_channelSampleRate);
     }
 
+    if ((settings.m_audioMute && !m_settings.m_audioMute) || force) {
+        m_audioWriter.flush();      // play what is held back before muting
+    }
+
     // Reconfiguring reallocates and resets the receiver, which throws away a transmission in
     // progress, so only do it when something it cares about has actually moved
     if ((settings.m_correlationThreshold != m_settings.m_correlationThreshold) || force)
@@ -517,6 +625,9 @@ void AcarsDemodSink::applySettings(const AcarsDemodSettings& settings, bool forc
         // resets, so it has to be called rather than reset() alone
         m_aeroReceiver.setMode(AcarsAeroReceiver::submodeRate(settings.m_aeroChannel),
                                AcarsAeroReceiver::submodeChannel(settings.m_aeroChannel));
+        m_aeroVocoder.reset();
+        m_audioWriter.discard();
+        m_lastAudioMs = 0;  // and so does a mode or rate change
     }
 
     m_settings = settings;

@@ -273,6 +273,7 @@ public:
     void getAeroQuality(double& evm, double& suRate) const {
         m_basebandSink->getAeroQuality(evm, suRate);
     }
+    bool isAudioActive() const { return m_basebandSink->isAudioActive(); }
 
     void getMagSqLevels(double& avg, double& peak, int& nbSamples) {
         m_basebandSink->getMagSqLevels(avg, peak, nbSamples);

@@ -20,6 +20,7 @@
 
 #include <algorithm>
 
+#include "audio/audiodevicemanager.h"
 #include "dsp/dspengine.h"
 #include "dsp/dspcommands.h"
 #include "dsp/downchannelizer.h"
@@ -52,10 +53,14 @@ AcarsDemodBaseband::AcarsDemodBaseband(AcarsDemod *packetDemod) :
     m_sink.setScopeSink(&m_scopeSink);
     m_sampleFifo.setSize(fifoSize(48000));
     m_channelizer = new DownChannelizer(&m_sink);
+
+    DSPEngine::instance()->getAudioDeviceManager()->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue());
+    m_sink.applyAudioSampleRate(DSPEngine::instance()->getAudioDeviceManager()->getOutputSampleRate());
 }
 
 AcarsDemodBaseband::~AcarsDemodBaseband()
 {
+    DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink.getAudioFifo());
     m_inputMessageQueue.clear();
 
     delete m_channelizer;
@@ -166,6 +171,22 @@ bool AcarsDemodBaseband::handleMessage(const Message& cmd)
 
         return true;
     }
+    else if (DSPConfigureAudio::match(cmd)) // the audio device reports its rate (it may differ from the one asked)
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+        const DSPConfigureAudio& cfg = (const DSPConfigureAudio&) cmd;
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(
+            audioDeviceManager->getOutputDeviceIndex(m_settings.m_audioDeviceName));
+
+        if ((cfg.getAudioType() == DSPConfigureAudio::AudioOutput) && (audioSampleRate > 0)
+            && (audioSampleRate != m_sink.getAudioSampleRate()))
+        {
+            m_sink.applyAudioSampleRate(audioSampleRate);
+        }
+
+        return true;
+    }
     else
     {
         return false;
@@ -175,6 +196,19 @@ bool AcarsDemodBaseband::handleMessage(const Message& cmd)
 void AcarsDemodBaseband::applySettings(const AcarsDemodSettings& settings, bool force)
 {
     bool modeChanged = AcarsDemodSettings::rateChanged(settings, m_settings);
+
+    if ((settings.m_audioDeviceName != m_settings.m_audioDeviceName) || force)
+    {
+        AudioDeviceManager *audioDeviceManager = DSPEngine::instance()->getAudioDeviceManager();
+        int audioDeviceIndex = audioDeviceManager->getOutputDeviceIndex(settings.m_audioDeviceName);
+        audioDeviceManager->removeAudioSink(m_sink.getAudioFifo());
+        audioDeviceManager->addAudioSink(m_sink.getAudioFifo(), getInputMessageQueue(), audioDeviceIndex);
+        int audioSampleRate = audioDeviceManager->getOutputSampleRate(audioDeviceIndex);
+
+        if ((audioSampleRate > 0) && (m_sink.getAudioSampleRate() != audioSampleRate)) {
+            m_sink.applyAudioSampleRate(audioSampleRate);
+        }
+    }
 
     // The sink has to know the mode before the channelization moves, as the mode sets
     // the rate it resamples the channelizer output to

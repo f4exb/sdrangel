@@ -62,6 +62,12 @@ SWGACARSDemodSettings::SWGACARSDemodSettings() {
     m_log_filename_isSet = false;
     log_enabled = 0;
     m_log_enabled_isSet = false;
+    volume = 0.0f;
+    m_volume_isSet = false;
+    audio_mute = 0;
+    m_audio_mute_isSet = false;
+    audio_device_name = nullptr;
+    m_audio_device_name_isSet = false;
     scope_ch1 = 0;
     m_scope_ch1_isSet = false;
     scope_ch2 = 0;
@@ -132,6 +138,12 @@ SWGACARSDemodSettings::init() {
     m_log_filename_isSet = false;
     log_enabled = 0;
     m_log_enabled_isSet = false;
+    volume = 0.0f;
+    m_volume_isSet = false;
+    audio_mute = 0;
+    m_audio_mute_isSet = false;
+    audio_device_name = new QString("");
+    m_audio_device_name_isSet = false;
     scope_ch1 = 0;
     m_scope_ch1_isSet = false;
     scope_ch2 = 0;
@@ -185,6 +197,10 @@ SWGACARSDemodSettings::cleanup() {
 
     if(log_filename != nullptr) { 
         delete log_filename;
+    }
+
+    if(audio_device_name != nullptr) {
+        delete audio_device_name;
     }
 
 
@@ -258,6 +274,12 @@ SWGACARSDemodSettings::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&log_enabled, pJson["logEnabled"], "qint32", "");
     
+    ::SWGSDRangel::setValue(&volume, pJson["volume"], "float", "");
+
+    ::SWGSDRangel::setValue(&audio_mute, pJson["audioMute"], "qint32", "");
+
+    ::SWGSDRangel::setValue(&audio_device_name, pJson["audioDeviceName"], "QString", "QString");
+
     ::SWGSDRangel::setValue(&scope_ch1, pJson["scopeCh1"], "qint32", "");
     
     ::SWGSDRangel::setValue(&scope_ch2, pJson["scopeCh2"], "qint32", "");
@@ -352,6 +374,15 @@ SWGACARSDemodSettings::asJsonObject() {
     }
     if(m_log_enabled_isSet){
         obj->insert("logEnabled", QJsonValue(log_enabled));
+    }
+    if(m_volume_isSet){
+        obj->insert("volume", QJsonValue(volume));
+    }
+    if(m_audio_mute_isSet){
+        obj->insert("audioMute", QJsonValue(audio_mute));
+    }
+    if(audio_device_name != nullptr && *audio_device_name != QString("")){
+        toJsonValue(QString("audioDeviceName"), audio_device_name, obj, QString("QString"));
     }
     if(m_scope_ch1_isSet){
         obj->insert("scopeCh1", QJsonValue(scope_ch1));
@@ -569,6 +600,36 @@ SWGACARSDemodSettings::setLogEnabled(qint32 log_enabled) {
     this->m_log_enabled_isSet = true;
 }
 
+float
+SWGACARSDemodSettings::getVolume() {
+    return volume;
+}
+void
+SWGACARSDemodSettings::setVolume(float volume) {
+    this->volume = volume;
+    this->m_volume_isSet = true;
+}
+
+qint32
+SWGACARSDemodSettings::getAudioMute() {
+    return audio_mute;
+}
+void
+SWGACARSDemodSettings::setAudioMute(qint32 audio_mute) {
+    this->audio_mute = audio_mute;
+    this->m_audio_mute_isSet = true;
+}
+
+QString*
+SWGACARSDemodSettings::getAudioDeviceName() {
+    return audio_device_name;
+}
+void
+SWGACARSDemodSettings::setAudioDeviceName(QString* audio_device_name) {
+    this->audio_device_name = audio_device_name;
+    this->m_audio_device_name_isSet = true;
+}
+
 qint32
 SWGACARSDemodSettings::getScopeCh1() {
     return scope_ch1;
@@ -763,6 +824,15 @@ SWGACARSDemodSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(m_log_enabled_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_volume_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(m_audio_mute_isSet){
+            isObjectUpdated = true; break;
+        }
+        if(audio_device_name && *audio_device_name != QString("")){
             isObjectUpdated = true; break;
         }
         if(m_scope_ch1_isSet){

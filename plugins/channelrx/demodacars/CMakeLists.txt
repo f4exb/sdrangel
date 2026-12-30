@@ -8,6 +8,7 @@ set(demodacars_SOURCES
     acarsdemodplugin.cpp
     acarsdemodwebapiadapter.cpp
     acarsdemodworker.cpp
+    acarsaerovocoder.cpp
     acarsdemoddata.qrc
 )
 
@@ -23,6 +24,8 @@ set(demodacars_HEADERS
     acarsvdl2.h
     acarshfdl.h
     acarsaero.h
+    acarsaerovocoder.h
+    acarsaerovocoder_const.h
     acarsiridium.h
     acarsiridiumframe.h
     acarsiridiumfft.h
@@ -114,6 +117,17 @@ target_link_libraries(${TARGET_NAME}
 )
 
 target_link_libraries(${TARGET_NAME} demodacarsatn)
+
+if(MBEVOCODER_FOUND)
+    if(MBEVOCODER_INCLUDE_DIRS)
+        target_include_directories(${TARGET_NAME} BEFORE PRIVATE ${MBEVOCODER_INCLUDE_DIRS})
+    endif()
+    target_compile_definitions(${TARGET_NAME} PRIVATE ACARSDEMOD_HAS_MBE MBE_STATIC)
+    target_link_libraries(${TARGET_NAME} ${MBEVOCODER_LIBRARY})
+    if(MBEVOCODER_EXTERNAL)
+        add_dependencies(${TARGET_NAME} mbevocoder)
+    endif()
+endif()
 
 install(TARGETS ${TARGET_NAME} DESTINATION ${INSTALL_FOLDER})
 
