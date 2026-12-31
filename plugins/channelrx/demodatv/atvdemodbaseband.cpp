@@ -167,6 +167,12 @@ void ATVDemodBaseband::applySettings(const QStringList& settingsKeys, const ATVD
     }
 }
 
+void ATVDemodBaseband::setTVScreen(TVScreenAnalog *tvScreen)
+{
+    QMutexLocker mutexLocker(&m_mutex); // the sink may be writing to the current screen
+    m_sink.setTVScreen(tvScreen);
+}
+
 int ATVDemodBaseband::getChannelSampleRate() const
 {
     return m_channelizer->getChannelSampleRate();
