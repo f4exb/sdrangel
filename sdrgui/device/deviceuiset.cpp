@@ -163,8 +163,9 @@ void DeviceUISet::unregisterChannelInstanceAt(int channelIndex)
 {
     if ((channelIndex >= 0) && (channelIndex < m_channelInstanceRegistrations.count()))
     {
+        ChannelAPI *channelAPI = m_channelInstanceRegistrations.at(channelIndex).m_channelAPI;
         m_channelInstanceRegistrations.removeAt(channelIndex);
-        m_deviceSet->removeChannelInstanceAt(channelIndex);
+        m_deviceSet->removeChannelInstance(channelAPI);
 
         // Renumerate
         for (int i = 0; i < m_channelInstanceRegistrations.count(); i++) {
