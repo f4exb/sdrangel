@@ -154,6 +154,7 @@ private:
 
 private slots:
     void networkManagerFinished(QNetworkReply *reply) const;
+    void handleThreadFinished();
 };
 
 #endif // INCLUDE_BLADERFINPUT_H
