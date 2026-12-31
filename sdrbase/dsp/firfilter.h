@@ -35,25 +35,25 @@ class FirFilter
 public:
     Type filter(Type sample)
     {
-        Type acc = 0;
-        unsigned int n_samples = m_samples.size();
-        unsigned int n_taps = m_taps.size() - 1;
-        unsigned int a = m_ptr;
-        unsigned int b = a == n_samples - 1 ? 0 : a + 1;
+        const std::size_t nbSamples = m_samples.size() / 2;
+        const std::size_t nbPairs = m_taps.size() - 1;
 
+        // Each sample is stored twice, so the last nbSamples samples are always contiguous
         m_samples[m_ptr] = sample;
+        m_samples[m_ptr + nbSamples] = sample;
 
-        for (unsigned int i = 0; i < n_taps; ++i)
-        {
-            acc += (m_samples[a] + m_samples[b]) * m_taps[i];
+        const Type* const newest = m_samples.data() + m_ptr + nbSamples;
+        const Type* const oldest = m_samples.data() + m_ptr + 1;
+        const Real* const taps = m_taps.data();
+        Type acc = 0;
 
-            a = (a == 0)             ? n_samples - 1 : a - 1;
-            b = (b == n_samples - 1) ? 0             : b + 1;
+        for (std::size_t i = 0; i < nbPairs; ++i) {
+            acc += (*(newest - i) + oldest[i]) * taps[i];
         }
 
-        acc += m_samples[a] * m_taps[n_taps];
+        acc += *(newest - nbPairs) * taps[nbPairs];
 
-        m_ptr = (m_ptr == n_samples - 1) ? 0 : m_ptr + 1;
+        m_ptr = (m_ptr == nbSamples - 1) ? 0 : m_ptr + 1;
 
         return acc;
     }
@@ -78,16 +78,12 @@ protected:
     void init(int nTaps)
     {
         m_ptr = 0;
-        m_samples.resize(nTaps);
-
-        for (int i = 0; i < nTaps; i++) {
-            m_samples[i] = 0;
-        }
+        m_samples.assign(2 * nTaps, Type(0));
     }
 
 protected:
     std::vector<Real> m_taps;
-    std::vector<Type> m_samples;
+    std::vector<Type> m_samples; //!< delay line, stored twice
     size_t m_ptr;
 };
 
@@ -106,7 +102,7 @@ public:
     // fills). Falls back to create when the filter has another length or none yet (never created).
     void retune(int nTaps, double sampleRate, double cutoff)
     {
-        if (this->m_samples.size() != (size_t) nTaps)
+        if (this->m_samples.size() != 2 * (size_t) nTaps)
         {
             create(nTaps, sampleRate, cutoff);
             return;
