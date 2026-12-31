@@ -145,6 +145,15 @@ void SpectrumVis::feed(const Complex *begin, unsigned int length)
         return;
     }
 
+    // The caller did the FFT, so it decides the size. The settings can lag behind it, for example
+    // when the spread factor of a LoRa demodulator is increased.
+    if ((int) length > m_settings.m_fftSize)
+    {
+        SpectrumSettings settings = m_settings;
+        settings.m_fftSize = length;
+        applySettings(settings, false);
+    }
+
     processFFT(begin, false, false, length);
 
     m_mutex.unlock();
