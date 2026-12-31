@@ -394,10 +394,10 @@ void FreqScanner::processScanResults(const QDateTime& fftStartTime, const QList<
                 m_stepStopFrequency = frequencies.back();
 
                 // If all frequencies fit within usable bandwidth, we can have the first frequency more central
-                int totalBW = frequencies.back() - frequencies.front() + 2 * m_settings.m_channelBandwidth;
+                qint64 totalBW = frequencies.back() - frequencies.front() + 2 * m_settings.m_channelBandwidth;
                 if (totalBW < m_scannerSampleRate * 0.75f)
                 {
-                    int spareBWEachSide = (m_scannerSampleRate - totalBW) / 2;
+                    int spareBWEachSide = (int) ((m_scannerSampleRate - totalBW) / 2);
                     int spareChannelsEachSide = spareBWEachSide / m_settings.m_channelBandwidth;
                     int offset = spareChannelsEachSide * m_settings.m_channelBandwidth;
                     m_stepStartFrequency -= offset;
@@ -516,7 +516,7 @@ void FreqScanner::processScanResults(const QDateTime& fftStartTime, const QList<
                         m_guiMessageQueue->push(msg);
                     }
 
-                    int frequency = -1;
+                    qint64 frequency = -1;
                     FreqScannerSettings::FrequencySettings *frequencySettings = nullptr;
                     FreqScannerSettings::FrequencySettings *activeFrequencySettings = nullptr;
 
