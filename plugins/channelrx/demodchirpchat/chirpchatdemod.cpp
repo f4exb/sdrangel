@@ -166,6 +166,10 @@ void ChirpChatDemod::start()
     DSPSignalNotification *dspMsg = new DSPSignalNotification(m_basebandSampleRate, m_centerFrequency);
     m_basebandSink->getInputMessageQueue()->push(dspMsg);
 
+    ChirpChatDemodBaseband::MsgConfigureChirpChatDemodBaseband *cfgMsg =
+        ChirpChatDemodBaseband::MsgConfigureChirpChatDemodBaseband::create(m_settings, true);
+    m_basebandSink->getInputMessageQueue()->push(cfgMsg);
+
     SpectrumSettings spectrumSettings = m_spectrumVis.getSettings();
     spectrumSettings.m_ssb = true;
     SpectrumVis::MsgConfigureSpectrumVis *msg = SpectrumVis::MsgConfigureSpectrumVis::create(spectrumSettings, false);
