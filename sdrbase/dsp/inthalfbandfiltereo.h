@@ -920,6 +920,61 @@ protected:
         alignas(16) qint32 E[2 * W];
     };
 
+    static inline AccuType firTap(EOStorageType x1, EOStorageType x2, qint32 coeff)
+    {
+        if constexpr (sizeof(AccuType) > sizeof(EOStorageType)) { // the sum of the samples may need one more bit
+            return static_cast<AccuType>(x1) * coeff + static_cast<AccuType>(x2) * coeff;
+        } else {
+            return (static_cast<AccuType>(x1) + static_cast<AccuType>(x2)) * coeff;
+        }
+    }
+
+    /**
+     * FIR over consecutive outputs. odd and even point to the interleaved (I,Q) samples of the first
+     * output, with at least hbOrder/2 - 1 older samples before them. I and Q have the same coefficients,
+     * so they are just neighbouring values. The inner loops run over the outputs and not over the
+     * coefficients: compilers can then use SIMD instructions on any architecture.
+     */
+    static inline void firBlock(
+        const EOStorageType* __restrict odd,
+        const EOStorageType* __restrict even,
+        AccuType* __restrict acc,
+        qint32* __restrict out,
+        int nbValues)
+    {
+        using Traits = HBFIRFilterTraits<HBFilterOrder>;
+        constexpr int coeffCount = Traits::hbOrder / 4;
+        constexpr int shift = Traits::hbShift - 1;
+        static_assert(coeffCount % 4 == 0, "the coefficients are processed four at a time");
+        const EOStorageType* const center = even - 2 * (coeffCount - 1);
+
+        for (int i = 0; i < nbValues; ++i) {
+            acc[i] = static_cast<AccuType>(center[i]) * (static_cast<AccuType>(1) << shift);
+        }
+
+        for (int k = 0; k < coeffCount; k += 4)
+        {
+            const EOStorageType* const newer = odd - 2 * k;
+            const EOStorageType* const older = odd - 2 * (2 * coeffCount - 1 - k);
+            const qint32 c0 = Traits::hbCoeffs[k];
+            const qint32 c1 = Traits::hbCoeffs[k + 1];
+            const qint32 c2 = Traits::hbCoeffs[k + 2];
+            const qint32 c3 = Traits::hbCoeffs[k + 3];
+
+            for (int i = 0; i < nbValues; ++i)
+            {
+                acc[i] += firTap(newer[i], older[i], c0)
+                    + firTap(newer[i - 2], older[i + 2], c1)
+                    + firTap(newer[i - 4], older[i + 4], c2)
+                    + firTap(newer[i - 6], older[i + 6], c3);
+            }
+        }
+
+        for (int i = 0; i < nbValues; ++i) {
+            out[i] = static_cast<qint32>(acc[i] >> shift);
+        }
+    }
+
     template<int Mode>
     std::size_t decimateBlockImpl(const qint32* __restrict in, std::size_t n, qint32* __restrict out)
     {
@@ -1186,51 +1241,75 @@ protected:
 
             if (!linearDone)
             {
-                if constexpr (Mode == 0)
+                // Same samples as in the ring buffers but in a linear order: history first, then the new samples
+                constexpr int hist = ringSize - 1; // history samples before each output
+                constexpr int blockSize = 128;     // even: lower and upper modes need two outputs per state cycle
+                constexpr std::size_t cycle = Mode == 0 ? 2 : 4; // input samples per state cycle
+                EOStorageType odd[2 * (hist + blockSize)];
+                EOStorageType even[2 * (hist + blockSize)];
+                AccuType acc[2 * blockSize];
+
+                if (idx + cycle <= n)
                 {
-                    // Center: states 0 (no output), 1 (output). Always starts/ends state 0.
-                    while (idx + 1 < n)
+                    for (int j = 0; j < hist; ++j)
                     {
-                        storeEvenAt(h, in[2 * idx], in[2 * idx + 1]);
-                        storeOddAt(h, in[2 * idx + 2], in[2 * idx + 3]);
-                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
-                        ++outSamples;
-                        ++h;
-                        if (h == ringSize) {
-                            h = 0;
-                        }
-                        idx += 2;
+                        const int slot = h + 1 + j; // the ring buffers are doubled: no wrap needed
+                        odd[2 * j] = oddI[slot];
+                        odd[2 * j + 1] = oddQ[slot];
+                        even[2 * j] = evenI[slot];
+                        even[2 * j + 1] = evenQ[slot];
                     }
-                }
-                else
-                {
-                    // Lower/upper: 4-state cycle, outputs on states 1 and 3. Four
-                    // samples return to state 0 with ptr even.
-                    while (idx + 3 < n)
+
+                    while (idx + cycle <= n)
                     {
-                        qint32 r;
-                        qint32 i;
-                        rotateSample<Mode, 0>(in[2 * idx], in[2 * idx + 1], r, i);
-                        storeEvenAt(h, r, i);
-                        rotateSample<Mode, 1>(in[2 * idx + 2], in[2 * idx + 3], r, i);
-                        storeOddAt(h, r, i);
-                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
-                        ++outSamples;
-                        ++h;
-                        if (h == ringSize) {
-                            h = 0;
+                        const std::size_t available = ((n - idx) / cycle) * (cycle / 2);
+                        const int count = static_cast<int>(std::min<std::size_t>(available, blockSize));
+                        const qint32* const x = in + 2 * idx;
+                        EOStorageType* const newOdd = odd + 2 * hist;
+                        EOStorageType* const newEven = even + 2 * hist;
+                        constexpr int c0 = IQorder ? 0 : 1;
+                        constexpr int c1 = IQorder ? 1 : 0;
+
+                        for (int j = 0; j < count; j += static_cast<int>(cycle / 2))
+                        {
+                            qint32 v[2];
+                            rotateSample<Mode, 0>(x[4 * j], x[4 * j + 1], v[0], v[1]);
+                            newEven[2 * j] = v[c0];
+                            newEven[2 * j + 1] = v[c1];
+                            rotateSample<Mode, 1>(x[4 * j + 2], x[4 * j + 3], v[0], v[1]);
+                            newOdd[2 * j] = v[c0];
+                            newOdd[2 * j + 1] = v[c1];
+
+                            if constexpr (Mode != 0)
+                            {
+                                rotateSample<Mode, 2>(x[4 * j + 4], x[4 * j + 5], v[0], v[1]);
+                                newEven[2 * j + 2] = v[c0];
+                                newEven[2 * j + 3] = v[c1];
+                                rotateSample<Mode, 3>(x[4 * j + 6], x[4 * j + 7], v[0], v[1]);
+                                newOdd[2 * j + 2] = v[c0];
+                                newOdd[2 * j + 3] = v[c1];
+                            }
                         }
-                        rotateSample<Mode, 2>(in[2 * idx + 4], in[2 * idx + 5], r, i);
-                        storeEvenAt(h, r, i);
-                        rotateSample<Mode, 3>(in[2 * idx + 6], in[2 * idx + 7], r, i);
-                        storeOddAt(h, r, i);
-                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
-                        ++outSamples;
-                        ++h;
-                        if (h == ringSize) {
-                            h = 0;
-                        }
-                        idx += 4;
+
+                        qint32* const y = out + 2 * outSamples;
+                        firBlock(newOdd, newEven, acc, y, 2 * count);
+
+                        // The last samples are the history of the next block
+                        std::copy(odd + 2 * count, odd + 2 * (count + hist), odd);
+                        std::copy(even + 2 * count, even + 2 * (count + hist), even);
+                        outSamples += count;
+                        idx += 2 * count;
+                        h = (h + count) % ringSize;
+                    }
+
+                    // Back to the ring buffers for the remaining samples and the next call
+                    for (int j = 0; j < hist; ++j)
+                    {
+                        const int slot = (h + 1 + j) % ringSize;
+                        oddI[slot] = oddI[slot + ringSize] = odd[2 * j];
+                        oddQ[slot] = oddQ[slot + ringSize] = odd[2 * j + 1];
+                        evenI[slot] = evenI[slot + ringSize] = even[2 * j];
+                        evenQ[slot] = evenQ[slot + ringSize] = even[2 * j + 1];
                     }
                 }
             }
