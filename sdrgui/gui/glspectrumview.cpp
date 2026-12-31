@@ -1365,15 +1365,11 @@ void GLSpectrumView::updateHistogram(const Real *spectrum, int fftMin, int nbBin
 
         if ((m_decay > 1) || (m_decayDivisorCount <= 0))
         {
-            for (int i = 0; i < fftMulSize; i++)
-            {
-                if (*b > m_decay) {
-                    *b = *b - m_decay;
-                } else {
-                    *b = 0;
-                }
+            // Local copy: writing bytes could change the member, so the compiler could not use SIMD instructions
+            const quint8 decay = static_cast<quint8>(m_decay); // 0 to 20
 
-                b++;
+            for (int i = 0; i < fftMulSize; i++) {
+                b[i] = b[i] > decay ? b[i] - decay : 0;
             }
 
             m_decayDivisorCount = m_decayDivisor;
