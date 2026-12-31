@@ -29,7 +29,6 @@
 #include "filesinksink.h"
 #include "dsp/filerecord.h"
 #include "dsp/wavfilerecord.h"
-#include "util/stringlist.h"
 
 FileSinkSink::FileSinkSink() :
     m_channelSampleRate(0),
@@ -321,7 +320,7 @@ void FileSinkSink::applySettings(const QStringList& settingsKeys, const FileSink
         }
     }
 
-    if ((StringListUtil::containsAny(settingsKeys, QStringList({"preRecordTime", "squelchPostRecordTime"})) && (settings.m_preRecordTime != m_settings.m_squelchPostRecordTime)) || force)
+    if ((settingsKeys.contains("preRecordTime") && (settings.m_preRecordTime != m_settings.m_preRecordTime)) || force)
     {
         m_preRecordBuffer.setSize(settings.m_preRecordTime * m_sinkSampleRate);
 
