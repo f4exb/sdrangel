@@ -410,10 +410,16 @@ bool Bladerf1Input::applySettings(const BladeRF1InputSettings& settings, const Q
 
 	if ((m_dev != nullptr) && (settingsKeys.contains("xb200Path") || force))
 	{
-        if(bladerf_xb200_set_path(m_dev, BLADERF_MODULE_RX, settings.m_xb200Path) != 0) {
+        // The mix path also swaps I and Q, to undo the inversion by the XB200 mixer. Without an XB200
+        // that inverts the spectrum. The device keeps the swap after it is closed, so always set the path
+        bladerf_xb attached = BLADERF_XB_NONE;
+        bladerf_expansion_get_attached(m_dev, &attached);
+        bladerf_xb200_path path = attached == BLADERF_XB_200 ? settings.m_xb200Path : BLADERF_XB200_BYPASS;
+
+        if(bladerf_xb200_set_path(m_dev, BLADERF_MODULE_RX, path) != 0) {
             qDebug("BladerfInput::applySettings: bladerf_xb200_set_path(BLADERF_MODULE_RX) failed");
         } else {
-            qDebug() << "BladerfInput::applySettings: set xb200 path to " << settings.m_xb200Path;
+            qDebug() << "BladerfInput::applySettings: set xb200 path to " << path;
         }
 	}
 
