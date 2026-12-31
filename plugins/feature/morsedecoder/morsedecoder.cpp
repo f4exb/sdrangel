@@ -477,13 +477,20 @@ int MorseDecoder::webapiSettingsPutPatch(
     MorseDecoderSettings settings = m_settings;
     webapiUpdateFeatureSettings(settings, featureSettingsKeys, response);
 
-    MsgConfigureMorseDecoder *msg = MsgConfigureMorseDecoder::create(settings, featureSettingsKeys, force);
+    QStringList settingsKeys = featureSettingsKeys;
+
+    // The log file name has another key in the API than in the settings
+    if (settingsKeys.contains("logFiledName")) {
+        settingsKeys.append("logFilename");
+    }
+
+    MsgConfigureMorseDecoder *msg = MsgConfigureMorseDecoder::create(settings, settingsKeys, force);
     m_inputMessageQueue.push(msg);
 
     qDebug("MorseDecoder::webapiSettingsPutPatch: forward to GUI: %p", m_guiMessageQueue);
     if (m_guiMessageQueue) // forward to GUI if any
     {
-        MsgConfigureMorseDecoder *msgToGUI = MsgConfigureMorseDecoder::create(settings, featureSettingsKeys, force);
+        MsgConfigureMorseDecoder *msgToGUI = MsgConfigureMorseDecoder::create(settings, settingsKeys, force);
         m_guiMessageQueue->push(msgToGUI);
     }
 
@@ -598,7 +605,7 @@ void MorseDecoder::webapiUpdateFeatureSettings(
     if (featureSettingsKeys.contains("udpPort")) {
         settings.m_udpPort = response.getMorseDecoderSettings()->getUdpPort();
     }
-    if (featureSettingsKeys.contains("logFilename")) {
+    if (featureSettingsKeys.contains("logFiledName")) {
         settings.m_logFilename = *response.getMorseDecoderSettings()->getLogFiledName();
     }
     if (featureSettingsKeys.contains("logEnabled")) {
