@@ -64,10 +64,6 @@ This sets the correlation threshold in dB between the received signal and expect
 
 Specifies the allowed number of errors in non-ADS-B Mode S preambles (0..8). Higher values may allow more frames to be received, but increases the chance of decoding invalid frames. This setting is also available through the WebAPI as `chipsThreshold`.
 
-<h3>9a: Interpolator Phase Steps and Taps Per Phase</h3>
-
-These two dials tune the channel interpolator used to resample the baseband to the sample rate selected by `SR`. `Phase steps` (1..16) sets the fractional timing resolution and `Taps per phase` (1.0..6.0) sets the low-pass filter length. Higher values can improve weak-frame recovery but increase CPU use; raise them gradually and watch the log for `SampleSinkFifo` overflows. Defaults are tuned for real-time use on typical hardware; if the demodulator cannot keep up, lower `SR` first, then the interpolator settings.
-
 <h3>10: Download Aircraft Database</h3>
 
 Clicking this will download the aircraft database. This database contains information about aircraft, such as registration, aircraft model, owner details and also airline routes, that is not broadcast via ADS-B. Once downloaded, this additional information will be displayed in the table alongside the ADS-B data. The database should only need to be downloaded once, as it is saved to disk, and it should be downloaded before starting the demodulator.
