@@ -106,6 +106,10 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const UDPSinkSettings& settings, bool force = false);
 
+public slots:
+    void startWork();
+    void stopWork();
+
 private slots:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
