@@ -16,6 +16,9 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <iterator>
+
 #include <QColor>
 
 #include "util/simpleserializer.h"
@@ -327,6 +330,42 @@ void APRSSettings::applySettings(const QStringList& settingsKeys, const APRSSett
     }
     if (settingsKeys.contains("workspaceIndex")) {
         m_workspaceIndex = settings.m_workspaceIndex;
+    }
+    if (settingsKeys.contains("packetsTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_packetsTableColumnIndexes), std::end(settings.m_packetsTableColumnIndexes), m_packetsTableColumnIndexes);
+    }
+    if (settingsKeys.contains("packetsTableColumnSizes")) {
+        std::copy(std::begin(settings.m_packetsTableColumnSizes), std::end(settings.m_packetsTableColumnSizes), m_packetsTableColumnSizes);
+    }
+    if (settingsKeys.contains("weatherTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_weatherTableColumnIndexes), std::end(settings.m_weatherTableColumnIndexes), m_weatherTableColumnIndexes);
+    }
+    if (settingsKeys.contains("weatherTableColumnSizes")) {
+        std::copy(std::begin(settings.m_weatherTableColumnSizes), std::end(settings.m_weatherTableColumnSizes), m_weatherTableColumnSizes);
+    }
+    if (settingsKeys.contains("statusTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_statusTableColumnIndexes), std::end(settings.m_statusTableColumnIndexes), m_statusTableColumnIndexes);
+    }
+    if (settingsKeys.contains("statusTableColumnSizes")) {
+        std::copy(std::begin(settings.m_statusTableColumnSizes), std::end(settings.m_statusTableColumnSizes), m_statusTableColumnSizes);
+    }
+    if (settingsKeys.contains("messagesTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_messagesTableColumnIndexes), std::end(settings.m_messagesTableColumnIndexes), m_messagesTableColumnIndexes);
+    }
+    if (settingsKeys.contains("messagesTableColumnSizes")) {
+        std::copy(std::begin(settings.m_messagesTableColumnSizes), std::end(settings.m_messagesTableColumnSizes), m_messagesTableColumnSizes);
+    }
+    if (settingsKeys.contains("telemetryTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_telemetryTableColumnIndexes), std::end(settings.m_telemetryTableColumnIndexes), m_telemetryTableColumnIndexes);
+    }
+    if (settingsKeys.contains("telemetryTableColumnSizes")) {
+        std::copy(std::begin(settings.m_telemetryTableColumnSizes), std::end(settings.m_telemetryTableColumnSizes), m_telemetryTableColumnSizes);
+    }
+    if (settingsKeys.contains("motionTableColumnIndexes")) {
+        std::copy(std::begin(settings.m_motionTableColumnIndexes), std::end(settings.m_motionTableColumnIndexes), m_motionTableColumnIndexes);
+    }
+    if (settingsKeys.contains("motionTableColumnSizes")) {
+        std::copy(std::begin(settings.m_motionTableColumnSizes), std::end(settings.m_motionTableColumnSizes), m_motionTableColumnSizes);
     }
 }
 
