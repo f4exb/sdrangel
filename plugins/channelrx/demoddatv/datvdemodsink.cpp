@@ -279,7 +279,7 @@ void DATVDemodSink::CleanUpDATVFramework()
         delete p_resampled;
     }
     if (coeffs != nullptr) {
-        delete coeffs;
+        delete[] coeffs;
     }
 
     // OUTPUT PREPROCESSED DATA
@@ -287,7 +287,7 @@ void DATVDemodSink::CleanUpDATVFramework()
         delete sampler;
     }
     if (coeffs_sampler != nullptr) {
-        delete coeffs_sampler;
+        delete[] coeffs_sampler;
     }
     if (p_symbols != nullptr) {
         delete p_symbols;

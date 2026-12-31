@@ -3498,7 +3498,7 @@ struct s2_fecdec_helper : runnable
                         close(h->fd_rx);
                     }
 
-                    delete p->procs;
+                    delete[] p->procs;
                     p->procs = nullptr;
                     p->nprocs = 0;
                 }
@@ -3869,7 +3869,7 @@ struct s2_fecdec_helper : runnable
                         h->m_worker = nullptr;
                     }
 
-                    delete p->procs;
+                    delete[] p->procs;
                     p->procs = nullptr;
                     p->nprocs = 0;
                 }
