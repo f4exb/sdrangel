@@ -3700,22 +3700,28 @@ struct DeviceReloadGuard
 };
 
 // Setting a device on an engine only posts a message, so the pointer the engine and the Web API
-// use stays live until that message is handled. Wait for the engine to confirm the swap before
-// the caller destroys the instance; the wait is bounded so a stalled engine cannot freeze the GUI.
-static void clearDeviceFromEngine(QObject *engine, const std::function<void()> &clear)
+// use does not change until that message is handled. Wait for the engine to confirm the swap before
+// the caller destroys the old instance or gets the new one from the engine; the wait is bounded so
+// a stalled engine cannot freeze the GUI. Returns false if the engine did not confirm in time.
+static bool changeDeviceInEngine(QObject *engine, const std::function<void()> &change)
 {
     if (!engine)
     {
-        clear();
-        return;
+        change();
+        return true;
     }
 
+    bool timedOut = false;
     QEventLoop loop;
     QMetaObject::Connection conn = QObject::connect(engine, SIGNAL(sampleSet()), &loop, SLOT(quit()));
-    clear();
-    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    change();
+    QTimer::singleShot(3000, &loop, [&loop, &timedOut]() {
+        timedOut = true;
+        loop.quit();
+    });
     loop.exec();
     QObject::disconnect(conn);
+    return !timedOut;
 }
 
 bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace)
@@ -3772,9 +3778,12 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     // object stays alive until they finish. Wait for destroy()/closeDevice() to finish
     // before clearing buddies or opening the replacement, otherwise a deferred close can
     // see empty buddy lists and a same-hardware reload can collide with the old instance.
-    clearDeviceFromEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
+    if (!changeDeviceInEngine(deviceAPI->getDeviceSourceEngine(), [deviceAPI]() {
         deviceAPI->setSampleSource(nullptr);
-    });
+    }))
+    {
+        qWarning("MainWindow::sampleSourceChange: timed out waiting for the engine to detach the old source");
+    }
     if (oldDestroyState
         && !DSPDeviceSourceEngine::waitForSourceDestroyed(oldDestroyState, 5000))
     {
@@ -3788,7 +3797,16 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     deviceAPI->resetSamplingDeviceId();
     deviceAPI->clearBuddiesLists(); // clear old API buddies lists after old source closed (#2721)
 
-    sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    // newDeviceIndex is captured by reference on purpose: sampleSourceCreate() replaces a device
+    // that is not present with the fallback (File Input) and sampleSourceCreateUI() below must
+    // create the UI for the device that was actually created. The lambda runs synchronously, in
+    // changeDeviceInEngine(), before the wait's event loop.
+    if (!changeDeviceInEngine(deviceAPI->getDeviceSourceEngine(), [this, deviceSetIndex, &newDeviceIndex, deviceUISet]() {
+        sampleSourceCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    }))
+    {
+        qWarning("MainWindow::sampleSourceChange: timed out waiting for the engine to take the new source");
+    }
     DeviceSampleSource *newSource = deviceAPI->getSampleSource();
     if (!newSource) {
         qWarning("MainWindow::sampleSourceChange: could not create source for deviceSet %d", deviceSetIndex);
@@ -3861,9 +3879,12 @@ bool MainWindow::sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Worksp
     if (oldSink) {
         oldSink->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     }
-    clearDeviceFromEngine(deviceAPI->getDeviceSinkEngine(), [deviceAPI]() {
+    if (!changeDeviceInEngine(deviceAPI->getDeviceSinkEngine(), [deviceAPI]() {
         deviceAPI->setSampleSink(nullptr); // detach before it is destroyed, as above
-    });
+    }))
+    {
+        qWarning("MainWindow::sampleSinkChange: timed out waiting for the engine to detach the old sink");
+    }
     deviceUISet->m_deviceGUI = nullptr;
     if (oldDeviceGUI) {
         delete oldDeviceGUI;
@@ -3949,9 +3970,12 @@ bool MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
     if (oldMIMO) {
         oldMIMO->setMessageQueueToGUI(nullptr); // have sink stop sending messages to the GUI
     }
-    clearDeviceFromEngine(deviceAPI->getDeviceMIMOEngine(), [deviceAPI]() {
+    if (!changeDeviceInEngine(deviceAPI->getDeviceMIMOEngine(), [deviceAPI]() {
         deviceAPI->setSampleMIMO(nullptr); // detach before it is destroyed, as above
-    });
+    }))
+    {
+        qWarning("MainWindow::sampleMIMOChange: timed out waiting for the engine to detach the old MIMO device");
+    }
     deviceUISet->m_deviceGUI = nullptr;
     if (oldDeviceGUI) {
         delete oldDeviceGUI;
@@ -3961,7 +3985,16 @@ bool MainWindow::sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Worksp
         deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
     }
 
-    sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    // As for the source, newDeviceIndex is captured by reference on purpose: sampleMIMOCreate()
+    // replaces a device that is not present with the fallback (Test MIMO) and sampleMIMOCreateUI()
+    // below must create the UI for the device that was actually created. The lambda runs
+    // synchronously, in changeDeviceInEngine(), before the wait's event loop.
+    if (!changeDeviceInEngine(deviceAPI->getDeviceMIMOEngine(), [this, deviceSetIndex, &newDeviceIndex, deviceUISet]() {
+        sampleMIMOCreate(deviceSetIndex, newDeviceIndex, deviceUISet);
+    }))
+    {
+        qWarning("MainWindow::sampleMIMOChange: timed out waiting for the engine to take the new MIMO device");
+    }
     DeviceSampleMIMO *newMIMO = deviceAPI->getSampleMIMO();
     if (!newMIMO) {
         qWarning("MainWindow::sampleMIMOChange: could not create MIMO device for deviceSet %d", deviceSetIndex);
