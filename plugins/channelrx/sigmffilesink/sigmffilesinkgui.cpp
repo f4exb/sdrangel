@@ -222,6 +222,13 @@ SigMFFileSinkGUI::SigMFFileSinkGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISe
     m_resizer.enableChildMouseTracking();
 }
 
+void SigMFFileSinkGUI::setDeviceUISet(DeviceUISet *deviceUISet)
+{
+    disconnect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+    m_deviceUISet = deviceUISet;
+    connect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+}
+
 SigMFFileSinkGUI::~SigMFFileSinkGUI()
 {
     m_sigMFFileSink->setMessageQueueToGUI(nullptr);

@@ -212,6 +212,13 @@ RemoteSourceGUI::RemoteSourceGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet,
     m_resizer.enableChildMouseTracking();
 }
 
+void RemoteSourceGUI::setDeviceUISet(DeviceUISet *deviceUISet)
+{
+    disconnect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+    m_deviceUISet = deviceUISet;
+    connect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+}
+
 RemoteSourceGUI::~RemoteSourceGUI()
 {
     delete ui;

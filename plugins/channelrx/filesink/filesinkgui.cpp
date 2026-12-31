@@ -244,6 +244,13 @@ FileSinkGUI::FileSinkGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseban
     m_resizer.enableChildMouseTracking();
 }
 
+void FileSinkGUI::setDeviceUISet(DeviceUISet *deviceUISet)
+{
+    disconnect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+    m_deviceUISet = deviceUISet;
+    connect(&(m_deviceUISet->m_deviceAPI->getMasterTimer()), SIGNAL(timeout()), this, SLOT(tick()));
+}
+
 FileSinkGUI::~FileSinkGUI()
 {
     m_fileSink->setMessageQueueToGUI(nullptr);

@@ -2860,6 +2860,19 @@ ADSBDemodGUI::ADSBDemodGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, Baseb
     m_resizer.enableChildMouseTracking();
 }
 
+void ADSBDemodGUI::setDeviceUISet(DeviceUISet *deviceUISet)
+{
+    if (m_deviceUISet->m_deviceAPI->getSampleSource()) {
+        disconnect(m_deviceUISet->m_deviceAPI->getSampleSource(), &DeviceSampleSource::positionChanged, this, &ADSBDemodGUI::devicePositionChanged);
+    }
+
+    m_deviceUISet = deviceUISet;
+
+    if (m_deviceUISet->m_deviceAPI->getSampleSource()) {
+        connect(m_deviceUISet->m_deviceAPI->getSampleSource(), &DeviceSampleSource::positionChanged, this, &ADSBDemodGUI::devicePositionChanged);
+    }
+}
+
 ADSBDemodGUI::~ADSBDemodGUI()
 {
     m_adsbDemod->setMessageQueueToGUI(nullptr);

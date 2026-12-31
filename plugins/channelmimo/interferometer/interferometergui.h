@@ -61,6 +61,7 @@ public:
     ChannelMarker& getChannelMarker() final { return m_channelMarker; }
     int getStreamIndex() const final { return -1; }
     void setStreamIndex(int streamIndex) final { (void) streamIndex; }
+    void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
 private:
 	Ui::InterferometerGUI* ui;
