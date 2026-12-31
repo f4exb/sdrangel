@@ -102,7 +102,9 @@ QByteArray NavtexDemodSettings::serialize() const
     s.writeS32(28, m_workspaceIndex);
     s.writeBlob(29, m_geometryBytes);
     s.writeBool(30, m_hidden);
-    s.writeBlob(31, m_scopeGUI->serialize());
+    if (m_scopeGUI) {
+        s.writeBlob(31, m_scopeGUI->serialize());
+    }
 
     for (int i = 0; i < NAVTEXDEMOD_COLUMNS; i++) {
         s.writeS32(100 + i, m_columnIndexes[i]);
