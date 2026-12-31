@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.16)
+project(dsc_tests LANGUAGES CXX)
+enable_testing()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core)
+get_filename_component(SDRANGEL_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+add_executable(dsc_message_test
+    test_dscmessage.cpp
+    ${SDRANGEL_ROOT}/sdrbase/util/dsc.cpp)
+target_include_directories(dsc_message_test PRIVATE ${SDRANGEL_ROOT}/exports ${SDRANGEL_ROOT}/sdrbase)
+target_compile_definitions(dsc_message_test PRIVATE sdrangel_STATIC)
+target_link_libraries(dsc_message_test PRIVATE Qt${QT_VERSION_MAJOR}::Core)
+add_test(NAME dsc_message COMMAND dsc_message_test)
