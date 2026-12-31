@@ -105,9 +105,7 @@ public:
 private:
 	float* m_taps;
 	float* m_alignedTaps;
-	float* m_taps2;
-	float* m_alignedTaps2;
-	std::vector<Complex> m_samples;
+	std::vector<Complex> m_samples; //!< Delay line, stored twice
 	int m_ptr;
 	int m_phaseSteps;
 	int m_nTaps;
@@ -142,6 +140,7 @@ private:
 		}
 
 		m_samples[m_ptr] = next;
+		m_samples[m_ptr + m_nTaps] = next;
 	}
 
     void advanceFilter()
@@ -152,8 +151,8 @@ private:
             m_ptr = m_nTaps - 1;
         }
 
-        m_samples[m_ptr].real(0.0);
-        m_samples[m_ptr].imag(0.0);
+        m_samples[m_ptr] = 0;
+        m_samples[m_ptr + m_nTaps] = 0;
     }
 
 	void doInterpolate(int phase, Complex* result)
@@ -161,76 +160,52 @@ private:
 		if (phase < 0) {
 		    phase = 0;
 		}
+
+		// The samples are stored twice, so the last m_nTaps samples are always contiguous
+		const float* src = (const float*)&m_samples[m_ptr];
+		const float* filter = &m_alignedTaps[phase * m_nTaps * 2];
 #if USE_SSE2
-		// beware of the ringbuffer
-		if(m_ptr == 0) {
-			// only one straight block
-			const float* src = (const float*)&m_samples[0];
-			const __m128* filter = (const __m128*)&m_alignedTaps[phase * m_nTaps * 2];
-			__m128 sum = _mm_setzero_ps();
-			int todo = m_nTaps / 2;
+		// Four independent sums: each addition does not have to wait for the previous one
+		__m128 sum0 = _mm_setzero_ps();
+		__m128 sum1 = _mm_setzero_ps();
+		__m128 sum2 = _mm_setzero_ps();
+		__m128 sum3 = _mm_setzero_ps();
+		const int todo = m_nTaps / 2;
+		int i = 0;
 
-			for(int i = 0; i < todo; i++) {
-				sum = _mm_add_ps(sum, _mm_mul_ps(_mm_loadu_ps(src), *filter));
-				src += 4;
-				filter += 1;
-			}
-
-			// add upper half to lower half and store
-			_mm_storel_pi((__m64*)result, _mm_add_ps(sum, _mm_shuffle_ps(sum, _mm_setzero_ps(), _MM_SHUFFLE(1, 0, 3, 2))));
-		} else {
-			// two blocks
-			const float* src = (const float*)&m_samples[m_ptr];
-			const __m128* filter = (const __m128*)&m_alignedTaps[phase * m_nTaps * 2];
-			__m128 sum = _mm_setzero_ps();
-
-			// first block
-			int block = m_nTaps - m_ptr;
-			int todo = block / 2;
-			if(block & 1)
-				todo++;
-			for(int i = 0; i < todo; i++) {
-				sum = _mm_add_ps(sum, _mm_mul_ps(_mm_loadu_ps(src), *filter));
-				src += 4;
-				filter += 1;
-			}
-			if(block & 1) {
-				// one sample beyond the end -> switch coefficient table
-				filter = (const __m128*)&m_alignedTaps2[phase * m_nTaps * 2 + todo * 4 - 4];
-			}
-			// second block
-			src = (const float*)&m_samples[0];
-			block = m_ptr;
-			todo = block / 2;
-			for(int i = 0; i < todo; i++) {
-				sum = _mm_add_ps(sum, _mm_mul_ps(_mm_loadu_ps(src), *filter));
-				src += 4;
-				filter += 1;
-			}
-			if(block & 1) {
-				// one sample remaining
-				sum = _mm_add_ps(sum, _mm_mul_ps(_mm_loadl_pi(_mm_setzero_ps(), (const __m64*)src), filter[0]));
-			}
-
-			// add upper half to lower half and store
-			_mm_storel_pi((__m64*)result, _mm_add_ps(sum, _mm_shuffle_ps(sum, _mm_setzero_ps(), _MM_SHUFFLE(1, 0, 3, 2))));
+		for (; i + 4 <= todo; i += 4)
+		{
+			sum0 = _mm_add_ps(sum0, _mm_mul_ps(_mm_loadu_ps(src), _mm_load_ps(filter)));
+			sum1 = _mm_add_ps(sum1, _mm_mul_ps(_mm_loadu_ps(src + 4), _mm_load_ps(filter + 4)));
+			sum2 = _mm_add_ps(sum2, _mm_mul_ps(_mm_loadu_ps(src + 8), _mm_load_ps(filter + 8)));
+			sum3 = _mm_add_ps(sum3, _mm_mul_ps(_mm_loadu_ps(src + 12), _mm_load_ps(filter + 12)));
+			src += 16;
+			filter += 16;
 		}
+
+		for (; i < todo; i++)
+		{
+			sum0 = _mm_add_ps(sum0, _mm_mul_ps(_mm_loadu_ps(src), _mm_load_ps(filter)));
+			src += 4;
+			filter += 4;
+		}
+
+		const __m128 sum = _mm_add_ps(_mm_add_ps(sum0, sum1), _mm_add_ps(sum2, sum3));
+
+		// add upper half to lower half and store
+		_mm_storel_pi((__m64*)result, _mm_add_ps(sum, _mm_movehl_ps(sum, sum)));
 #else
-		int sample = m_ptr;
-		const Real* coeff = &m_alignedTaps[phase * m_nTaps * 2];
 		Real rAcc = 0;
 		Real iAcc = 0;
 
-		for (int i = 0; i < m_nTaps; i++) {
-			rAcc += *coeff * m_samples[sample].real();
-			iAcc += *coeff * m_samples[sample].imag();
-			sample = (sample + 1) % m_nTaps;
-			coeff += 2;
+		for (int i = 0; i < m_nTaps; i++)
+		{
+			rAcc += src[2 * i] * filter[2 * i];
+			iAcc += src[2 * i + 1] * filter[2 * i + 1];
 		}
 
 		*result = Complex(rAcc, iAcc);
 #endif
-
 	}
 };
 
