@@ -141,6 +141,15 @@ public:
 
     int getAudioSampleRate() const override { return m_running ? m_basebandSink->getAudioSampleRate() : 0; }
 
+    void setMessageQueueToGUI(MessageQueue* queue) final
+    {
+        ChannelAPI::setMessageQueueToGUI(queue);
+
+        if (m_basebandSink) {
+            m_basebandSink->setMessageQueueToGUI(queue);
+        }
+    }
+
     uint32_t getNumberOfDeviceStreams() const;
 
     static const char* const m_channelIdURI;
