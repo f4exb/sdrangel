@@ -63,7 +63,6 @@ RemoteSink::RemoteSink(DeviceAPI *deviceAPI) :
     updateWithDeviceData();
     applySettings(QStringList(), m_settings, true);
 
-    m_deviceAPI->addChannelSink(this);
     m_deviceAPI->addChannelSinkAPI(this);
 
     m_networkManager = new QNetworkAccessManager();
@@ -79,7 +78,10 @@ RemoteSink::RemoteSink(DeviceAPI *deviceAPI) :
         this,
         &RemoteSink::handleIndexInDeviceSetChanged
     );
+
+    // Start before the engine gets the channel: a running engine calls start() from its own thread
     start();
+    m_deviceAPI->addChannelSink(this);
 }
 
 RemoteSink::~RemoteSink()

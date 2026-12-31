@@ -62,7 +62,6 @@ FreqTracker::FreqTracker(DeviceAPI *deviceAPI) :
     setObjectName(m_channelId);
 	applySettings(QStringList(), m_settings, true);
 
-    m_deviceAPI->addChannelSink(this);
     m_deviceAPI->addChannelSinkAPI(this);
 
     m_networkManager = new QNetworkAccessManager();
@@ -78,7 +77,10 @@ FreqTracker::FreqTracker(DeviceAPI *deviceAPI) :
         this,
         &FreqTracker::handleIndexInDeviceSetChanged
     );
+
+    // Start before the engine gets the channel: a running engine calls start() from its own thread
     start();
+    m_deviceAPI->addChannelSink(this);
 }
 
 FreqTracker::~FreqTracker()
