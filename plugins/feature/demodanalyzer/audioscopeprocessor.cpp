@@ -192,6 +192,9 @@ void AudioScopeProcessor::advanceTrace()
     if (count <= 0) {
         count = 1;
     }
+    // Late timer events and a difference between the audio clock and this clock leave points behind.
+    // Take the excess too, or the trace stays that much later than the audio.
+    count = qMax(count, m_pendingPoints.size() - m_sampleRate / 10);
     count = qMin(count, m_pendingPoints.size());
     m_currentSegment += m_pendingPoints.mid(0, count);
     m_pendingPoints.remove(0, count);
