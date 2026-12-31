@@ -280,6 +280,9 @@ void GLSpectrumGUI::displaySettings()
     ui->mathAvgCount->setVisible(m_settings.mathAverageUsed());
     ui->calibration->setChecked(m_settings.m_useCalibration);
     ui->resetMeasurements->setVisible(m_settings.m_measurement >= SpectrumSettings::MeasurementChannelPower);
+    ui->wsSpectrum->blockSignals(true);
+    ui->wsSpectrum->doToggle(m_settings.m_wsSpectrum);
+    ui->wsSpectrum->blockSignals(false);
     displayGotoMarkers();
     displayControls();
 
@@ -603,11 +606,8 @@ void GLSpectrumGUI::on_linscale_toggled(bool checked)
 
 void GLSpectrumGUI::on_wsSpectrum_toggled(bool checked)
 {
-    if (m_spectrumVis)
-    {
-        SpectrumVis::MsgConfigureWSpectrumOpenClose *msg = SpectrumVis::MsgConfigureWSpectrumOpenClose::create(checked);
-        m_spectrumVis->getInputMessageQueue()->push(msg);
-    }
+    m_settings.m_wsSpectrum = checked;
+    applySettings();
 }
 
 void GLSpectrumGUI::on_markers_clicked(bool checked)
@@ -1091,6 +1091,7 @@ bool GLSpectrumGUI::handleMessage(const Message& message)
     else if (SpectrumVis::MsgConfigureWSpectrumOpenClose::match(message))
     {
         SpectrumVis::MsgConfigureWSpectrumOpenClose& notif = (SpectrumVis::MsgConfigureWSpectrumOpenClose&) message;
+        m_settings.m_wsSpectrum = notif.getOpenClose();
         ui->wsSpectrum->blockSignals(true);
         ui->wsSpectrum->doToggle(notif.getOpenClose());
         ui->wsSpectrum->blockSignals(false);
