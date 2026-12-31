@@ -65,8 +65,6 @@ public:
     );
     void applyChannelSettings(int channelSampleRate, int bandwidth, int channelFrequencyOffset, bool force = false);
     void applySettings(const MeshtasticDemodSettings& settings, bool force = false);
-    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
-    double getTotalPower() const { return m_magsqTotalAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
 
     // channel power averaged over period of 10 symbol lengths
     // channel power is independent of spreading factor
