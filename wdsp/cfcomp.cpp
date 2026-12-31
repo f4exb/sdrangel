@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "cfcomp.hpp"
 #include "meterlog10.hpp"
@@ -195,8 +196,8 @@ void CFCOMP::calc_cfcomp()
     outaccum.resize(oasize);
     nsamps = 0;
     saveidx = 0;
-    Rfor = fftwf_plan_dft_r2c_1d(fsize, forfftin.data(), (fftwf_complex *)forfftout.data(), FFTW_ESTIMATE);
-    Rrev = fftwf_plan_dft_c2r_1d(fsize, (fftwf_complex *)revfftin.data(), revfftout.data(), FFTW_ESTIMATE);
+    Rfor = FFTWPlanner::dftR2C1d(fsize, forfftin.data(), (fftwf_complex *)forfftout.data(), FFTW_ESTIMATE);
+    Rrev = FFTWPlanner::dftC2R1d(fsize, (fftwf_complex *)revfftin.data(), revfftout.data(), FFTW_ESTIMATE);
     calc_cfcwindow();
 
     pregain  = (2.0 * winfudge) / (double)fsize;
@@ -220,8 +221,8 @@ void CFCOMP::calc_cfcomp()
 
 void CFCOMP::decalc_cfcomp()
 {
-    fftwf_destroy_plan(Rrev);
-    fftwf_destroy_plan(Rfor);
+    FFTWPlanner::destroyPlan(Rrev);
+    FFTWPlanner::destroyPlan(Rfor);
 }
 
 CFCOMP::CFCOMP(

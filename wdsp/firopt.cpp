@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "fir.hpp"
 #include "firopt.hpp"
@@ -53,14 +54,14 @@ void FIROPT::plan()
     {
         fftout[i].resize(2 * size * 2);
         fmask[i].resize(2 * size * 2);
-        pcfor[i] = fftwf_plan_dft_1d(
+        pcfor[i] = FFTWPlanner::dft1d(
             2 * size,
             (fftwf_complex *)fftin.data(),
             (fftwf_complex *)fftout[i].data(),
             FFTW_FORWARD,
             FFTW_PATIENT
         );
-        maskplan[i] = fftwf_plan_dft_1d(
+        maskplan[i] = FFTWPlanner::dft1d(
             2 * size,
             (fftwf_complex *)maskgen.data(),
             (fftwf_complex *)fmask[i].data(),
@@ -69,7 +70,7 @@ void FIROPT::plan()
         );
     }
     accum.resize(2 * size * 2);
-    crev = fftwf_plan_dft_1d(
+    crev = FFTWPlanner::dft1d(
         2 * size,
         (fftwf_complex *)accum.data(),
         (fftwf_complex *)out,
@@ -125,11 +126,11 @@ FIROPT::FIROPT(
 
 void FIROPT::deplan()
 {
-    fftwf_destroy_plan (crev);
+    FFTWPlanner::destroyPlan (crev);
     for (int i = 0; i < nfor; i++)
     {
-        fftwf_destroy_plan (pcfor[i]);
-        fftwf_destroy_plan (maskplan[i]);
+        FFTWPlanner::destroyPlan (pcfor[i]);
+        FFTWPlanner::destroyPlan (maskplan[i]);
     }
 }
 

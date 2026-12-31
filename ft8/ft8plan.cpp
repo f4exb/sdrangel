@@ -19,6 +19,7 @@
 // You should have received a copy of the GNU General Public License             //
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
+#include "dsp/fftwplanner.h"
 #include "ft8plan.h"
 
 namespace FT8
@@ -41,22 +42,22 @@ Plan::Plan(int n)
     // FFTW_EXHAUSTIVE
     int type = M_FFTW_TYPE;
     type_ = type;
-    fwd_ = fftwf_plan_dft_r2c_1d(n, r_, c_, type);
-    rev_ = fftwf_plan_dft_c2r_1d(n, c_, r_, type);
+    fwd_ = FFTWPlanner::dftR2C1d(n, r_, c_, type);
+    rev_ = FFTWPlanner::dftC2R1d(n, c_, r_, type);
 
     //
     // complex -> complex
     //
-    cfwd_ = fftwf_plan_dft_1d(n, cc1_, cc2_, FFTW_FORWARD, type);
-    crev_ = fftwf_plan_dft_1d(n, cc2_, cc1_, FFTW_BACKWARD, type);
+    cfwd_ = FFTWPlanner::dft1d(n, cc1_, cc2_, FFTW_FORWARD, type);
+    crev_ = FFTWPlanner::dft1d(n, cc2_, cc1_, FFTW_BACKWARD, type);
 }
 
 Plan::~Plan()
 {
-    fftwf_destroy_plan(fwd_);
-    fftwf_destroy_plan(rev_);
-    fftwf_destroy_plan(cfwd_);
-    fftwf_destroy_plan(crev_);
+    FFTWPlanner::destroyPlan(fwd_);
+    FFTWPlanner::destroyPlan(rev_);
+    FFTWPlanner::destroyPlan(cfwd_);
+    FFTWPlanner::destroyPlan(crev_);
     fftwf_free(r_);
     fftwf_free(c_);
     fftwf_free(cc1_);

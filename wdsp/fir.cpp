@@ -30,6 +30,7 @@ warren@pratt.one
 #include <vector>
 
 #include "fftw3.h"
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "fir.hpp"
 
@@ -39,7 +40,7 @@ void FIR::fftcv_mults (std::vector<float>& mults, int NM, const float* c_impulse
 {
     mults.resize(NM * 2);
     std::vector<float> cfft_impulse(NM * 2);
-    fftwf_plan ptmp = fftwf_plan_dft_1d(
+    fftwf_plan ptmp = FFTWPlanner::dft1d(
         NM,
         (fftwf_complex *) cfft_impulse.data(),
         (fftwf_complex *) mults.data(),
@@ -50,7 +51,7 @@ void FIR::fftcv_mults (std::vector<float>& mults, int NM, const float* c_impulse
     // store complex coefs right-justified in the buffer
     std::copy(c_impulse, c_impulse + (NM / 2 + 1) * 2, &(cfft_impulse[NM - 2]));
     fftwf_execute (ptmp);
-    fftwf_destroy_plan (ptmp);
+    FFTWPlanner::destroyPlan (ptmp);
 }
 
 void FIR::get_fsamp_window(std::vector<float>& window, int N, int wintype)
@@ -99,7 +100,7 @@ void FIR::fir_fsamp_odd (std::vector<float>& c_impulse, int N, const float* A, i
     double mag;
     double phs;
     std::vector<float> fcoef(N * 2);
-    fftwf_plan ptmp = fftwf_plan_dft_1d(
+    fftwf_plan ptmp = FFTWPlanner::dft1d(
         N,
         (fftwf_complex *)fcoef.data(),
         (fftwf_complex *)c_impulse.data(),
@@ -120,7 +121,7 @@ void FIR::fir_fsamp_odd (std::vector<float>& c_impulse, int N, const float* A, i
         fcoef[2 * i + 1] = - fcoef[2 * (mid - j) + 1];
     }
     fftwf_execute (ptmp);
-    fftwf_destroy_plan (ptmp);
+    FFTWPlanner::destroyPlan (ptmp);
     std::vector<float> window;
     get_fsamp_window(window, N, wintype);
     switch (rtype)
@@ -335,7 +336,7 @@ void FIR::analytic (int N, float* in, float* out)
     double two_inv_N = 2.0 * inv_N;
     std::vector<float> x(N * 2);
 
-    fftwf_plan pfor = fftwf_plan_dft_1d (
+    fftwf_plan pfor = FFTWPlanner::dft1d (
         N,
         (fftwf_complex *) in,
         (fftwf_complex *) x.data(),
@@ -343,7 +344,7 @@ void FIR::analytic (int N, float* in, float* out)
         FFTW_PATIENT
     );
 
-    fftwf_plan prev = fftwf_plan_dft_1d (
+    fftwf_plan prev = FFTWPlanner::dft1d (
         N,
         (fftwf_complex *) x.data(),
         (fftwf_complex *) out,
@@ -365,8 +366,8 @@ void FIR::analytic (int N, float* in, float* out)
     x[N + 1] *= (float) inv_N;
     memset (&x[N + 2], 0, (N - 2) * sizeof (float));
     fftwf_execute (prev);
-    fftwf_destroy_plan (prev);
-    fftwf_destroy_plan (pfor);
+    FFTWPlanner::destroyPlan (prev);
+    FFTWPlanner::destroyPlan (pfor);
 }
 
 void FIR::mp_imp (int N, std::vector<float>& fir, std::vector<float>& mpfir, int pfactor, int polarity)
@@ -381,13 +382,13 @@ void FIR::mp_imp (int N, std::vector<float>& fir, std::vector<float>& mpfir, int
     std::vector<float> impulse(size * 2);
     std::vector<float> newfreq(size * 2);
     std::copy(fir.begin(), fir.begin() + N * 2, firpad.begin());
-    fftwf_plan pfor = fftwf_plan_dft_1d (
+    fftwf_plan pfor = FFTWPlanner::dft1d (
         size,
         (fftwf_complex *) firpad.data(),
         (fftwf_complex *) firfreq.data(),
         FFTW_FORWARD,
         FFTW_PATIENT);
-    fftwf_plan prev = fftwf_plan_dft_1d (
+    fftwf_plan prev = FFTWPlanner::dft1d (
         size,
         (fftwf_complex *) newfreq.data(),
         (fftwf_complex *) impulse.data(),
@@ -421,8 +422,8 @@ void FIR::mp_imp (int N, std::vector<float>& fir, std::vector<float>& mpfir, int
     else
         std::copy(impulse.begin(), impulse.end(), mpfir.begin());
 
-    fftwf_destroy_plan (prev);
-    fftwf_destroy_plan (pfor);
+    FFTWPlanner::destroyPlan (prev);
+    FFTWPlanner::destroyPlan (pfor);
 }
 
 // impulse response of a zero frequency filter comprising a cascade of two resonators,

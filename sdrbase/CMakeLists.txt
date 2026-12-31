@@ -6,10 +6,12 @@ if(FFTW3F_FOUND)
     set(sdrbase_SOURCES
         ${sdrbase_SOURCES}
         dsp/fftwengine.cpp
+        dsp/fftwplanner.cpp
     )
     set(sdrbase_HEADERS
         ${sdrbase_HEADERS}
         dsp/fftwengine.h
+        dsp/fftwplanner.h
     )
     add_definitions(-DUSE_FFTW)
     include_directories(${FFTW3F_INCLUDE_DIRS})

@@ -141,6 +141,7 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/exports
     ${CUSTOM_APPLE_INCLUDE}
     ${FFTW3F_INCLUDE_DIRS}
+    ${CMAKE_SOURCE_DIR}/sdrbase
 )
 
 add_library(wdsp
@@ -150,6 +151,7 @@ add_library(wdsp
 target_link_libraries(wdsp
     ${FFTW3F_LIBRARIES}
     Qt::Core
+    sdrbase
 )
 
 if(DEFINED FFTW3F_DEPENDS)

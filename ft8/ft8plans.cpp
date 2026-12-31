@@ -23,6 +23,7 @@
 #include <QMutexLocker>
 
 #include "ft8plan.h"
+#include "dsp/fftwplanner.h"
 #include "ft8plans.h"
 
 namespace FT8
@@ -60,7 +61,7 @@ Plan *FT8Plans::getPlan(int n)
         return m_plans[n];
     }
 
-    fftwf_set_timelimit(5);
+    FFTWPlanner::setTimeLimit(5);
 
     m_plans[n] = new Plan(n);
     return m_plans[n];

@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "meterlog10.hpp"
 #include "siphon.hpp"
@@ -83,14 +84,14 @@ SIPHON::SIPHON(
     idx = 0;
     sipout.resize(sipsize * 2);
     specout.resize(fftsize * 2);
-    sipplan = fftwf_plan_dft_1d (fftsize, (fftwf_complex *) sipout.data(), (fftwf_complex *) specout.data(), FFTW_FORWARD, FFTW_PATIENT);
+    sipplan = FFTWPlanner::dft1d (fftsize, (fftwf_complex *) sipout.data(), (fftwf_complex *) specout.data(), FFTW_FORWARD, FFTW_PATIENT);
     window.resize(fftsize * 2);
     build_window();
 }
 
 SIPHON::~SIPHON()
 {
-    fftwf_destroy_plan (sipplan);
+    FFTWPlanner::destroyPlan (sipplan);
 }
 
 void SIPHON::flush()
