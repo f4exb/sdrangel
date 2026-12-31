@@ -636,13 +636,17 @@ void AFC::trackerDeviceChange(int deviceIndex)
 {
     qDebug("AFC::trackerDeviceChange: deviceIndex: %d", deviceIndex);
 
-    if (deviceIndex < 0) {
+    MainCore *mainCore = MainCore::instance();
+    const std::vector<DeviceSet*>& deviceSets = mainCore->getDeviceSets();
+    m_trackerDeviceSet = nullptr;
+    m_trackerChannelAPI = nullptr;
+
+    // a preset or the Web API can give the index of a device set that does not exist
+    if ((deviceIndex < 0) || (deviceIndex >= (int) deviceSets.size())) {
         return;
     }
 
-    MainCore *mainCore = MainCore::instance();
-    m_trackerDeviceSet = mainCore->getDeviceSets()[deviceIndex];
-    m_trackerChannelAPI = nullptr;
+    m_trackerDeviceSet = deviceSets[deviceIndex];
 
     for (int i = 0; i < m_trackerDeviceSet->getNumberOfChannels(); i++)
     {
@@ -684,14 +688,18 @@ void AFC::trackedDeviceChange(int deviceIndex)
 {
     qDebug("AFC::trackedDeviceChange: deviceIndex: %d", deviceIndex);
 
-    if (deviceIndex < 0) {
+    MainCore *mainCore = MainCore::instance();
+    const std::vector<DeviceSet*>& deviceSets = mainCore->getDeviceSets();
+    m_trackedDeviceSet = nullptr;
+    m_trackerIndexInDeviceSet = -1;
+    m_trackedChannelAPIs.clear();
+
+    // a preset or the Web API can give the index of a device set that does not exist
+    if ((deviceIndex < 0) || (deviceIndex >= (int) deviceSets.size())) {
         return;
     }
 
-    MainCore *mainCore = MainCore::instance();
-    m_trackedDeviceSet = mainCore->getDeviceSets()[deviceIndex];
-    m_trackerIndexInDeviceSet = -1;
-    m_trackedChannelAPIs.clear();
+    m_trackedDeviceSet = deviceSets[deviceIndex];
 
     for (int i = 0; i < m_trackedDeviceSet->getNumberOfChannels(); i++)
     {
@@ -763,8 +771,9 @@ void AFC::removeTrackedFeatureReferences()
             }
         }
 
-        m_trackedChannelAPIs.removeAll(channel);
     }
+
+    m_trackedChannelAPIs.clear();
 }
 
 void AFC::handleChannelMessageQueue(MessageQueue* messageQueue)
