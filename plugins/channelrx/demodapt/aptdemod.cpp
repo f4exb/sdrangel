@@ -756,10 +756,11 @@ int APTDemod::webapiActionsPost(
                     settings.m_tle = *aos->getTle();
                     settings.m_aosDateTime = QDateTime::fromString(*aos->getDateTime(), Qt::ISODateWithMs);
                     settings.m_northToSouth = aos->getNorthToSouthPass();
+                    const QStringList settingsKeys = {"decodeEnabled", "flip", "tle", "aosDateTime", "northToSouth"};
 
-                    m_inputMessageQueue.push(MsgConfigureAPTDemod::create(channelActionsKeys, settings, false));
+                    m_inputMessageQueue.push(MsgConfigureAPTDemod::create(settingsKeys, settings, false));
                     if (m_guiMessageQueue) {
-                        m_guiMessageQueue->push(MsgConfigureAPTDemod::create(channelActionsKeys, settings, false));
+                        m_guiMessageQueue->push(MsgConfigureAPTDemod::create(settingsKeys, settings, false));
                     }
                 }
 
@@ -790,10 +791,11 @@ int APTDemod::webapiActionsPost(
                     // Disable decoder
                     APTDemodSettings settings = m_settings;
                     settings.m_decodeEnabled = false;
-                    m_inputMessageQueue.push(MsgConfigureAPTDemod::create(channelActionsKeys, settings, false));
+                    const QStringList settingsKeys = {"decodeEnabled"};
+                    m_inputMessageQueue.push(MsgConfigureAPTDemod::create(settingsKeys, settings, false));
 
                     if (m_guiMessageQueue) {
-                        m_guiMessageQueue->push(MsgConfigureAPTDemod::create(channelActionsKeys, settings, false));
+                        m_guiMessageQueue->push(MsgConfigureAPTDemod::create(settingsKeys, settings, false));
                     }
                 }
 
