@@ -602,12 +602,12 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
     {
         m_envelope1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, 2);
         m_envelope2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, 2);
-        m_lowpass1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
-        m_lowpass2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
+        m_lowpass1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, settings.m_baudRate * 1.1);
+        m_lowpass2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, settings.m_baudRate * 1.1);
         //m_lowpass1.printTaps("lpf");
 
-        m_lowpassComplex1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
-        m_lowpassComplex2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, m_settings.m_baudRate * 1.1);
+        m_lowpassComplex1.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, settings.m_baudRate * 1.1);
+        m_lowpassComplex2.create(301, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE, settings.m_baudRate * 1.1);
         //m_lowpass1.printTaps("lpfc");
 
         // http://w7ay.net/site/Technical/Extended%20Nyquist%20Filters/index.html
@@ -623,8 +623,8 @@ void RttyDemodSink::applySettings(const QStringList& settingsKeys, const RttyDem
         } else if (settings.m_filter == RttyDemodSettings::COSINE_B_1_BW_1_25) {
             bw = 1.25f;
         }
-        m_raisedCosine1.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(m_settings.m_baudRate/bw), false);
-        m_raisedCosine2.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(m_settings.m_baudRate/bw), false);
+        m_raisedCosine1.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(settings.m_baudRate/bw), false);
+        m_raisedCosine2.create(beta, 7, RttyDemodSettings::RTTYDEMOD_CHANNEL_SAMPLE_RATE/(settings.m_baudRate/bw), false);
         //m_raisedCosine1.printTaps("rcos");
     }
 
