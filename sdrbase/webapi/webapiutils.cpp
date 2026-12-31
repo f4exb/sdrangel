@@ -39,7 +39,7 @@ const QMap<QString, QString> WebAPIUtils::m_channelURIToSettingsKey = {
     {"sdrangel.channel.chanalyzerng", "ChannelAnalyzerSettings"}, // remap
     {"org.f4exb.sdrangelove.channel.chanalyzer", "ChannelAnalyzerSettings"}, // remap
     {"sdrangel.channel.chirpchatdemod", "ChirpChatDemodSettings"},
-    {"sdrangel.channel.meshtasticdemod", "ChirpChatDemodSettings"}, // alias: Meshtastic uses ChirpChatDemodSettings schema
+    {"sdrangel.channel.meshtasticdemod", "MeshtasticDemodSettings"},
     {"sdrangel.channel.modchirpchat", "ChirpChatModSettings"},
     {"sdrangel.channel.meshcoredemod", "MeshcoreDemodSettings"},
     {"sdrangel.channeltx.modmeshcore", "MeshcoreModSettings"},
@@ -181,7 +181,7 @@ const QMap<QString, QString> WebAPIUtils::m_channelTypeToSettingsKey = {
     {"BFMDemod", "BFMDemodSettings"},
     {"ChannelAnalyzer", "ChannelAnalyzerSettings"},
     {"ChirpChatDemod", "ChirpChatDemodSettings"},
-    {"MeshtasticDemod", "ChirpChatDemodSettings"}, // alias: Meshtastic uses ChirpChatDemodSettings schema
+    {"MeshtasticDemod", "MeshtasticDemodSettings"},
     {"ChirpChatMod", "ChirpChatModSettings"},
     {"MeshcoreDemod", "MeshcoreDemodSettings"},
     {"MeshcoreMod", "MeshcoreModSettings"},
