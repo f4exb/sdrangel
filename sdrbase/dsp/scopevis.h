@@ -361,6 +361,7 @@ public:
     );
     void setOneShot(bool oneShot);
     void setMemoryIndex(uint32_t memoryIndex);
+    uint32_t getMaxMemoryIndex();
     void setTraceChunkSize(uint32_t chunkSize) { m_traceChunkSize = chunkSize; }
     uint32_t getTraceChunkSize() const { return m_traceChunkSize; }
 
@@ -439,6 +440,9 @@ public:
     bool handleMessage(const Message& message);
     int getTriggerLocation() const { return m_triggerLocation; }
     bool getFreeRun() const { return m_freeRun; }
+
+signals:
+    void memoryIndexChanged(uint32_t memoryIndex);
 
 private:
     /**
@@ -521,6 +525,31 @@ private:
     	TraceBackBuffer() {
     		m_endPoint = m_traceBuffer.getCurrent();
     	}
+
+        TraceBackBuffer(const TraceBackBuffer& other) :
+            m_traceBuffer(other.m_traceBuffer)
+        {
+            if (!m_traceBuffer.empty()) {
+                m_endPoint = m_traceBuffer.begin() + (other.m_endPoint - other.m_traceBuffer.begin());
+            } else {
+                m_endPoint = m_traceBuffer.begin();
+            }
+        }
+
+        TraceBackBuffer& operator=(const TraceBackBuffer& other)
+        {
+            if (this != &other) {
+                if (!other.m_traceBuffer.empty()) {
+                    unsigned int endDelta = other.m_endPoint - other.m_traceBuffer.begin();
+                    m_traceBuffer = other.m_traceBuffer;
+                    m_endPoint = m_traceBuffer.begin() + endDelta;
+                } else {
+                    m_traceBuffer = other.m_traceBuffer;
+                    m_endPoint = m_traceBuffer.begin();
+                }
+            }
+            return *this;
+        }
 
     	void resize(uint32_t size) {
     		m_traceBuffer.resize(size);
@@ -726,6 +755,7 @@ private:
             s.writeU32(2, m_memSize);
             s.writeU32(3, m_currentMemIndex);
             s.writeU32(4, m_traceSize);
+            s.writeU32(100, m_maxMemIndex);
 
             for (unsigned int is = 0; is < m_traceBackBuffersStreams.size(); is++)
             {
@@ -757,22 +787,33 @@ private:
             if (d.getVersion() == 1)
             {
                 unsigned int nbStreams;
-                d.readU32(1, &nbStreams, 0);
-                d.readU32(2, &m_memSize, 0);
-                d.readU32(3, &m_currentMemIndex, 0);
+                unsigned int fileMemSize;
+                unsigned int fileCurrentMemIndex;
                 uint32_t traceSize;
+                d.readU32(1, &nbStreams, 0);
+                d.readU32(2, &fileMemSize, 0);
+                d.readU32(3, &fileCurrentMemIndex, 0);
                 d.readU32(4, &traceSize, 0);
+
+                m_memSize = fileMemSize;
+                m_traceSize = traceSize;
+
+                // Resize all slot vectors before restoring endpoints so copies of
+                // TraceBackBuffer re-anchor their iterators and no later resize()
+                // clobbers the restored memory index.
+                for (unsigned int is = 0; is < m_traceBackBuffersStreams.size(); is++)
+                {
+                    m_traceBackBuffersStreams[is].resize(m_memSize);
+
+                    for (auto& slot : m_traceBackBuffersStreams[is]) {
+                        slot.resize(2 * m_traceSize);
+                    }
+                }
 
                 for (unsigned int is = 0; is < nbStreams; is++)
                 {
                     if (is >= m_traceBackBuffersStreams.size()) {
                         break;
-                    }
-
-                    m_traceBackBuffersStreams[is].resize(m_memSize);
-
-                    if (traceSize != m_traceSize) {
-                        resize(traceSize);
                     }
 
                     QByteArray streamData;
@@ -783,9 +824,17 @@ private:
                     {
                         QByteArray buffer;
                         ds.readBlob(i, &buffer);
-                        m_traceBackBuffersStreams[is][i].deserialize(buffer);
+
+                        if (!m_traceBackBuffersStreams[is][i].deserialize(buffer)) {
+                            m_traceBackBuffersStreams[is][i].resize(2 * m_traceSize);
+                        }
                     }
                 }
+
+                m_currentMemIndex = m_memSize > 0 ? std::min(fileCurrentMemIndex, m_memSize - 1) : 0;
+                uint32_t serializedMaxIndex = m_memSize > 0 ? m_memSize - 1 : 0;
+                d.readU32(100, &serializedMaxIndex, serializedMaxIndex);
+                m_maxMemIndex = m_memSize > 0 ? std::min(serializedMaxIndex, m_memSize - 1) : 0;
 
                 return true;
             }
@@ -1303,6 +1352,11 @@ private:
      * Initialize trace buffers
      */
     void initTraceBuffers();
+
+    /**
+     * Refresh the display x coordinates of existing trace buffers after a time offset change
+     */
+    void updateTraceBufferX();
 
     /**
      * Calculate trigger levels on display

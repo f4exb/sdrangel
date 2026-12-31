@@ -130,10 +130,15 @@ void ScopeVis::setSampleRate(int sampleRate)
 
 void ScopeVis::setTraceSize(uint32_t traceSize, bool emitSignal)
 {
+    const bool traceSizeChanged = (m_traceSize != traceSize);
     m_traceSize = traceSize;
     m_traces.resize(m_traceSize);
     m_traces.resetControls();
-    m_traceDiscreteMemory.resize(m_traceSize);
+
+    if (traceSizeChanged) {
+        m_traceDiscreteMemory.resize(m_traceSize);
+    }
+
     initTraceBuffers();
 
     if (m_glScope) {
@@ -177,7 +182,6 @@ void ScopeVis::configure(
         setTraceSize(traceSize);
         m_settings.m_traceLenMult = traceSize / getTraceChunkSize();
         m_triggerState = TriggerUntriggered;
-        m_traces.resetControls();
     }
 
     if (m_timeBase != timeBase)
@@ -194,6 +198,10 @@ void ScopeVis::configure(
     {
         m_timeOfsProMill = timeOfsProMill;
         m_settings.m_timeOfs = timeOfsProMill;
+
+        if (m_currentTraceMemoryIndex == 0) {
+            updateTraceBufferX(); // keep the current live trace aligned with the new offset
+        }
 
         if (m_glScope) {
             m_glScope->setTimeOfsProMill(m_timeOfsProMill);
@@ -432,6 +440,12 @@ void ScopeVis::setMemoryIndex(uint32_t memoryIndex)
 {
     Message* cmd = MsgScopeVisNGMemoryTrace::create(memoryIndex);
     getInputMessageQueue()->push(cmd);
+}
+
+uint32_t ScopeVis::getMaxMemoryIndex()
+{
+    QMutexLocker configLocker(&m_mutex);
+    return m_traceDiscreteMemory.maxIndex();
 }
 
 void ScopeVis::feed(const std::vector<SampleVector::const_iterator>& vbegin, int nbSamples)
@@ -1096,6 +1110,7 @@ bool ScopeVis::handleMessage(const Message& message)
         if (memoryIndex > m_traceDiscreteMemory.maxIndex())
         {
             qDebug() << "ScopeVis::handleMessage: MsgScopeVisNGMemoryTrace: memory index not available: " << memoryIndex;
+            emit memoryIndexChanged(m_currentTraceMemoryIndex); // snap the GUI back to the index actually shown
             return true;
         }
 
@@ -1122,6 +1137,8 @@ bool ScopeVis::handleMessage(const Message& message)
                 processMemoryTrace();
             }
         }
+
+        emit memoryIndexChanged(m_currentTraceMemoryIndex);
         return true;
     }
     else
@@ -1219,6 +1236,21 @@ void ScopeVis::initTraceBuffers()
             (*it0)[2*i + 1] = 0.0f;    // display y
             (*it1)[2*i] = (i - shift); // display x
             (*it1)[2*i + 1] = 0.0f;    // display y
+        }
+    }
+}
+
+void ScopeVis::updateTraceBufferX()
+{
+    int shift = (m_timeOfsProMill / 1000.0) * m_traceSize;
+
+    for (int buf = 0; buf < 2; buf++)
+    {
+        for (float *trace : m_traces.m_traces[buf])
+        {
+            for (unsigned int i = 0; i < m_traceSize; i++) {
+                trace[2*i] = (i - shift); // display x, keep existing y values
+            }
         }
     }
 }

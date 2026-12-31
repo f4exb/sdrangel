@@ -99,6 +99,7 @@ void GLScopeGUI::setBuddies(MessageQueue* messageQueue, ScopeVis* scopeVis, GLSc
     connect(m_glScope, SIGNAL(sampleRateChanged(int)), this, SLOT(onScopeSampleRateChanged(int)));
     connect(m_glScope, SIGNAL(traceSizeChanged(uint32_t)), this, SLOT(onScopeTraceSizeChanged(uint32_t)));
     connect(m_glScope, SIGNAL(preTriggerChanged(uint32_t)), this, SLOT(onScopePreTriggerChanged(uint32_t)));
+    connect(m_scopeVis, &ScopeVis::memoryIndexChanged, this, &GLScopeGUI::onScopeVisMemoryIndexChanged, Qt::UniqueConnection);
 
     ui->traceMode->clear();
     fillProjectionCombo(ui->traceMode);
@@ -161,6 +162,15 @@ void GLScopeGUI::onScopePreTriggerChanged(uint32_t preTriggerNbSamples)
     qDebug("GLScopeGUI::onScopePreTriggerChanged: %u", preTriggerNbSamples);
     ui->trigPre->setValue(preTriggerNbSamples*100 / m_glScope->getTraceSize()); // slider position is a percentage value of the trace size
     setTrigPreDisplay();
+}
+
+void GLScopeGUI::onScopeVisMemoryIndexChanged(uint32_t memoryIndex)
+{
+    bool oldBlocked = ui->mem->blockSignals(true);
+    ui->mem->setValue((int)memoryIndex);
+    ui->mem->blockSignals(oldBlocked);
+    ui->memText->setText(QStringLiteral("%1").arg(memoryIndex, 2, 10, QLatin1Char('0')));
+    disableLiveMode(memoryIndex > 0);
 }
 
 void GLScopeGUI::resetToDefaults()
@@ -864,10 +874,26 @@ void GLScopeGUI::on_memoryLoad_clicked(bool checked)
 
 void GLScopeGUI::on_mem_valueChanged(int value)
 {
+    if (m_scopeVis)
+    {
+        uint32_t maxIndex = m_scopeVis->getMaxMemoryIndex();
+
+        if (value > (int)maxIndex)
+        {
+            value = (int)maxIndex;
+            bool oldBlocked = ui->mem->blockSignals(true);
+            ui->mem->setValue(value);
+            ui->mem->blockSignals(oldBlocked);
+        }
+    }
+
     QString text = QStringLiteral("%1").arg(value, 2, 10, QLatin1Char('0'));
     ui->memText->setText(text);
-   	disableLiveMode(value > 0); // live / memory mode toggle
-   	m_scopeVis->setMemoryIndex(value);
+    disableLiveMode(value > 0); // live / memory mode toggle
+
+    if (m_scopeVis) {
+        m_scopeVis->setMemoryIndex(value);
+    }
 }
 
 void GLScopeGUI::on_trigStream_currentIndexChanged(int index)

@@ -209,6 +209,7 @@ private slots:
     void onScopeSampleRateChanged(int value);
     void onScopeTraceSizeChanged(uint32_t value);
     void onScopePreTriggerChanged(uint32_t value);
+    void onScopeVisMemoryIndexChanged(uint32_t memoryIndex);
     // First row
     void on_onlyX_toggled(bool checked);
     void on_onlyY_toggled(bool checked);
