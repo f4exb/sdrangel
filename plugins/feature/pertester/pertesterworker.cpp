@@ -184,17 +184,18 @@ void PERTesterWorker::rx()
         // Ignore header and CRC, if requested
         packet = packet.mid(m_settings.m_ignoreLeadingBytes, packet.size() - m_settings.m_ignoreLeadingBytes - m_settings.m_ignoreTrailingBytes);
         // Remove from list of transmitted packets
-        int i;
-        for (i = 0; i < m_txPackets.size(); i++)
+        bool matched = false;
+        for (int i = 0; i < m_txPackets.size(); i++)
         {
             if (packet == m_txPackets[i])
             {
                 m_rxMatched++;
                 m_txPackets.removeAt(i);
+                matched = true;
                 break;
             }
         }
-        if (i == m_txPackets.size())
+        if (!matched)
         {
             qDebug() << "PERTesterWorker::rx: Received packet that was not transmitted: " << packet.toHex();
             m_rxUnmatched++;
@@ -206,11 +207,11 @@ void PERTesterWorker::rx()
 
 void PERTesterWorker::tx()
 {
-    QRegularExpression ax25Dst("^%\\{ax25\\.dst=([A-Za-z0-9-]+)\\}");
-    QRegularExpression ax25Src("^%\\{ax25\\.src=([A-Za-z0-9-]+)\\}");
-    QRegularExpression num("^%\\{num\\}");
-    QRegularExpression data("^%\\{data=([0-9]+),([0-9]+)\\}");
-    QRegularExpression hex("^(0x)?([0-9a-fA-F]?[0-9a-fA-F])");
+    QRegularExpression ax25Dst("%\\{ax25\\.dst=([A-Za-z0-9-]+)\\}");
+    QRegularExpression ax25Src("%\\{ax25\\.src=([A-Za-z0-9-]+)\\}");
+    QRegularExpression num("%\\{num\\}");
+    QRegularExpression data("%\\{data=([0-9]+),([0-9]+)\\}");
+    QRegularExpression hex("(0x)?([0-9a-fA-F]?[0-9a-fA-F])");
     QRegularExpressionMatch match;
     QByteArray bytes;
     int pos = 0;
