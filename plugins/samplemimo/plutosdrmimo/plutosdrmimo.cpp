@@ -27,6 +27,7 @@
 #include "dsp/dspcommands.h"
 #include "dsp/devicesamplesource.h"
 #include "dsp/devicesamplesink.h"
+#include "plutosdr/deviceplutosdr.h"
 #include "plutosdr/deviceplutosdrparams.h"
 
 #include "plutosdrmithread.h"
@@ -1400,6 +1401,8 @@ void PlutoSDRMIMO::getLORange(qint64& minLimit, qint64& maxLimit)
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getLORange: device not open");
+        minLimit = DevicePlutoSDR::rxLOLowLimitFreq;
+        maxLimit = DevicePlutoSDR::rxLOHighLimitFreq;
         return;
     }
 

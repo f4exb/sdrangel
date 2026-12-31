@@ -33,12 +33,27 @@ DevicePlutoSDRParams::~DevicePlutoSDRParams()
 bool DevicePlutoSDRParams::open(const std::string& serial)
 {
     m_box = DevicePlutoSDR::instance().getDeviceFromSerial(serial);
+
+    // A box with no libiio context is returned for an unreachable device: it is not usable
+    if (m_box && !m_box->isValid())
+    {
+        delete m_box;
+        m_box = nullptr;
+    }
+
     return m_box != nullptr;
 }
 
 bool DevicePlutoSDRParams::openURI(const std::string& uri)
 {
     m_box = DevicePlutoSDR::instance().getDeviceFromURI(uri);
+
+    if (m_box && !m_box->isValid())
+    {
+        delete m_box;
+        m_box = nullptr;
+    }
+
     return m_box != nullptr;
 }
 

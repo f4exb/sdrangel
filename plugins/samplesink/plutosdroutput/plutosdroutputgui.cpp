@@ -476,7 +476,7 @@ void PlutoSDROutputGUI::setSampleRateLimits()
 
 void PlutoSDROutputGUI::updateFrequencyLimits()
 {
-    qint64 minLimit, maxLimit;
+    qint64 minLimit = DevicePlutoSDR::txLOLowLimitFreq, maxLimit = DevicePlutoSDR::txLOHighLimitFreq;
     // values in kHz
     qint64 deltaFrequency = m_settings.m_transverterMode ? m_settings.m_transverterDeltaFrequency/1000 : 0;
     ((PlutoSDROutput *) m_sampleSink)->getLORange(minLimit, maxLimit);

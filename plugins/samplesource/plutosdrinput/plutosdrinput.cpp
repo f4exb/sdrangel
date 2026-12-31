@@ -31,6 +31,7 @@
 
 #include "dsp/dspcommands.h"
 #include "device/deviceapi.h"
+#include "plutosdr/deviceplutosdr.h"
 #include "plutosdr/deviceplutosdrparams.h"
 #include "plutosdr/deviceplutosdrbox.h"
 
@@ -111,6 +112,12 @@ bool PlutoSDRInput::start()
 
     if (m_running) {
         return true;
+    }
+
+    if (!m_open)
+    {
+        qCritical("PlutoSDRInput::start: device not open");
+        return false;
     }
 
     if (!m_deviceShared.m_deviceParams)
@@ -371,6 +378,7 @@ bool PlutoSDRInput::openDevice()
     {
         qDebug("PlutoSDRInput::openDevice: open device here");
         m_deviceShared.m_deviceParams = new DevicePlutoSDRParams();
+        bool opened = false;
 
         if (m_deviceAPI->getHardwareUserArguments().size() != 0)
         {
@@ -380,22 +388,20 @@ bool PlutoSDRInput::openDevice()
             {
                 if (kv.at(0) == "uri")
                 {
-                    if (!m_deviceShared.m_deviceParams->openURI(kv.at(1).toStdString()))
-                    {
+                    opened = m_deviceShared.m_deviceParams->openURI(kv.at(1).toStdString());
+
+                    if (!opened) {
                         qCritical("PlutoSDRInput::openDevice: open network device uri=%s failed", qPrintable(kv.at(1)));
-                        return false;
                     }
                 }
                 else
                 {
                     qCritical("PlutoSDRInput::openDevice: unexpected user parameter key %s", qPrintable(kv.at(0)));
-                    return false;
                 }
             }
             else
             {
                 qCritical("PlutoSDRInput::openDevice: unexpected user arguments %s", qPrintable(m_deviceAPI->getHardwareUserArguments()));
-                return false;
             }
         }
         else
@@ -403,11 +409,18 @@ bool PlutoSDRInput::openDevice()
             char serial[256];
             strcpy(serial, qPrintable(m_deviceAPI->getSamplingDeviceSerial()));
 
-            if (!m_deviceShared.m_deviceParams->open(serial))
-            {
+            opened = m_deviceShared.m_deviceParams->open(serial);
+
+            if (!opened) {
                 qCritical("PlutoSDRInput::openDevice: open serial %s failed", serial);
-                return false;
             }
+        }
+
+        if (!opened) // do not leave a stale (unopened) device behind
+        {
+            delete m_deviceShared.m_deviceParams;
+            m_deviceShared.m_deviceParams = nullptr;
+            return false;
         }
     }
 
@@ -419,6 +432,13 @@ bool PlutoSDRInput::openDevice()
     if (!plutoBox->openRx())
     {
         qCritical("PlutoSDRInput::openDevice: cannot open Rx channel");
+
+        if (m_deviceAPI->getSinkBuddies().size() == 0)
+        {
+            delete m_deviceShared.m_deviceParams;
+            m_deviceShared.m_deviceParams = nullptr;
+        }
+
         return false;
     }
 
@@ -768,6 +788,7 @@ void PlutoSDRInput::getRSSI(std::string& rssiStr)
     if (!m_open)
     {
         qDebug("PlutoSDRInput::getRSSI: device not open");
+        rssiStr = "xxx dB";
         return;
     }
 
@@ -783,6 +804,8 @@ void PlutoSDRInput::getLORange(qint64& minLimit, qint64& maxLimit)
     if (!m_open)
     {
         qDebug("PlutoSDRInput::getLORange: device not open");
+        minLimit = DevicePlutoSDR::rxLOLowLimitFreq;
+        maxLimit = DevicePlutoSDR::rxLOHighLimitFreq;
         return;
     }
 
@@ -799,6 +822,8 @@ void PlutoSDRInput::getbbLPRange(quint32& minLimit, quint32& maxLimit)
     if (!m_open)
     {
         qDebug("PlutoSDRInput::getbbLPRange: device not open");
+        minLimit = DevicePlutoSDR::bbLPRxLowLimitFreq;
+        maxLimit = DevicePlutoSDR::bbLPRxHighLimitFreq;
         return;
     }
 
@@ -815,6 +840,9 @@ void PlutoSDRInput::getGainRange(qint64& minGain, qint64& stepGain, qint64& maxG
     if (!m_open)
     {
         qDebug("PlutoSDRInput::getGainRange: device not open");
+        minGain = DevicePlutoSDR::rxMinGain;
+        stepGain = 1;
+        maxGain = DevicePlutoSDR::rxMaxGain;
         return;
     }
 
@@ -828,6 +856,7 @@ void PlutoSDRInput::getGain(int& gaindB)
     if (!m_open)
     {
         qDebug("PlutoSDRInput::getGain: device not open");
+        gaindB = 0;
         return;
     }
 

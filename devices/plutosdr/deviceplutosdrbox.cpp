@@ -244,6 +244,8 @@ bool DevicePlutoSDRBox::probeURI(const std::string& uri)
 void DevicePlutoSDRBox::set_params(DeviceType devType,
         const std::vector<std::string>& params)
 {
+    if (!m_valid) { return; }
+
     iio_device *dev;
 
     switch (devType)
@@ -346,6 +348,8 @@ void DevicePlutoSDRBox::set_params(DeviceType devType,
 
 bool DevicePlutoSDRBox::get_param(DeviceType devType, const std::string &param, std::string &value)
 {
+    if (!m_valid) { return false; }
+
 #ifndef LIBIIO_V1
     struct iio_channel *chn = 0;
     const char *attr = 0;
