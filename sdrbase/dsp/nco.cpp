@@ -73,12 +73,6 @@ Real NCO::next()
 	return get();
 }
 
-Complex NCO::nextIQ()
-{
-	nextPhase();
-	return getIQ();
-}
-
 Complex NCO::nextQI()
 {
 	Complex iq = nextIQ();
@@ -122,20 +116,6 @@ Real NCO::get() const
 	unsigned j = (i + 1) & IntMask;
 	Frac frac = ((Frac) fracBits) / Denom;
 	return m_table[i] + frac * (m_table[j] - m_table[i]); // Linear interpolation
-}
-
-Complex NCO::getIQ() const
-{
-	Phase intBits = (m_phaseDithered >> IntShift) & IntMask;
-	Phase fracBits = m_phaseDithered & FracMask;
-	unsigned i = intBits;
-	unsigned j = (i + 1) & IntMask;
-	unsigned k = (i + TableSize / 4) & IntMask;
-	unsigned l = (j + TableSize / 4) & IntMask;
-	Frac frac = ((Frac) fracBits) / Denom;
-	Frac s = m_table[i] + frac * (m_table[j] - m_table[i]); // Linear interpolation for sin
-	Frac c = m_table[k] + frac * (m_table[l] - m_table[k]); // Linear interpolation for cos
-	return Complex(s, -c);
 }
 
 void NCO::getIQ(Complex& c) const
