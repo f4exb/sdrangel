@@ -33,6 +33,7 @@ const Real UDPSinkSink::m_agcTarget = 16384.0f;
 UDPSinkSink::UDPSinkSink() :
         m_channelSampleRate(48000),
         m_channelFrequencyOffset(0),
+        m_audioSocket(nullptr),
         m_outMovingAverage(480, 1e-10),
         m_inMovingAverage(480, 1e-10),
         m_amMovingAverage(1200, 1e-10),
@@ -51,7 +52,6 @@ UDPSinkSink::UDPSinkSink() :
 	m_udpBuffer16 = new UDPSinkUtil<Sample16>(this, udpBlockSize, m_settings.m_udpPort);
 	m_udpBufferMono16 = new UDPSinkUtil<int16_t>(this, udpBlockSize, m_settings.m_udpPort);
     m_udpBuffer24 = new UDPSinkUtil<Sample24>(this, udpBlockSize, m_settings.m_udpPort);
-	m_audioSocket = new QUdpSocket(this);
 	m_udpAudioBuf = new char[m_udpAudioPayloadSize];
 
 	m_audioBuffer.resize(1<<9);
@@ -73,16 +73,6 @@ UDPSinkSink::UDPSinkSink() :
 	UDPFilter = new fftfilt(0.0, (m_settings.m_rfBandwidth / 2.0) / m_settings.m_outputSampleRate, udpBlockSize);
 
 	m_phaseDiscri.setFMScaling((float) m_settings. m_outputSampleRate / (2.0f * m_settings.m_fmDeviation));
-
-	if (m_audioSocket->bind(QHostAddress::LocalHost, m_settings.m_audioPort))
-	{
-		qDebug("UDPSinkSink::UDPSinkSink: bind audio socket to port %d", m_settings.m_audioPort);
-		connect(m_audioSocket, SIGNAL(readyRead()), this, SLOT(audioReadyRead()), Qt::QueuedConnection);
-	}
-	else
-	{
-		qWarning("UDPSinkSink::UDPSinkSink: cannot bind audio port");
-	}
 
 	//DSPEngine::instance()->addAudioSink(&m_audioFifo);
 
@@ -282,6 +272,33 @@ void UDPSinkSink::feed(const SampleVector::const_iterator& begin, const SampleVe
 	}
 }
 
+void UDPSinkSink::startWork()
+{
+    openAudioSocket(m_settings.m_audioPort);
+}
+
+void UDPSinkSink::stopWork()
+{
+    delete m_audioSocket;
+    m_audioSocket = nullptr;
+}
+
+void UDPSinkSink::openAudioSocket(quint16 port)
+{
+    delete m_audioSocket;
+    m_audioSocket = new QUdpSocket(this);
+
+    if (m_audioSocket->bind(QHostAddress::LocalHost, port))
+    {
+        connect(m_audioSocket, SIGNAL(readyRead()), this, SLOT(audioReadyRead()), Qt::QueuedConnection);
+        qDebug("UDPSinkSink::openAudioSocket: audio socket bound to port %d", port);
+    }
+    else
+    {
+        qWarning("UDPSinkSink::openAudioSocket: cannot bind audio socket to port %d", port);
+    }
+}
+
 void UDPSinkSink::audioReadyRead()
 {
 	while (m_audioSocket->hasPendingDatagrams())
@@ -453,18 +470,8 @@ void UDPSinkSink::applySettings(const QStringList& settingsKeys, const UDPSinkSe
 
     if ((settingsKeys.contains("audioPort") && (settings.m_audioPort != m_settings.m_audioPort)) || force)
     {
-        disconnect(m_audioSocket, SIGNAL(readyRead()), this, SLOT(audioReadyRead()));
-        delete m_audioSocket;
-        m_audioSocket = new QUdpSocket(this);
-
-        if (m_audioSocket->bind(QHostAddress::LocalHost, settings.m_audioPort))
-        {
-            connect(m_audioSocket, SIGNAL(readyRead()), this, SLOT(audioReadyRead()), Qt::QueuedConnection);
-            qDebug("UDPSinkSink::handleMessage: audio socket bound to port %d", settings.m_audioPort);
-        }
-        else
-        {
-            qWarning("UDPSinkSink::handleMessage: cannot bind audio socket");
+        if (m_audioSocket) { // only while the thread is running
+            openAudioSocket(settings.m_audioPort);
         }
     }
 

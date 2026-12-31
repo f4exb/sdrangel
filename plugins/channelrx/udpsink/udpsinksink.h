@@ -59,12 +59,17 @@ public:
 	double getInMagSq() const { return m_inMagsq; }
 	bool getSquelchOpen() const { return m_squelchOpen; }
 
+    void startWork(); //!< Open the audio socket. Called in the thread that serves it
+    void stopWork();  //!< Close the audio socket before that thread ends
+
 	static const int udpBlockSize = 512; // UDP block size in number of bytes
 
 private slots:
     void audioReadyRead();
 
 private:
+    void openAudioSocket(quint16 port);
+
 	struct Sample16
 	{
 	    Sample16() : m_r(0), m_i(0) {}
