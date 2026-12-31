@@ -68,7 +68,12 @@ public:
     double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
     double getTotalPower() const { return m_magsqTotalAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
 
-private:
+    // channel power averaged over period of 10 symbol lengths
+    // channel power is independent of spreading factor
+    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage(); }
+    double getTotalPower() const { return m_magsqTotalAvg.instantAverage(); }
+
+    private:
     enum LoRaFrameSyncState
     {
         LoRaStateDetect,
