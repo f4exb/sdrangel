@@ -235,7 +235,7 @@ void FreqTracker::setCenterFrequency(qint64 frequency)
 
 void FreqTracker::applySettings(const QStringList& settingsKeys, const FreqTrackerSettings& settings, bool force)
 {
-    if (settingsKeys.empty()) {
+    if (settingsKeys.empty() && !force) {
         return; // nothing to apply
     }
 
