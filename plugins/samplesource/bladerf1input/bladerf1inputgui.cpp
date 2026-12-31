@@ -232,12 +232,22 @@ void Bladerf1InputGui::displayFcTooltip()
     ui->fcPos->setToolTip(tr("Relative position of device center frequency: %1 kHz").arg(QString::number(fShift / 1000.0f, 'g', 5)));
 }
 
+void Bladerf1InputGui::updateFrequencyLimits()
+{
+    if (m_settings.m_xb200) {
+        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN_XB200/1000, BLADERF_FREQUENCY_MAX/1000);
+    } else {
+        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN/1000, BLADERF_FREQUENCY_MAX/1000);
+    }
+}
+
 void Bladerf1InputGui::displaySettings()
 {
     blockApplySettings(true);
 
     setTitle(m_settings.m_title);
     getDeviceUISet()->m_mainSpectrumGUI->setTitle(m_settings.m_title);
+    updateFrequencyLimits();
     ui->centerFrequency->setValue(m_settings.m_centerFrequency / 1000);
 	displaySampleRate();
 
@@ -443,11 +453,7 @@ void Bladerf1InputGui::on_xb200_currentIndexChanged(int index)
         m_settingsKeys.append("xb200");
 	}
 
-	if (m_settings.m_xb200) {
-        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN_XB200/1000, BLADERF_FREQUENCY_MAX/1000);
-	} else {
-        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN/1000, BLADERF_FREQUENCY_MAX/1000);
-	}
+	updateFrequencyLimits();
 
 	sendSettings();
 }

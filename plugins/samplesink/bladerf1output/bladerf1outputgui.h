@@ -67,6 +67,7 @@ private:
 	MessageQueue m_inputMessageQueue;
 
 	void blockApplySettings(bool block) { m_doApplySettings = !block; }
+	void updateFrequencyLimits();
 	void displaySettings();
     void displaySampleRate();
 	void sendSettings();

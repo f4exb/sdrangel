@@ -63,6 +63,7 @@ private:
 	int m_lastEngineState;
 	MessageQueue m_inputMessageQueue;
 
+	void updateFrequencyLimits();
 	void displaySettings();
     void displaySampleRate();
     void displayFcTooltip();
