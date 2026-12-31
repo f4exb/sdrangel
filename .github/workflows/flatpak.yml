@@ -22,7 +22,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48@sha256:50fea670968fd3ec4aeeb3a91d9d807d0af6eab3c3b44c33d4c40c311832c8fa
       options: --privileged
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           submodules: true
@@ -45,13 +45,13 @@ jobs:
           cache-key: flatpak-builder-${{ hashFiles('flatpak/**') }}
       - name: Upload artifact
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ steps.get_version.outputs.bundle }}
           path: ${{ steps.get_version.outputs.bundle }}
       - name: Upload release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2.6.2
+        uses: softprops/action-gh-release@v3.1.1
         with:
           files: ${{ steps.get_version.outputs.bundle }}
 
