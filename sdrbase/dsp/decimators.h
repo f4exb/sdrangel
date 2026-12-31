@@ -3043,7 +3043,7 @@ void Decimators<StorageType, T, SdrBits, InputBits, IQOrder>::decimate64_sup(Sam
     {
         for (int i = 0; i < 32; i++)
         {
-            m_decimator2s.myDecimateInf(
+            m_decimator2s.myDecimateSup(
                 buf[pos+8*i+0] << decimation_shifts<SdrBits, InputBits>::pre64,
                 buf[pos+8*i+1] << decimation_shifts<SdrBits, InputBits>::pre64,
                 buf[pos+8*i+2] << decimation_shifts<SdrBits, InputBits>::pre64,
@@ -3057,7 +3057,7 @@ void Decimators<StorageType, T, SdrBits, InputBits, IQOrder>::decimate64_sup(Sam
 
         for (int i = 0; i < 16; i++)
         {
-            m_decimator4.myDecimateSup(
+            m_decimator4.myDecimateInf(
                 &buf2[8*i],
                 &buf4[4*i]);
         }
@@ -3071,7 +3071,7 @@ void Decimators<StorageType, T, SdrBits, InputBits, IQOrder>::decimate64_sup(Sam
 
         for (int i = 0; i < 4; i++)
         {
-            m_decimator16.myDecimateSup(
+            m_decimator16.myDecimateInf(
                 &buf8[8*i],
                 &buf16[4*i]);
         }
@@ -3084,7 +3084,7 @@ void Decimators<StorageType, T, SdrBits, InputBits, IQOrder>::decimate64_sup(Sam
                 &buf16[8],
                 &buf32[4]);
 
-        m_decimator64.myDecimateSup(
+        m_decimator64.myDecimateCen(
                 &buf32[0],
                 &buf64[0]);
 
