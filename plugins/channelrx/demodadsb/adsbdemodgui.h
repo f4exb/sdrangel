@@ -815,10 +815,10 @@ private:
 
     QTimer m_redrawMapTimer;
     QTimer m_hideEmptyTimer;            // Periodically applies the hide-if-empty column policy
-    QTimer m_saveColumnLayoutTimer;     // Debounces saving the column layout while dragging
-    QSet<int> m_columnsSeenWithData;    // Columns that have had a value at least once this session
-    bool m_applyingColumnLayout;        // Applying a saved column layout, so do not save it back
-bool m_columnLayoutReady;           // The saved layout has been applied; only then may it be saved
+    QTimer m_applyColumnLayoutTimer;    // Debounces recording a column drag/resize in the settings
+    QSet<int> m_columnsSeenWithData;    // Columns that have had a value at least once, kept across runs
+    bool m_applyingColumnLayout;        // Applying the column layout, so do not record it as the user's
+    bool m_columnLayoutReady;           // The layout has been applied; only then are changes recorded
     QNetworkAccessManager *m_networkManager;
 
 
@@ -833,12 +833,9 @@ bool m_columnLayoutReady;           // The saved layout has been applied; only t
     void applySettings(const QStringList& settingsKeys, bool force = false);
     void applyAllSettings();
     void displaySettings(const QStringList& settingsKeys, bool force);
-    void loadColumnLayout();
-    bool applySavedColumnLayout();
-    void applySettingsColumnLayout();
-    void saveColumnLayout();
+    void applyColumnLayout();
     void columnMenuRequested(QPoint pos);
-    void applyColumnPreset(const QList<int>& columns, bool hideOthers);
+    void applyColumnPreset(const QList<int>& columns);
     void loadColumnSurvey();
     void saveColumnSurvey(bool allowEmpty = false);
     bool handleMessage(const Message& message);

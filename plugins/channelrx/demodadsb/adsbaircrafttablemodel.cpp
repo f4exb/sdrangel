@@ -388,6 +388,33 @@ int ADSBAircraftTableModel::columnCount(const QModelIndex& parent) const
     return ADSBDEMOD_COLUMNS;
 }
 
+// Whether the aircraft shows something in this column: text in the cell, or for the columns
+// that show icons instead of text, the icon. Kept away from data() so that the check does not
+// build icons or format values.
+static bool aircraftHasData(const Aircraft *aircraft, int column)
+{
+    const QVariant& cell = aircraft->cell(column);
+
+    if (cell.isValid())
+    {
+        if (!cell.canConvert<QString>() || !cell.toString().isEmpty()) {
+            return true;
+        }
+    }
+
+    switch (column)
+    {
+    case ADSB_COL_SIDEVIEW:
+        return !aircraft->m_sideviewIconPath.isEmpty();
+    case ADSB_COL_AIRLINE:
+        return !aircraft->m_airlineIconPath.isEmpty();
+    case ADSB_COL_COUNTRY:
+        return !aircraft->m_flagIconPath.isEmpty();
+    default:
+        return false;
+    }
+}
+
 bool ADSBAircraftTableModel::columnHasData(int column) const
 {
     if ((column < 0) || (column >= ADSBDEMOD_COLUMNS)) {
@@ -396,54 +423,12 @@ bool ADSBAircraftTableModel::columnHasData(int column) const
 
     for (int row = 0; row < m_aircraft.size(); row++)
     {
-        QVariant value = data(index(row, column), Qt::DisplayRole);
-        if (!value.isValid()) {
-            continue;
-        }
-        if (value.canConvert<QString>())
-        {
-            if (!value.toString().isEmpty()) {
-                return true;
-            }
-        }
-        else
-        {
-            return true; // Icons and other non-text values count as data
+        if (aircraftHasData(m_aircraft[row], column)) {
+            return true;
         }
     }
 
     return false;
-}
-
-// How many aircraft have a value in this column. Used to order a set of columns by how much
-// real data they carry: one filled for every aircraft belongs before one that appears once.
-int ADSBAircraftTableModel::columnFillCount(int column) const
-{
-    if ((column < 0) || (column >= ADSBDEMOD_COLUMNS)) {
-        return 0;
-    }
-
-    int count = 0;
-
-    for (int row = 0; row < m_aircraft.size(); row++)
-    {
-        QVariant value = data(index(row, column), Qt::DisplayRole);
-        if (!value.isValid()) {
-            continue;
-        }
-        if (value.canConvert<QString>())
-        {
-            if (!value.toString().isEmpty()) {
-                count++;
-            }
-        }
-        else
-        {
-            count++; // Icons and other non-text values count as data
-        }
-    }
-
-    return count;
 }
 
 QVariant ADSBAircraftTableModel::data(const QModelIndex& index, int role) const

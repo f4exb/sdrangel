@@ -73,10 +73,8 @@ public:
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
-    // True if at least one aircraft has a value in this column
+    // True if at least one aircraft has a value (text or icon) in this column
     bool columnHasData(int column) const;
-    // How many aircraft have a value in this column, for ranking the columns by usefulness
-    int columnFillCount(int column) const;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
