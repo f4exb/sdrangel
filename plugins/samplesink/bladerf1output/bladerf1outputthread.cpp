@@ -18,7 +18,6 @@
 #include "bladerf1outputthread.h"
 
 #include <stdio.h>
-#include <errno.h>
 #include <algorithm>
 
 #include "dsp/samplesourcefifo.h"
@@ -72,7 +71,7 @@ void Bladerf1OutputThread::run()
 
         if((res = bladerf_sync_tx(m_dev, m_buf, BLADERFOUTPUT_BLOCKSIZE, NULL, 10000)) < 0)
 		{
-			qCritical("BladerdOutputThread:run: sync error: %s", strerror(errno));
+			qCritical("BladerdOutputThread:run: sync error: %s", bladerf_strerror(res));
 			break;
 		}
 	}

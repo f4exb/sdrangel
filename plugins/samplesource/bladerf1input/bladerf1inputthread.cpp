@@ -21,7 +21,6 @@
 #include "bladerf1inputthread.h"
 
 #include <stdio.h>
-#include <errno.h>
 #include <algorithm>
 #include "dsp/samplesinkfifo.h"
 
@@ -80,7 +79,7 @@ void Bladerf1InputThread::run()
 
 	while(m_running) {
 		if((res = bladerf_sync_rx(m_dev, m_buf, BLADERF_BLOCKSIZE, NULL, 10000)) < 0) {
-			qCritical("BladerfThread: sync error: %s", strerror(errno));
+			qCritical("BladerfThread: sync error: %s", bladerf_strerror(res));
 			break;
 		}
 
