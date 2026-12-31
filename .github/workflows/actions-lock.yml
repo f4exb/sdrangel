@@ -1,0 +1,20 @@
+name: Check action lockfile
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Fails when a uses: line and actions.lock do not match.
+      # See "Update the action lockfile" in FIXME-notes.md
+      - uses: github/gh-actions-lock@verify/v0.5.1

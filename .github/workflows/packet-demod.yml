@@ -27,7 +27,9 @@ jobs:
           - qt: 6
             package: qt6-base-dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y ninja-build ${{ matrix.package }}
       - run: >-
           cmake -S plugins/channelrx/demodpacket/tests -B build-packet-tests -G Ninja
@@ -56,7 +58,9 @@ jobs:
               qt6-websockets-dev qt6-positioning-dev qt6-charts-dev
               qt6-serialport-dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
       - name: Install dependencies
         run: |
           sudo apt-get update

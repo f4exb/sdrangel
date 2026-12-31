@@ -1,0 +1,18 @@
+# Keeps the actions used by the workflows up to date. Dependabot regenerates
+# their entries in .github/workflows/actions.lock in the same pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # At most two pull requests a month. Major versions stay apart, so one that
+    # needs work does not hold back the fixes.
+    groups:
+      actions-minor-patch:
+        update-types:
+          - minor
+          - patch
+      actions-major:
+        update-types:
+          - major
