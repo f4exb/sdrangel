@@ -1948,19 +1948,19 @@ struct PositionFields
     uint32_t time = 0;            // Unix timestamp, deprecated (uint32 field 4)
 
     bool hasPdop = false;
-    uint32_t pdop = 0;            // position DOP * 100  (uint32 field 8)
+    uint32_t pdop = 0;            // position DOP * 100  (uint32 field 11)
 
     bool hasGroundSpeed = false;
-    uint32_t groundSpeed = 0;     // km/h  (uint32 field 12)
+    uint32_t groundSpeed = 0;     // km/h  (uint32 field 15)
 
     bool hasGroundTrack = false;
-    uint32_t groundTrack = 0;     // centi-degrees  (uint32 field 13)
+    uint32_t groundTrack = 0;     // centi-degrees  (uint32 field 16)
 
     bool hasSatsInView = false;
-    uint32_t satsInView = 0;      // (int32 field 16)
+    uint32_t satsInView = 0;      // (uint32 field 19)
 
     bool hasTimestamp = false;
-    uint32_t timestamp = 0;       // Unix timestamp, preferred (uint32 field 32)
+    uint32_t timestamp = 0;       // Unix timestamp, preferred (fixed32 field 7)
 };
 
 bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
@@ -2091,7 +2091,7 @@ bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
             }
             break;
         }
-        case 8: {  // PDOP: uint32
+        case 11: {  // PDOP: uint32
             if (wire == 0)
             {
                 uint64_t v = 0;
@@ -2105,7 +2105,7 @@ bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
             }
             break;
         }
-        case 12: {  // ground_speed: uint32 (km/h)
+        case 15: {  // ground_speed: uint32 (km/h)
             if (wire == 0)
             {
                 uint64_t v = 0;
@@ -2119,7 +2119,7 @@ bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
             }
             break;
         }
-        case 13: {  // ground_track: uint32 (centi-degrees)
+        case 16: {  // ground_track: uint32 (centi-degrees)
             if (wire == 0)
             {
                 uint64_t v = 0;
@@ -2133,7 +2133,7 @@ bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
             }
             break;
         }
-        case 16: {  // sats_in_view: int32
+        case 19: {  // sats_in_view: uint32
             if (wire == 0)
             {
                 uint64_t v = 0;
@@ -2147,7 +2147,7 @@ bool parsePositionPayload(const QByteArray& bytes, PositionFields& p)
             }
             break;
         }
-        case 32: {  // timestamp: uint32 (preferred over field 4)
+        case 7: {  // timestamp: fixed32 (preferred over field 4)
             if (wire == 0)
             {
                 uint64_t v = 0;
@@ -2200,7 +2200,7 @@ void appendPositionDecodeFields(const PositionFields& p, DecodeResult& result)
         addDecodeField(result, "position.altitude_m", QString::number(p.altitude));
     }
 
-    // Prefer field 32 (timestamp) over deprecated field 4 (time).
+    // Prefer field 7 (timestamp) over deprecated field 4 (time).
     const uint32_t ts = p.hasTimestamp ? p.timestamp : (p.hasTime ? p.time : 0u);
     if (ts != 0) {
         addDecodeField(result, "position.timestamp", QString::number(ts));
