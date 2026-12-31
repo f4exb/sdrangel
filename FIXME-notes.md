@@ -18,6 +18,21 @@ The hook is shared through the repository, but enabling it is a per-clone setup
 step. GitHub Actions also checks pull requests for trailing whitespace, providing
 a server-side check independent of the local hook.
 
+## Update the action lockfile
+`.github/workflows/actions.lock` records the commit of every action the
+workflows use. When you add, remove or change a `uses:` line, regenerate it and
+commit both files together. A job that uses an action missing from it fails.
+```bash
+gh extension install github/gh-actions-lock   # once, needs the GitHub CLI
+gh actions-lock
+```
+
+Dependabot updates the lockfile in its own pull requests. A check fails on any
+other pull request that changes a `uses:` line without it.
+
+If the tool reports that a tag moved upstream, look at what changed in that
+action first, then run `gh actions-lock --relock` to accept the new commit.
+
 ## meshtasticdemodgui.cpp - checkbox signal pattern
 All checkboxes currently use stateChanged(int) pattern.
 Consider refactoring all to clicked(bool) for simplicity in a future cleanup commit.
