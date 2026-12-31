@@ -137,7 +137,7 @@ bool FreqTrackerBaseband::handleMessage(const Message& cmd)
 
 void FreqTrackerBaseband::applySettings(const QStringList& settingsKeys, const FreqTrackerSettings& settings, bool force)
 {
-    if (settingsKeys.empty()) {
+    if (settingsKeys.empty() && !force) {
         return; // nothing to apply
     }
 

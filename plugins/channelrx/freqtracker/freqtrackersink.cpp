@@ -243,7 +243,7 @@ void FreqTrackerSink::applyChannelSettings(int sinkSampleRate, int channelSample
 
 void FreqTrackerSink::applySettings(const QStringList& settingsKeys, const FreqTrackerSettings& settings, bool force)
 {
-    if (settingsKeys.empty()) {
+    if (settingsKeys.empty() && !force) {
         return; // nothing to apply
     }
 
