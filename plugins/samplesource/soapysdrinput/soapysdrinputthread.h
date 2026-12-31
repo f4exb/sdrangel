@@ -54,6 +54,7 @@ public:
     void setFifo(unsigned int channel, SampleSinkFifo *sampleFifo);
     SampleSinkFifo *getFifo(unsigned int channel);
     void setIQOrder(bool iqOrder) { m_iqOrder = iqOrder; }
+    bool getIQOrder() const { return m_iqOrder; }
 
 private:
     struct Channel

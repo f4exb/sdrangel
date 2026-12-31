@@ -576,6 +576,7 @@ bool SoapySDRInput::start()
     {
         qDebug("SoapySDRInput::start: (re)start buddy thread");
         soapySDRInputThread->setSampleRate(m_settings.m_devSampleRate);
+        soapySDRInputThread->setIQOrder(m_settings.m_iqOrder);
         soapySDRInputThread->startWork();
     }
 
@@ -648,6 +649,8 @@ void SoapySDRInput::stop()
         unsigned int *log2Decims = new unsigned int[nbOriginalChannels-1];
         int *fcPoss = new int[nbOriginalChannels-1];
         int highestActiveChannelIndex = -1;
+        unsigned int sampleRate = soapySDRInputThread->getSampleRate();
+        bool iqOrder = soapySDRInputThread->getIQOrder();
 
         for (int i = 0; i < nbOriginalChannels-1; i++) // save original FIFO references and get the channel with highest index
         {
@@ -668,8 +671,10 @@ void SoapySDRInput::stop()
         {
             soapySDRInputThread = new SoapySDRInputThread(m_deviceShared.m_device, highestActiveChannelIndex+1);
             m_thread = soapySDRInputThread; // take ownership
+            soapySDRInputThread->setSampleRate(sampleRate);
+            soapySDRInputThread->setIQOrder(iqOrder);
 
-            for (int i = 0; i < highestActiveChannelIndex; i++)  // restore original FIFO references
+            for (int i = 0; i <= highestActiveChannelIndex; i++)  // restore original FIFO references
             {
                 soapySDRInputThread->setFifo(i, fifos[i]);
                 soapySDRInputThread->setLog2Decimation(i, log2Decims[i]);

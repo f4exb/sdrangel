@@ -631,6 +631,7 @@ void SoapySDROutput::stop()
         SampleSourceFifo **fifos = new SampleSourceFifo*[nbOriginalChannels-1];
         unsigned int *log2Interps = new unsigned int[nbOriginalChannels-1];
         int highestActiveChannelIndex = -1;
+        unsigned int sampleRate = soapySDROutputThread->getSampleRate();
 
         for (int i = 0; i < nbOriginalChannels-1; i++) // save original FIFO references
         {
@@ -650,6 +651,7 @@ void SoapySDROutput::stop()
         {
             soapySDROutputThread = new SoapySDROutputThread(m_deviceShared.m_device, highestActiveChannelIndex+1);
             m_thread = soapySDROutputThread; // take ownership
+            soapySDROutputThread->setSampleRate(sampleRate);
 
             for (int i = 0; i < nbOriginalChannels-1; i++)  // restore original FIFO references
             {
