@@ -178,6 +178,7 @@ void DeviceUISet::freeChannels()
     for(int i = 0; i < m_channelInstanceRegistrations.count(); i++)
     {
         qDebug("DeviceUISet::freeChannels: destroying channel [%s]", qPrintable(m_channelInstanceRegistrations[i].m_channelAPI->getURI()));
+        m_channelInstanceRegistrations[i].m_channelAPI->setMessageQueueToGUI(nullptr); // have channel stop sending messages to its GUI
         delete m_channelInstanceRegistrations[i].m_gui;
         delete m_channelInstanceRegistrations[i].m_channelAPI;
     }
@@ -193,6 +194,7 @@ void DeviceUISet::deleteChannel(int channelIndex)
         qDebug("DeviceUISet::deleteChannel: delete channel [%s] at %d",
                 qPrintable(m_channelInstanceRegistrations[channelIndex].m_channelAPI->getURI()),
                 channelIndex);
+        m_channelInstanceRegistrations[channelIndex].m_channelAPI->setMessageQueueToGUI(nullptr); // have channel stop sending messages to its GUI
         delete m_channelInstanceRegistrations[channelIndex].m_gui;
         delete m_channelInstanceRegistrations[channelIndex].m_channelAPI;
         m_channelInstanceRegistrations.removeAt(channelIndex);
@@ -632,6 +634,7 @@ void DeviceUISet::loadMIMOChannelSettings(const Preset *preset, PluginAPI *plugi
         {
             qDebug("DeviceUISet::loadMIMOChannelSettings: destroying old channel [%s]",
                 qPrintable(m_channelInstanceRegistrations[i].m_channelAPI->getURI()));
+            m_channelInstanceRegistrations[i].m_channelAPI->setMessageQueueToGUI(nullptr); // have channel stop sending messages to its GUI
             delete m_channelInstanceRegistrations[i].m_gui; // stop GUI first (issue #1427)
             delete m_channelInstanceRegistrations[i].m_channelAPI; // stop channel before (issue #860)
         }
@@ -829,6 +832,7 @@ void DeviceUISet::handleChannelGUIClosing(const ChannelGUI* channelGUI)
         if (it->m_gui == channelGUI)
         {
             ChannelAPI *channelAPI = it->m_channelAPI;
+            channelAPI->setMessageQueueToGUI(nullptr); // have channel stop sending messages to its GUI
             m_deviceSet->removeChannelInstance(channelAPI);
             QObject::connect(
                 channelGUI,
