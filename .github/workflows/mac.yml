@@ -27,7 +27,13 @@ jobs:
       - name: Update brew
         run: brew update
       - name: Install brew packages
-        run: brew install nasm subversion ncurses md5sha1sum
+        run: |
+          for link in /usr/local/bin/*; do
+            if [[ -L "$link" && "$(readlink "$link")" == /Library/Frameworks/Python.framework/Versions/*/bin/* ]]; then
+              rm "$link"
+            fi
+          done
+          brew install nasm subversion ncurses md5sha1sum
       - name: Install SDRplay API
         run: |
             wget https://www.sdrangel.org/downloads/SDRplayAPI-macos-installer-universal-3.15.1.pkg
