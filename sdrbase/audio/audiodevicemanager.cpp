@@ -84,7 +84,7 @@ AudioDeviceManager::AudioDeviceManager()
 {
     qDebug("AudioDeviceManager::AudioDeviceManager: scan input devices");
     {
-        auto &devicesInfo = AudioDeviceInfo::availableInputDevices();
+        const auto devicesInfo = AudioDeviceInfo::availableInputDevices();
 
         for (int i = 0; i < devicesInfo.size(); i++) {
             qDebug("AudioDeviceManager::AudioDeviceManager: input device #%d: %s", i, qPrintable(devicesInfo[i].deviceName()));
@@ -93,7 +93,7 @@ AudioDeviceManager::AudioDeviceManager()
     qDebug("AudioDeviceManager::AudioDeviceManager: scan output devices");
 
     {
-        auto &devicesInfo = AudioDeviceInfo::availableOutputDevices();
+        const auto devicesInfo = AudioDeviceInfo::availableOutputDevices();
 
         for (int i = 0; i < devicesInfo.size(); i++) {
             qDebug("AudioDeviceManager::AudioDeviceManager: output device #%d: %s", i, qPrintable(devicesInfo[i].deviceName()));
@@ -103,6 +103,13 @@ AudioDeviceManager::AudioDeviceManager()
     m_defaultOutputStarted = false;
 
     connect(&m_inputMessageQueue, SIGNAL(messageEnqueued()), this, SLOT(handleInputMessages()), Qt::QueuedConnection);
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    // Update the lists of devices when a device is connected or disconnected
+    QMediaDevices *mediaDevices = new QMediaDevices(this);
+    connect(mediaDevices, &QMediaDevices::audioInputsChanged, this, &AudioDeviceInfo::refresh);
+    connect(mediaDevices, &QMediaDevices::audioOutputsChanged, this, &AudioDeviceInfo::refresh);
+#endif
 }
 
 AudioDeviceManager::~AudioDeviceManager()
@@ -859,12 +866,12 @@ void AudioDeviceManager::inputInfosCleanup()
     QMutexLocker locker(&m_mutex);
     QSet<QString> deviceNames;
     deviceNames.insert(m_defaultDeviceName);
-    QList<AudioDeviceInfo>::const_iterator itd = AudioDeviceInfo::availableInputDevices().begin();
+    const QList<AudioDeviceInfo> devicesInfo = AudioDeviceInfo::availableInputDevices();
 
-    for (; itd != AudioDeviceInfo::availableInputDevices().end(); ++itd)
+    for (const auto &deviceInfo : devicesInfo)
     {
-        qDebug("AudioDeviceManager::inputInfosCleanup: device: %s", qPrintable(itd->deviceName()));
-        deviceNames.insert(itd->deviceName());
+        qDebug("AudioDeviceManager::inputInfosCleanup: device: %s", qPrintable(deviceInfo.deviceName()));
+        deviceNames.insert(deviceInfo.deviceName());
     }
 
     QMap<QString, InputDeviceInfo>::iterator itm = m_audioInputInfos.begin();
@@ -888,12 +895,12 @@ void AudioDeviceManager::outputInfosCleanup()
     QMutexLocker locker(&m_mutex);
     QSet<QString> deviceNames;
     deviceNames.insert(m_defaultDeviceName);
-    QList<AudioDeviceInfo>::const_iterator itd = AudioDeviceInfo::availableOutputDevices().begin();
+    const QList<AudioDeviceInfo> devicesInfo = AudioDeviceInfo::availableOutputDevices();
 
-    for (; itd != AudioDeviceInfo::availableOutputDevices().end(); ++itd)
+    for (const auto &deviceInfo : devicesInfo)
     {
-        qDebug("AudioDeviceManager::outputInfosCleanup: device: %s", qPrintable(itd->deviceName()));
-        deviceNames.insert(itd->deviceName());
+        qDebug("AudioDeviceManager::outputInfosCleanup: device: %s", qPrintable(deviceInfo.deviceName()));
+        deviceNames.insert(deviceInfo.deviceName());
     }
 
     QMap<QString, OutputDeviceInfo>::iterator itm = m_audioOutputInfos.begin();

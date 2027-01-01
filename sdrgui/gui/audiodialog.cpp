@@ -39,6 +39,10 @@ AudioDialogX::AudioDialogX(AudioDeviceManager* audioDeviceManager, QWidget* pare
 
 	// out panel
 
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    AudioDeviceInfo::refresh(); // Qt 5 doesn't tell when a device is connected
+#endif
+
 	AudioDeviceManager::OutputDeviceInfo outDeviceInfo;
 	const AudioDeviceInfo &defaultOutputDeviceInfo = AudioDeviceInfo::defaultOutputDevice();
 	treeItem = new QTreeWidgetItem(ui->audioOutTree);

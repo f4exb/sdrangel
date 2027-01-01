@@ -67,12 +67,23 @@ public:
     bool isFormatSupported(const QAudioFormat &settings) const;
     QList<int> supportedSampleRates() const;
 
-    static const QList<AudioDeviceInfo> &availableInputDevices();
-    static const QList<AudioDeviceInfo> &availableOutputDevices();
-    static const AudioDeviceInfo &defaultInputDevice();
-    static const AudioDeviceInfo &defaultOutputDevice();
+    // These return copies, as refresh() can change the lists while another thread uses them
+    static QList<AudioDeviceInfo> availableInputDevices();
+    static QList<AudioDeviceInfo> availableOutputDevices();
+    static AudioDeviceInfo defaultInputDevice();
+    static AudioDeviceInfo defaultOutputDevice();
+
+    // Look for devices that were connected since the last time.
+    // A device keeps its index as long as the program runs, as the index is used to refer to it.
+    // New devices are added at the end and devices that were disconnected stay in the list.
+    static void refresh();
 
 private:
+
+    bool isSameDevice(const AudioDeviceInfo& other) const;
+    static QList<AudioDeviceInfo> scanInputDevices();
+    static QList<AudioDeviceInfo> scanOutputDevices();
+    static void updateDevices(QList<AudioDeviceInfo>& devices, const QList<AudioDeviceInfo>& scannedDevices);
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioDevice m_deviceInfo;

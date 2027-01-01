@@ -110,7 +110,7 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
         }
         else
         {
-            auto &devicesInfo = AudioDeviceInfo::availableOutputDevices();
+            const auto devicesInfo = AudioDeviceInfo::availableOutputDevices();
 
             if (deviceIndex < devicesInfo.size())
             {
