@@ -195,6 +195,8 @@ void M17ModSource::modulateSample()
         // limit phasor range to ]-pi,pi]
         if (m_modPhasor > M_PI) {
             m_modPhasor -= (2.0f * M_PI);
+        } else if (m_modPhasor <= -M_PI) {
+            m_modPhasor += (2.0f * M_PI);
         }
 
         m_modSample.real(cos(m_modPhasor) * 0.891235351562f * SDR_TX_SCALEF); // -1 dB
