@@ -26,6 +26,7 @@
 #include <QBuffer>
 #include <QThread>
 
+#include "SWGChannelActions.h"
 #include "SWGChannelSettings.h"
 #include "SWGWorkspaceInfo.h"
 #include "SWGADSBDemodSettings.h"
@@ -489,6 +490,29 @@ int ADSBDemod::webapiReportGet(
     response.getAdsbDemodReport()->init();
     webapiFormatChannelReport(response);
     return 200;
+}
+
+int ADSBDemod::webapiActionsPost(
+            const QStringList& channelActionsKeys,
+            SWGSDRangel::SWGChannelActions& query,
+            QString& errorMessage)
+{
+    SWGSDRangel::SWGADSBDemodActions *actions = query.getAdsbDemodActions();
+
+    if (!actions)
+    {
+        errorMessage = "Missing ADSBDemodActions in query";
+        return 400;
+    }
+
+    if (channelActionsKeys.contains("resetStats") && actions->getResetStats() != 0)
+    {
+        QMetaObject::invokeMethod(m_tracker, "resetStats", Qt::QueuedConnection);
+        return 202;
+    }
+
+    errorMessage = "Unknown ADSBDemodActions";
+    return 400;
 }
 
 void ADSBDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& response, const ADSBDemodSettings& settings)

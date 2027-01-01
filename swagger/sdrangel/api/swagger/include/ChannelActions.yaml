@@ -22,6 +22,9 @@ ChannelActions:
     AISModActions:
       $ref: "http://swgserver:8081/api/swagger/include/AISMod.yaml#/AISModActions"
       description: "AIS mod actions configuration for Channel."
+    ADSBDemodActions:
+      $ref: "http://swgserver:8081/api/swagger/include/ADSBDemod.yaml#/ADSBDemodActions"
+      description: "ADS-B demod actions configuration for Channel."
     APTDemodActions:
       $ref: "http://swgserver:8081/api/swagger/include/APTDemod.yaml#/APTDemodActions"
       description: "Apt demod actions configuration for Channel."

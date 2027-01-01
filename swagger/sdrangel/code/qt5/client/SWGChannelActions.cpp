@@ -38,6 +38,8 @@ SWGChannelActions::SWGChannelActions() {
     m_originator_channel_index_isSet = false;
     ais_mod_actions = nullptr;
     m_ais_mod_actions_isSet = false;
+    adsb_demod_actions = nullptr;
+    m_adsb_demod_actions_isSet = false;
     apt_demod_actions = nullptr;
     m_apt_demod_actions_isSet = false;
     wefax_demod_actions = nullptr;
@@ -90,6 +92,8 @@ SWGChannelActions::init() {
     m_originator_channel_index_isSet = false;
     ais_mod_actions = new SWGAISModActions();
     m_ais_mod_actions_isSet = false;
+    adsb_demod_actions = new SWGADSBDemodActions();
+    m_adsb_demod_actions_isSet = false;
     apt_demod_actions = new SWGAPTDemodActions();
     m_apt_demod_actions_isSet = false;
     wefax_demod_actions = new SWGWefaxDemodActions();
@@ -136,6 +140,9 @@ SWGChannelActions::cleanup() {
 
     if(ais_mod_actions != nullptr) { 
         delete ais_mod_actions;
+    }
+    if(adsb_demod_actions != nullptr) { 
+        delete adsb_demod_actions;
     }
     if(apt_demod_actions != nullptr) { 
         delete apt_demod_actions;
@@ -211,6 +218,8 @@ SWGChannelActions::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&ais_mod_actions, pJson["AISModActions"], "SWGAISModActions", "SWGAISModActions");
     
+    ::SWGSDRangel::setValue(&adsb_demod_actions, pJson["ADSBDemodActions"], "SWGADSBDemodActions", "SWGADSBDemodActions");
+    
     ::SWGSDRangel::setValue(&apt_demod_actions, pJson["APTDemodActions"], "SWGAPTDemodActions", "SWGAPTDemodActions");
     
     ::SWGSDRangel::setValue(&wefax_demod_actions, pJson["WefaxDemodActions"], "SWGWefaxDemodActions", "SWGWefaxDemodActions");
@@ -275,6 +284,9 @@ SWGChannelActions::asJsonObject() {
     }
     if((ais_mod_actions != nullptr) && (ais_mod_actions->isSet())){
         toJsonValue(QString("AISModActions"), ais_mod_actions, obj, QString("SWGAISModActions"));
+    }
+    if((adsb_demod_actions != nullptr) && (adsb_demod_actions->isSet())){
+        toJsonValue(QString("ADSBDemodActions"), adsb_demod_actions, obj, QString("SWGADSBDemodActions"));
     }
     if((apt_demod_actions != nullptr) && (apt_demod_actions->isSet())){
         toJsonValue(QString("APTDemodActions"), apt_demod_actions, obj, QString("SWGAPTDemodActions"));
@@ -379,6 +391,16 @@ void
 SWGChannelActions::setAisModActions(SWGAISModActions* ais_mod_actions) {
     this->ais_mod_actions = ais_mod_actions;
     this->m_ais_mod_actions_isSet = true;
+}
+
+SWGADSBDemodActions*
+SWGChannelActions::getAdsbDemodActions() {
+    return adsb_demod_actions;
+}
+void
+SWGChannelActions::setAdsbDemodActions(SWGADSBDemodActions* adsb_demod_actions) {
+    this->adsb_demod_actions = adsb_demod_actions;
+    this->m_adsb_demod_actions_isSet = true;
 }
 
 SWGAPTDemodActions*
@@ -569,6 +591,9 @@ SWGChannelActions::isSet(){
             isObjectUpdated = true; break;
         }
         if(ais_mod_actions && ais_mod_actions->isSet()){
+            isObjectUpdated = true; break;
+        }
+        if(adsb_demod_actions && adsb_demod_actions->isSet()){
             isObjectUpdated = true; break;
         }
         if(apt_demod_actions && apt_demod_actions->isSet()){

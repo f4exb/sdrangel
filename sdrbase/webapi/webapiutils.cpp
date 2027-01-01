@@ -249,6 +249,7 @@ const QMap<QString, QString> WebAPIUtils::m_channelTypeToSettingsKey = {
 
 const QMap<QString, QString> WebAPIUtils::m_channelTypeToActionsKey = {
     {"AISMod", "AISModActions"},
+    {"ADSBDemod", "ADSBDemodActions"},
     {"APTDemod", "APTDemodActions"},
     {"WefaxDemod", "WefaxDemodActions"},
     {"DVBDemod", "DVBDemodActions"},

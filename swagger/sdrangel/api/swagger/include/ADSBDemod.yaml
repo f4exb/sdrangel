@@ -219,6 +219,15 @@ ADSBDemodStats:
       format: int64
       description: "Frames with a reserved ICAO address."
 
+ADSBDemodActions:
+  description: ADSBDemod
+  properties:
+    resetStats:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: "Set to 1 to reset the demodulator frame and error statistics since the last reset."
+
 ADSBDemodAircraftState:
   properties:
     icao:

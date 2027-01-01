@@ -23,6 +23,7 @@
 
 
 #include "SWGAISModActions.h"
+#include "SWGADSBDemodActions.h"
 #include "SWGAPTDemodActions.h"
 #include "SWGDRMDemodActions.h"
 #include "SWGDSDDemodActions.h"
@@ -74,6 +75,9 @@ public:
 
     SWGAISModActions* getAisModActions();
     void setAisModActions(SWGAISModActions* ais_mod_actions);
+
+    SWGADSBDemodActions* getAdsbDemodActions();
+    void setAdsbDemodActions(SWGADSBDemodActions* adsb_demod_actions);
 
     SWGAPTDemodActions* getAptDemodActions();
     void setAptDemodActions(SWGAPTDemodActions* apt_demod_actions);
@@ -144,6 +148,9 @@ private:
 
     SWGAISModActions* ais_mod_actions;
     bool m_ais_mod_actions_isSet;
+
+    SWGADSBDemodActions* adsb_demod_actions;
+    bool m_adsb_demod_actions_isSet;
 
     SWGAPTDemodActions* apt_demod_actions;
     bool m_apt_demod_actions_isSet;
