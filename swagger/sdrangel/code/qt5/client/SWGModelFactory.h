@@ -16,6 +16,7 @@
 
 #include "SWGACARSDemodReport.h"
 #include "SWGACARSDemodSettings.h"
+#include "SWGADSBDemodActions.h"
 #include "SWGADSBDemodAircraftState.h"
 #include "SWGADSBDemodReport.h"
 #include "SWGADSBDemodSettings.h"
@@ -517,6 +518,11 @@ namespace SWGSDRangel {
     }
     if(QString("SWGACARSDemodSettings").compare(type) == 0) {
       SWGACARSDemodSettings *obj = new SWGACARSDemodSettings();
+      obj->init();
+      return obj;
+    }
+    if(QString("SWGADSBDemodActions").compare(type) == 0) {
+      SWGADSBDemodActions *obj = new SWGADSBDemodActions();
       obj->init();
       return obj;
     }
