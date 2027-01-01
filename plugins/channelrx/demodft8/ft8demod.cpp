@@ -119,7 +119,10 @@ void FT8Demod::setDeviceCenterFrequency(qint64 centerFrequency, int index)
     DSPDeviceMIMOEngine *deviceMIMOEngine = m_deviceAPI->getDeviceMIMOEngine();
 
     if (deviceSourceEngine) {
-        deviceSourceEngine->getSource()->setCenterFrequency(centerFrequency);
+        auto source = deviceSourceEngine->getSourceShared();
+        if (source) {
+            source->setCenterFrequency(centerFrequency);
+        }
     } else if (deviceMIMOEngine) {
         deviceMIMOEngine->getMIMO()->setSourceCenterFrequency(centerFrequency, index);
     }

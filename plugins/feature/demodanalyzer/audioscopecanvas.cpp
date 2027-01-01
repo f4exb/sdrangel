@@ -7,34 +7,46 @@
 // (at your option) any later version.                                           //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <QByteArray>
 #include <QNativeGestureEvent>
 #include <QOpenGLContext>
 #include <QOpenGLShaderProgram>
+#include <QSurfaceFormat>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 #include "audioscopecanvas.h"
+
+// Not in the OpenGL ES 2 headers Qt may be built with (it is in ES 3, which the scope requires)
+#ifndef GL_RGBA8
+#define GL_RGBA8 0x8058
+#endif
+
+// The shaders' GLSL version: 3.30 on desktop OpenGL, ES 3.00 on OpenGL ES (e.g. Qt built for GLES on Linux aarch64)
+static QByteArray shaderSource(const char *body)
+{
+    const QOpenGLContext *ctx = QOpenGLContext::currentContext();
+    QByteArray src = (ctx && ctx->isOpenGLES()) ? "#version 300 es\nprecision highp float;\n" : "#version 330 core\n";
+    return src + body;
+}
+
 static const char* kLineVertexShader =
-    "#version 330 core\n"
     "layout(location=0) in vec2 aPos;\n"
     "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 
 static const char* kLineFragmentShader =
-    "#version 330 core\n"
     "uniform vec4 uColor;\n"
     "out vec4 fColor;\n"
     "void main() { fColor = uColor; }\n";
 
 static const char* kTexVertexShader =
-    "#version 330 core\n"
     "layout(location=0) in vec2 aPos;\n"
     "out vec2 vUv;\n"
     "void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 
 static const char* kTexFragmentShader =
-    "#version 330 core\n"
     "uniform sampler2D uTex;\n"
     "in vec2 vUv;\n"
     "out vec4 fColor;\n"
@@ -68,6 +80,15 @@ AudioScopeCanvas::AudioScopeCanvas(QWidget *parent) :
     setMinimumSize(64, 64);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setFocusPolicy(Qt::StrongFocus);
+
+    // The scope needs ES 3.0 context
+    if (QOpenGLContext::openGLModuleType() == QOpenGLContext::LibGLES)
+    {
+        QSurfaceFormat fmt = format();
+        fmt.setVersion(3, 0);
+        setFormat(fmt);
+    }
+
     m_paintClock.start();
 }
 
@@ -108,13 +129,24 @@ void AudioScopeCanvas::cleanup()
 
 void AudioScopeCanvas::initializeGL()
 {
+    // Check the context the scope got: OpenGL 3.3 or OpenGL ES 3.0. Without the shader programs, paintGL() only clears
+    const QSurfaceFormat fmt = context()->format();
+    const bool supported = context()->isOpenGLES() ? (fmt.majorVersion() >= 3) : (fmt.version() >= qMakePair(3, 3));
+
+    if (!supported)
+    {
+        qWarning("AudioScope: needs OpenGL 3.3 or OpenGL ES 3.0, but got OpenGL%s %d.%d: the scope is disabled",
+            context()->isOpenGLES() ? " ES" : "", fmt.majorVersion(), fmt.minorVersion());
+        return;
+    }
+
     initializeOpenGLFunctions();
 
     m_lineProg = new QOpenGLShaderProgram(this);
-    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kLineVertexShader)) {
+    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Vertex, shaderSource(kLineVertexShader))) {
         qWarning() << "AudioScope: line vertex shader: " << m_lineProg->log();
     }
-    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kLineFragmentShader)) {
+    if (!m_lineProg->addShaderFromSourceCode(QOpenGLShader::Fragment, shaderSource(kLineFragmentShader))) {
         qWarning() << "AudioScope: line fragment shader: " << m_lineProg->log();
     }
     if (!m_lineProg->link()) {
@@ -122,10 +154,10 @@ void AudioScopeCanvas::initializeGL()
     }
 
     m_texProg = new QOpenGLShaderProgram(this);
-    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kTexVertexShader)) {
+    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Vertex, shaderSource(kTexVertexShader))) {
         qWarning() << "AudioScope: texture vertex shader: " << m_texProg->log();
     }
-    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kTexFragmentShader)) {
+    if (!m_texProg->addShaderFromSourceCode(QOpenGLShader::Fragment, shaderSource(kTexFragmentShader))) {
         qWarning() << "AudioScope: texture fragment shader: " << m_texProg->log();
     }
     if (!m_texProg->link()) {
@@ -314,7 +346,12 @@ void AudioScopeCanvas::drawTraceIntoFbo()
 
 void AudioScopeCanvas::paintGL()
 {
-    if (!m_lineProg || !m_texProg) {
+    if (!m_lineProg || !m_texProg)
+    {
+        // No usable context (see initializeGL()): just the background, with OpenGL ES 2.0's calls
+        QOpenGLFunctions *f = context()->functions();
+        f->glClearColor(0.039f, 0.055f, 0.071f, 1.0f);
+        f->glClear(GL_COLOR_BUFFER_BIT);
         return;
     }
     ensureFbo();

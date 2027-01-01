@@ -16,6 +16,7 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <QDockWidget>
+#include <memory>
 #include <QMainWindow>
 #include <QDebug>
 #include <QMessageBox>
@@ -828,11 +829,15 @@ void DSCDemodGUI::customContextMenuRequested(QPoint pos)
 
                         if (channel->getURI() == "sdrangel.channel.ssbdemod")
                         {
-                            DeviceSampleSource *sampleSource = deviceSourceEngine->getSource();
-                            if (sampleSource)
+                            std::weak_ptr<DeviceSampleSource> weakSource = deviceSourceEngine->getSourceShared();
+                            if (!weakSource.expired())
                             {
                                 QAction* tuneRxAction = new QAction(QString("Tune SSB Demod %1:%2 to %3").arg(deviceSetIndex).arg(chi).arg(rxFormatted), tableContextMenu);
-                                connect(tuneRxAction, &QAction::triggered, this, [deviceSetIndex, chi, rxFreq, sampleSource]()->void {
+                                connect(tuneRxAction, &QAction::triggered, this, [deviceSetIndex, chi, rxFreq, weakSource]()->void {
+                                    auto sampleSource = weakSource.lock();
+                                    if (!sampleSource) {
+                                        return;
+                                    }
 
                                     int bw = sampleSource->getSampleRate();
                                     quint64 cf = sampleSource->getCenterFrequency();

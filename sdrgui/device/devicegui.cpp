@@ -497,9 +497,11 @@ void DeviceGUI::openChangeDeviceDialog()
 
     if (dialog.exec() == QDialog::Accepted)
     {
-        m_currentDeviceIndex = dialog.getSelectedDeviceIndex();
+        // Keep m_currentDeviceIndex until the reload actually succeeds: a refused reload
+        // keeps using the old DeviceGUI and must not remember the dropped selection.
+        const int selectedDeviceIndex = dialog.getSelectedDeviceIndex();
         dialog.setParent(nullptr);
-        emit deviceChange(m_currentDeviceIndex);
+        emit deviceChange(selectedDeviceIndex);
     }
 }
 

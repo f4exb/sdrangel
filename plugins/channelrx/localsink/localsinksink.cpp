@@ -28,7 +28,7 @@
 #include "localsinksink.h"
 
 LocalSinkSink::LocalSinkSink() :
-    m_deviceSource(nullptr),
+    m_deviceSource(),
     m_sinkWorker(nullptr),
     m_spectrumSink(nullptr),
     m_running(false),
@@ -73,8 +73,10 @@ void LocalSinkSink::feed(const SampleVector::const_iterator& begin, const Sample
                         return Sample(c.real()*m_gain, c.imag()*m_gain);
                     }
                 );
-                if (m_running && m_deviceSource) {
-                    m_deviceSource->getSampleFifo()->write(m_spectrumBuffer.begin(), m_spectrumBuffer.begin() + rf_out);
+                if (m_running) {
+                    if (auto source = m_deviceSource.lock()) {
+                        source->getSampleFifo()->write(m_spectrumBuffer.begin(), m_spectrumBuffer.begin() + rf_out);
+                    }
                 }
                 if (m_spectrumSink) {
                     m_spectrumSink->feed(m_spectrumBuffer.begin(), m_spectrumBuffer.begin() + rf_out, false);
@@ -95,8 +97,10 @@ void LocalSinkSink::feed(const SampleVector::const_iterator& begin, const Sample
                 return Sample(c.real(), c.imag());
             }
         );
-        if (m_running && m_deviceSource) {
-            m_deviceSource->getSampleFifo()->write(m_spectrumBuffer.begin(), m_spectrumBuffer.end());
+        if (m_running) {
+            if (auto source = m_deviceSource.lock()) {
+                source->getSampleFifo()->write(m_spectrumBuffer.begin(), m_spectrumBuffer.end());
+            }
         }
         if (m_spectrumSink) {
             m_spectrumSink->feed(m_spectrumBuffer.begin(), m_spectrumBuffer.end(), false);
@@ -105,8 +109,10 @@ void LocalSinkSink::feed(const SampleVector::const_iterator& begin, const Sample
     }
     else
     {
-        if (m_running && m_deviceSource) {
-            m_deviceSource->getSampleFifo()->write(begin, end);
+        if (m_running) {
+            if (auto source = m_deviceSource.lock()) {
+                source->getSampleFifo()->write(begin, end);
+            }
         }
         if (m_spectrumSink) {
             m_spectrumSink->feed(begin, end, false);
@@ -116,9 +122,9 @@ void LocalSinkSink::feed(const SampleVector::const_iterator& begin, const Sample
     // m_sampleFifo.write(begin, end);
 }
 
-void LocalSinkSink::start(DeviceSampleSource *deviceSource)
+void LocalSinkSink::start(std::shared_ptr<DeviceSampleSource> deviceSource)
 {
-    qDebug("LocalSinkSink::start: deviceSource: %p", deviceSource);
+    qDebug("LocalSinkSink::start: deviceSource: %p", deviceSource.get());
 
     if (m_running) {
         stop();
@@ -166,7 +172,7 @@ void LocalSinkSink::stop()
     // }
 
     m_running = false;
-    m_deviceSource = nullptr;
+    m_deviceSource.reset();
 }
 
 void LocalSinkSink::startWorker()

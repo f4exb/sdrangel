@@ -55,38 +55,78 @@ void DownChannelizer::feed(const SampleVector::const_iterator& begin, const Samp
 	if (m_filterStages.size() == 0) // optimization when no downsampling is done anyway
 	{
 		m_sampleSink->feed(begin, end);
+		return;
 	}
-	else
-	{
-		for (SampleVector::const_iterator sample = begin; sample != end; ++sample)
-		{
-			Sample s(*sample);
-			FilterStages::iterator stage = m_filterStages.begin();
 
-			for (; stage != m_filterStages.end(); ++stage)
-			{
+    const std::size_t inCount = static_cast<std::size_t>(end - begin);
+
+    if (inCount == 0)
+    {
+        m_sampleSink->feed(begin, end);
+        return;
+    }
+
+    // Collect the block as interleaved 32-bit (I,Q) values so each stage can
+    // run its filter over the whole block. Buffers are reused across calls.
+    m_stageBufferA.resize(inCount * 2);
+    {
+        qint32* dst = m_stageBufferA.data();
+
+        for (SampleVector::const_iterator sample = begin; sample != end; ++sample)
+        {
+            *dst++ = static_cast<qint32>(sample->real());
+            *dst++ = static_cast<qint32>(sample->imag());
+        }
+    }
+
+    bool inputInA = true;
+    qint32* current = m_stageBufferA.data();
+    std::size_t currentCount = inCount;
+
+    for (FilterStages::iterator stage = m_filterStages.begin(); stage != m_filterStages.end(); ++stage)
+    {
 #ifndef SDR_RX_SAMPLE_24BIT
-                s.m_real /= 2; // avoid saturation on 16 bit samples
-                s.m_imag /= 2;
+        // Avoid saturation on 16 bit samples, applied to each stage input as before.
+        for (std::size_t i = 0; i < currentCount * 2; ++i) {
+            current[i] /= 2;
+        }
 #endif
-				if (!(*stage)->work(&s)) {
-					break;
-				}
-			}
+        std::vector<qint32>& next = inputInA ? m_stageBufferB : m_stageBufferA;
+        const std::size_t maxOutCount = (currentCount + 1) / 2;
+        next.resize(maxOutCount * 2);
+        const std::size_t outCount = (*stage)->workBlock(current, currentCount, next.data());
+#ifndef SDR_RX_SAMPLE_24BIT
+        // Each stage writes Sample fields (qint16 in the 16-bit build), so narrow
+        // stage outputs before they enter the next stage, matching the old path.
+        for (std::size_t i = 0; i < outCount * 2; ++i) {
+            next[i] = static_cast<qint16>(next[i]);
+        }
+#endif
+        current = next.data();
+        currentCount = outCount;
+        inputInA = !inputInA;
+    }
 
-			if(stage == m_filterStages.end())
-			{
+    m_sampleBuffer.resize(currentCount);
+
 #ifdef SDR_RX_SAMPLE_24BIT
-			    s.m_real /= (1<<(m_filterStages.size())); // on 32 bit samples there is enough headroom to just divide the final result
-			    s.m_imag /= (1<<(m_filterStages.size()));
-#endif
-				m_sampleBuffer.push_back(s);
-			}
-		}
+    const qint32 divisor = static_cast<qint32>(1 << m_filterStages.size()); // on 32 bit samples there is enough headroom to just divide the final result
 
-		m_sampleSink->feed(m_sampleBuffer.begin(), m_sampleBuffer.end());
-		m_sampleBuffer.clear();
-	}
+    for (std::size_t i = 0; i < currentCount; ++i)
+    {
+        m_sampleBuffer[i].setReal(current[2 * i] / divisor);
+        m_sampleBuffer[i].setImag(current[2 * i + 1] / divisor);
+    }
+#else
+    for (std::size_t i = 0; i < currentCount; ++i)
+    {
+        m_sampleBuffer[i].setReal(static_cast<FixReal>(current[2 * i]));
+        m_sampleBuffer[i].setImag(static_cast<FixReal>(current[2 * i + 1]));
+    }
+#endif
+
+    m_sampleSink->feed(m_sampleBuffer.begin(), m_sampleBuffer.end());
+    m_sampleBuffer.clear();
 }
 
 void DownChannelizer::setChannelization(int requestedSampleRate, qint64 requestedCenterFrequency)
@@ -171,53 +211,31 @@ void DownChannelizer::applyDecimation()
 			<< " fc:" << m_channelFrequencyOffset;
 }
 
-#ifdef SDR_RX_SAMPLE_24BIT
 DownChannelizer::FilterStage::FilterStage(Mode mode) :
-    m_filter(new IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>),
-    m_workFunction(0),
+    m_filter(new FilterType()),
     m_mode(mode),
     m_sse(true)
 {
-    switch(mode) {
-        case ModeCenter:
-            m_workFunction = &IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateCenter;
-            break;
-
-        case ModeLowerHalf:
-            m_workFunction = &IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateLowerHalf;
-            break;
-
-        case ModeUpperHalf:
-            m_workFunction = &IntHalfbandFilterEO<qint64, qint64, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateUpperHalf;
-            break;
-    }
 }
-#else
-DownChannelizer::FilterStage::FilterStage(Mode mode) :
-    m_filter(new IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>),
-    m_workFunction(0),
-    m_mode(mode),
-    m_sse(true)
-{
-    switch(mode) {
-        case ModeCenter:
-            m_workFunction = &IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateCenter;
-            break;
-
-        case ModeLowerHalf:
-            m_workFunction = &IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateLowerHalf;
-            break;
-
-        case ModeUpperHalf:
-            m_workFunction = &IntHalfbandFilterEO<qint32, qint32, DOWNCHANNELIZER_HB_FILTER_ORDER, true>::workDecimateUpperHalf;
-            break;
-    }
-}
-#endif
 
 DownChannelizer::FilterStage::~FilterStage()
 {
 	delete m_filter;
+}
+
+std::size_t DownChannelizer::FilterStage::workBlock(const qint32* in, std::size_t n, qint32* out)
+{
+    switch (m_mode)
+    {
+    case ModeCenter:
+        return m_filter->decimateBlock(FilterType::DecimateCenterMode, in, n, out);
+    case ModeLowerHalf:
+        return m_filter->decimateBlock(FilterType::DecimateLowerMode, in, n, out);
+    case ModeUpperHalf:
+        return m_filter->decimateBlock(FilterType::DecimateUpperMode, in, n, out);
+    default:
+        return 0;
+    }
 }
 
 Real DownChannelizer::channelMinSpace(Real sigStart, Real sigEnd, Real chanStart, Real chanEnd)
@@ -309,6 +327,9 @@ void DownChannelizer::freeFilterChain()
 	for(FilterStages::iterator it = m_filterStages.begin(); it != m_filterStages.end(); ++it)
 		delete *it;
 	m_filterStages.clear();
+    // Release stage workspaces sized for the old chain / largest input block.
+    std::vector<qint32>().swap(m_stageBufferA);
+    std::vector<qint32>().swap(m_stageBufferB);
 }
 
 void DownChannelizer::debugFilterChain()

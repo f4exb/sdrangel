@@ -63,7 +63,6 @@ RemoteSink::RemoteSink(DeviceAPI *deviceAPI) :
     updateWithDeviceData();
     applySettings(QStringList(), m_settings, true);
 
-    m_deviceAPI->addChannelSink(this);
     m_deviceAPI->addChannelSinkAPI(this);
 
     m_networkManager = new QNetworkAccessManager();
@@ -79,7 +78,10 @@ RemoteSink::RemoteSink(DeviceAPI *deviceAPI) :
         this,
         &RemoteSink::handleIndexInDeviceSetChanged
     );
+
+    // Start before the engine gets the channel: a running engine calls start() from its own thread
     start();
+    m_deviceAPI->addChannelSink(this);
 }
 
 RemoteSink::~RemoteSink()
@@ -260,8 +262,9 @@ void RemoteSink::applySettings(const QStringList& settingsKeys, const RemoteSink
     {
         reverseAPIKeys.append("deviceCenterFrequency");
 
-        if (m_deviceAPI->getSampleSource()) {
-            m_deviceAPI->getSampleSource()->setCenterFrequency(settings.m_deviceCenterFrequency);
+        auto source = m_deviceAPI->getSampleSourceShared();
+        if (source) {
+            source->setCenterFrequency(settings.m_deviceCenterFrequency);
         } else if (m_deviceAPI->getSampleMIMO()) {
             m_deviceAPI->getSampleMIMO()->setSourceCenterFrequency(settings.m_deviceCenterFrequency, settings.m_streamIndex);
         }
@@ -355,8 +358,9 @@ void RemoteSink::calculateFrequencyOffset()
 
 void RemoteSink::updateWithDeviceData()
 {
-    if (m_deviceAPI->getSampleSource()) {
-        m_settings.m_deviceCenterFrequency = m_deviceAPI->getSampleSource()->getCenterFrequency();
+    auto source = m_deviceAPI->getSampleSourceShared();
+    if (source) {
+        m_settings.m_deviceCenterFrequency = source->getCenterFrequency();
     } else if (m_deviceAPI->getSampleMIMO()) {
         m_settings.m_deviceCenterFrequency = m_deviceAPI->getSampleMIMO()->getSourceCenterFrequency(m_settings.m_streamIndex);
     }

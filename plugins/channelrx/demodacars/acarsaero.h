@@ -52,12 +52,14 @@
 //   600 bps    MSK,   600 symbols/s
 //   1200 bps   MSK,  1200 symbols/s
 //   10500 bps  OQPSK, 5250 symbols/s, 2 bits per symbol
+//   8400 bps   OQPSK, 4200 symbols/s, 2 bits per symbol, Aero-C voice channel
 //
-// and three channel types:
+// and four channel types:
 //
 //   P   continuous TDM from the ground station (uplink, GES to aircraft)
 //   R   random access bursts from the aircraft (downlink)
 //   T   reserved TDMA bursts from the aircraft (downlink)
+//   C   Aero-C circuit-mode voice channel, ground to aircraft (downlink)
 //
 // Unlike HFDL, where the M1 sequence identifies the rate, an Aero channel's rate and
 // type are properties of the frequency tuned, so both are settings rather than
@@ -144,15 +146,39 @@
 //   600 and 1200 bps, T bursts    implemented and verified against a real recording
 //   600 and 1200 bps, R bursts    implemented, works end to end, but no recording
 //                                 containing R bursts exists to verify it against
-//   10500 bps OQPSK               not implemented, rateSupported() returns false
+//   10500 bps OQPSK, P channel    implemented
+//   8400 bps OQPSK, C channel     Aero-C voice: 25 AMBE 4800x3600 frames per 0.5 s
+//                                 frame, plus three 12 octet C-channel SUs
 //
 
-#define ACARSAERO_MSK_CHANNEL_SAMPLE_RATE   19200
-#define ACARSAERO_OQPSK_CHANNEL_SAMPLE_RATE 105000
+#define ACARSAERO_MSK_CHANNEL_SAMPLE_RATE       19200
+#define ACARSAERO_OQPSK_CHANNEL_SAMPLE_RATE     105000
+#define ACARSAERO_OQPSK8400_CHANNEL_SAMPLE_RATE  84000
 
 #define ACARSAERO_UW        0xE15AE893u
 #define ACARSAERO_UW_LEN    32
 #define ACARSAERO_HEADER_LEN 16
+
+// Aero-C 8400 bps OQPSK frame (JAERO aerol.cpp OQPSKPreambleDetectorAndAmbiguityCorrection):
+// a 52 symbol preamble on each arm - 52 bits per arm, 104 bits in the stream - followed by
+// 4096 coded bits. The preamble words are different on the two arms, unlike the 32 bit P
+// channel unique word, which is what resolves the OQPSK arm/quadrant ambiguity.
+#define ACARSAERO_C_PREAMBLE_LEN      52
+#define ACARSAERO_C_PREAMBLE_I        0xAB376938BCA30ull
+#define ACARSAERO_C_PREAMBLE_Q        0x0C53D1C96ECD5ull
+#define ACARSAERO_C_CODED_BITS        4096
+#define ACARSAERO_C_INFO_BITS         2714
+#define ACARSAERO_C_INTERLEAVER_COLS  4
+// The punctured rate 1/2 code has a 3/4 pattern: an erasure is inserted after every three
+// received bits, 4095 -> 5460 soft bits, and the Viterbi decodes 2730 bits of which the
+// first 2714 are used (JAERO PuncturedCode::depunture_soft_block and DecodeC).
+#define ACARSAERO_C_PUNCTURE_PATTERN  4
+#define ACARSAERO_C_VOICE_BLOCKS      25
+#define ACARSAERO_C_VOICE_BLOCK_BITS  96
+#define ACARSAERO_C_SUB_BLOCKS        24
+#define ACARSAERO_C_SUB_BLOCK_BITS    12
+#define ACARSAERO_C_SU_LEN            12
+#define ACARSAERO_C_UNIT_BITS         109   // 96 voice + 12 sub-data (first 24) + 1
 // How far the per-frame timing refinement may move the OQPSK symbol clock phase, in
 // samples, before it is treated as the half-symbol alias rather than as ordinary drift
 #define ACARSAERO_TIMING_PULL 3
@@ -188,6 +214,7 @@ public:
         Rate600 = 0,
         Rate1200,
         Rate10500,
+        Rate8400,
         RateCount
     };
 
@@ -195,12 +222,14 @@ public:
     {
         ChannelP = 0,   //!< Continuous TDM from the ground station
         ChannelR,       //!< Random access bursts from the aircraft
-        ChannelT        //!< Reserved TDMA bursts from the aircraft
+        ChannelT,       //!< Reserved TDMA bursts from the aircraft
+        ChannelC        //!< Aero-C voice channel from the ground station
     };
 
-    // The rate and channel combinations that exist on air, as one setting. Only the P
-    // channel runs at 10500 bps; R and T are the aircraft's low rate return links.
-    // Appending to this list is safe, reordering it is not - the value is serialised.
+    // The rate and channel combinations that exist on air, as one setting. The P channel
+    // runs at 10500 bps; R and T are the aircraft's low rate return links, and C is the
+    // 8400 bps Aero-C circuit-mode voice channel. Appending to this list is safe,
+    // reordering it is not - the value is serialised.
     enum Submode
     {
         Submode600P = 0,
@@ -210,6 +239,7 @@ public:
         Submode1200R,
         Submode600T,
         Submode1200T,
+        Submode8400C,
         SubmodeCount
     };
 
@@ -221,6 +251,7 @@ public:
         case Submode1200R:
         case Submode1200T: return Rate1200;
         case Submode10500P: return Rate10500;
+        case Submode8400C: return Rate8400;
         default: return Rate600;
         }
     }
@@ -233,6 +264,7 @@ public:
         case Submode1200R: return ChannelR;
         case Submode600T:
         case Submode1200T: return ChannelT;
+        case Submode8400C: return ChannelC;
         default: return ChannelP;
         }
     }
@@ -248,6 +280,7 @@ public:
         case Submode1200R: return "1200 bps R";
         case Submode600T: return "600 bps T";
         case Submode1200T: return "1200 bps T";
+        case Submode8400C: return "8400 bps C";
         default: return "?";
         }
     }
@@ -502,6 +535,10 @@ public:
         uint64_t m_bursts = 0;          //!< R/T bursts that passed their CRCs
         uint64_t m_burstsBad = 0;
         uint64_t m_reassemblyTimeouts = 0;
+        // Aero-C 8400 bps voice channel
+        uint64_t m_cSuOk = 0;           //!< C-channel signalling SUs that passed CRC
+        uint64_t m_cSuBad = 0;
+        uint64_t m_voiceFrames = 0;     //!< 0.5 s voice superframes decoded
     };
 
     // One decoded item: either a reassembled ACARS block or a single non-ACARS signal unit
@@ -513,7 +550,9 @@ public:
         uint32_t m_aesId = 0;           //!< Aircraft Earth Station id, the ICAO 24 bit address
         uint8_t m_gesId = 0;            //!< Ground Earth Station id
         bool m_isAcars = false;
-        int m_bitRate = 0;              //!< 600, 1200 or 10500
+        bool m_isVoice = false;         //!< Aero-C voice superframe: m_voice holds 25 AMBE frames
+        std::vector<uint8_t> m_voice;   //!< 25 x 12 byte AMBE 4800x3600 frames, LSB-first bit order
+        int m_bitRate = 0;              //!< 600, 1200, 8400 or 10500
         int m_channel = ChannelP;
     };
 
@@ -531,7 +570,7 @@ public:
     void setMode(int rate, int channel)
     {
         m_rate = (rate >= 0) && (rate < RateCount) ? rate : (int) Rate600;
-        m_channel = (channel >= ChannelP) && (channel <= ChannelT) ? channel : (int) ChannelP;
+        m_channel = (channel >= ChannelP) && (channel <= ChannelC) ? channel : (int) ChannelP;
         m_sps = samplesPerSymbol(m_rate);
         designFilter();
         reset();
@@ -575,6 +614,7 @@ public:
         m_magMean = 0.0;
         m_trackWait = 0;
         m_missedFrames = 0;
+        m_qInverted = false;
         m_magMeanCoh = 0.0;
         m_symBuf.clear();
         m_refPhase.clear();
@@ -620,8 +660,12 @@ public:
     // The rate the demodulator for a given Aero rate runs at
     static int channelSampleRate(int rate)
     {
-        return (rate == Rate10500) ? ACARSAERO_OQPSK_CHANNEL_SAMPLE_RATE
-                                   : ACARSAERO_MSK_CHANNEL_SAMPLE_RATE;
+        switch (rate)
+        {
+        case Rate10500: return ACARSAERO_OQPSK_CHANNEL_SAMPLE_RATE;
+        case Rate8400: return ACARSAERO_OQPSK8400_CHANNEL_SAMPLE_RATE;
+        default: return ACARSAERO_MSK_CHANNEL_SAMPLE_RATE;
+        }
     }
 
     static int bitRate(int rate)
@@ -630,6 +674,7 @@ public:
         {
         case Rate1200: return 1200;
         case Rate10500: return 10500;
+        case Rate8400: return 8400;
         default: return 600;
         }
     }
@@ -638,7 +683,12 @@ public:
     // carries two, so it is half.
     static int symbolRate(int rate)
     {
-        return (rate == Rate10500) ? 5250 : bitRate(rate);
+        switch (rate)
+        {
+        case Rate10500: return 5250;
+        case Rate8400: return 4200;
+        default: return bitRate(rate);
+        }
     }
 
     static int samplesPerSymbol(int rate)
@@ -646,7 +696,8 @@ public:
         return channelSampleRate(rate) / symbolRate(rate);
     }
 
-    static bool isOqpsk(int rate) { return rate == Rate10500; }
+    static bool isOqpsk(int rate) { return (rate == Rate10500) || (rate == Rate8400); }
+    static bool isVoiceRate(int rate) { return rate == Rate8400; }
 
     // ---------------------------------------------------------------------------------
     // Frame geometry
@@ -659,6 +710,7 @@ public:
         {
         case Rate1200: return 9;
         case Rate10500: return 78;
+        case Rate8400: return ACARSAERO_C_INTERLEAVER_COLS;
         default: return 6;
         }
     }
@@ -666,7 +718,12 @@ public:
     // Coded bits in a frame's data field
     static int codedBitsPerFrame(int rate)
     {
-        return (rate == Rate10500) ? 4992 : 1152;
+        switch (rate)
+        {
+        case Rate10500: return 4992;
+        case Rate8400: return ACARSAERO_C_CODED_BITS;
+        default: return 1152;
+        }
     }
 
     // Dummy bits between the header and the data field. Only 10500 bps has any; JAERO
@@ -676,11 +733,32 @@ public:
         return (rate == Rate10500) ? 178 : 0;
     }
 
+    // The 16 bit uncoded header between the unique word and the data field; the 8400 bps
+    // Aero-C frame has none.
+    static int headerBits(int rate) { return isVoiceRate(rate) ? 0 : ACARSAERO_HEADER_LEN; }
+
+    // Sync word length in symbols. Aero-C carries a 52 symbol preamble on each arm; the
+    // other OQPSK rate carries the 32 bit unique word on both arms (32 symbols).
+    static int syncSymbols(int rate) { return isVoiceRate(rate) ? ACARSAERO_C_PREAMBLE_LEN : ACARSAERO_UW_LEN; }
+
     static int dataBitsPerFrame(int rate) { return codedBitsPerFrame(rate) / 2; }
+    static int infoBitsPerFrame(int rate)
+    {
+        return isVoiceRate(rate) ? ACARSAERO_C_INFO_BITS : dataBitsPerFrame(rate);
+    }
     static int susPerFrame(int rate) { return dataBitsPerFrame(rate) / 8 / ACARSAERO_SU_LEN; }
     static int blocksPerFrame(int rate)
     {
         return codedBitsPerFrame(rate) / (ACARSAERO_INTERLEAVER_ROWS * interleaverCols(rate));
+    }
+
+    // Symbols between the end of one sync word and the end of the next
+    static int frameSymbols(int rate)
+    {
+        if (isVoiceRate(rate)) {
+            return ACARSAERO_C_PREAMBLE_LEN + ACARSAERO_C_CODED_BITS / 2;
+        }
+        return syncSymbols(rate) + (headerBits(rate) + dummyBits(rate) + codedBitsPerFrame(rate)) / 2;
     }
 
     // ---------------------------------------------------------------------------------
@@ -690,6 +768,34 @@ public:
     static uint32_t uniqueWord() { return ACARSAERO_UW; }
 
     static int uwBit(int i) { return (ACARSAERO_UW >> (ACARSAERO_UW_LEN - 1 - i)) & 1; }
+
+    // Aero-C 8400 bps preamble bits, MSB first over 52 bits (JAERO OQPSKPreambleDetector
+    // and AmbiguityCorrection setPreamble(0xC53D1C96ECD5, 0xAB376938BCA30, 52)).
+    static int preambleBitI(int i) { return (int) ((ACARSAERO_C_PREAMBLE_I >> (ACARSAERO_C_PREAMBLE_LEN - 1 - i)) & 1); }
+    static int preambleBitQ(int i) { return (int) ((ACARSAERO_C_PREAMBLE_Q >> (ACARSAERO_C_PREAMBLE_LEN - 1 - i)) & 1); }
+
+    // Bit k of the sync word on each arm. The two Aero-C preamble words are distinct, so
+    // the I arm carries preambleBitI and the Q arm preambleBitQ; that identity also
+    // resolves which half-symbol sampling grid is the I arm grid (see refineTimingAt).
+    int syncBitI(int k) const
+    {
+        return isVoiceRate(m_rate) ? preambleBitI(k) : uwBit(k);
+    }
+
+    int syncBitQ(int k) const
+    {
+        return isVoiceRate(m_rate) ? preambleBitQ(k) : uwBit(k);
+    }
+
+    // Sampling instants of the two OQPSK arms on the receiver's symbol grid. The
+    // 10500 bps signal has the Q arm half a symbol ahead of I, so it is taken half a
+    // symbol earlier (tap index m_sps/2). The Aero-C 8400 bps signal has Q half a
+    // symbol behind I (measured on samples/8400bps_ambe_sample.ogg): the symbol grid
+    // sits on the Q arm, so Q is tap(0) and I is tap(m_sps/2) (earlier).
+    int armIOffset() const { return isVoiceRate(m_rate) ? (m_sps / 2) : 0; }
+    int armQOffset() const { return isVoiceRate(m_rate) ? 0 : (m_sps / 2); }
+    // Q sampling time relative to the I sampling time, in symbol periods.
+    double qTimeDelta() const { return isVoiceRate(m_rate) ? 0.5 : -0.5; }
 
     // Scrambler: additive LFSR x^15 + x + 1 seeded 0x6959, restarted at every frame
     // boundary. HFDL uses the same polynomial and seed (its lfsrNext shifts the other
@@ -1340,14 +1446,25 @@ public:
 
     // Bits the unique word field occupies. OQPSK carries the same 32 bit word on BOTH
     // arms, so it takes 64 bits of the stream - which is exactly the 64 that the frame
-    // arithmetic needs (16 + 178 + 4992 + 64 = 5250) and 32 symbols either way.
+    // arithmetic needs (16 + 178 + 4992 + 64 = 5250) and 32 symbols either way. The
+    // 8400 bps Aero-C preamble is 52 bits on each arm, so 104 bits / 52 symbols.
     static int uwBits(int rate)
     {
-        return isOqpsk(rate) ? (2 * ACARSAERO_UW_LEN) : ACARSAERO_UW_LEN;
+        return isVoiceRate(rate) ? (2 * ACARSAERO_C_PREAMBLE_LEN)
+             : isOqpsk(rate) ? (2 * ACARSAERO_UW_LEN) : ACARSAERO_UW_LEN;
     }
 
     static void appendUw(int rate, std::vector<uint8_t>& out)
     {
+        if (isVoiceRate(rate))
+        {
+            for (int i = 0; i < ACARSAERO_C_PREAMBLE_LEN; i++)
+            {
+                out.push_back((uint8_t) preambleBitI(i));   // I arm first (8400 stream order)
+                out.push_back((uint8_t) preambleBitQ(i));   // then Q arm
+            }
+            return;
+        }
         for (int i = 0; i < ACARSAERO_UW_LEN; i++)
         {
             uint8_t b = (uint8_t) uwBit(i);
@@ -1362,30 +1479,29 @@ public:
     // Q arm is inverted with respect to I, and the Q pulse is staggered HALF A SYMBOL
     // EARLY - the three conventions the receiver expects, none of them guessable and
     // all three established against a real recording.
-    static void modulateOqpsk(const std::vector<uint8_t>& bits, int sps, std::vector<Cd>& out)
+    static void modulateOqpsk(const std::vector<uint8_t>& bits, int sps, std::vector<Cd>& out,
+                              double alpha = 1.0, int span = 6, bool qLeads = true, bool iFirst = false)
     {
         const size_t symbols = bits.size() / 2;
-        const int span = 6;
         const int taps = span * sps + 1;
 
-        // Root raised cosine, roll-off 1.0, the same pulse the receiver matches to
+        // Root raised cosine, the same pulse the receiver matches to
         std::vector<double> h(taps);
         double sum = 0.0;
         for (int i = 0; i < taps; i++)
         {
             double t = (i - taps / 2) / (double) sps;
-            // Root raised cosine with roll-off exactly 1, where the general formula
-            // collapses to 4t cos(2 pi t) / (pi t (1 - 16 t^2))
             double v;
             if (std::abs(t) < 1e-9) {
-                v = 4.0 / M_PI;
-            } else if (std::abs(std::abs(4.0 * t) - 1.0) < 1e-6) {
-                v = (1.0 / std::sqrt(2.0))
-                    * ((1.0 + 2.0 / M_PI) * std::sin(M_PI / 4.0)
-                     + (1.0 - 2.0 / M_PI) * std::cos(M_PI / 4.0));
+                v = 1.0 - alpha + 4.0 * alpha / M_PI;
+            } else if (std::abs(std::abs(4.0 * alpha * t) - 1.0) < 1e-6) {
+                v = (alpha / std::sqrt(2.0))
+                    * ((1.0 + 2.0 / M_PI) * std::sin(M_PI / (4.0 * alpha))
+                     + (1.0 - 2.0 / M_PI) * std::cos(M_PI / (4.0 * alpha)));
             } else {
-                v = (4.0 * t * std::cos(2.0 * M_PI * t))
-                    / (M_PI * t * (1.0 - 16.0 * t * t));
+                v = (std::sin(M_PI * t * (1.0 - alpha))
+                    + 4.0 * alpha * t * std::cos(M_PI * t * (1.0 + alpha)))
+                    / (M_PI * t * (1.0 - 16.0 * alpha * alpha * t * t));
             }
             h[i] = v;
             sum += v;
@@ -1399,11 +1515,13 @@ public:
 
         for (size_t n = 0; n < symbols; n++)
         {
-            double q = bits[2 * n] ? -1.0 : 1.0;    // Q is inverted with respect to I
-            double a = bits[2 * n + 1] ? 1.0 : -1.0;
+            const uint8_t qBit = iFirst ? bits[2 * n + 1] : bits[2 * n];
+            const uint8_t iBit = iFirst ? bits[2 * n] : bits[2 * n + 1];
+            double q = qBit ? -1.0 : 1.0;    // Q is inverted with respect to I
+            double a = iBit ? 1.0 : -1.0;
 
             int iCentre = (int) (lead + n * sps);
-            int qCentre = iCentre - sps / 2;        // Q leads I by half a symbol
+            int qCentre = iCentre + (qLeads ? -(sps / 2) : (sps / 2));
 
             for (int k = 0; k < taps; k++)
             {
@@ -1459,7 +1577,7 @@ public:
             return false;
         }
 
-        bool haveFill = m_ringFill >= (ACARSAERO_UW_LEN + 1) * m_sps + 4;
+        bool haveFill = m_ringFill >= (syncSymbols(m_rate) + 1) * m_sps + 4;
 
         if (m_state == StateSearch)
         {
@@ -1562,17 +1680,18 @@ private:
     int m_frameHeaderDistance = 0;
     bool m_frameSeededFromUw = false;
     bool m_haveCarriedDphi = false; //!< ... and whether there is one
+    bool m_qInverted = false;       //!< Aero-C 8400: Q arm polarity opposite to preQ
     int m_burstCols = 0;
 
     std::deque<Frame> m_frames;
     std::map<IsuKey, Reassembly> m_reassembly;
 
-    int ringLength() const { return (ACARSAERO_UW_LEN + 2) * m_sps + 8; }
+    int ringLength() const { return (syncSymbols(m_rate) + 2) * m_sps + 8; }
 
     void designFilter()
     {
         if (isOqpsk(m_rate)) {
-            designRrc();
+            designRrc(isVoiceRate(m_rate) ? 0.6 : 1.0, isVoiceRate(m_rate) ? 8 : 6);
         } else {
             designHalfSine();
         }
@@ -1596,11 +1715,11 @@ private:
         }
     }
 
-    // OQPSK uses a root raised cosine with roll-off 1.0, designed at the symbol rate
-    void designRrc()
+    // OQPSK uses a root raised cosine designed at the symbol rate. 10500 bps uses
+    // roll-off 1.0 (span 6 symbols), Aero-C 8400 uses roll-off 0.6 (JAERO oqpskdemodulator
+    // designs its receiver RRC with 0.6 for fb == 8400).
+    void designRrc(double alpha, int span)
     {
-        const double alpha = 1.0;
-        const int span = 6;
         int len = span * m_sps + 1;
         m_filter.assign(len, 0.0);
         double sum = 0.0;
@@ -1688,10 +1807,96 @@ private:
     // The 32 unique word bits are carried by the transitions between 33 symbols, the
     // last of which is the newest sample. Bit k is the transition from symbol k to
     // symbol k+1, so it reads back (32 - k - 1) and (32 - k) symbols ago.
-    double uwCorrelation(Cd& sum) const
+    double uwCorrelation(Cd& sum)
     {
         sum = Cd(0.0, 0.0);
         double mag = 0.0;
+
+        if (isVoiceRate(m_rate))
+        {
+            // Aero-C: 52 known preamble bits on each arm, different words on I and Q.
+            // Differential products against the known bits are immune to carrier offset
+            // (the products read e^{j dphi}) and to a constant polarity, so the only
+            // ambiguity is which preamble word is on which arm. Try both assignments and
+            // keep the stronger; the flag tells the timing refinement and carrier seed
+            // which arm carries which word.
+            const int n = ACARSAERO_C_PREAMBLE_LEN;
+            Cd diffAcc(0.0, 0.0);
+            double diffMag = 0.0;
+            double absSum = 0.0;
+            double maxAbs = 0.0;
+
+            // First pass: differential products against the known bits. They are immune
+            // to carrier offset and give the per-symbol rotation (arg) even when the
+            // normalized magnitude is degraded by the cross-arm crosstalk at roll-off
+            // 0.6, which is why the acquisition statistic itself is made coherent below.
+            for (int arm = 0; arm < 2; arm++)
+            {
+                const int armOff = (arm == 0) ? armIOffset() : armQOffset();
+                Cd prev(0.0, 0.0);
+                bool havePrev = false;
+
+                for (int k = 0; k < n; k++)
+                {
+                    const int bit = (arm == 0) ? preambleBitI(k) : preambleBitQ(k);
+                    const int off = (n - 1 - k) * m_sps + armOff;
+                    const Cd raw = tap(off);
+                    const double av = std::abs(raw);
+                    absSum += av;
+                    if (av > maxAbs) {
+                        maxAbs = av;
+                    }
+                    Cd v = raw * (bit ? 1.0 : -1.0);
+
+                    if (havePrev)
+                    {
+                        Cd d = v * std::conj(prev);
+                        diffAcc += d;
+                        diffMag += std::abs(d);
+                    }
+                    prev = v;
+                    havePrev = true;
+                }
+            }
+
+            // Reject a correlation where most of the preamble positions are empty or
+            // noise: a normalized correlation is ~1 when only the first one or two
+            // symbols of a signal have arrived and all the rest are zero.
+            const double coverage = (maxAbs > 1e-12) ? absSum / (maxAbs * 2.0 * n) : 0.0;
+            if ((coverage < 0.35) || (diffMag <= 0.0)) {
+                sum = Cd(0.0, 0.0);
+                return 0.0;
+            }
+
+            const double dphi = std::arg(diffAcc);
+
+            // Second pass: coherent correlation against the known bits on each arm,
+            // de-rotated by the frequency estimated above, and normalized per arm so
+            // the two arms contribute equally regardless of level.
+            double cohScore = 0.0;
+            for (int arm = 0; arm < 2; arm++)
+            {
+                const int armOff = (arm == 0) ? armIOffset() : armQOffset();
+                Cd acc(0.0, 0.0);
+                double magSum = 0.0;
+
+                for (int k = 0; k < n; k++)
+                {
+                    const int bit = (arm == 0) ? preambleBitI(k) : preambleBitQ(k);
+                    const int off = (n - 1 - k) * m_sps + armOff;
+                    const Cd raw = tap(off);
+                    acc += raw * (bit ? 1.0 : -1.0) * std::polar(1.0, -(double) k * dphi);
+                    magSum += std::abs(raw);
+                }
+
+                if (magSum > 1e-12) {
+                    cohScore += std::abs(acc) / magSum;
+                }
+            }
+
+            sum = diffAcc;
+            return 0.5 * cohScore;
+        }
 
         if (isOqpsk(m_rate))
         {
@@ -1837,8 +2042,8 @@ private:
         m_state = StateTrack;
         m_syncPending = false;
         m_bestStat = 0.0;
-        // From the frame's last data symbol, the next unique word ends 32 symbols later
-        m_trackWait = ACARSAERO_UW_LEN * m_sps - m_sps / 2;
+        // From the frame's last data symbol, the next sync word ends syncSymbols later
+        m_trackWait = syncSymbols(m_rate) * m_sps - m_sps / 2;
     }
 
     // The sample phase, modulo one symbol, of an instant "ago" samples back from now
@@ -1887,30 +2092,31 @@ private:
     // Kay's estimator over the unique word at a given sampling instant. The same
     // estimator seedOqpsk() uses, factored out because the timing refinement needs it
     // too - and needs it BEFORE the seed runs.
+    //
+    // NOTE on the estimator: averaging the individual per-symbol arguments (Kay's
+    // arithmetic mean) is biased once the per-symbol rotation is large. At 1500 Hz on
+    // the 4200 sym/s voice rate the true step is 2.24 rad, and the crosstalk on an I
+    // arm sample scatters the adjacent-symbol arguments by well over a radian; some of
+    // them wrap past +-pi, which the arithmetic mean drags down to 0.96 rad. The frame
+    // then tracks a frequency more than 800 Hz off and decodes nothing. Summing the
+    // rotation vectors v[k] * conj(v[k-1]) and taking the argument of the sum is the
+    // circular mean: wrapping individual terms is harmless, and it stays unbiased up to
+    // the +-pi acquisition limit.
     double uwKayDphi(int at) const
     {
-        const int n = ACARSAERO_UW_LEN;
-        double sum = 0.0;
-        double weight = 0.0;
+        const int n = syncSymbols(m_rate);
+        Cd sum(0.0, 0.0);
         Cd previous(0.0, 0.0);
 
         for (int k = 0; k < n; k++)
         {
-            Cd v = tap(at + (n - 1 - k) * m_sps) * (uwBit(k) ? 1.0 : -1.0);
-            if (k)
-            {
-                const Cd step = v * std::conj(previous);
-                if (std::abs(step) > 1e-12)
-                {
-                    const double x = ((double) k - n / 2.0) / (n / 2.0);
-                    const double w = 1.0 - x * x;
-                    sum += w * std::arg(step);
-                    weight += w;
-                }
+            Cd v = tap(at + (n - 1 - k) * m_sps + armIOffset()) * (syncBitI(k) ? 1.0 : -1.0);
+            if (k) {
+                sum += v * std::conj(previous);
             }
             previous = v;
         }
-        return (weight > 0.0) ? (sum / weight) : 0.0;
+        return (std::abs(sum) > 1e-15) ? std::arg(sum) : 0.0;
     }
 
     // Two passes, because the timing needs the frequency and the frequency needs the
@@ -1948,11 +2154,13 @@ private:
         int bestOffset = 0;
         double best = -1.0;
 
+        const int n = syncSymbols(m_rate);
+
         for (int d = -span; d <= span; d++)
         {
             int at = ago + d;
             // tap() only looks backwards, and the ring must hold the word plus the Q arm
-            if ((at < 0) || (at + ACARSAERO_UW_LEN * m_sps + span >= (int) m_ring.size())) {
+            if ((at < 0) || (at + n * m_sps + span >= (int) m_ring.size())) {
                 continue;
             }
             // Refuse candidates that would move the symbol clock phase off the one already
@@ -1960,8 +2168,13 @@ private:
             // result always stays inside the range the bounds check above has validated -
             // adjusting it after the fact could push it past the start of the ring, which
             // cost 15 of 118 frames on the recording.
+            // The half-symbol offset in the phase reference matches the half-symbol step
+            // applied to the chosen instant for 10500 bps. The 8400 bps voice rate does
+            // not take that step (see below), so its locked phase is the candidate instant
+            // itself.
+            const int phaseAt = at - (isVoiceRate(m_rate) ? 0 : m_sps / 2);
             if ((m_lockedPhase >= 0)
-                && (std::abs(phaseError(at - m_sps / 2)) > ACARSAERO_TIMING_PULL)) {
+                && (std::abs(phaseError(phaseAt)) > ACARSAERO_TIMING_PULL)) {
                 continue;
             }
 
@@ -1980,11 +2193,42 @@ private:
             // symbol, and the frame decoded nothing at all.
             //
             // rot is the per symbol rotation, supplied by refineTiming() above.
-            Cd acc(0.0, 0.0);
-            for (int k = 0; k < ACARSAERO_UW_LEN; k++)
+            if (isVoiceRate(m_rate))
             {
-                Cd v = tap(at + (ACARSAERO_UW_LEN - 1 - k) * m_sps);
-                acc += (uwBit(k) ? v : -v) * std::polar(1.0, -(double) k * rot);
+                // The two Aero-C preamble words differ per arm, so score each arm against
+                // its own word. Only the true I-arm grid matches both: the half-symbol
+                // alias swaps the words and scores far lower, so the symmetric-maxima
+                // problem the 10500 bps path works around with a half-symbol step does
+                // not arise here.
+                Cd accI(0.0, 0.0), accQ(0.0, 0.0);
+                double magI = 0.0, magQ = 0.0;
+                for (int k = 0; k < n; k++)
+                {
+                    const int off = at + (n - 1 - k) * m_sps;
+                    // The 8400 bps grid is on the Q arm (Q at tap(0), I half a symbol earlier)
+                    const Cd vQ = tap(off + armQOffset());
+                    const Cd vI = tap(off + armIOffset());
+                    const Cd ph = std::polar(1.0, -(double) k * rot);
+                    accI += vI * (preambleBitI(k) ? 1.0 : -1.0) * ph;
+                    accQ += vQ * (preambleBitQ(k) ? 1.0 : -1.0) * ph;
+                    magI += std::abs(vI);
+                    magQ += std::abs(vQ);
+                }
+                const double score = ((magI > 1e-12) ? std::abs(accI) / magI : 0.0)
+                                   + ((magQ > 1e-12) ? std::abs(accQ) / magQ : 0.0);
+                if (score > best)
+                {
+                    best = score;
+                    bestOffset = d;
+                }
+                continue;
+            }
+
+            Cd acc(0.0, 0.0);
+            for (int k = 0; k < n; k++)
+            {
+                Cd v = tap(at + (n - 1 - k) * m_sps);
+                acc += (syncBitI(k) ? v : -v) * std::polar(1.0, -(double) k * rot);
             }
             double amag = std::abs(acc);
             if (amag < 1e-12) {
@@ -2003,9 +2247,9 @@ private:
             // generated signal that difference was everything: 26 of 208 signal units at
             // the magnitude peak against 208 of 208 a few samples away.
             double score = 0.0;
-            for (int k = 0; k < ACARSAERO_UW_LEN; k++)
+            for (int k = 0; k < n; k++)
             {
-                int off = at + (ACARSAERO_UW_LEN - 1 - k) * m_sps;
+                int off = at + (n - 1 - k) * m_sps;
                 // The reference carried forward to this symbol, and back half a symbol
                 // again for the Q arm, which is sampled that much earlier
                 const Cd uk = u * std::polar(1.0, (double) k * rot);
@@ -2051,10 +2295,15 @@ private:
             // re-establish it rather than dropping the frame.
             m_lockedPhase = -1;
             m_framePhase = -1;
-            return ago - m_sps / 2;
+            return ago - (isVoiceRate(m_rate) ? 0 : m_sps / 2);
         }
 
-        int chosen = ago + bestOffset - m_sps / 2;
+        // The half-symbol step back was measured on the 10500 bps recording, where the
+        // refinement's two symmetric maxima need it to choose the right arm grid. For
+        // Aero-C 8400 the two maxima land the other way round: the raw peak is already
+        // on the I arm grid, and stepping back half a symbol lands on the Q grid (the
+        // carrier seed then comes out at 90 degrees and nothing decodes).
+        int chosen = ago + bestOffset - (isVoiceRate(m_rate) ? 0 : m_sps / 2);
 
         // HOLD THE PHASE ONCE IT IS KNOWN. The two maxima above are half a symbol apart
         // and the search is re-run for every frame, so without this it is free to hop
@@ -2118,7 +2367,13 @@ private:
     int symbolsPerCycle() const
     {
         if (m_channel != ChannelP) {
+            if (isVoiceRate(m_rate)) {
+                return frameSymbols(m_rate);    // C channel is continuous TDM too
+            }
             return 0;               // Bursts re-acquire every time; there is no cycle
+        }
+        if (isVoiceRate(m_rate)) {
+            return frameSymbols(m_rate);
         }
         return ACARSAERO_UW_LEN + ACARSAERO_HEADER_LEN
              + codedBitsPerFrame(m_rate) + dummyBits(m_rate);
@@ -2160,7 +2415,27 @@ private:
         } else {
             seedCoherent(ago);
         }
-        m_state = (m_channel == ChannelP) ? StateHeader : StateBurst;
+        if (isVoiceRate(m_rate))
+        {
+            // A conjugated / mirrored I/Q signal (or an SDR with I/Q swapped) flips the
+            // polarity of the Q arm relative to the I arm. The carrier seed above fixes
+            // the I arm, so the Q arm's polarity can be measured against the known Q
+            // preamble and corrected, the same ambiguity JAERO's preamble detector
+            // resolves with its per-lane inversion flag.
+            detectQInversion(ago);
+        }
+        if (isVoiceRate(m_rate))
+        {
+            // Aero-C has no header or dummy field: the coded data starts right after the
+            // 52 symbol preamble.
+            m_state = StateData;
+            m_softBits.reserve(codedBitsPerFrame(m_rate));
+            m_softBitsCoh.reserve(codedBitsPerFrame(m_rate));
+        }
+        else
+        {
+            m_state = (m_channel == ChannelP) ? StateHeader : StateBurst;
+        }
         if (m_state == StateBurst)
         {
             // R and T bursts have no header; the data field starts immediately
@@ -2179,10 +2454,11 @@ private:
         Cd acc(0.0, 0.0);
         Cd rot(0.0, 0.0);
         Cd prev(0.0, 0.0);
+        const int n = syncSymbols(m_rate);
 
-        for (int k = 0; k < ACARSAERO_UW_LEN; k++)
+        for (int k = 0; k < n; k++)
         {
-            Cd v = tap(ago + (ACARSAERO_UW_LEN - 1 - k) * m_sps) * (uwBit(k) ? 1.0 : -1.0);
+            Cd v = tap(ago + (n - 1 - k) * m_sps + armIOffset()) * (syncBitI(k) ? 1.0 : -1.0);
             acc += v;
             if (k) {
                 rot += v * std::conj(prev);
@@ -2190,45 +2466,31 @@ private:
             prev = v;
         }
 
-        // The rotation again, this time from Kay's estimator rather than the plain mean
-        // of the symbol to symbol phase steps.
+        // The rotation, from the circular mean of the symbol to symbol phase steps.
         //
-        // Why it is worth the extra loop: the reference below is referenced to the END of
-        // the word, which means extrapolating the rotation across 31 symbols, so an error
-        // in it is multiplied by 31. The plain mean is good to about 30 Hz at this SNR,
-        // which sounds ample for a frequency and is not: 30 Hz over 31 symbols is
-        // 31 * 2*pi*30/5250 = 1.1 rad, most of the way to the quadrant boundary, and the
-        // detector is decision directed so it then locks to the wrong thing and the whole
-        // frame decodes nothing. Measured on generated signal at 20 dB, the receiver was
-        // losing 23 frames in 27 at a 180 Hz offset for exactly this reason.
-        //
-        // Kay weights each phase step by how much of the word it sits inside - a
-        // parabolic window, heaviest in the middle - which is the minimum variance
-        // combination for a constant frequency in white noise, and costs one more pass
-        // over 32 symbols.
-        double kaySum = 0.0;
-        double kayWeight = 0.0;
+        // Why it is worth the extra loop: the reference below is used to de-rotate the
+        // whole preamble, so an error in it is multiplied by the 52 (voice) or 32 (P)
+        // symbols. Averaging the individual arguments (Kay's arithmetic mean) works for
+        // small offsets but is biased when the per-symbol rotation is large: at 1500 Hz
+        // on the 4200 sym/s voice rate the step is 2.24 rad and crosstalk wraps some
+        // adjacent-symbol arguments past +-pi, dragging the mean down to 0.96 rad. The
+        // seed then starts hundreds of Hz off, the reference arrives at the first data
+        // symbol in the wrong quadrant and the decision-directed loop never recovers.
+        // Summing the rotation vectors and taking the argument of the sum is the
+        // circular mean and has no wrap bias.
+        Cd kayVec(0.0, 0.0);
         {
-            const int n = ACARSAERO_UW_LEN;
             Cd previous(0.0, 0.0);
             for (int k = 0; k < n; k++)
             {
-                Cd v = tap(ago + (n - 1 - k) * m_sps) * (uwBit(k) ? 1.0 : -1.0);
-                if (k)
-                {
-                    const Cd step = v * std::conj(previous);
-                    if (std::abs(step) > 1e-12)
-                    {
-                        // 1 - ((k - n/2)/(n/2))^2, zero at the ends and one in the middle
-                        const double x = ((double) k - n / 2.0) / (n / 2.0);
-                        const double w = 1.0 - x * x;
-                        kaySum += w * std::arg(step);
-                        kayWeight += w;
-                    }
+                Cd v = tap(ago + (n - 1 - k) * m_sps + armIOffset()) * (syncBitI(k) ? 1.0 : -1.0);
+                if (k) {
+                    kayVec += v * std::conj(previous);
                 }
                 previous = v;
             }
         }
+        const double kayWeight = std::abs(kayVec);
 
         // Sum again with the rotation taken out, referenced to the LAST symbol of the
         // word. Two things were wrong with the plain sum above once the tuning is not
@@ -2247,7 +2509,7 @@ private:
         // is good and every frame decodes, and 100 Hz away NO frame ever decodes, so the
         // frame to frame carry below - which is what usually rescues the seed - never
         // gets its first good frame to start from.
-        const double seedDphi = (kayWeight > 0.0) ? (kaySum / kayWeight)
+        const double seedDphi = (kayWeight > 1e-12) ? std::arg(kayVec)
                               : ((std::abs(rot) > 1e-12) ? std::arg(rot) : 0.0);
         // Referenced to the FIRST symbol of the word, not the last. Aligning it to the
         // last means extrapolating the rotation across 31 symbols, which multiplies the
@@ -2257,9 +2519,9 @@ private:
         // the header decodes wrong on a channel with no noise in it, and the interleaver
         // spreads the damage over all 26 signal units so the whole frame dies.
         Cd aligned(0.0, 0.0);
-        for (int k = 0; k < ACARSAERO_UW_LEN; k++)
+        for (int k = 0; k < n; k++)
         {
-            Cd v = tap(ago + (ACARSAERO_UW_LEN - 1 - k) * m_sps) * (uwBit(k) ? 1.0 : -1.0);
+            Cd v = tap(ago + (n - 1 - k) * m_sps + armIOffset()) * (syncBitI(k) ? 1.0 : -1.0);
             aligned += v * std::polar(1.0, -(double) k * seedDphi);
         }
         // Always, never "whichever sum is bigger". That test looked like prudence and
@@ -2295,10 +2557,10 @@ private:
         // so it also arrives already settled instead of converging through the header.
         if (m_cohValid)
         {
-            for (int k = 1; k < ACARSAERO_UW_LEN; k++)
+            for (int k = 1; k < n; k++)
             {
                 m_ref *= std::polar(1.0, m_dphiSym);
-                Cd d = tap(ago + (ACARSAERO_UW_LEN - 1 - k) * m_sps) * (uwBit(k) ? 1.0 : -1.0);
+                Cd d = tap(ago + (n - 1 - k) * m_sps + armIOffset()) * (syncBitI(k) ? 1.0 : -1.0);
                 const double mag = std::abs(d);
                 if (mag < 1e-12) {
                     continue;
@@ -2333,8 +2595,8 @@ private:
         if (m_config.m_traceLoop && (m_traceFrame <= 3))
         {
             fprintf(stderr, "FRAME %d seed %+8.2f Hz  acqDphi %+8.2f Hz  (carried %d)\n",
-                    m_traceFrame, m_dphiSym * 5250.0 / (2.0 * M_PI),
-                    m_dphi * 5250.0 / (2.0 * M_PI), (int) m_haveCarriedDphi);
+                    m_traceFrame, m_dphiSym * symbolRate(m_rate) / (2.0 * M_PI),
+                    m_dphi * symbolRate(m_rate) / (2.0 * M_PI), (int) m_haveCarriedDphi);
         }
         m_frameSeedDphi = m_dphiSym;
         m_frameSeededFromUw = !m_haveCarriedDphi;
@@ -2342,6 +2604,41 @@ private:
             m_dphiSym = m_carriedDphi;
         }
         m_magMeanCoh = 0.0;
+    }
+
+    // Measure the Q arm polarity from the 52 symbol Q preamble. m_ref is at the last
+    // preamble I sample after seedOqpsk(), and m_frameSeedDphi is the rotation it was
+    // built with, so the reference can be carried back across the preamble. Returns
+    // true when the Q arm is inverted relative to preambleBitQ.
+    void detectQInversion(int ago)
+    {
+        m_qInverted = false;
+        if (!m_cohValid || !isVoiceRate(m_rate)) {
+            return;
+        }
+
+        const int n = ACARSAERO_C_PREAMBLE_LEN;
+        const double dphi = m_frameSeedDphi;
+        const double qDelta = qTimeDelta();
+        double signedSum = 0.0;
+        double magSum = 0.0;
+
+        for (int k = 0; k < n; k++)
+        {
+            const int rel = n - 1 - k;
+            const Cd refI = m_ref * std::polar(1.0, -(double) rel * dphi);
+            const Cd refQ = refI * std::polar(1.0, qDelta * dphi);
+            const Cd yQ = tap(ago + rel * m_sps + armQOffset());
+            const double sQ = (yQ * std::conj(refQ)).imag();
+            // softQ = -sQ, so preamble bit 1 corresponds to sQ < 0
+            const double expected = preambleBitQ(k) ? -1.0 : 1.0;
+            signedSum += sQ * expected;
+            magSum += std::abs(sQ);
+        }
+
+        if (magSum > 1e-12) {
+            m_qInverted = signedSum < -0.1 * magSum;
+        }
     }
 
     // One OQPSK symbol: two bits. The Q arm is sampled HALF A SYMBOL BEFORE the I
@@ -2359,30 +2656,31 @@ private:
 
         m_ref *= std::polar(1.0, m_dphiSym);
 
-        const Cd yI = tap(0);
-        const Cd yQ = tap(m_sps / 2);
+        const Cd yI = tap(armIOffset());
+        const Cd yQ = tap(armQOffset());
 
-        // The Q arm is sampled HALF A SYMBOL BEFORE the I instant, so the carrier has
-        // rotated half a symbol's worth less by the time it was taken - m_dphiSym/2.
-        // Derotating both arms by the same reference leaves that as a systematic error
-        // on Q which grows with the frequency offset: 6 degrees at 180 Hz, 24 at 700,
-        // a quadrant at 2.6 kHz. And because the reference is decision directed, the
-        // error does not merely sit on the Q bit, it is fed back into the reference and
-        // the frequency, so both arms then drift.
-        const Cd refQ = m_ref * std::polar(1.0, -0.5 * m_dphiSym);
+        // The two arms are sampled half a symbol apart (which arm is earlier depends on
+        // the rate: Q precedes I at 10500 bps, I precedes Q at 8400 bps). Derotating both
+        // arms by the same reference leaves a systematic error on Q which grows with the
+        // frequency offset: 6 degrees at 180 Hz, 24 at 700, a quadrant at 2.6 kHz. And
+        // because the reference is decision directed, the error does not merely sit on
+        // the Q bit, it is fed back into the reference and the frequency, so both arms
+        // then drift.
+        const double qDelta = qTimeDelta();     // Q sample time relative to I, in symbols
+        const Cd refQ = m_ref * std::polar(1.0, qDelta * m_dphiSym);
 
         double sI = (yI * std::conj(m_ref)).real();
         double sQ = (yQ * std::conj(refQ)).imag();
 
         // Decision-directed update from both arms. The Q arm is rotated onto the real
-        // axis before it is blended in, so the two contribute symmetrically - and
-        // forward by the same half symbol, so that both are on the I arm's timebase
-        // when they reach the reference.
+        // axis before it is blended in, so the two contribute symmetrically - and moved
+        // to the I arm's timebase, so that both are on the same timebase when they reach
+        // the reference.
         const double signI = (sI >= 0.0) ? 1.0 : -1.0;
         const double signQ = (sQ >= 0.0) ? 1.0 : -1.0;
 
         Cd dI = yI * signI;
-        Cd dQ = yQ * Cd(0.0, -1.0) * signQ * std::polar(1.0, 0.5 * m_dphiSym);
+        Cd dQ = yQ * Cd(0.0, -1.0) * signQ * std::polar(1.0, -qDelta * m_dphiSym);
 
         for (int i = 0; i < 2; i++)
         {
@@ -2401,14 +2699,14 @@ private:
         }
 
         if (m_config.m_traceLoop && (m_traceFrame <= 3)
-            && ((m_traceSymbol % 250) == 0) && (m_traceSymbol <= 2625))
+            && ((m_traceSymbol % 250) == 0) && (m_traceSymbol <= frameSymbols(m_rate)))
         {
             // The rotation the loop is holding, and how far the reference is from where
             // the decisions say it should be - the residual the loop has not removed
             const double errI = std::arg(Cd(std::abs(sI), 0.0) * std::conj(Cd(1.0, 0.0)));
             (void) errI;
             fprintf(stderr, "  sym %5d  dphi %+8.2f Hz  |sI| %7.4f  |sQ| %7.4f\n",
-                    m_traceSymbol, m_dphiSym * 5250.0 / (2.0 * M_PI),
+                    m_traceSymbol, m_dphiSym * symbolRate(m_rate) / (2.0 * M_PI),
                     std::fabs(sI), std::fabs(sQ));
         }
         m_traceSymbol++;
@@ -2685,9 +2983,25 @@ private:
             // there is nothing for a differential detector to recover
             uint8_t softQ, softI;
             oqpskSymbol(softQ, softI);
-            consumeSoftBit(softQ, 128);
-            if (m_state != StateSearch) {
+            if (isVoiceRate(m_rate))
+            {
+                // Aero-C 8400 bps carries the I arm first in the interleaved bit stream
+                // (measured against JAERO's decoder on the reference recording). The
+                // 10500 bps P channel carries Q first.
+                if (m_qInverted && (softQ != 128)) {
+                    softQ = (uint8_t) (255 - softQ);
+                }
                 consumeSoftBit(softI, 128);
+                if (m_state != StateSearch) {
+                    consumeSoftBit(softQ, 128);
+                }
+            }
+            else
+            {
+                consumeSoftBit(softQ, 128);
+                if (m_state != StateSearch) {
+                    consumeSoftBit(softI, 128);
+                }
             }
             return;
         }
@@ -2858,6 +3172,138 @@ private:
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // Aero-C 8400 bps voice frame:
+    //   16 blocks of 64 x 4 interleaved coded bits -> depuncture (one erasure after
+    //   every 3 bits, 4095 -> 5460) -> rate 1/2 K=7 Viterbi (2730 bits, first 2714
+    //   used) -> descramble -> [1 bit][25 x (96 voice bits + 12 sub-data bits + 1 bit)]
+    // The 25 voice blocks are AMBE 4800x3600 (3.6 kbps + 1.2 kbps FEC), 20 ms each.
+    // Eight 12-bit sub-data fragments form one 12 octet C-channel signal unit, so a
+    // frame carries three SUs with their own CRC-16.
+    // Returns the number of valid sub-data SUs (the frame's evidence of decoding).
+    // ---------------------------------------------------------------------------------
+    int decodeVoiceFrame()
+    {
+        const int coded = codedBitsPerFrame(m_rate);
+        const int cols = interleaverCols(m_rate);
+        const int blockLen = ACARSAERO_INTERLEAVER_ROWS * cols;
+
+        std::vector<uint8_t> de(coded);
+        for (int b = 0; b < coded / blockLen; b++)
+        {
+            deinterleave(m_softBits.data() + b * blockLen, cols,
+                         de.data() + b * blockLen);
+        }
+
+        // JAERO's PuncturedCode::depunture_soft_block loops over size-1 source bits,
+        // inserting an erasure (128) after every 3 received bits: 4095 -> 5460.
+        std::vector<uint8_t> dep;
+        dep.reserve(5500);
+        int depPtr = 0;
+        for (int i = 0; i < coded - 1; i++)
+        {
+            dep.push_back(de[i]);
+            depPtr++;
+            if (depPtr >= ACARSAERO_C_PUNCTURE_PATTERN - 1)
+            {
+                dep.push_back(128);
+                depPtr = 0;
+            }
+        }
+
+        const int viterbiBits = (int) dep.size() / 2;
+        std::vector<uint8_t> bits;
+        AcarsHfdlReceiver::viterbiDecode(dep, viterbiBits, bits, false, false);
+        if ((int) bits.size() < ACARSAERO_C_INFO_BITS)
+        {
+            return 0;
+        }
+        bits.resize(ACARSAERO_C_INFO_BITS);
+
+        // Descramble from the start of the frame, as the scrambler restarts at sync.
+        std::vector<uint8_t> info(bits.size());
+        for (size_t i = 0; i < bits.size(); i++)
+        {
+            info[i] = (uint8_t) (bits[i] ^ scramblerBit((int) i));
+        }
+
+        // 25 AMBE frames of 96 bits, packed LSB-first into 12 bytes each, matching
+        // JAERO's DecodeC and libaeroambe's AeroAMBE::to_decode_slot.
+        Frame voice;
+        voice.m_isVoice = true;
+        voice.m_type = "Aero C voice";
+        voice.m_uplink = true;
+        voice.m_bitRate = bitRate(m_rate);
+        voice.m_channel = ChannelC;
+        voice.m_voice.resize((size_t) ACARSAERO_C_VOICE_BLOCKS * 12);
+
+        for (int y = 0; y < ACARSAERO_C_VOICE_BLOCKS; y++)
+        {
+            const int start = 1 + y * ACARSAERO_C_UNIT_BITS;
+            for (int k = 0; k < ACARSAERO_C_VOICE_BLOCK_BITS; k++)
+            {
+                if (info[start + k])
+                {
+                    voice.m_voice[(size_t) (y * 12 + k / 8)] |= (uint8_t) (1u << (k % 8));
+                }
+            }
+        }
+
+        // 24 x 12-bit sub-data fragments, eight fragments per 12 octet C-channel SU.
+        int cOk = 0;
+        uint32_t lastAes = 0;
+        uint8_t lastGes = 0;
+
+        for (int suIdx = 0; suIdx < ACARSAERO_C_SUB_BLOCKS / 8; suIdx++)
+        {
+            std::vector<uint8_t> su(ACARSAERO_C_SU_LEN, 0);
+
+            for (int frag = 0; frag < 8; frag++)
+            {
+                const int y = suIdx * 8 + frag;
+                const int start = 109 * y + 97;   // offset+97 .. offset+108
+                for (int k = 0; k < ACARSAERO_C_SUB_BLOCK_BITS; k++)
+                {
+                    if (info[start + k])
+                    {
+                        const int bitIndex = frag * ACARSAERO_C_SUB_BLOCK_BITS + k;
+                        su[bitIndex / 8] |= (uint8_t) (1u << (bitIndex % 8));
+                    }
+                }
+            }
+
+            if (suCrcOk(su.data(), ACARSAERO_C_SU_LEN))
+            {
+                cOk++;
+                m_stats.m_cSuOk++;
+                m_suRate = (m_suRate < 0.0) ? 1.0 : (0.95 * m_suRate + 0.05 * 1.0);
+                if ((su[0] == SuCallProgress) || (su[0] == SuTelephonyAck))
+                {
+                    lastAes = ((uint32_t) su[1] << 16) | ((uint32_t) su[2] << 8) | su[3];
+                    lastGes = su[4];
+                }
+                emitNonAcars(su.data(), ACARSAERO_C_SU_LEN);
+            }
+            else
+            {
+                m_stats.m_cSuBad++;
+                m_suRate = (m_suRate < 0.0) ? 0.0 : (0.95 * m_suRate + 0.05 * 0.0);
+            }
+        }
+
+        // A frame is only worth playing if its sub-data confirms it: a false sync on
+        // noise would otherwise feed 25 random AMBE frames to the vocoder.
+        if (cOk > 0)
+        {
+            voice.m_aesId = lastAes;
+            voice.m_gesId = lastGes;
+            m_stats.m_voiceFrames++;
+            m_frames.push_back(voice);
+        }
+
+        return cOk;
+    }
+
     // Both lanes are decoded and the CRC arbitrates PER SIGNAL UNIT, not per frame: a
     // carrier slip part way through a frame costs the coherent lane only the units after
     // it, and the differential lane covers those. Neither lane can lose a unit the other
@@ -2871,6 +3317,63 @@ private:
             smoothCoherent();
         }
 
+        m_stats.m_framesDecoded++;
+
+        if (isVoiceRate(m_rate))
+        {
+            const int cOk = decodeVoiceFrame();
+
+            // The same evidence-gated carrier and symbol clock handling as the P channel:
+            // a frame that yields no valid sub-data unit is dead.
+            if (cOk == 0)
+            {
+                m_haveCarriedDphi = false;
+            }
+            else
+            {
+                const double seedError = std::abs(m_dphiSym - m_frameSeedDphi);
+                m_stats.m_seedErrorSum += seedError;
+                m_stats.m_convergedSum += m_dphiSym;
+                m_stats.m_seedCount++;
+                if (seedError > m_stats.m_seedErrorMax) {
+                    m_stats.m_seedErrorMax = seedError;
+                }
+                m_carriedDphi = m_dphiSym;
+                m_haveCarriedDphi = true;
+            }
+
+            if (m_framePhase >= 0)
+            {
+                if (cOk == 0) {
+                    m_stats.m_phaseDeadFrames++;
+                }
+                if (m_frameSeededFromUw)
+                {
+                    m_stats.m_seededFromUw++;
+                    if (cOk > 0) {
+                        m_stats.m_seededFromUwOk++;
+                    }
+                }
+                if (cOk > 0)
+                {
+                    m_lockedPhase = m_framePhase;
+                    m_phaseConfirmed = true;
+                    m_phaseFailures = 0;
+                    m_stats.m_phaseConfirms++;
+                }
+                else if (!m_phaseConfirmed
+                         || (++m_phaseFailures >= ACARSAERO_PHASE_FAILURES))
+                {
+                    m_lockedPhase = (m_framePhase + m_sps / 2) % m_sps;
+                    m_phaseConfirmed = false;
+                    m_phaseFailures = 0;
+                    m_stats.m_phaseFlips++;
+                }
+            }
+            expireReassemblies();
+            return;
+        }
+
         std::vector<uint8_t> octets;
         decodeLane(m_softBits, octets);
 
@@ -2881,7 +3384,6 @@ private:
             decodeLane(m_softBitsCoh, octetsCoh);
         }
 
-        m_stats.m_framesDecoded++;
         int suOkThisFrame = 0;
 
         // How much of the frame came back, which is the statistic that mattered while
@@ -3354,7 +3856,7 @@ private:
     void emitNonAcars(const uint8_t *su, int len)
     {
         Frame f;
-        f.m_uplink = (m_channel == ChannelP);
+        f.m_uplink = (m_channel == ChannelP) || (m_channel == ChannelC);
         f.m_type = suTypeName(su[0]);
         f.m_bitRate = bitRate(m_rate);
         f.m_channel = m_channel;

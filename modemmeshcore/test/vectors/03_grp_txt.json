@@ -1,0 +1,23 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "grp.attempt": "0",
+            "grp.channel": "public",
+            "grp.channel_hash": "11",
+            "grp.text": "Public group test",
+            "grp.timestamp": "1700003000",
+            "grp.txt_type": "plain"
+        },
+        "key_label": "channel:public",
+        "payload_type": 5,
+        "payload_ver": 0,
+        "route_type": 1,
+        "summary": "MESHCORE RX|grp_txt channel=public ts=1700003000 text=\"Public group test\""
+    },
+    "frame_hex": "15001165bbb6fb987e969ce2ddddeb44dbd5e32018f0403e0a820616df12ca35e7ae19a917",
+    "keys": "channel:public=public",
+    "name": "grp_txt"
+}

@@ -9,6 +9,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build_snap:
     runs-on: ${{ matrix.runner }}
@@ -21,8 +24,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Get version
@@ -33,16 +37,16 @@ jobs:
             else
                 echo "version=$(echo ${{github.ref_name}} | cut -c2-)" >> $GITHUB_OUTPUT
             fi
-      - uses: snapcore/action-build@v1
+      - uses: snapcore/action-build@v1.3.0
         id: build
         with:
           snapcraft-args: pack --build-for=${{ matrix.arch }}
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: sdrangel-${{ steps.get_version.outputs.version }}-${{ matrix.arch }}.snap
           path: ${{ steps.build.outputs.snap }}
-      - uses: snapcore/action-publish@v1
+      - uses: snapcore/action-publish@v1.2.0
         if: github.repository == 'f4exb/sdrangel'
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STORE_LOGIN }}
@@ -54,11 +58,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build_snap
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # upload the package to the GitHub release
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@v3.1.1
         with:
           files: artifacts/*.snap

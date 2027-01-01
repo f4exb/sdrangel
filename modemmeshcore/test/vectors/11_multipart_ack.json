@@ -1,0 +1,20 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "multi.remaining": "1",
+            "multi.sub.ack.msg_hash": "deadbeef",
+            "multi.sub_type": "3"
+        },
+        "key_label": "",
+        "payload_type": 10,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|multipart remaining=1 type=3"
+    },
+    "frame_hex": "2a0013deadbeef",
+    "keys": "",
+    "name": "multipart_ack"
+}

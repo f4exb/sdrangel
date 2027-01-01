@@ -62,6 +62,10 @@ UDPSink::UDPSink(DeviceAPI *deviceAPI) :
     m_basebandSink->setSpectrum(&m_spectrumVis);
     m_basebandSink->moveToThread(m_thread);
 
+    // The audio socket is served by the event loop of the thread, so it is opened and closed with it
+    QObject::connect(m_thread, &QThread::started, m_basebandSink, &UDPSinkBaseband::startWork);
+    QObject::connect(m_thread, &QThread::finished, m_basebandSink, &UDPSinkBaseband::stopWork);
+
 	applySettings(QStringList(), m_settings, true);
 
     m_deviceAPI->addChannelSink(this);

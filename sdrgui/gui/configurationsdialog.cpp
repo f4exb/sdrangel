@@ -28,6 +28,16 @@
 
 #include "settings/configuration.h"
 
+static const char *kConfigurationsLastGroup = "configurations.lastGroup";
+static const char *kConfigurationsLastDescription = "configurations.lastDescription";
+
+static void rememberConfiguration(const QString& group, const QString& description)
+{
+    QSettings settings;
+    settings.setValue(kConfigurationsLastGroup, group);
+    settings.setValue(kConfigurationsLastDescription, description);
+}
+
 ConfigurationsDialog::ConfigurationsDialog(bool openOnly, QWidget* parent) :
     QDialog(parent),
     ui(new Ui::ConfigurationsDialog),
@@ -71,9 +81,18 @@ void ConfigurationsDialog::populateTree()
     QList<QTreeWidgetItem*> treeItems;
     ui->configurationsTree->clear();
 
+    QSettings settings;
+    const QString lastGroup = settings.value(kConfigurationsLastGroup).toString();
+    const QString lastDescription = settings.value(kConfigurationsLastDescription).toString();
+    QTreeWidgetItem *lastItem = nullptr;
+
     for (; it != m_configurations->end(); ++it)
     {
         QTreeWidgetItem *treeItem = addConfigurationToTree(*it);
+
+        if ((*it)->getGroup() == lastGroup && (*it)->getDescription() == lastDescription) {
+            lastItem = treeItem;
+        }
 
         // Only select from expanded groups, so selecting doesn't expand a collapsed group
         if (treeItem->parent()->isExpanded()) {
@@ -81,7 +100,17 @@ void ConfigurationsDialog::populateTree()
         }
     }
 
-    if (treeItems.size() > 0) {
+    if (lastItem)
+    {
+        // Re-open on the configuration that was last loaded/saved. Expand its group if needed
+        // so the selection is visible and the cursor lands on a deterministic entry.
+        if (lastItem->parent() && !lastItem->parent()->isExpanded()) {
+            lastItem->parent()->setExpanded(true);
+        }
+        ui->configurationsTree->setCurrentItem(lastItem);
+        ui->configurationsTree->scrollToItem(lastItem);
+    }
+    else if (treeItems.size() > 0) {
         ui->configurationsTree->setCurrentItem(treeItems.at(treeItems.size()/2));
     }
 
@@ -171,6 +200,7 @@ void ConfigurationsDialog::on_configurationSave_clicked()
     if (dlg.exec() == QDialog::Accepted)
     {
         Configuration* configuration = newConfiguration(dlg.group(), dlg.description());
+        rememberConfiguration(configuration->getGroup(), configuration->getDescription());
         emit saveConfiguration(configuration);
         sortConfigurations();
 
@@ -206,6 +236,7 @@ void ConfigurationsDialog::on_configurationUpdate_clicked()
 			if (configuration)
 			{
 				Configuration* configuration_mod = const_cast<Configuration*>(configuration);
+				rememberConfiguration(configuration_mod->getGroup(), configuration_mod->getDescription());
 				emit saveConfiguration(configuration_mod);
 				changedConfiguration = configuration;
 			}
@@ -378,6 +409,7 @@ void ConfigurationsDialog::on_configurationLoad_clicked()
 		return;
 	}
 
+	rememberConfiguration(configuration->getGroup(), configuration->getDescription());
 	emit loadConfiguration(configuration);
 }
 
@@ -466,6 +498,7 @@ void ConfigurationsDialog::on_configurationImport_clicked()
 				configuration->setGroup(group); // override with current group
 
 				ui->configurationsTree->setCurrentItem(addConfigurationToTree(configuration));
+				rememberConfiguration(configuration->getGroup(), configuration->getDescription());
 			}
 			else
 			{

@@ -23,17 +23,59 @@
 
 #include <dsp/basebandsamplesink.h>
 #include <dsp/devicesamplesource.h>
+#include <algorithm>
+#include <cmath>
 #include <stdio.h>
+#include <QCoreApplication>
 #include <QDebug>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QThread>
 #include "dsp/dspcommands.h"
+#include "dsp/iqimbalanceguard.h"
 #include "samplesinkfifo.h"
+
+namespace {
+// Sources must be destroyed on the owner (application) thread because their QObject
+// connections, timers and plugin cleanup expect that thread. A shared_ptr reader on a
+// worker/HTTP thread can drop the last reference, so hand the actual destroy back to the
+// application thread instead of deleting from the reader's thread.
+void destroySourceOnOwnerThread(DeviceSampleSource *source,
+        const std::shared_ptr<SourceDestroyState>& destroyState)
+{
+    if (!source) {
+        if (destroyState) {
+            destroyState->markDestroyed();
+        }
+        return;
+    }
+
+    const auto destroyAndNotify = [source, destroyState]() {
+        source->destroy();
+        if (destroyState) {
+            destroyState->markDestroyed();
+        }
+    };
+
+    QCoreApplication *app = QCoreApplication::instance();
+    if (!app || QThread::currentThread() == app->thread()) {
+        destroyAndNotify();
+    } else if (!QMetaObject::invokeMethod(app, destroyAndNotify, Qt::QueuedConnection)) {
+        // The application object exists but is shutting down and refuses queued calls.
+        // There is no owner event loop left, so destroy here as a last resort rather than
+        // leaking the source and leaving the tuner open.
+        qWarning("DSPDeviceSourceEngine: could not queue source destruction on owner thread; destroying on worker thread");
+        destroyAndNotify();
+    }
+}
+}
 
 DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
 	QObject(parent),
     m_uid(uid),
 	m_state(State::StNotStarted),
 	m_deviceSampleSource(nullptr),
+	m_sourceRef(),
 	m_sampleSourceSequence(0),
 	m_basebandSampleSinks(),
 	m_sampleRate(0),
@@ -54,6 +96,7 @@ DSPDeviceSourceEngine::DSPDeviceSourceEngine(uint uid, QObject* parent) :
 DSPDeviceSourceEngine::~DSPDeviceSourceEngine()
 {
 	qDebug("DSPDeviceSourceEngine::~DSPDeviceSourceEngine");
+    clearSourceReference();
 }
 
 void DSPDeviceSourceEngine::setState(State state)
@@ -93,8 +136,68 @@ void DSPDeviceSourceEngine::stopAcquistion()
 void DSPDeviceSourceEngine::setSource(DeviceSampleSource* source)
 {
 	qDebug("DSPDeviceSourceEngine::setSource");
-	auto *cmd = new DSPSetSource(source);
+    std::shared_ptr<SourceDestroyState> destroyState =
+        source ? std::make_shared<SourceDestroyState>() : std::shared_ptr<SourceDestroyState>();
+    std::shared_ptr<DeviceSampleSource> ref = source
+        ? std::shared_ptr<DeviceSampleSource>(source, [destroyState](DeviceSampleSource *s) {
+            destroySourceOnOwnerThread(s, destroyState);
+        })
+        : std::shared_ptr<DeviceSampleSource>();
+	auto *cmd = new DSPSetSource(std::move(ref), std::move(destroyState));
     getInputMessageQueue()->push(cmd);
+}
+
+DeviceSampleSource *DSPDeviceSourceEngine::getSource()
+{
+    QMutexLocker locker(&m_sourceRefMutex);
+    return m_deviceSampleSource;
+}
+
+std::shared_ptr<DeviceSampleSource> DSPDeviceSourceEngine::getSourceShared() const
+{
+    QMutexLocker locker(&m_sourceRefMutex);
+    return m_sourceRef;
+}
+
+std::shared_ptr<SourceDestroyState> DSPDeviceSourceEngine::getSourceDestroyState() const
+{
+    QMutexLocker locker(&m_sourceRefMutex);
+    return m_sourceDestroyState;
+}
+
+void DSPDeviceSourceEngine::clearSourceReference()
+{
+    std::shared_ptr<DeviceSampleSource> oldRef;
+    {
+        QMutexLocker locker(&m_sourceRefMutex);
+        oldRef = std::move(m_sourceRef);
+        m_sourceDestroyState.reset();
+        m_deviceSampleSource = nullptr;
+    }
+    oldRef.reset();
+}
+
+bool DSPDeviceSourceEngine::waitForSourceDestroyed(const std::shared_ptr<SourceDestroyState>& state, int timeoutMs)
+{
+    if (!state || state->isDestroyed()) {
+        return true;
+    }
+
+    QCoreApplication *app = QCoreApplication::instance();
+    if (app && QThread::currentThread() == app->thread())
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (!state->isDestroyed() && (timer.elapsed() < timeoutMs)) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            if (!state->isDestroyed()) {
+                QThread::msleep(1);
+            }
+        }
+        return state->isDestroyed();
+    }
+
+    return state->wait(timeoutMs);
 }
 
 void DSPDeviceSourceEngine::setSourceSequence(int sequence)
@@ -205,37 +308,12 @@ void DSPDeviceSourceEngine::iqCorrections(SampleVector::iterator begin, SampleVe
             it->m_imag = zq >> 5;
 
 #else
-            // DC correction and conversion
-            float xi = (float) (it->m_real - (int32_t) m_iBeta) / SDR_RX_SCALEF;
-            float xq = (float) (it->m_imag - (int32_t) m_qBeta) / SDR_RX_SCALEF;
-
-            // phase imbalance
-            m_avgII(xi*xi); // <I", I">
-            m_avgIQ(xi*xq); // <I", Q">
-
-
-            if (m_avgII.asDouble() != 0) {
-                m_avgPhi(m_avgIQ.asDouble()/m_avgII.asDouble());
-            }
-
-            const float& yi = xi; // the in phase remains the reference
-            float yq = xq - (float) m_avgPhi.asDouble()*xi;
-
-            // amplitude I/Q imbalance
-            m_avgII2(yi*yi); // <I, I>
-            m_avgQQ2(yq*yq); // <Q, Q>
-
-            if (m_avgQQ2.asDouble() != 0) {
-                m_avgAmp(sqrt(m_avgII2.asDouble() / m_avgQQ2.asDouble()));
-            }
-
-            // final correction
-            const float& zi = yi; // the in phase remains the reference
-            auto zq = (float) (m_avgAmp.asDouble() * yq);
-
-            // convert and store
-            it->m_real = (FixReal) (zi * SDR_RX_SCALEF);
-            it->m_imag = (FixReal) (zq * SDR_RX_SCALEF);
+            // DC correction, guarded phase/amplitude estimation and conversion
+            IqImbalanceGuard::correctSample(
+                    (int32_t) it->m_real, (int32_t) it->m_imag,
+                    (int32_t) m_iBeta, (int32_t) m_qBeta,
+                    m_avgII, m_avgIQ, m_avgPhi, m_avgII2, m_avgQQ2, m_avgAmp,
+                    it->m_real, it->m_imag);
 #endif
         }
         else
@@ -508,11 +586,20 @@ DSPDeviceSourceEngine::State DSPDeviceSourceEngine::gotoError(const QString& err
 	return State::StError;
 }
 
-void DSPDeviceSourceEngine::handleSetSource(DeviceSampleSource* source)
+void DSPDeviceSourceEngine::handleSetSource(const std::shared_ptr<DeviceSampleSource>& source,
+        const std::shared_ptr<SourceDestroyState>& destroyState)
 {
 	gotoIdle();
 
-	m_deviceSampleSource = source;
+    std::shared_ptr<DeviceSampleSource> oldRef;
+    {
+        QMutexLocker locker(&m_sourceRefMutex);
+        oldRef = std::move(m_sourceRef);
+        m_sourceRef = source;
+        m_sourceDestroyState = destroyState;
+        m_deviceSampleSource = source.get();
+    }
+    oldRef.reset();
 
 	if (m_deviceSampleSource)
 	{
@@ -538,18 +625,19 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
     if (DSPConfigureCorrection::match(message))
     {
         auto& conf = (const DSPConfigureCorrection&) message;
-        m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+        const bool dcOffsetCorrection = conf.getDCOffsetCorrection();
+        const bool iqImbalanceCorrection = conf.getIQImbalanceCorrection();
 
-        if (m_dcOffsetCorrection != conf.getDCOffsetCorrection())
+        if (m_dcOffsetCorrection != dcOffsetCorrection)
         {
-            m_dcOffsetCorrection = conf.getDCOffsetCorrection();
+            m_dcOffsetCorrection = dcOffsetCorrection;
             m_iOffset = 0;
             m_qOffset = 0;
         }
 
-        if (m_iqImbalanceCorrection != conf.getIQImbalanceCorrection())
+        if (m_iqImbalanceCorrection != iqImbalanceCorrection)
         {
-            m_iqImbalanceCorrection = conf.getIQImbalanceCorrection();
+            m_iqImbalanceCorrection = iqImbalanceCorrection;
             m_iRange = 1 << 16;
             m_qRange = 1 << 16;
             m_imbalance = 65536;
@@ -631,8 +719,8 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
 	}
 	else if (DSPSetSource::match(message))
     {
-        auto cmd = (const DSPSetSource&) message;
-		handleSetSource(cmd.getSampleSource());
+        const auto& cmd = (const DSPSetSource&) message;
+		handleSetSource(cmd.getSampleSource(), cmd.getDestroyState());
 		emit sampleSet();
 		return true;
 	}

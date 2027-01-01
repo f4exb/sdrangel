@@ -29,6 +29,7 @@ MESSAGE_CLASS_DEFINITION(UDPSinkBaseband::MsgEnableSpectrum, Message)
 
 UDPSinkBaseband::UDPSinkBaseband()
 {
+    m_sink.setParent(this); // so that the sink and its sockets move to the same thread as this object
     m_sampleFifo.setSize(SampleSinkFifo::getSizePolicy(48000));
     m_channelizer = new DownChannelizer(&m_sink);
 
@@ -49,6 +50,18 @@ UDPSinkBaseband::~UDPSinkBaseband()
 {
     DSPEngine::instance()->getAudioDeviceManager()->removeAudioSink(m_sink.getAudioFifo());
     delete m_channelizer;
+}
+
+void UDPSinkBaseband::startWork()
+{
+    QMutexLocker mutexLocker(&m_mutex);
+    m_sink.startWork();
+}
+
+void UDPSinkBaseband::stopWork()
+{
+    QMutexLocker mutexLocker(&m_mutex);
+    m_sink.stopWork();
 }
 
 void UDPSinkBaseband::reset()

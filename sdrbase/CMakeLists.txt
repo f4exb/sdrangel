@@ -438,6 +438,7 @@ set(sdrbase_HEADERS
     dsp/dspdevicesinkengine.h
     dsp/dspdevicemimoengine.h
     dsp/dsptypes.h
+    dsp/iqimbalanceguard.h
     dsp/fftcorr.h
     dsp/lteturbo.h
     dsp/fftengine.h
@@ -448,6 +449,7 @@ set(sdrbase_HEADERS
     dsp/fftwengine.h
     dsp/fftwindow.h
     dsp/filterrc.h
+    dsp/flushdenormals.h
     dsp/filtermbe.h
     dsp/filerecord.h
     dsp/filerecordinterface.h
@@ -633,6 +635,7 @@ set(sdrbase_HEADERS
     util/kiwisdrlist.h
     util/lfsr.h
     util/lora_sync.h
+    util/lora_preamble_detect.h
     util/ltegold.h
     util/maidenhead.h
     util/message.h

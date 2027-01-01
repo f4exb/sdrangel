@@ -23,7 +23,13 @@
 #define SDRBASE_DSP_INTHALFBANDFILTEREO_H_
 
 #include <stdint.h>
+#include <cstddef>
 #include <cstdlib>
+#include <algorithm>
+#include <type_traits>
+#if defined(USE_NEON) && defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 #include "dsp/dsptypes.h"
 #include "dsp/hbfiltertraits.h"
 
@@ -46,6 +52,33 @@ public:
 
         m_ptr = 0;
         m_state = 0;
+    }
+
+    enum DecimateMode
+    {
+        DecimateCenterMode = 0,
+        DecimateLowerMode = 1,
+        DecimateUpperMode = 2
+    };
+
+    /**
+     * Decimate a block of interleaved (I,Q) samples. The stage state machine
+     * and rotations are identical to workDecimate{Lower,Upper,}Half but the
+     * block loop has no per-sample virtual/pointer-to-member dispatch and the
+     * FIR is computed with the current m_ptr parity hoisted out of the loop.
+     * Returns the number of output samples written to out (2 ints per sample).
+     */
+    std::size_t decimateBlock(DecimateMode mode, const qint32* in, std::size_t n, qint32* out)
+    {
+        switch (mode)
+        {
+        case DecimateCenterMode:
+            return decimateBlockImpl<0>(in, n, out);
+        case DecimateLowerMode:
+            return decimateBlockImpl<1>(in, n, out);
+        default:
+            return decimateBlockImpl<2>(in, n, out);
+        }
     }
 
     // downsample by 2, return center part of original spectrum
@@ -795,39 +828,43 @@ protected:
     int m_size;
     int m_state;
 
+    void storeSampleEven(qint32 x, qint32 y)
+    {
+        const int h = m_ptr >> 1;
+        const EOStorageType i = IQorder ? x : y;
+        const EOStorageType q = IQorder ? y : x;
+        m_even[0][h] = i;
+        m_even[1][h] = q;
+        m_even[0][h + m_size] = i;
+        m_even[1][h + m_size] = q;
+    }
+
+    void storeSampleOdd(qint32 x, qint32 y)
+    {
+        const int h = m_ptr >> 1;
+        const EOStorageType i = IQorder ? x : y;
+        const EOStorageType q = IQorder ? y : x;
+        m_odd[0][h] = i;
+        m_odd[1][h] = q;
+        m_odd[0][h + m_size] = i;
+        m_odd[1][h + m_size] = q;
+    }
+
     void storeSample(const FixReal& sampleI, const FixReal& sampleQ)
     {
-        if ((m_ptr % 2) == 0)
-        {
-            m_even[0][m_ptr/2] = IQorder ? sampleI : sampleQ;
-            m_even[1][m_ptr/2] = IQorder ? sampleQ : sampleI;
-            m_even[0][m_ptr/2 + m_size] = IQorder ? sampleI : sampleQ;
-            m_even[1][m_ptr/2 + m_size] = IQorder ? sampleQ : sampleI;
-        }
-        else
-        {
-            m_odd[0][m_ptr/2] = IQorder ? sampleI : sampleQ;
-            m_odd[1][m_ptr/2] = IQorder ? sampleQ : sampleI;
-            m_odd[0][m_ptr/2 + m_size] = IQorder ? sampleI : sampleQ;
-            m_odd[1][m_ptr/2 + m_size] = IQorder ? sampleQ : sampleI;
+        if ((m_ptr & 1) == 0) {
+            storeSampleEven(sampleI, sampleQ);
+        } else {
+            storeSampleOdd(sampleI, sampleQ);
         }
     }
 
     void storeSample32(int32_t x, int32_t y)
     {
-        if ((m_ptr % 2) == 0)
-        {
-            m_even[0][m_ptr/2] = IQorder ? x : y;
-            m_even[1][m_ptr/2] = IQorder ? y : x;
-            m_even[0][m_ptr/2 + m_size] = IQorder ? x : y;
-            m_even[1][m_ptr/2 + m_size] = IQorder ? y : x;
-        }
-        else
-        {
-            m_odd[0][m_ptr/2] = IQorder ? x : y;
-            m_odd[1][m_ptr/2] = IQorder ? y : x;
-            m_odd[0][m_ptr/2 + m_size] = IQorder ? x : y;
-            m_odd[1][m_ptr/2 + m_size] = IQorder ? y : x;
+        if ((m_ptr & 1) == 0) {
+            storeSampleEven(x, y);
+        } else {
+            storeSampleOdd(x, y);
         }
     }
 
@@ -836,84 +873,501 @@ protected:
         m_ptr = m_ptr + 1 < 2*m_size ? m_ptr + 1: 0;
     }
 
-    void doFIR(Sample* sample)
+    template<int Mode, int State>
+    static inline void rotateSample(qint32 r, qint32 i, qint32& outR, qint32& outI)
     {
-        AccuType iAcc = 0;
-        AccuType qAcc = 0;
-
-        int a = m_ptr/2 + m_size; // tip pointer
-        int b = m_ptr/2 + 1; // tail pointer
-
-        for (int i = 0; i < HBFIRFilterTraits<HBFilterOrder>::hbOrder / 4; i++)
+        if constexpr (Mode == 0)
         {
-            if ((m_ptr % 2) == 0)
-            {
-                iAcc += ((EOStorageType)(m_even[0][a] + m_even[0][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-                qAcc += ((EOStorageType)(m_even[1][a] + m_even[1][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            }
-            else
-            {
-                iAcc += ((EOStorageType)(m_odd[0][a] + m_odd[0][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-                qAcc += ((EOStorageType)(m_odd[1][a] + m_odd[1][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            }
-
-            a -= 1;
-            b += 1;
+            (void) State;
+            outR = r;
+            outI = i;
         }
-
-        if ((m_ptr % 2) == 0)
+        else if constexpr (Mode == 1)
         {
-            iAcc += m_odd[0][m_ptr/2 + m_size/2] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-            qAcc += m_odd[1][m_ptr/2 + m_size/2] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
+            if constexpr (State == 0) {
+                outR = -i; outI = r;
+            } else if constexpr (State == 1) {
+                outR = -r; outI = -i;
+            } else if constexpr (State == 2) {
+                outR = i; outI = -r;
+            } else {
+                outR = r; outI = i;
+            }
         }
         else
         {
-            iAcc += m_even[0][m_ptr/2 + m_size/2 + 1] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-            qAcc += m_even[1][m_ptr/2 + m_size/2 + 1] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
+            if constexpr (State == 0) {
+                outR = i; outI = -r;
+            } else if constexpr (State == 1) {
+                outR = -r; outI = -i;
+            } else if constexpr (State == 2) {
+                outR = -i; outI = r;
+            } else {
+                outR = r; outI = i;
+            }
+        }
+    }
+
+    struct BlockDecimWorkspace
+    {
+        static constexpr int W = 515;
+        // Not value-initialized: every entry read by the NEON kernel is
+        // written from the ring buffer or the current input block first.
+        alignas(16) qint32 FI[W];
+        alignas(16) qint32 FQ[W];
+        alignas(16) qint32 RI[W];
+        alignas(16) qint32 RQ[W];
+        alignas(16) qint32 E[2 * W];
+    };
+
+    template<int Mode>
+    std::size_t decimateBlockImpl(const qint32* __restrict in, std::size_t n, qint32* __restrict out)
+    {
+        if (n == 0) {
+            return 0;
         }
 
-        sample->setReal(iAcc >> (HBFIRFilterTraits<HBFilterOrder>::hbShift -1));
-        sample->setImag(qAcc >> (HBFIRFilterTraits<HBFilterOrder>::hbShift -1));
+        using Traits = HBFIRFilterTraits<HBFilterOrder>;
+        constexpr int ringSize = Traits::hbOrder / 2;
+        constexpr int ringStride = ringSize * 2;
+
+        EOStorageType* const evenI = m_even[0];
+        EOStorageType* const evenQ = m_even[1];
+        EOStorageType* const oddI = m_odd[0];
+        EOStorageType* const oddQ = m_odd[1];
+
+        std::size_t outSamples = 0;
+        std::size_t idx = 0;
+        int ptr = m_ptr;
+        int state = m_state;
+
+        auto storeEvenAt = [&](int slot, qint32 x, qint32 y)
+        {
+            const EOStorageType v0 = static_cast<EOStorageType>(IQorder ? x : y);
+            const EOStorageType v1 = static_cast<EOStorageType>(IQorder ? y : x);
+            evenI[slot] = v0;
+            evenI[slot + ringSize] = v0;
+            evenQ[slot] = v1;
+            evenQ[slot + ringSize] = v1;
+        };
+
+        auto storeOddAt = [&](int slot, qint32 x, qint32 y)
+        {
+            const EOStorageType v0 = static_cast<EOStorageType>(IQorder ? x : y);
+            const EOStorageType v1 = static_cast<EOStorageType>(IQorder ? y : x);
+            oddI[slot] = v0;
+            oddI[slot + ringSize] = v0;
+            oddQ[slot] = v1;
+            oddQ[slot + ringSize] = v1;
+        };
+
+        // Tail/prologue helper. Keeps the runtime state machine exactly in step
+        // with ptr; only used for the <=3 samples outside the aligned hot loop.
+        auto processOne = [&](const qint32* s)
+        {
+            qint32 r;
+            qint32 i;
+            switch (state)
+            {
+            case 0: rotateSample<Mode, 0>(s[0], s[1], r, i); break;
+            case 1: rotateSample<Mode, 1>(s[0], s[1], r, i); break;
+            case 2: rotateSample<Mode, 2>(s[0], s[1], r, i); break;
+            default: rotateSample<Mode, 3>(s[0], s[1], r, i); break;
+            }
+            const bool oddPtr = (ptr & 1) != 0;
+            const int h = ptr >> 1;
+            if (oddPtr) {
+                storeOddAt(h, r, i);
+            } else {
+                storeEvenAt(h, r, i);
+            }
+            const bool emitSample = (Mode == 0) ? (state == 1) : ((state == 1) || (state == 3));
+            if (emitSample)
+            {
+                qint32 x;
+                qint32 y;
+                if (oddPtr) {
+                    doFIRValuesH<false>(h, x, y);
+                } else {
+                    doFIRValuesH<true>(h, x, y);
+                }
+                out[2 * outSamples] = x;
+                out[2 * outSamples + 1] = y;
+                ++outSamples;
+            }
+            ++ptr;
+            if (ptr >= ringStride) {
+                ptr = 0;
+            }
+            if constexpr (Mode == 0) {
+                state = (state + 1) & 1;
+            } else {
+                state = (state + 1) & 3;
+            }
+        };
+
+        // Align to state 0. In normal DownChannelizer use ptr parity always
+        // matches state parity, so this consumes at most 3 samples.
+        while ((idx < n) && (state != 0))
+        {
+            processOne(in + 2 * idx);
+            ++idx;
+        }
+
+        // Fast path: state 0 with even ptr. Decimation maintains this invariant
+        // after alignment; the parity check also covers a filter reused from
+        // interpolation and falls back to the exact scalar state machine.
+        if ((state == 0) && ((ptr & 1) == 0))
+        {
+            int h = ptr >> 1;
+            bool linearDone = false;
+
+#if defined(USE_NEON) && defined(__aarch64__)
+            if constexpr (std::is_same<EOStorageType, qint32>::value
+                    && std::is_same<AccuType, qint64>::value)
+            {
+                if (idx + 3 < n)
+                {
+                    using Traits = HBFIRFilterTraits<HBFilterOrder>;
+                    constexpr int coeffCount = Traits::hbOrder / 4;
+                    constexpr int shift = Traits::hbShift - 1;
+                    constexpr int hist = 2 * coeffCount - 1; // history samples before each output
+                    static_assert(coeffCount % 4 == 0, "NEON kernel needs hbOrder/4 to be a multiple of 4");
+                    static_assert(Traits::hbOrder == 48, "NEON block kernel is tuned for the 48-tap halfband filter");
+
+                    static constexpr int blockW = BlockDecimWorkspace::W;
+                    BlockDecimWorkspace ws;
+
+                    const int hStart = h;
+                    // History: hist samples before the next output, oldest to newest.
+                    for (int j = 0; j < hist; ++j)
+                    {
+                        int slot = hStart + 1 + j;
+                        if (slot >= ringSize) {
+                            slot -= ringSize;
+                        }
+                        const qint32 oi = static_cast<qint32>(m_odd[0][slot]);
+                        const qint32 oq = static_cast<qint32>(m_odd[1][slot]);
+                        ws.FI[j] = oi;
+                        ws.FQ[j] = oq;
+                        const int rp = blockW - 1 - j;
+                        ws.RI[rp] = oi;
+                        ws.RQ[rp] = oq;
+                        ws.E[2 * j] = static_cast<qint32>(m_even[0][slot]);
+                        ws.E[2 * j + 1] = static_cast<qint32>(m_even[1][slot]);
+                    }
+
+                    const qint32* const coeffs = Traits::hbCoeffs;
+                    auto fire = [&](int pp, int32x2_t& result)
+                    {
+                        const int j = blockW - 1 - pp;
+                        const int ib = pp - hist;
+                        int64x2_t aI = vdupq_n_s64(0);
+                        int64x2_t aQ = vdupq_n_s64(0);
+                        for (int k = 0; k < coeffCount; k += 4)
+                        {
+                            int32x4_t avI = vld1q_s32(ws.RI + j + k);
+                            int32x4_t bvI = vld1q_s32(ws.FI + ib + k);
+                            int32x4_t avQ = vld1q_s32(ws.RQ + j + k);
+                            int32x4_t bvQ = vld1q_s32(ws.FQ + ib + k);
+                            int32x4_t c = vld1q_s32(coeffs + k);
+                            // Accumulate both operands separately so the additions
+                            // stay in 64-bit lanes and cannot overflow qint32.
+                            aI = vmlal_s32(aI, vget_low_s32(avI), vget_low_s32(c));
+                            aI = vmlal_high_s32(aI, avI, c);
+                            aI = vmlal_s32(aI, vget_low_s32(bvI), vget_low_s32(c));
+                            aI = vmlal_high_s32(aI, bvI, c);
+                            aQ = vmlal_s32(aQ, vget_low_s32(avQ), vget_low_s32(c));
+                            aQ = vmlal_high_s32(aQ, avQ, c);
+                            aQ = vmlal_s32(aQ, vget_low_s32(bvQ), vget_low_s32(c));
+                            aQ = vmlal_high_s32(aQ, bvQ, c);
+                        }
+                        const int64x2_t sumIQ = vpaddq_s64(aI, aQ);
+                        const int32x2_t cv = vld1_s32(ws.E + 2 * (pp - (coeffCount - 1)));
+                        const int64x2_t c64 = vshll_n_s32(cv, shift);
+                        result = vshrn_n_s64(vaddq_s64(sumIQ, c64), shift);
+                    };
+
+                    auto storePair32 = [](qint32* p, qint32 a, qint32 b)
+                    {
+                        p[0] = a;
+                        p[1] = b;
+                    };
+
+                    int linP = hist;
+                    int hNext = hStart;
+
+                    while (idx + 3 < n)
+                    {
+                        if (linP + 1 >= blockW)
+                        {
+                            std::copy_n(ws.FI + (blockW - hist), hist, ws.FI);
+                            std::copy_n(ws.FQ + (blockW - hist), hist, ws.FQ);
+                            std::copy_n(ws.RI, hist, ws.RI + (blockW - hist));
+                            std::copy_n(ws.RQ, hist, ws.RQ + (blockW - hist));
+                            std::copy_n(ws.E + 2 * (blockW - hist), 2 * hist, ws.E);
+                            linP = hist;
+                        }
+
+                        do
+                        {
+                            qint32 e0r, e0i, o0r, o0i, e1r, e1i, o1r, o1i;
+                            rotateSample<Mode, 0>(in[2 * idx],     in[2 * idx + 1], e0r, e0i);
+                            rotateSample<Mode, 1>(in[2 * idx + 2], in[2 * idx + 3], o0r, o0i);
+                            rotateSample<Mode, 2>(in[2 * idx + 4], in[2 * idx + 5], e1r, e1i);
+                            rotateSample<Mode, 3>(in[2 * idx + 6], in[2 * idx + 7], o1r, o1i);
+
+                            // Workspace slot 0/1 match ring component 0/1, which
+                            // storeSample swaps when IQorder is false.
+                            const qint32 e0c0 = IQorder ? e0r : e0i;
+                            const qint32 e0c1 = IQorder ? e0i : e0r;
+                            const qint32 e1c0 = IQorder ? e1r : e1i;
+                            const qint32 e1c1 = IQorder ? e1i : e1r;
+                            const qint32 o0c0 = IQorder ? o0r : o0i;
+                            const qint32 o0c1 = IQorder ? o0i : o0r;
+                            const qint32 o1c0 = IQorder ? o1r : o1i;
+                            const qint32 o1c1 = IQorder ? o1i : o1r;
+
+                            ws.E[2 * linP] = e0c0;
+                            ws.E[2 * linP + 1] = e0c1;
+                            ws.E[2 * linP + 2] = e1c0;
+                            ws.E[2 * linP + 3] = e1c1;
+
+                            const int jR = blockW - 1 - linP;
+                            storePair32(ws.FI + linP, o0c0, o1c0);
+                            storePair32(ws.FQ + linP, o0c1, o1c1);
+                            storePair32(ws.RI + jR - 1, o1c0, o0c0);
+                            storePair32(ws.RQ + jR - 1, o1c1, o0c1);
+
+                            int32x2_t r0, r1;
+                            fire(linP, r0);
+                            fire(linP + 1, r1);
+                            vst1_s32(&out[2 * outSamples], r0);
+                            vst1_s32(&out[2 * outSamples + 2], r1);
+
+                            outSamples += 2;
+                            linP += 2;
+                            idx += 4;
+                            hNext += 2;
+                            if (hNext >= ringSize) {
+                                hNext -= ringSize;
+                            }
+                        } while (idx + 3 < n && linP + 1 < blockW);
+                    }
+
+                    // Restore the last hist samples into the ring so per-sample
+                    // work() or the tail state machine continues seamlessly.
+                    for (int k = 0; k < hist; ++k)
+                    {
+                        int slot = hNext + 1 + k;
+                        if (slot >= ringSize) {
+                            slot -= ringSize;
+                        }
+                        const int fi = linP - hist + k;
+                        const EOStorageType oi = static_cast<EOStorageType>(ws.FI[fi]);
+                        const EOStorageType oq = static_cast<EOStorageType>(ws.FQ[fi]);
+                        const EOStorageType ei = static_cast<EOStorageType>(ws.E[2 * fi]);
+                        const EOStorageType eq = static_cast<EOStorageType>(ws.E[2 * fi + 1]);
+                        m_odd[0][slot] = oi;
+                        m_odd[0][slot + ringSize] = oi;
+                        m_odd[1][slot] = oq;
+                        m_odd[1][slot + ringSize] = oq;
+                        m_even[0][slot] = ei;
+                        m_even[0][slot + ringSize] = ei;
+                        m_even[1][slot] = eq;
+                        m_even[1][slot + ringSize] = eq;
+                    }
+
+                    h = hNext;
+                    linearDone = true;
+                }
+            }
+#endif
+
+            if (!linearDone)
+            {
+                if constexpr (Mode == 0)
+                {
+                    // Center: states 0 (no output), 1 (output). Always starts/ends state 0.
+                    while (idx + 1 < n)
+                    {
+                        storeEvenAt(h, in[2 * idx], in[2 * idx + 1]);
+                        storeOddAt(h, in[2 * idx + 2], in[2 * idx + 3]);
+                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
+                        ++outSamples;
+                        ++h;
+                        if (h == ringSize) {
+                            h = 0;
+                        }
+                        idx += 2;
+                    }
+                }
+                else
+                {
+                    // Lower/upper: 4-state cycle, outputs on states 1 and 3. Four
+                    // samples return to state 0 with ptr even.
+                    while (idx + 3 < n)
+                    {
+                        qint32 r;
+                        qint32 i;
+                        rotateSample<Mode, 0>(in[2 * idx], in[2 * idx + 1], r, i);
+                        storeEvenAt(h, r, i);
+                        rotateSample<Mode, 1>(in[2 * idx + 2], in[2 * idx + 3], r, i);
+                        storeOddAt(h, r, i);
+                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
+                        ++outSamples;
+                        ++h;
+                        if (h == ringSize) {
+                            h = 0;
+                        }
+                        rotateSample<Mode, 2>(in[2 * idx + 4], in[2 * idx + 5], r, i);
+                        storeEvenAt(h, r, i);
+                        rotateSample<Mode, 3>(in[2 * idx + 6], in[2 * idx + 7], r, i);
+                        storeOddAt(h, r, i);
+                        doFIRValuesH<false>(h, out[2 * outSamples], out[2 * outSamples + 1]);
+                        ++outSamples;
+                        ++h;
+                        if (h == ringSize) {
+                            h = 0;
+                        }
+                        idx += 4;
+                    }
+                }
+            }
+
+            ptr = h << 1;
+            state = 0;
+        }
+
+        while (idx < n)
+        {
+            processOne(in + 2 * idx);
+            ++idx;
+        }
+
+        m_ptr = ptr;
+        m_state = state;
+
+        return outSamples;
+    }
+
+    template<bool EvenPtr>
+    inline void doFIRValuesH(int h, qint32& outI, qint32& outQ)
+    {
+        using Traits = HBFIRFilterTraits<HBFilterOrder>;
+        constexpr int coeffCount = Traits::hbOrder / 4;
+        const int a = h + (Traits::hbOrder / 2); // tip pointer
+        const int b = h + 1;      // tail pointer
+        const int centerIdx = EvenPtr ? (h + coeffCount) : (h + coeffCount + 1);
+
+        const EOStorageType* const iBuf = EvenPtr ? m_even[0] : m_odd[0];
+        const EOStorageType* const qBuf = EvenPtr ? m_even[1] : m_odd[1];
+        const EOStorageType* const cIBuf = EvenPtr ? m_odd[0] : m_even[0];
+        const EOStorageType* const cQBuf = EvenPtr ? m_odd[1] : m_even[1];
+
+#if defined(USE_NEON) && defined(__aarch64__)
+        if constexpr (std::is_same<EOStorageType, qint32>::value
+                && std::is_same<AccuType, qint64>::value)
+        {
+            static_assert(coeffCount % 4 == 0, "NEON kernel needs hbOrder/4 to be a multiple of 4");
+            const qint32* const i32 = reinterpret_cast<const qint32*>(iBuf);
+            const qint32* const q32 = reinterpret_cast<const qint32*>(qBuf);
+            const qint32* const coeffs = Traits::hbCoeffs;
+            int64x2_t accI = vdupq_n_s64(0);
+            int64x2_t accQ = vdupq_n_s64(0);
+            int64x2_t accI1 = vdupq_n_s64(0);
+            int64x2_t accQ1 = vdupq_n_s64(0);
+
+            for (int k = 0; k < coeffCount; k += 4)
+            {
+                // a descends with the coefficient index; load ascending and reverse lanes.
+                int32x4_t aI = vld1q_s32(i32 + a - k - 3);
+                aI = vrev64q_s32(aI);
+                aI = vextq_s32(aI, aI, 2);
+                int32x4_t bI = vld1q_s32(i32 + b + k);
+
+                int32x4_t aQ = vld1q_s32(q32 + a - k - 3);
+                aQ = vrev64q_s32(aQ);
+                aQ = vextq_s32(aQ, aQ, 2);
+                int32x4_t bQ = vld1q_s32(q32 + b + k);
+
+                int32x4_t c = vld1q_s32(coeffs + k);
+                // Widen each operand before the multiplication: the sum of two
+                // near-full-scale 24-bit samples would overflow qint32.
+                accI = vmlal_s32(accI, vget_low_s32(aI), vget_low_s32(c));
+                accI1 = vmlal_high_s32(accI1, aI, c);
+                accI = vmlal_s32(accI, vget_low_s32(bI), vget_low_s32(c));
+                accI1 = vmlal_high_s32(accI1, bI, c);
+                accQ = vmlal_s32(accQ, vget_low_s32(aQ), vget_low_s32(c));
+                accQ1 = vmlal_high_s32(accQ1, aQ, c);
+                accQ = vmlal_s32(accQ, vget_low_s32(bQ), vget_low_s32(c));
+                accQ1 = vmlal_high_s32(accQ1, bQ, c);
+            }
+
+            const qint32* const cI32 = reinterpret_cast<const qint32*>(cIBuf);
+            const qint32* const cQ32 = reinterpret_cast<const qint32*>(cQBuf);
+            qint64 iAcc = vaddvq_s64(accI) + vaddvq_s64(accI1)
+                + (static_cast<qint64>(cI32[centerIdx]) << (Traits::hbShift - 1));
+            qint64 qAcc = vaddvq_s64(accQ) + vaddvq_s64(accQ1)
+                + (static_cast<qint64>(cQ32[centerIdx]) << (Traits::hbShift - 1));
+
+            outI = static_cast<qint32>(iAcc >> (Traits::hbShift - 1));
+            outQ = static_cast<qint32>(qAcc >> (Traits::hbShift - 1));
+            return;
+        }
+#endif
+
+        AccuType iAcc = 0;
+        AccuType qAcc = 0;
+        int ai = a;
+        int bi = b;
+
+        for (int i = 0; i < coeffCount; ++i)
+        {
+            iAcc += (static_cast<AccuType>(iBuf[ai]) + static_cast<AccuType>(iBuf[bi])) * Traits::hbCoeffs[i];
+            qAcc += (static_cast<AccuType>(qBuf[ai]) + static_cast<AccuType>(qBuf[bi])) * Traits::hbCoeffs[i];
+            --ai;
+            ++bi;
+        }
+
+        const AccuType centerScale = static_cast<AccuType>(1) << (Traits::hbShift - 1);
+        iAcc += static_cast<AccuType>(cIBuf[centerIdx]) * centerScale;
+        qAcc += static_cast<AccuType>(cQBuf[centerIdx]) * centerScale;
+
+        outI = static_cast<qint32>(iAcc >> (Traits::hbShift - 1));
+        outQ = static_cast<qint32>(qAcc >> (Traits::hbShift - 1));
+    }
+
+    template<bool EvenPtr>
+    inline void doFIRValues(qint32& outI, qint32& outQ)
+    {
+        doFIRValuesH<EvenPtr>(m_ptr >> 1, outI, outQ);
+    }
+
+    void doFIR(Sample* sample)
+    {
+        qint32 x;
+        qint32 y;
+        if ((m_ptr & 1) == 0) {
+            doFIRValues<true>(x, y);
+        } else {
+            doFIRValues<false>(x, y);
+        }
+        sample->setReal(x);
+        sample->setImag(y);
     }
 
     void doFIR(int32_t *x, int32_t *y)
     {
-        AccuType iAcc = 0;
-        AccuType qAcc = 0;
-
-        int a = m_ptr/2 + m_size; // tip pointer
-        int b = m_ptr/2 + 1; // tail pointer
-
-        for (int i = 0; i < HBFIRFilterTraits<HBFilterOrder>::hbOrder / 4; i++)
-        {
-            if ((m_ptr % 2) == 0)
-            {
-                iAcc += ((EOStorageType)(m_even[0][a] + m_even[0][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-                qAcc += ((EOStorageType)(m_even[1][a] + m_even[1][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            }
-            else
-            {
-                iAcc += ((EOStorageType)(m_odd[0][a] + m_odd[0][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-                qAcc += ((EOStorageType)(m_odd[1][a] + m_odd[1][b])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            }
-
-            a -= 1;
-            b += 1;
+        qint32 ox;
+        qint32 oy;
+        if ((m_ptr & 1) == 0) {
+            doFIRValues<true>(ox, oy);
+        } else {
+            doFIRValues<false>(ox, oy);
         }
-
-        if ((m_ptr % 2) == 0)
-        {
-            iAcc += m_odd[0][m_ptr/2 + m_size/2] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-            qAcc += m_odd[1][m_ptr/2 + m_size/2] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-        }
-        else
-        {
-            iAcc += m_even[0][m_ptr/2 + m_size/2 + 1] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-            qAcc += m_even[1][m_ptr/2 + m_size/2 + 1] << (HBFIRFilterTraits<HBFilterOrder>::hbShift - 1);
-        }
-
-        *x = iAcc >> (HBFIRFilterTraits<HBFilterOrder>::hbShift -1); // HB_SHIFT incorrect do not loose the gained bit
-        *y = qAcc >> (HBFIRFilterTraits<HBFilterOrder>::hbShift -1);
+        *x = ox;
+        *y = oy;
     }
 
     void doInterpolateFIR(Sample* sample)
@@ -927,8 +1381,8 @@ protected:
         // go through samples in buffer
         for (int i = 0; i < HBFIRFilterTraits<HBFilterOrder>::hbOrder / 4; i++)
         {
-            iAcc += ((EOStorageType)(m_samples[a][0] + m_samples[b][0])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            qAcc += ((EOStorageType)(m_samples[a][1] + m_samples[b][1])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
+            iAcc += (static_cast<AccuType>(m_samples[a][0]) + static_cast<AccuType>(m_samples[b][0])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
+            qAcc += (static_cast<AccuType>(m_samples[a][1]) + static_cast<AccuType>(m_samples[b][1])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
             a++;
             b--;
         }
@@ -948,8 +1402,8 @@ protected:
         // go through samples in buffer
         for (int i = 0; i < HBFIRFilterTraits<HBFilterOrder>::hbOrder / 4; i++)
         {
-            iAcc += ((EOStorageType)(m_samples[a][0] + m_samples[b][0])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
-            qAcc += ((EOStorageType)(m_samples[a][1] + m_samples[b][1])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
+            iAcc += (static_cast<AccuType>(m_samples[a][0]) + static_cast<AccuType>(m_samples[b][0])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
+            qAcc += (static_cast<AccuType>(m_samples[a][1]) + static_cast<AccuType>(m_samples[b][1])) * HBFIRFilterTraits<HBFilterOrder>::hbCoeffs[i];
             a++;
             b--;
         }

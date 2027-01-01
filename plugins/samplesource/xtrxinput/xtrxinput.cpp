@@ -685,7 +685,7 @@ bool XTRXInput::handleMessage(const Message& message)
     }
     else if (MsgGetStreamInfo::match(message))
     {
-        if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+        if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
         {
             uint64_t fifolevel = 0;
 
@@ -699,8 +699,8 @@ bool XTRXInput::handleMessage(const Message& message)
                         fifolevel,
                         65536);
 
-            if (m_deviceAPI->getSamplingDeviceGUIMessageQueue()) {
-                m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+            if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue()) {
+                m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -722,10 +722,10 @@ bool XTRXInput::handleMessage(const Message& message)
         }
 
         // send to oneself
-        if (m_deviceAPI->getSamplingDeviceGUIMessageQueue())
+        if (m_deviceAPI->hasSamplingDeviceGUIMessageQueue())
         {
             DeviceXTRXShared::MsgReportDeviceInfo *report = DeviceXTRXShared::MsgReportDeviceInfo::create(board_temp, gps_locked);
-            m_deviceAPI->getSamplingDeviceGUIMessageQueue()->push(report);
+            m_deviceAPI->pushToSamplingDeviceGUIMessageQueue(report);
         }
 
         // send to source buddies
@@ -734,10 +734,10 @@ bool XTRXInput::handleMessage(const Message& message)
 
         for (; itSource != sourceBuddies.end(); ++itSource)
         {
-            if ((*itSource)->getSamplingDeviceGUIMessageQueue())
+            if ((*itSource)->hasSamplingDeviceGUIMessageQueue())
             {
                 DeviceXTRXShared::MsgReportDeviceInfo *report = DeviceXTRXShared::MsgReportDeviceInfo::create(board_temp, gps_locked);
-                (*itSource)->getSamplingDeviceGUIMessageQueue()->push(report);
+                (*itSource)->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -747,10 +747,10 @@ bool XTRXInput::handleMessage(const Message& message)
 
         for (; itSink != sinkBuddies.end(); ++itSink)
         {
-            if ((*itSink)->getSamplingDeviceGUIMessageQueue())
+            if ((*itSink)->hasSamplingDeviceGUIMessageQueue())
             {
                 DeviceXTRXShared::MsgReportDeviceInfo *report = DeviceXTRXShared::MsgReportDeviceInfo::create(board_temp, gps_locked);
-                (*itSink)->getSamplingDeviceGUIMessageQueue()->push(report);
+                (*itSink)->pushToSamplingDeviceGUIMessageQueue(report);
             }
         }
 
@@ -1167,7 +1167,7 @@ bool XTRXInput::applySettings(const XTRXInputSettings& settings, const QList<QSt
         {
             DeviceXTRXShared::MsgReportBuddyChange *report = DeviceXTRXShared::MsgReportBuddyChange::create(
                     getDevSampleRate(), getLog2HardDecim(), m_settings.m_centerFrequency, true);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         // send to sink buddies
@@ -1178,7 +1178,7 @@ bool XTRXInput::applySettings(const XTRXInputSettings& settings, const QList<QSt
         {
             DeviceXTRXShared::MsgReportBuddyChange *report = DeviceXTRXShared::MsgReportBuddyChange::create(
                     getDevSampleRate(), getLog2HardDecim(), m_settings.m_centerFrequency, true);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
     else if (forwardChangeRxDSP)
@@ -1205,7 +1205,7 @@ bool XTRXInput::applySettings(const XTRXInputSettings& settings, const QList<QSt
         {
             DeviceXTRXShared::MsgReportBuddyChange *report = DeviceXTRXShared::MsgReportBuddyChange::create(
                         getDevSampleRate(), getLog2HardDecim(), m_settings.m_centerFrequency, true);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
     else if (forwardChangeOwnDSP)
@@ -1234,7 +1234,7 @@ bool XTRXInput::applySettings(const XTRXInputSettings& settings, const QList<QSt
         {
             DeviceXTRXShared::MsgReportClockSourceChange *report = DeviceXTRXShared::MsgReportClockSourceChange::create(
                         m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSource)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSource)->pushToSamplingDeviceInputMessageQueue(report);
         }
 
         // send to sink buddies
@@ -1245,7 +1245,7 @@ bool XTRXInput::applySettings(const XTRXInputSettings& settings, const QList<QSt
         {
             DeviceXTRXShared::MsgReportClockSourceChange *report = DeviceXTRXShared::MsgReportClockSourceChange::create(
                         m_settings.m_extClock, m_settings.m_extClockFreq);
-            (*itSink)->getSamplingDeviceInputMessageQueue()->push(report);
+            (*itSink)->pushToSamplingDeviceInputMessageQueue(report);
         }
     }
 

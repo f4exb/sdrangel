@@ -1,0 +1,19 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "ctrl.hex": "8001aa",
+            "ctrl.type": "128"
+        },
+        "key_label": "",
+        "payload_type": 11,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|control type=128 len=3"
+    },
+    "frame_hex": "2e008001aa",
+    "keys": "",
+    "name": "control"
+}

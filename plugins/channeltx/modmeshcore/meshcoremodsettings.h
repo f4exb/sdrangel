@@ -80,7 +80,7 @@ struct MeshcoreModSettings
     QString m_meshDestPubKeyHex;      //!< destination Ed25519 pubkey (hex64) for TxtMsg/AnonReq/Ack
     QString m_meshGroupChannelName;   //!< channel name for GRP_TXT (default "public")
     QString m_meshGroupChannelPskHex; //!< channel PSK (hex16/32); empty = use built-in public PSK
-    QString m_meshAckMsgHashHex;      //!< 4-byte msg hash (hex8) for ACK frames
+    QString m_meshAckMsgHashHex;      //!< ack hash (hex8, or hex12 on flood) for ACK frames
 
     uint32_t m_rgbColor;
     QString m_title;

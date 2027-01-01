@@ -21,6 +21,7 @@
 
 #include <QObject>
 #include <QRecursiveMutex>
+#include <memory>
 
 #include "dsp/samplesinkfifo.h"
 #include "util/message.h"
@@ -64,20 +65,20 @@ public:
         MESSAGE_CLASS_DECLARATION
 
     public:
-        static MsgConfigureLocalDeviceSampleSource* create(DeviceSampleSource *deviceSampleSource) {
+        static MsgConfigureLocalDeviceSampleSource* create(std::shared_ptr<DeviceSampleSource> deviceSampleSource) {
             return new MsgConfigureLocalDeviceSampleSource(deviceSampleSource);
         }
 
-        DeviceSampleSource *getDeviceSampleSource() const { return m_deviceSampleSource; }
+        std::shared_ptr<DeviceSampleSource> getDeviceSampleSource() const { return m_deviceSampleSource.lock(); }
 
     private:
 
-        MsgConfigureLocalDeviceSampleSource(DeviceSampleSource *deviceSampleSource) :
+        MsgConfigureLocalDeviceSampleSource(std::shared_ptr<DeviceSampleSource> deviceSampleSource) :
             Message(),
             m_deviceSampleSource(deviceSampleSource)
         { }
 
-        DeviceSampleSource *m_deviceSampleSource;
+        std::weak_ptr<DeviceSampleSource> m_deviceSampleSource;
     };
 
     class MsgSetSpectrumSampleRateAndFrequency : public Message {
@@ -108,7 +109,7 @@ public:
 	void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);
     MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; } //!< Get the queue for asynchronous inbound communication
     int getChannelSampleRate() const;
-    void startSource() { m_sink.start(m_localSampleSource); }
+    void startSource() { if (auto source = m_localSampleSource.lock()) m_sink.start(source); else m_sink.stop(); }
     void stopSource() { m_sink.stop(); }
     void setFifoLabel(const QString& label) { m_sampleFifo.setLabel(label); }
     void setSpectrumSink(SpectrumVis* spectrumSink) { m_spectrumVis = spectrumSink; m_sink.setSpectrumSink(spectrumSink); }
@@ -119,7 +120,7 @@ private:
     LocalSinkSink m_sink;
 	MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
     LocalSinkSettings m_settings;
-    DeviceSampleSource *m_localSampleSource;
+    std::weak_ptr<DeviceSampleSource> m_localSampleSource;
     SpectrumVis *m_spectrumVis;
     QRecursiveMutex m_mutex;
 

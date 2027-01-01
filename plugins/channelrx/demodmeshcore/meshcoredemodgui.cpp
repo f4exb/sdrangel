@@ -1384,7 +1384,7 @@ void MeshcoreDemodGUI::applyMeshcoreProfileFromSelection()
         return;
     }
 
-    const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
+    const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
     modemmeshcore::TxRadioSettings meshRadio;
     QString error;
 
@@ -1634,7 +1634,7 @@ void MeshcoreDemodGUI::rebuildMeshcoreChannelOptions()
         modemmeshcore::TxRadioSettings meshRadio;
         QString error;
         const int channelNum = meshChannel + 1; // planner expects 1-based channel_num
-        const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
+        const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3").arg(preset, region).arg(channelNum);
 
         if (!modemmeshcore::Packet::deriveTxRadioSettings(command, meshRadio, error))
         {

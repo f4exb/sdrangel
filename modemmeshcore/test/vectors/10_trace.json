@@ -1,0 +1,22 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": false,
+        "fields": {
+            "trace.auth": "0xaabbccdd",
+            "trace.flags": "0x01",
+            "trace.hashes_hex": "cafebabe",
+            "trace.hops": "2",
+            "trace.tag": "0x11223344"
+        },
+        "key_label": "",
+        "payload_type": 9,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|trace tag=0x11223344 hops=2"
+    },
+    "frame_hex": "260044332211ddccbbaa01cafebabe",
+    "keys": "",
+    "name": "trace"
+}

@@ -32,6 +32,7 @@
 #include <QBuffer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutexLocker>
 
 #include <algorithm>
 #include <array>
@@ -235,7 +236,7 @@ void MeshcoreDemod::makePipelineConfigFromSettings(int configId, PipelineConfig&
 
     modemmeshcore::TxRadioSettings meshRadio;
     QString error;
-    const QString command = QString("MESH:preset=%1;region=%2;channel_num=%3")
+    const QString command = QString("MESHCORE:preset=%1;region=%2;channel_num=%3")
         .arg(settings.m_meshcorePresetName.trimmed().isEmpty() ? QString("EU_NARROW") : settings.m_meshcorePresetName.trimmed().toUpper())
         .arg(region)
         .arg(channelNum);
@@ -515,6 +516,8 @@ void MeshcoreDemod::applyExtraPipelineSettings(const QVector<MeshcoreDemodSettin
 
 void MeshcoreDemod::start()
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (m_running) {
         return;
     }
@@ -535,6 +538,8 @@ void MeshcoreDemod::start()
 
 void MeshcoreDemod::stop()
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }

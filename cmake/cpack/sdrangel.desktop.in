@@ -9,3 +9,4 @@ StartupWMClass=SDRangel
 Terminal=false
 Type=Application
 Categories=Network;HamRadio;
+Keywords=SDR;Hamradio;Radio;Amateur;

@@ -283,9 +283,9 @@ void SigMFFileSink::getLocalDevices(std::vector<uint32_t>& indexes)
     for (uint32_t i = 0; i < dspEngine->getDeviceSourceEnginesNumber(); i++)
     {
         DSPDeviceSourceEngine *deviceSourceEngine = dspEngine->getDeviceSourceEngineByIndex(i);
-        DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+        auto deviceSource = deviceSourceEngine->getSourceShared();
 
-        if (deviceSource->getDeviceDescription() == "LocalInput") {
+        if (deviceSource && (deviceSource->getDeviceDescription() == "LocalInput")) {
             indexes.push_back(i);
         }
     }
@@ -298,16 +298,18 @@ DeviceSampleSource *SigMFFileSink::getLocalDevice(uint32_t index)
     if (index < dspEngine->getDeviceSourceEnginesNumber())
     {
         DSPDeviceSourceEngine *deviceSourceEngine = dspEngine->getDeviceSourceEngineByIndex(index);
-        DeviceSampleSource *deviceSource = deviceSourceEngine->getSource();
+        auto deviceSource = deviceSourceEngine->getSourceShared();
 
-        if (deviceSource->getDeviceDescription() == "LocalInput")
+        if (!deviceSource) {
+            qDebug("SigMFFileSink::getLocalDevice: source device at index %u is not available", index);
+        } else if (deviceSource->getDeviceDescription() == "LocalInput")
         {
             if (!getDeviceAPI()) {
                 qDebug("SigMFFileSink::getLocalDevice: the parent device is unset");
             } else if (getDeviceAPI()->getDeviceUID() == deviceSourceEngine->getUID()) {
                 qDebug("SigMFFileSink::getLocalDevice: source device at index %u is the parent device", index);
             } else {
-                return deviceSource;
+                return deviceSource.get();
             }
         }
         else

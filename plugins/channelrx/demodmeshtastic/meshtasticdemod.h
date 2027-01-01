@@ -27,6 +27,7 @@
 #include <vector>
 
 #include <QNetworkRequest>
+#include <QRecursiveMutex>
 #include <QVector>
 
 #include "dsp/basebandsamplesink.h"
@@ -184,6 +185,7 @@ private:
     std::vector<PipelineConfig> m_pipelineConfigs;
     std::vector<PipelineRuntime> m_pipelines;
     int m_currentPipelineId;
+    QRecursiveMutex m_startStopMutex;
     bool m_running;
     MeshtasticDemodSettings m_settings;
     SpectrumVis m_spectrumVis;

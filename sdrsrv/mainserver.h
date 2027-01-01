@@ -25,6 +25,7 @@
 
 #include <QObject>
 #include <QTimer>
+#include <QSet>
 
 #include "maincore.h"
 #include "util/messagequeue.h"
@@ -84,6 +85,7 @@ private:
     DSPEngine* m_dspEngine;
 
     MessageQueue m_inputMessageQueue;
+    QSet<int> m_deviceReloadInProgress; //!< device sets currently blocked in a reload nested event loop
 
     WebAPIRequestMapper *m_requestMapper;
     WebAPIServer *m_apiServer;

@@ -23,7 +23,6 @@
 #include "dsp/dspcommands.h"
 #include "dsp/sigmffilerecord.h"
 #include "dsp/spectrumvis.h"
-#include "util/stringlist.h"
 
 #include "sigmffilesinkmessages.h"
 #include "sigmffilesinksink.h"
@@ -286,7 +285,7 @@ void SigMFFileSinkSink::applySettings(const QStringList& settingsKeys, const Sig
         }
     }
 
-    if ((StringListUtil::containsAny(settingsKeys, {"preRecordTime", "squelchPostRecordTime"})  && (settings.m_preRecordTime != m_settings.m_squelchPostRecordTime)) || force)
+    if ((settingsKeys.contains("preRecordTime") && (settings.m_preRecordTime != m_settings.m_preRecordTime)) || force)
     {
         m_preRecordBuffer.setSize(settings.m_preRecordTime * m_sinkSampleRate);
 

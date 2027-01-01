@@ -51,6 +51,7 @@ endif()
 option(ENABLE_LIBUNWIND "Use libunwind for stack traces in exception handlers" ${DEFAULT_ENABLE_LIBUNWIND})
 set(VKFFT_BACKEND 1 CACHE STRING "vkFFT Backend: 0 - Vulkan, 1 - CUDA")
 option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
+option(CHANNELRX_BUILD_TESTS "Build channelrx plugin start/stop tests" OFF)
 
 set(HAVE_LIBUNWIND OFF)
 if(ENABLE_LIBUNWIND AND UNIX AND NOT ANDROID)
@@ -1154,6 +1155,10 @@ endif()
 # extension bundle needs it
 if (BUILD_MCP_BRIDGE OR BUILD_MCP_BUNDLE)
     add_subdirectory(plugins/feature/mcpserver/bridge)
+endif()
+
+if (CHANNELRX_BUILD_TESTS)
+    enable_testing()
 endif()
 
 if (BUILD_GUI)

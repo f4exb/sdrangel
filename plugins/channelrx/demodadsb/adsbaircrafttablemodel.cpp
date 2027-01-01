@@ -108,12 +108,12 @@ static const QString g_columnNames[ADSBDEMOD_COLUMNS] = {
 };
 
 static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
-    QStringLiteral(""),
+    QStringLiteral("24-bit ICAO aircraft address, unique to each aircraft"),
     QStringLiteral("Callsign. Links to www.flightradar24.com"),
     QStringLiteral("Airline callsign used by ATC"),
     QStringLiteral("Aircraft model"),
     QStringLiteral("ICAO aircraft type designator"),
-    QStringLiteral(""),
+    QStringLiteral("Aircraft side view, from the downloaded aircraft database"),
     QStringLiteral("Airline logo"),
     QStringLiteral("Country of registration"),
     QStringLiteral("Groundspeed in knots or kilometers per hour"),
@@ -157,8 +157,8 @@ static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("Static air pressure in hectopascals"),
     QStringLiteral("Static air temperature in degrees Celsius"),
     QStringLiteral("Humidity in percent"),
-    QStringLiteral(""),
-    QStringLiteral(""),
+    QStringLiteral("Latitude in degrees"),
+    QStringLiteral("Longitude in degrees"),
     QStringLiteral("Interrogator code (II/SI)"),
     QStringLiteral("Time when the last ADS-B message from this aircraft was received."),
     QStringLiteral("Number of ADS-B and Mode S frames received from this aircraft"),
@@ -179,7 +179,7 @@ static const QString g_columnTips[ADSBDEMOD_COLUMNS] = {
     QStringLiteral("Status of flight"),
     QStringLiteral("Departure airport"),
     QStringLiteral("Arrival airport"),
-    QStringLiteral(""),
+    QStringLiteral("Number of stops on the flight's route"),
     QStringLiteral("Scheduled time of departure"),
     QStringLiteral("Estimated time of departure"),
     QStringLiteral("Actual time of departure"),
@@ -283,6 +283,11 @@ const QString *ADSBAircraftTableModel::columnNames()
     return g_columnNames;
 }
 
+const QString *ADSBAircraftTableModel::columnTips()
+{
+    return g_columnTips;
+}
+
 ADSBAircraftTableModel::ADSBAircraftTableModel(QObject *parent) :
     QAbstractTableModel(parent),
     m_settings(nullptr)
@@ -381,6 +386,49 @@ int ADSBAircraftTableModel::columnCount(const QModelIndex& parent) const
 {
     (void) parent;
     return ADSBDEMOD_COLUMNS;
+}
+
+// Whether the aircraft shows something in this column: text in the cell, or for the columns
+// that show icons instead of text, the icon. Kept away from data() so that the check does not
+// build icons or format values.
+static bool aircraftHasData(const Aircraft *aircraft, int column)
+{
+    const QVariant& cell = aircraft->cell(column);
+
+    if (cell.isValid())
+    {
+        if (!cell.canConvert<QString>() || !cell.toString().isEmpty()) {
+            return true;
+        }
+    }
+
+    switch (column)
+    {
+    case ADSB_COL_SIDEVIEW:
+        return !aircraft->m_sideviewIconPath.isEmpty();
+    case ADSB_COL_AIRLINE:
+        return !aircraft->m_airlineIconPath.isEmpty();
+    case ADSB_COL_COUNTRY:
+        return !aircraft->m_flagIconPath.isEmpty();
+    default:
+        return false;
+    }
+}
+
+bool ADSBAircraftTableModel::columnHasData(int column) const
+{
+    if ((column < 0) || (column >= ADSBDEMOD_COLUMNS)) {
+        return false;
+    }
+
+    for (int row = 0; row < m_aircraft.size(); row++)
+    {
+        if (aircraftHasData(m_aircraft[row], column)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 QVariant ADSBAircraftTableModel::data(const QModelIndex& index, int role) const

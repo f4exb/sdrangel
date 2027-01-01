@@ -66,7 +66,6 @@ M17Demod::M17Demod(DeviceAPI *deviceAPI) :
 	setObjectName(m_channelId);
     applySettings(m_settings, QList<QString>(), true);
 
-    m_deviceAPI->addChannelSink(this);
     m_deviceAPI->addChannelSinkAPI(this);
 
     m_networkManager = new QNetworkAccessManager();
@@ -82,7 +81,10 @@ M17Demod::M17Demod(DeviceAPI *deviceAPI) :
         this,
         &M17Demod::handleIndexInDeviceSetChanged
     );
+
+    // Start before the engine gets the channel: a running engine calls start() from its own thread
     start();
+    m_deviceAPI->addChannelSink(this);
 }
 
 M17Demod::~M17Demod()

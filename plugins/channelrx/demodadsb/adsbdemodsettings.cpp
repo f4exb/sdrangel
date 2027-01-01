@@ -89,6 +89,7 @@ void ADSBDemodSettings::resetToDefaults()
     {
         m_columnIndexes[i] = i;
         m_columnSizes[i] = -1; // Autosize
+        m_columnHideIfEmpty[i] = false;
     }
     m_logFilename = "adsb_log.csv";
     m_logEnabled = false;
@@ -228,6 +229,9 @@ QByteArray ADSBDemodSettings::serialize() const
     }
     for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
         s.writeS32(200 + i, m_columnSizes[i]);
+    }
+    for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+        s.writeBool(300 + i, m_columnHideIfEmpty[i]);
     }
 
     return s.final();
@@ -392,6 +396,9 @@ bool ADSBDemodSettings::deserialize(const QByteArray& data)
         for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
             d.readS32(200 + i, &m_columnSizes[i], -1);
         }
+        for (int i = 0; i < ADSBDEMOD_COLUMNS; i++) {
+            d.readBool(300 + i, &m_columnHideIfEmpty[i], false);
+        }
 
         return true;
     }
@@ -552,6 +559,9 @@ void ADSBDemodSettings::applySettings(const QStringList& settingsKeys, const ADS
     }
     if (settingsKeys.contains("columnSizes")) {
         std::copy(std::begin(settings.m_columnSizes), std::end(settings.m_columnSizes), std::begin(m_columnSizes));
+    }
+    if (settingsKeys.contains("columnHideIfEmpty")) {
+        std::copy(std::begin(settings.m_columnHideIfEmpty), std::end(settings.m_columnHideIfEmpty), std::begin(m_columnHideIfEmpty));
     }
     if (settingsKeys.contains("airportRange")) {
         m_airportRange = settings.m_airportRange;

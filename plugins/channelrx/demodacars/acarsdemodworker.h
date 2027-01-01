@@ -53,7 +53,8 @@ class AcarsDemod;
 struct AcarsRowEvent {
     int m_frameType = 0;            // 0 = ACARS message, 1 = VDL-2 link frame, 2 = HFDL frame, 3 = Aero signal unit
     // Frames carrying no usable information - VDL-2 supervisory and link management
-    // responses, Aero satellite housekeeping - which the GUI hides by default
+    // responses, Aero satellite housekeeping, Aero-C voice superframes that name no
+    // aircraft with a known registration - which the GUI hides by default
     bool m_noInfo = false;
     QDateTime m_received;
     bool m_uplink = false;

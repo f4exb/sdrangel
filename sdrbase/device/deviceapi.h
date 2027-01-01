@@ -23,6 +23,7 @@
 #include <QString>
 #include <QTimer>
 #include <QRecursiveMutex>
+#include <memory>
 
 #include "settings/serializableinterface.h"
 #include "export.h"
@@ -34,7 +35,9 @@ class ChannelAPI;
 class DeviceSampleSink;
 class DeviceSampleSource;
 class DeviceSampleMIMO;
+class Message;
 class MessageQueue;
+struct SourceDestroyState;
 class PluginInterface;
 class DSPDeviceSourceEngine;
 class DSPDeviceSinkEngine;
@@ -88,6 +91,10 @@ public:
     void setSampleSink(DeviceSampleSink* sink);       //!< Set the device sample sink (single Tx)
     void setSampleMIMO(DeviceSampleMIMO* mimo);       //!< Set the device sample MIMO
     DeviceSampleSource *getSampleSource();            //!< Return pointer to the device sample source (single Rx) or nullptr
+    std::shared_ptr<DeviceSampleSource> getSampleSourceShared(); //!< Lifetime-safe source reference for cross-thread use
+    std::shared_ptr<SourceDestroyState> getSampleSourceDestroyState(); //!< Completion state for the current source's deleter
+    void releaseSampleSource();                       //!< Drop the engine's source reference (engine thread must be stopped)
+    bool releaseSampleSourceAndWait(int timeoutMs = 5000); //!< Drop reference and wait for closeDevice()/destroy() to finish
     DeviceSampleSink *getSampleSink();                //!< Return pointer to the device sample sink (single Tx) or nullptr
     DeviceSampleMIMO *getSampleMIMO();                //!< Return pointer to the device sample MIMO or nullptr
 
@@ -99,8 +106,13 @@ public:
     uint getDeviceUID() const;  //!< Return the current device engine unique ID
 
     MessageQueue *getDeviceEngineInputMessageQueue();   //!< Device engine message queue
-    MessageQueue *getSamplingDeviceInputMessageQueue(); //!< Sampling device (ex: single Rx) input message queue
-    MessageQueue *getSamplingDeviceGUIMessageQueue();   //!< Sampling device (ex: single Tx) GUI input message queue
+    // Queue pushes keep the source shared_ptr alive for the duration of the push. These
+    // take ownership of the message and delete it if the sampling device is not currently
+    // available (e.g. while its device set is being reloaded).
+    bool pushToSamplingDeviceInputMessageQueue(Message *message);
+    bool pushToSamplingDeviceGUIMessageQueue(Message *message);
+    bool hasSamplingDeviceInputMessageQueue();
+    bool hasSamplingDeviceGUIMessageQueue();
 
     void configureCorrections(bool dcOffsetCorrection, bool iqImbalanceCorrection, int streamIndex = 0); //!< Configure current device engine DSP corrections (Rx)
 

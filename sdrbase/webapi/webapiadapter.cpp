@@ -983,11 +983,29 @@ int WebAPIAdapter::instancePresetPost(
     int deviceCenterFrequency = 0;
 
     if (deviceSet->m_deviceSourceEngine) { // Rx
-        deviceCenterFrequency = deviceSet->m_deviceSourceEngine->getSource()->getCenterFrequency();
+        auto source = deviceSet->m_deviceSourceEngine->getSourceShared();
+        if (source == nullptr) {
+            error.init();
+            *error.getMessage() = QString("Device is not ready");
+            return 503;
+        }
+        deviceCenterFrequency = source->getCenterFrequency();
     } else if (deviceSet->m_deviceSinkEngine) { // Tx
-        deviceCenterFrequency = deviceSet->m_deviceSinkEngine->getSink()->getCenterFrequency();
+        DeviceSampleSink *sink = deviceSet->m_deviceSinkEngine->getSink();
+        if (sink == nullptr) {
+            error.init();
+            *error.getMessage() = QString("Device is not ready");
+            return 503;
+        }
+        deviceCenterFrequency = sink->getCenterFrequency();
     } else if (deviceSet->m_deviceMIMOEngine) { // MIMO
-        deviceCenterFrequency = deviceSet->m_deviceMIMOEngine->getMIMO()->getMIMOCenterFrequency();
+        DeviceSampleMIMO *mimo = deviceSet->m_deviceMIMOEngine->getMIMO();
+        if (mimo == nullptr) {
+            error.init();
+            *error.getMessage() = QString("Device is not ready");
+            return 503;
+        }
+        deviceCenterFrequency = mimo->getMIMOCenterFrequency();
     } else {
         error.init();
         *error.getMessage() = QString("Device set error");
@@ -2305,23 +2323,35 @@ int WebAPIAdapter::devicesetDeviceSettingsGet(
 
         if (deviceSet->m_deviceSourceEngine) // Single Rx
         {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (source == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(0);
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
             return source->webapiSettingsGet(response, *error.getMessage());
         }
         else if (deviceSet->m_deviceSinkEngine) // Single Tx
         {
+            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(1);
-            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
             return sink->webapiSettingsGet(response, *error.getMessage());
         }
         else if (deviceSet->m_deviceMIMOEngine) // MIMO
         {
+            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(2);
-            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
             return mimo->webapiSettingsGet(response, *error.getMessage());
         }
         else
@@ -2364,7 +2394,11 @@ int WebAPIAdapter::devicesetDeviceActionsPost(
             }
             else
             {
-                DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+                auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+                if (source == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 int res = source->webapiActionsPost(deviceActionsKeys, query, *error.getMessage());
 
                 if (res/100 == 2)
@@ -2391,6 +2425,10 @@ int WebAPIAdapter::devicesetDeviceActionsPost(
             else
             {
                 DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+                if (sink == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 int res = sink->webapiActionsPost(deviceActionsKeys, query, *error.getMessage());
 
                 if (res/100 == 2)
@@ -2417,6 +2455,10 @@ int WebAPIAdapter::devicesetDeviceActionsPost(
             else
             {
                 DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+                if (mimo == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 int res = mimo->webapiActionsPost(deviceActionsKeys, query, *error.getMessage());
 
                 if (res/100 == 2)
@@ -2516,7 +2558,11 @@ int WebAPIAdapter::devicesetDeviceSettingsPutPatch(
             }
             else
             {
-                DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+                auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+                if (source == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 return source->webapiSettingsPutPatch(force, deviceSettingsKeys, response, *error.getMessage());
             }
         }
@@ -2535,6 +2581,10 @@ int WebAPIAdapter::devicesetDeviceSettingsPutPatch(
             else
             {
                 DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+                if (sink == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 return sink->webapiSettingsPutPatch(force, deviceSettingsKeys, response, *error.getMessage());
             }
         }
@@ -2553,6 +2603,10 @@ int WebAPIAdapter::devicesetDeviceSettingsPutPatch(
             else
             {
                 DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+                if (mimo == nullptr) {
+                    *error.getMessage() = QString("Device is not ready");
+                    return 503;
+                }
                 return mimo->webapiSettingsPutPatch(force, deviceSettingsKeys, response, *error.getMessage());
             }
         }
@@ -2582,13 +2636,21 @@ int WebAPIAdapter::devicesetDeviceRunGet(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (source == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return source->webapiRunGet(response, *error.getMessage());
         }
         else if (deviceSet->m_deviceSinkEngine) // Tx
         {
             DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return sink->webapiRunGet(response, *error.getMessage());
         }
@@ -2620,6 +2682,10 @@ int WebAPIAdapter::devicesetDeviceSubsystemRunGet(
         if (deviceSet->m_deviceMIMOEngine) // MIMO
         {
             DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return mimo->webapiRunGet(subsystemIndex, response, *error.getMessage());
         }
@@ -2649,13 +2715,21 @@ int WebAPIAdapter::devicesetDeviceRunPost(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (source == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return source->webapiRun(true, response, *error.getMessage());
         }
         else if (deviceSet->m_deviceSinkEngine) // Tx
         {
             DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return sink->webapiRun(true, response, *error.getMessage());
         }
@@ -2687,6 +2761,10 @@ int WebAPIAdapter::devicesetDeviceSubsystemRunPost(
         if (deviceSet->m_deviceMIMOEngine) // MIMO
         {
             DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return mimo->webapiRun(true, subsystemIndex, response, *error.getMessage());
         }
@@ -2716,13 +2794,21 @@ int WebAPIAdapter::devicesetDeviceRunDelete(
 
         if (deviceSet->m_deviceSourceEngine) // Rx
         {
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (source == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return source->webapiRun(false, response, *error.getMessage());
         }
         else if (deviceSet->m_deviceSinkEngine) // Tx
         {
             DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return sink->webapiRun(false, response, *error.getMessage());
         }
@@ -2754,6 +2840,10 @@ int WebAPIAdapter::devicesetDeviceSubsystemRunDelete(
         if (deviceSet->m_deviceMIMOEngine) // MIMO
         {
             DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.init();
             return mimo->webapiRun(false, subsystemIndex, response, *error.getMessage());
         }
@@ -2783,23 +2873,35 @@ int WebAPIAdapter::devicesetDeviceReportGet(
 
         if (deviceSet->m_deviceSourceEngine) // Single Rx
         {
+            auto source = deviceSet->m_deviceAPI->getSampleSourceShared();
+            if (source == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(0);
-            DeviceSampleSource *source = deviceSet->m_deviceAPI->getSampleSource();
             return source->webapiReportGet(response, *error.getMessage());
         }
         else if (deviceSet->m_deviceSinkEngine) // Single Tx
         {
+            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
+            if (sink == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(1);
-            DeviceSampleSink *sink = deviceSet->m_deviceAPI->getSampleSink();
             return sink->webapiReportGet(response, *error.getMessage());
         }
         else if (deviceSet->m_deviceMIMOEngine) // MIMO
         {
+            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
+            if (mimo == nullptr) {
+                *error.getMessage() = QString("Device is not ready");
+                return 503;
+            }
             response.setDeviceHwType(new QString(deviceSet->m_deviceAPI->getHardwareId()));
             response.setDirection(2);
-            DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getSampleMIMO();
             return mimo->webapiReportGet(response, *error.getMessage());
         }
         else
@@ -4189,7 +4291,7 @@ void WebAPIAdapter::getDeviceSet(SWGSDRangel::SWGDeviceSet *swgDeviceSet, const 
         samplingDevice->setDeviceNbStreams(deviceSet->m_deviceAPI->getDeviceNbItems());
         samplingDevice->setDeviceStreamIndex(deviceSet->m_deviceAPI->getDeviceItemIndex());
         deviceSet->m_deviceAPI->getDeviceEngineStateStr(*samplingDevice->getState());
-        DeviceSampleSource *sampleSource = deviceSet->m_deviceSourceEngine->getSource();
+        auto sampleSource = deviceSet->m_deviceSourceEngine->getSourceShared();
 
         if (sampleSource) {
             samplingDevice->setCenterFrequency(sampleSource->getCenterFrequency());

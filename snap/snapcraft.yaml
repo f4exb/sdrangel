@@ -622,7 +622,7 @@ parts:
         plugin: cmake
         source: https://github.com/BertoldVdb/libmirisdr-6.git
         source-type: git
-        source-commit: 1d57ab26026520326cd4adb93386b1090074bb5a
+        source-commit: 154ff16594c61d48b759a96d81408e0de1eb95ff
         build-packages:
             - libusb-1.0-0-dev
         cmake-parameters:
@@ -753,7 +753,7 @@ parts:
         plugin: cmake
         source: https://github.com/pothosware/SoapyRemote.git
         source-type: git
-        source-commit: bd10a2e4a916bf66f0faa36dca7f043d4268138c
+        source-commit: e7f160157c69f241473df5c1c88796e701c0354d
         after: [soapysdr]
         build-packages:
             - libavahi-client-dev

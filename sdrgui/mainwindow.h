@@ -33,6 +33,7 @@
 #include <QSignalTransition>
 #include <QProgressDialog>
 #include <QPointer>
+#include <QSet>
 
 #include "settings/mainsettings.h"
 #include "util/message.h"
@@ -208,6 +209,7 @@ public:
 
 private:
 
+    bool m_retryPending = false;
     void removeNext();
 
 };
@@ -336,6 +338,7 @@ private:
 	QTimer m_statusTimer;
     QTimer m_connectionOverlayRefreshTimer;
     bool m_connectionOverlayEnabled;
+    QSet<int> m_deviceReloadInProgress; //!< device sets currently running a reload nested event loop
 	int m_lastEngineState;
 
     QMenuBar *m_menuBar;
@@ -378,7 +381,7 @@ private:
 	void closeEvent(QCloseEvent*) final;
 	void applySettings();
 
-    void removeDeviceSet(int deviceSetIndex);
+    bool removeDeviceSet(int deviceSetIndex);
     void removeLastDeviceSet();
     void removeAllDeviceSets();
     void addFeatureSet();
@@ -386,10 +389,10 @@ private:
     void removeAllFeatureSets();
     void deleteChannel(int deviceSetIndex, int channelIndex);
     void channelDuplicateToDeviceSet(const ChannelGUI *sourceChannelGUI, int dsIndexDestination);
-    void sampleDeviceChange(int deviceType, int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
-    void sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
-	void sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
-	void sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
+    bool sampleDeviceChange(int deviceType, int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
+    bool sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
+	bool sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
+	bool sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
     void sampleSourceCreate(
         int deviceSetIndex,
         int& deviceIndex,

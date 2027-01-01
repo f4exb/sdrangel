@@ -7,6 +7,7 @@ set(modemmeshcore_SOURCES
     meshcore_command.cpp
     meshcore_decoder.cpp
     meshcore_identity.cpp
+    cayennelpp.cpp
     monocypher.c
     monocypher-ed25519.c
 )
@@ -18,6 +19,7 @@ set(modemmeshcore_HEADERS
     meshcore_command.h
     meshcore_decoder.h
     meshcore_identity.h
+    cayennelpp.h
     monocypher.h
     monocypher-ed25519.h
     tiny_aes.h
@@ -49,6 +51,13 @@ install(TARGETS modemmeshcore DESTINATION ${INSTALL_LIB_DIR})
 # crypto + builder round-trip after edits to the lib.
 add_executable(modemmeshcore_smoke EXCLUDE_FROM_ALL test/smoke.cpp)
 target_link_libraries(modemmeshcore_smoke PRIVATE modemmeshcore Qt::Core)
+target_compile_definitions(modemmeshcore_smoke PRIVATE
+    MESHCORE_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/vectors"
+)
+
+# Standalone unit test for the accumulated-energy preamble detector (sdrbase).
+add_executable(lora_preamble_detect_test EXCLUDE_FROM_ALL test/lora_preamble_detect_test.cpp)
+target_include_directories(lora_preamble_detect_test PRIVATE ${CMAKE_SOURCE_DIR}/sdrbase)
 
 # CLI tool: prints wire packet hex for a MESHCORE: command line. Used for
 # golden-vector parity tests against the gr4-lora python meshcore_tx.py.

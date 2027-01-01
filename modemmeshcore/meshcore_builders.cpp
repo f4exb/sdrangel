@@ -300,22 +300,17 @@ QByteArray buildGrpTxt(const GroupChannel& channel,
 
 // ---- ACK ----------------------------------------------------------------------
 
-QByteArray buildAck(const QByteArray& destPub32,
-                    const QByteArray& msgHash4,
+QByteArray buildAck(const QByteArray& msgHash4,
                     const AckOptions& opts)
 {
-    if (destPub32.size() != kPubKeySize || msgHash4.size() != 4) {
+    if (msgHash4.size() != 4 && msgHash4.size() != 6) {
         return QByteArray();
     }
 
-    QByteArray body;
-    body.reserve(1 + 4);
-    body.append(destPub32.left(1));
-    body.append(msgHash4);
-
     WireOptions wireOpts;
     wireOpts.transport = opts.transport;
-    return buildWirePacket(makeHeader(opts.routeType, PayloadAck), body, wireOpts);
+    // Firmware v1.19 createAck() copies the ack hash (4 or 6 bytes) directly.
+    return buildWirePacket(makeHeader(opts.routeType, PayloadAck), msgHash4, wireOpts);
 }
 
 // ---- Public channel PSK -------------------------------------------------------

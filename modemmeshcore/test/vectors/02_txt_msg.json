@@ -1,0 +1,25 @@
+{
+    "expect": {
+        "data_decoded": true,
+        "decode_ok": true,
+        "decrypted": true,
+        "fields": {
+            "txt.attempt": "0",
+            "txt.dest_hash": "0b",
+            "txt.sender_name": "alice",
+            "txt.sender_pubkey": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+            "txt.src_hash": "79",
+            "txt.text": "Hello B from A",
+            "txt.timestamp": "1700002000",
+            "txt.txt_type": "plain"
+        },
+        "key_label": "contact:alice",
+        "payload_type": 2,
+        "payload_ver": 0,
+        "route_type": 2,
+        "summary": "MESHCORE RX|txt_msg from=alice ts=1700002000 text=\"Hello B from A\""
+    },
+    "frame_hex": "0a000b7973fc288303abc1bf744aef721903c94e8204117ffc217d081a2766bf26517c849d99",
+    "keys": "identity=a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0; contact:alice=79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "name": "txt_msg"
+}

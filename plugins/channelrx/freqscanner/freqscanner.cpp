@@ -326,7 +326,10 @@ void FreqScanner::setDeviceCenterFrequency(qint64 frequency)
     if (deviceSourceEngine) // Rx device
     {
         // For RTL SDR, setCenterFrequency takes ~50ms, which means tuneTime can be 0
-        getDeviceAPI()->getSampleSource()->setCenterFrequency(frequency);
+        auto source = getDeviceAPI()->getSampleSourceShared();
+        if (source) {
+            source->setCenterFrequency(frequency);
+        }
     } else if (deviceMIMOEngine) { // MIMO device - I/Q stream is the same as this channel
         getDeviceAPI()->getSampleMIMO()->setSourceCenterFrequency(frequency, m_settings.m_streamIndex);
     }

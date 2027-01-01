@@ -254,7 +254,7 @@
         <bool>true</bool>
        </property>
        <property name="toolTip">
-        <string>Cubic interpolation between samples (Catmull-Rom spline) for a smoother trace</string>
+        <string>Centripetal Catmull-Rom interpolation (Barry-Goldman spline with chord-length knots) for a smoother trace</string>
        </property>
       </widget>
      </item>
