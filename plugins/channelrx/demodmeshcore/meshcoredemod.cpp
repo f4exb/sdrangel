@@ -1060,6 +1060,10 @@ bool MeshcoreDemod::deserialize(const QByteArray& data)
 
 void MeshcoreDemod::applySettings(MeshcoreDemodSettings settings, bool force)
 {
+    // The USER preset and a PATCH can carry anything; correct it before the pipeline
+    // is configured from it.
+    settings.validate();
+
     qDebug() << "MeshcoreDemod::applySettings:"
             << " m_inputFrequencyOffset: " << settings.m_inputFrequencyOffset
             << " m_bandwidthIndex: " << settings.m_bandwidthIndex
@@ -1269,6 +1273,10 @@ int MeshcoreDemod::webapiSettingsPutPatch(
     (void) errorMessage;
     MeshcoreDemodSettings settings = m_settings;
     webapiUpdateChannelSettings(settings, channelSettingsKeys, response);
+
+    // The response, the GUI message and the pipeline all come from this copy, so it is
+    // corrected once, here, rather than in the channel after they have been built.
+    settings.validate();
 
     MsgConfigureMeshcoreDemod *msg = MsgConfigureMeshcoreDemod::create(settings, force);
     m_inputMessageQueue.push(msg);
