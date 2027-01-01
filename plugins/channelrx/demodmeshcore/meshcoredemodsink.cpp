@@ -836,8 +836,32 @@ void MeshcoreDemodSink::finalizeLoRaFrame()
         m_expectedSymbols
     );
 
-    m_decodeMsg->setSignalDb(CalcDb::dbPower(m_magsqOnAvg.asDouble() / (1 << m_settings.m_spreadFactor)));
-    m_decodeMsg->setNoiseDb(CalcDb::dbPower(m_magsqOffAvg.asDouble() / (1 << m_settings.m_spreadFactor)));
+    double signal_power = 0.0, noise_power = 0.0;
+
+    for (const auto& bin_power : m_decodeMsg->getMagnitudes())
+    {
+        // get noise power from the median dechirped FFT bin
+        const size_t n = bin_power.size();
+        m_sortedBinPower.assign(bin_power.begin(), bin_power.end());
+        std::nth_element(m_sortedBinPower.begin(), m_sortedBinPower.begin() + n / 2, m_sortedBinPower.end());
+        const double median_bin_noise_power = m_sortedBinPower[n / 2] / 0.693;
+        noise_power += median_bin_noise_power * n;
+
+        // get signal power from the strongest dechirped FFT bin and 2 bins on each side
+        const size_t peak = std::max_element(bin_power.begin(), bin_power.end()) - bin_power.begin();
+        for (size_t i = 0; i < 5; i++) {
+            signal_power += bin_power[(peak + n - 2 + i) % n];
+        }
+
+        // separate the noise power and the signal power
+        // this is important when the signal is much smaller than the noise
+        // in other words when the noise is much larger than the signal
+        signal_power -= 5.0 * median_bin_noise_power; // now it's pure signal power - noise is noise removed
+    }
+
+    const double fft_gain = m_decodeMsg->getMagnitudes().size() * std::pow(m_nbSymbols, 2); // FFT gain
+    m_decodeMsg->setSignalDb(CalcDb::dbPower(signal_power / fft_gain)); // remove FFT gain
+    m_decodeMsg->setNoiseDb(CalcDb::dbPower(noise_power / fft_gain)); // remove FFT gain
 
     if (m_decoderMsgQueue && m_settings.m_decodeActive) {
         m_decoderMsgQueue->push(m_decodeMsg);

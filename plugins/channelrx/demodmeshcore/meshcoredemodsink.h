@@ -65,8 +65,11 @@ public:
     );
     void applyChannelSettings(int channelSampleRate, int bandwidth, int channelFrequencyOffset, bool force = false);
     void applySettings(const MeshcoreDemodSettings& settings, bool force = false);
-    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
-    double getTotalPower() const { return m_magsqTotalAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
+
+    // channel power is the moving average of the last 10 symbol power updates (one per symbol)
+    // channel power is independent of spreading factor
+    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage(); }
+    double getTotalPower() const { return m_magsqTotalAvg.instantAverage(); }
 
 private:
     enum LoRaFrameSyncState
@@ -99,6 +102,7 @@ private:
     static constexpr unsigned int m_maxRequiredPreambleChirps = 64; //!< Upper bound for preamble validation chirps
     static constexpr unsigned int m_loRaFFTInterpolation = 1;       //!< Canonical gr-lora_sdr-like FFT binning for LoRa
 
+    std::vector<float> m_sortedBinPower; //!< Scratch buffer for the per-symbol median noise estimate, reused to avoid per-symbol allocation
     FFTEngine *m_fft;
     int m_fftSequence;
     Complex *m_downChirps;
