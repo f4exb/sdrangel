@@ -76,7 +76,7 @@ void FreqLockComplex::feed(float re, float im)
     m_y1 = fHat;
 
     m_freq = fHat; // correct instantaneous frequency
-    m_phi += fHat; // advance phase with instantaneous frequency
+    m_phi = normalizeAngle(m_phi + fHat); // advance phase with instantaneous frequency
     m_phiX1 = m_phiX0;
 }
 
