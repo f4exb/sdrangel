@@ -112,7 +112,7 @@ void FreqTrackerSink::processOneSample(const Complex &ci)
 	int decim = 1<<m_settings.m_spanLog2;
     m_sum += ci;
 
-    if (m_undersampleCount++ == decim)
+    if (++m_undersampleCount == decim)
     {
         Real avgr = m_sum.real() / decim;
         Real avgi = m_sum.imag() / decim;
