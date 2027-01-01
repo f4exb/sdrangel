@@ -144,7 +144,8 @@ void SigMFFileRecord::setFileName(const QString& fileName)
                     m_initialBytesCount = (uint64_t) m_sampleFile.size();
                     m_sampleStart =  m_initialBytesCount / ((1<<m_log2RecordSampleSize)/4); // sizeof(Sample);
 
-                    if (!m_metaFile.open(QIODevice::WriteOnly | QIODevice::Append))
+                    // Not append mode as makeCapture() rewrites the file from the start
+                    if (!m_metaFile.open(QIODevice::ReadWrite))
                     {
                         qWarning() << "SigMFFileRecord::setFileName: failed to open file: " << m_metaFile.fileName();
                     }
@@ -195,7 +196,7 @@ bool SigMFFileRecord::startRecording()
             qWarning() << "SigMFFileRecord::startRecording: failed to open file: " << m_sampleFile.fileName();
             success = false;
         }
-        if (!m_metaFile.open(QIODevice::WriteOnly | QIODevice::Append))
+        if (!m_metaFile.open(QIODevice::WriteOnly))
         {
             qWarning() << "SigMFFileRecord::startRecording: failed to open file: " << m_metaFile.fileName();
             success = false;
