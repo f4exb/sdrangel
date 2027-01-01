@@ -40,5 +40,16 @@ function(channelrx_add_start_stop_test name label)
     add_dependencies(${channelrx_start_stop_test} ${plugin_target})
 endfunction()
 
+add_executable(meshcore_decoder_test test_meshcore_decoder.cpp ../demodmeshcore/meshcoredemoddecoderlora.cpp)
+target_include_directories(meshcore_decoder_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/exports
+    ${CMAKE_SOURCE_DIR}/sdrbase
+    ${CMAKE_CURRENT_SOURCE_DIR}/../demodmeshcore
+)
+target_link_libraries(meshcore_decoder_test PRIVATE
+    Qt::Core
+)
+add_test(NAME meshcore_decoder COMMAND meshcore_decoder_test)
+
 channelrx_add_start_stop_test(demodmeshcore MeshcoreDemod MCDemod: 2)
 channelrx_add_start_stop_test(demodmeshtastic MeshtasticDemod Mesh: 2)
