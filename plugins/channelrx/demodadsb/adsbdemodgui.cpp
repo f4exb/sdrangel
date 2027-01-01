@@ -2581,7 +2581,7 @@ void ADSBDemodGUI::applyColumnPreset(const QList<int>& columns)
 void ADSBDemodGUI::on_spb_currentIndexChanged(int value)
 {
     m_settings.m_samplesPerBit = (value + 1) * 2;
-    applySetting("samplesPerBi");
+    applySetting("samplesPerBit");
 }
 
 void ADSBDemodGUI::on_demodModeS_clicked(bool checked)

@@ -294,7 +294,7 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Interpolator phase steps</string>
+         <string>Interpolator phase steps (1-16). Higher values give finer fractional timing resolution but cost CPU.</string>
         </property>
         <property name="minimum">
          <number>1</number>
@@ -338,7 +338,7 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Interpolator taps per phase</string>
+         <string>Interpolator taps per phase (1.0-6.0). Higher values sharpen the filter but cost CPU; raise gradually and watch for FIFO overflow.</string>
         </property>
         <property name="minimum">
          <number>10</number>
@@ -512,7 +512,7 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Number of allowed preamble chip errors for Mode S frames</string>
+         <string>Number of allowed preamble chip errors for non-ADS-B Mode S frames (0 is strict; higher values recover weaker preambles but risk false frames).</string>
         </property>
         <property name="minimum">
          <number>0</number>
