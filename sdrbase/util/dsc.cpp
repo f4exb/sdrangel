@@ -524,6 +524,7 @@ void DSCMessage::decode(const QByteArray& data)
     else
     {
         m_hasAddress = false;
+        m_category = DISTRESS; // Not transmitted: implied by the format specifier
         m_hasCategory = true;
     }
 
@@ -555,7 +556,7 @@ void DSCMessage::decode(const QByteArray& data)
     }
 
     // ID of source of distress for relays and acks
-    if (m_hasCategory && m_category == DISTRESS)
+    if ((m_formatSpecifier != DISTRESS_ALERT) && (m_category == DISTRESS))
     {
         m_distressId = symbolsToDigits(data, idx, 5);
         m_distressId = formatAddress(m_distressId);
@@ -567,7 +568,8 @@ void DSCMessage::decode(const QByteArray& data)
         m_hasDistressId = false;
     }
 
-    if (m_formatSpecifier == DISTRESS_ALERT)
+    // Distress alerts, relays and acks all have the nature of distress and position
+    if (m_category == DISTRESS)
     {
         m_distressNature = (DistressNature) data[idx++];
         m_position = formatCoordinates(symbolsToDigits(data, idx, 5));
@@ -580,13 +582,14 @@ void DSCMessage::decode(const QByteArray& data)
         m_hasFrequency2 = false;
         m_hasChannel2 = false;
     }
-    else if (m_hasCategory && (m_category != DISTRESS))
+    else
     {
         m_hasDistressNature = false;
         // Frequency or position
         if (data[idx] == 55)
         {
-            // Position 6
+            // Position 6: 55 followed by the coordinates
+            idx++;
             m_position = formatCoordinates(symbolsToDigits(data, idx, 5));
             idx += 5;
             m_hasPosition = true;
@@ -619,15 +622,6 @@ void DSCMessage::decode(const QByteArray& data)
             }
         }
     }
-    else
-    {
-        m_hasDistressNature = false;
-        m_hasPosition = false;
-        m_hasFrequency1 = false;
-        m_hasChannel1 = false;
-        m_hasFrequency2 = false;
-        m_hasChannel2 = false;
-    }
 
     if (m_formatSpecifier == AUTOMATIC_CALL)
     {
@@ -653,6 +647,7 @@ void DSCMessage::decode(const QByteArray& data)
     {
         // 8 8 8 8 for no time
         QString time = symbolsToDigits(data, idx, 2);
+        idx += 2;
         if (time != "8888")
         {
             m_time = QTime(time.left(2).toInt(), time.right(2).toInt());
@@ -769,14 +764,10 @@ QString DSCMessage::formatCoordinates(const QString& coords)
     else
     {
         QChar quadrant = coords[0];
-        QString latitude = QString("%1%3%2\'")
-            .arg(coords.mid(1, 2))
-            .arg(coords.mid(3, 2))
-            .arg(QChar(0xb0));
-        QString longitude = QString("%1%3%2\'")
-            .arg(coords.mid(1, 3))
-            .arg(coords.mid(4, 2))
-            .arg(QChar(0xb0));
+        // Quadrant, 2 digits latitude degrees, 2 digits minutes, 3 digits longitude degrees, 2 digits minutes
+        const QChar degree(0xb0);
+        QString latitude = coords.mid(1, 2) + degree + coords.mid(3, 2) + '\'';
+        QString longitude = coords.mid(5, 3) + degree + coords.mid(8, 2) + '\'';
         switch (quadrant.toLatin1())
         {
         case '0':
