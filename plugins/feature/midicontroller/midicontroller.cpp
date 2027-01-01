@@ -73,7 +73,7 @@ namespace {
 // arrays, objects and missing keys are skipped so a later sub-object can still supply it.
 bool readNumericSetting(const QJsonObject& json, const QString& key, double& value)
 {
-    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); it++)
+    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); ++it)
     {
         const QJsonValue jsonValue = it.value();
 
@@ -106,7 +106,7 @@ bool readNumericSetting(const QJsonObject& json, const QString& key, double& val
 // type of the existing value so a boolean setting stays a JSON boolean.
 bool writeNumericSetting(QJsonObject& json, const QString& key, double value)
 {
-    for (QJsonObject::iterator it = json.begin(); it != json.end(); it++)
+    for (QJsonObject::iterator it = json.begin(); it != json.end(); ++it)
     {
         if (!it.value().isObject()) {
             continue;
@@ -141,7 +141,7 @@ bool writeNumericSetting(QJsonObject& json, const QString& key, double value)
 // ranges, which is more reliable than deriving it from the hardware or channel id.
 QString settingsObjectKey(const QJsonObject& json)
 {
-    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); it++)
+    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); ++it)
     {
         if (!it.value().isObject()) {
             continue;
@@ -149,7 +149,7 @@ QString settingsObjectKey(const QJsonObject& json)
 
         const QJsonObject subObject = it.value().toObject();
 
-        for (QJsonObject::const_iterator sub = subObject.begin(); sub != subObject.end(); sub++)
+        for (QJsonObject::const_iterator sub = subObject.begin(); sub != subObject.end(); ++sub)
         {
             if (sub.value().isDouble() || sub.value().isBool()) {
                 return it.key();
@@ -1431,7 +1431,7 @@ bool MIDIController::handleMessage(const Message& cmd)
 {
 	if (MsgConfigureMIDIController::match(cmd))
 	{
-        MsgConfigureMIDIController& cfg = (MsgConfigureMIDIController&) cmd;
+        const MsgConfigureMIDIController& cfg = static_cast<const MsgConfigureMIDIController&>(cmd);
         qDebug() << "MIDIController::handleMessage: MsgConfigureMIDIController";
         applySettings(cfg.getSettings(), cfg.getSettingsKeys(), cfg.getForce());
 
@@ -1439,7 +1439,7 @@ bool MIDIController::handleMessage(const Message& cmd)
 	}
     else if (MsgStartStop::match(cmd))
     {
-        MsgStartStop& cfg = (MsgStartStop&) cmd;
+        const MsgStartStop& cfg = static_cast<const MsgStartStop&>(cmd);
         qDebug() << "MIDIController::handleMessage: MsgStartStop: start:" << cfg.getStartStop();
 
         if (cfg.getStartStop()) {
@@ -1452,7 +1452,7 @@ bool MIDIController::handleMessage(const Message& cmd)
     }
     else if (MsgLearn::match(cmd))
     {
-        MsgLearn& learn = (MsgLearn&) cmd;
+        const MsgLearn& learn = static_cast<const MsgLearn&>(cmd);
 
         if (getState() != StRunning)
         {
@@ -1486,7 +1486,7 @@ bool MIDIController::handleMessage(const Message& cmd)
     }
     else if (MsgClearBinding::match(cmd))
     {
-        MsgClearBinding& clear = (MsgClearBinding&) cmd;
+        const MsgClearBinding& clear = static_cast<const MsgClearBinding&>(cmd);
         const int mapping = clear.getMapping();
         qDebug() << "MIDIController::handleMessage: MsgClearBinding: mapping:" << mapping;
 
@@ -1509,7 +1509,7 @@ bool MIDIController::handleMessage(const Message& cmd)
     }
     else if (MsgMidiEvent::match(cmd))
     {
-        MsgMidiEvent& event = (MsgMidiEvent&) cmd;
+        const MsgMidiEvent& event = static_cast<const MsgMidiEvent&>(cmd);
         handleMidiEvent(event.getKind(), event.getChannel(), event.getNumber(), event.getValue(),
             event.getPortIndex(), event.getPortName());
         return true;

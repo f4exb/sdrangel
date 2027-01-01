@@ -328,15 +328,15 @@ public:
     int decodeRelative(int value) const;
 
     // Names of the MIDI input ports that are actually open, empty when no port is open.
-    QStringList getOpenedPorts() const { return m_openedPorts; }
+    const QStringList& getOpenedPorts() const { return m_openedPorts; }
 
 private:
     // One callback context per opened input: RtMidi needs the user data to stay valid until
     // the port is closed, so the contexts are owned here and freed after the ports close.
     struct MidiPortContext
     {
-        MIDIController *controller;
-        int index;
+        MIDIController *controller = nullptr;
+        int index = 0;
         QString name;
     };
 
@@ -354,17 +354,17 @@ private:
     // The monitor: the same events the Last events list shows, newest last, at most 100.
     struct EventRecord
     {
-        qint64 timestampMs;
-        int kind;
-        int channel;
-        int number;
-        int value;
+        qint64 timestampMs = 0;
+        int kind = 0;
+        int channel = 0;
+        int number = 0;
+        int value = 0;
         QString port;
-        int mapping;
-        int firedMapping;
-        bool pending;
-        int detail;
-        bool applied;
+        int mapping = 0;
+        int firedMapping = 0;
+        bool pending = false;
+        int detail = 0;
+        bool applied = false;
     };
 
     mutable QMutex m_eventsMutex;

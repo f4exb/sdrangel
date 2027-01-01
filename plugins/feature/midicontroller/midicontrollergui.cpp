@@ -585,7 +585,7 @@ QStringList midiInputPorts()
 
 void collectScalarSettings(const QJsonObject& json, QStringList& entries, const QString& context, QString* schemaKey)
 {
-    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); it++)
+    for (QJsonObject::const_iterator it = json.begin(); it != json.end(); ++it)
     {
         if (!it.value().isObject()) {
             continue;
@@ -594,7 +594,7 @@ void collectScalarSettings(const QJsonObject& json, QStringList& entries, const 
         const QJsonObject subObject = it.value().toObject();
         bool hasScalar = false;
 
-        for (QJsonObject::const_iterator sub = subObject.begin(); sub != subObject.end(); sub++)
+        for (QJsonObject::const_iterator sub = subObject.begin(); sub != subObject.end(); ++sub)
         {
             if (sub.value().isDouble()) {
                 entries.append(settingEntry(sub.key(), QString::number(sub.value().toDouble(), 'g', 15), context, it.key()));
@@ -1527,7 +1527,7 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
     if (MIDIController::MsgConfigureMIDIController::match(message))
     {
         qDebug("MIDIControllerGUI::handleMessage: MIDIController::MsgConfigureMIDIController");
-        const MIDIController::MsgConfigureMIDIController& cfg = (const MIDIController::MsgConfigureMIDIController&) message;
+        const MIDIController::MsgConfigureMIDIController& cfg = static_cast<const MIDIController::MsgConfigureMIDIController&>(message);
 
         if (cfg.getForce()) {
             m_settings = cfg.getSettings();
@@ -1549,7 +1549,7 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
     else if (MIDIController::MsgLearned::match(message))
     {
         qDebug("MIDIControllerGUI::handleMessage: MIDIController::MsgLearned");
-        const MIDIController::MsgLearned& learned = (const MIDIController::MsgLearned&) message;
+        const MIDIController::MsgLearned& learned = static_cast<const MIDIController::MsgLearned&>(message);
         const int row = learned.getMapping();
 
         if (row == -1)
@@ -1575,7 +1575,7 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
     }
     else if (MIDIController::MsgEvent::match(message))
     {
-        const MIDIController::MsgEvent& event = (const MIDIController::MsgEvent&) message;
+        const MIDIController::MsgEvent& event = static_cast<const MIDIController::MsgEvent&>(message);
         addEvent(event.getKind(), event.getChannel(), event.getNumber(), event.getValue(),
             event.getMapping(), event.getFiredMapping(), event.isPending(), event.getDetail(),
             event.getApplied(), event.getPort());
@@ -1583,7 +1583,7 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
     }
     else if (MIDIController::MsgFired::match(message))
     {
-        const MIDIController::MsgFired& fired = (const MIDIController::MsgFired&) message;
+        const MIDIController::MsgFired& fired = static_cast<const MIDIController::MsgFired&>(message);
         const int row = fired.getMapping();
         const bool applied = fired.getApplied();
 

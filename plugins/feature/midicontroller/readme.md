@@ -45,13 +45,13 @@ Values written by a mapping are clamped to the minimum and maximum the WebAPI sc
 
 The dialog has a **Control** row with a **Learn** button and a **Trigger** row. Click **Learn**, then move or press the control on the MIDI controller; the next MIDI channel-voice message is captured and shown on the button, and Trigger starts on `On press` — change it to `On release` to make the mapping act when the control is let go. Click **Learn** again or press Escape to cancel a waiting learn. Learning works whether the controller is stopped or running: if it is stopped, clicking Learn starts it first. **OK** is only enabled once a control is captured and the setting key is one the live target reports (when no live settings are available, any key can be typed and applies once the target exists). **OK** adds the row to the table. Double-click a row, or right-click it and choose **Edit mapping…**, to open the same dialog on that mapping and change its target, setting, mode, step or learnt control.
 
-The available setting list depends on the device or channel type. A key the selected device or channel does not support, or a value it rejects, does nothing and shows ` — not applied` in the Last events list.
+The available setting list depends on the device or channel type. A key the selected device or channel does not support, or a value it rejects, does nothing and shows `— not applied` in the Last events list.
 
 Right-click a row for **Forget the control** (clear the learnt MIDI control, keeping the mapping) or **Remove mapping** (delete the row).
 
-<h3>5: Last events</h3>
+<h3 id="last-events">5: Last events</h3>
 
-The collapsible **Last events** section below the mappings shows a scrolling table of the last 100 MIDI events the controllers sent while running, both mapped and unmapped, with columns **Time**, **Control**, **Value** and **Result**. When more than one input is open the Control column also names the input each event came from, e.g. `Note 36, channel 1 — Numark ORBIT`. The Value column holds the velocity or `release`, the controller value, the pressure or the pitch bend value. The Result column shows the setting or command that fired and its effect in green, `mapped to <setting>: no action` in grey when the control has a mapping but the event did nothing (a note release, a CC below the press threshold or a relative value of zero), `unmapped` in grey when no mapping uses that control, and ` — not applied` in red when the setting or command could not be changed.
+The collapsible **Last events** section below the mappings shows a scrolling table of the last 100 MIDI events the controllers sent while running, both mapped and unmapped, with columns **Time**, **Control**, **Value** and **Result**. When more than one input is open the Control column also names the input each event came from, e.g. `Note 36, channel 1 — Numark ORBIT`. The Value column holds the velocity or `release`, the controller value, the pressure or the pitch bend value. The Result column shows the setting or command that fired and its effect in green, `mapped to <setting>: no action` in grey when the control has a mapping but the event did nothing (a note release, a CC below the press threshold or a relative value of zero), `unmapped` in grey when no mapping uses that control, and `— not applied` in red when the setting or command could not be changed.
 
 Double-click a mapped event to open its mapping in the Edit mapping dialog; double-click an unmapped event to open Add mapping with that control already captured, so only the target, setting and mode remain to choose. The section collapses like the mapping section and its collapsed state is kept with the feature settings.
 
@@ -90,7 +90,7 @@ Mappings are shared by all open inputs: a control number maps the same way which
 
 The feature exposes what the panel shows as its WebAPI report, `GET /sdrangel/featureset/feature/<index>/report`: `runningState` (0 not started, 1 idle, 2 running, 3 error), `openedPorts` (the MIDI inputs actually open, empty while stopped) and `events`, the same list the **Last events** monitor shows (oldest first, at most the 100 most recent). Each event carries `timestampMs`, `kind`, `channel`, `number`, `value`, `input` (the input it came from), `mapping` (the first mapping matching the control or -1), `firedMapping` (the mapping that acted or -1), `pending` (a coalesced write still waiting), `detail` (relative delta, signed step count, absolute source value, new toggle state or 0 for a command) and `applied` (whether the setting was patched or the command did something). The events are cleared when the mappings are replaced, as the monitor list is.
 
-<h2>CC format</h2>
+<h2 id="cc-format">CC format</h2>
 
 An endless knob has no absolute position; it sends relative changes, encoded in three common ways. Pick the one the controller uses:
 
