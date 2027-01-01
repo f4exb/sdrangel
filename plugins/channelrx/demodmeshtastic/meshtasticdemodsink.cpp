@@ -1258,6 +1258,11 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
             m_headerFeedbackWaitSteps = 0U;
             m_demodActive = true;
             m_loRaSTOFrac += m_loRaSFOHat * 4.25f;
+            // Also add the carrier frequency offset (CFO) based timing drift, in chips, for all
+            // the preamble upchirps, because the symbol timing was measured at the start of the upchirps
+            m_loRaSTOFrac += m_loRaSFOHat * static_cast<float>(m_loRaUpSymbToUse + m_loRaAdditionalUpchirps);
+
+
 
             // Guard against NaN/inf from a degenerate STO/SFO estimate: loRaRound()
             // casts float to int, which is undefined behaviour for non-finite
