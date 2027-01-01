@@ -901,6 +901,10 @@ void RemoveDeviceSetFSM::removeDeviceSet()
     }
 
     DeviceAPI *deviceAPI = m_deviceUISet->m_deviceAPI;
+    // Drop the set from the live list before deleting it: releaseSampleSourceAndWait() below
+    // can spin a nested event loop for up to 5 s, during which timers and API callbacks must
+    // not find a dangling DeviceUISet* in m_deviceUIs.
+    m_mainWindow->m_deviceUIs.erase(m_mainWindow->m_deviceUIs.begin() + m_deviceSetIndex);
     delete m_deviceUISet;
     if (m_deviceSourceEngine)
     {
@@ -927,7 +931,6 @@ void RemoveDeviceSetFSM::removeDeviceSet()
     }
     delete deviceAPI;
 
-    m_mainWindow->m_deviceUIs.erase(m_mainWindow->m_deviceUIs.begin() + m_deviceSetIndex);
     m_mainWindow->m_mainCore->removeDeviceSet(m_deviceSetIndex);
     DeviceEnumerator::instance()->renumeratetabIndex(m_deviceSetIndex);
 
@@ -1109,6 +1112,7 @@ void LoadConfigurationFSM::loadDeviceSets()
     }
 
     const QList<Preset>& deviceSetPresets = m_configuration->getDeviceSetPresets();
+    m_loadedDeviceSetPresetIndices.clear();
 
     // State machine that runs all of the individual AddSampleSourceFSM, AddSampleSinkFSM, AddSampleMIMOFSMs
     QStateMachine *m_addDevicesFSM = new QStateMachine();
@@ -1124,8 +1128,9 @@ void LoadConfigurationFSM::loadDeviceSets()
     });
     connect(m_addDevicesFSM, &QStateMachine::finished, m_addDevicesFSM, &QStateMachine::deleteLater);
 
-    for (const auto& deviceSetPreset : deviceSetPresets)
+    for (int presetIndex = 0; presetIndex < deviceSetPresets.size(); ++presetIndex)
     {
+        const auto& deviceSetPreset = deviceSetPresets.at(presetIndex);
         MainWindowFSM *fsm = nullptr;
         int deviceWorkspaceIndex = deviceSetPreset.getDeviceWorkspaceIndex() < m_mainWindow->m_workspaces.size() ?
             deviceSetPreset.getDeviceWorkspaceIndex() :
@@ -1142,6 +1147,13 @@ void LoadConfigurationFSM::loadDeviceSets()
                 deviceSetPreset.getSelectedDevice().m_deviceSequence,
                 deviceSetPreset.getSelectedDevice().m_deviceItemIndex
             );
+            if (bestDeviceIndex < 0)
+            {
+                qWarning("MainWindow::loadConfiguration: source %s serial '%s' is not available - skipping device set",
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceSerial));
+                continue;
+            }
             qDebug("MainWindow::loadConfiguration: add source %s in workspace %d spectrum in %d",
                 qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
                 deviceSetPreset.getDeviceWorkspaceIndex(),
@@ -1160,6 +1172,13 @@ void LoadConfigurationFSM::loadDeviceSets()
                 deviceSetPreset.getSelectedDevice().m_deviceSequence,
                 deviceSetPreset.getSelectedDevice().m_deviceItemIndex
             );
+            if (bestDeviceIndex < 0)
+            {
+                qWarning("MainWindow::loadConfiguration: sink %s serial '%s' is not available - skipping device set",
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceSerial));
+                continue;
+            }
             qDebug("MainWindow::loadConfiguration: add sink %s in workspace %d spectrum in %d",
                 qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
                 deviceSetPreset.getDeviceWorkspaceIndex(),
@@ -1177,6 +1196,13 @@ void LoadConfigurationFSM::loadDeviceSets()
                 deviceSetPreset.getSelectedDevice().m_deviceSerial,
                 deviceSetPreset.getSelectedDevice().m_deviceSequence
             );
+            if (bestDeviceIndex < 0)
+            {
+                qWarning("MainWindow::loadConfiguration: MIMO %s serial '%s' is not available - skipping device set",
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
+                    qPrintable(deviceSetPreset.getSelectedDevice().m_deviceSerial));
+                continue;
+            }
             qDebug("MainWindow::loadConfiguration: add MIMO %s in workspace %d spectrum in %d",
                 qPrintable(deviceSetPreset.getSelectedDevice().m_deviceId),
                 deviceSetPreset.getDeviceWorkspaceIndex(),
@@ -1195,6 +1221,7 @@ void LoadConfigurationFSM::loadDeviceSets()
         // Chain the FSMs together
         if (fsm)
         {
+            m_loadedDeviceSetPresetIndices.append(presetIndex);
             m_addDevicesFSM->addState(fsm);
 
             if (!sInitial) {
@@ -1233,16 +1260,19 @@ void LoadConfigurationFSM::loadDeviceSetSettings()
 
     const QList<Preset>& deviceSetPresets = m_configuration->getDeviceSetPresets();
 
-    int deviceSetIndex = 0;
-    for (const auto& deviceSetPreset : deviceSetPresets)
+    for (int deviceSetIndex = 0;
+         (deviceSetIndex < m_loadedDeviceSetPresetIndices.size())
+             && (deviceSetIndex < static_cast<int>(m_mainWindow->m_deviceUIs.size()));
+         ++deviceSetIndex)
     {
-        if (((int) m_mainWindow->m_deviceUIs.size()) > deviceSetIndex)
-        {
-            MDIUtils::restoreMDIGeometry(m_mainWindow->m_deviceUIs[deviceSetIndex]->m_deviceGUI, deviceSetPreset.getDeviceGeometry());
-            MDIUtils::restoreMDIGeometry(m_mainWindow->m_deviceUIs[deviceSetIndex]->m_mainSpectrumGUI, deviceSetPreset.getSpectrumGeometry());
-            m_mainWindow->m_deviceUIs[deviceSetIndex]->loadDeviceSetSettings(&deviceSetPreset, m_mainWindow->m_pluginManager->getPluginAPI(), &m_mainWindow->m_workspaces, nullptr);
-            deviceSetIndex++;
+        const int presetIndex = m_loadedDeviceSetPresetIndices.at(deviceSetIndex);
+        if (presetIndex >= deviceSetPresets.size()) {
+            continue;
         }
+        const Preset& deviceSetPreset = deviceSetPresets.at(presetIndex);
+        MDIUtils::restoreMDIGeometry(m_mainWindow->m_deviceUIs[deviceSetIndex]->m_deviceGUI, deviceSetPreset.getDeviceGeometry());
+        MDIUtils::restoreMDIGeometry(m_mainWindow->m_deviceUIs[deviceSetIndex]->m_mainSpectrumGUI, deviceSetPreset.getSpectrumGeometry());
+        m_mainWindow->m_deviceUIs[deviceSetIndex]->loadDeviceSetSettings(&deviceSetPreset, m_mainWindow->m_pluginManager->getPluginAPI(), &m_mainWindow->m_workspaces, nullptr);
     }
 }
 
@@ -1403,6 +1433,13 @@ int MainWindow::sampleSourceCreate(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    if ((deviceIndex < 0) || (deviceIndex >= DeviceEnumerator::instance()->getNbRxSamplingDevices()))
+    {
+        qWarning("MainWindow::sampleSourceCreate: invalid Rx device index %d", deviceIndex);
+        deviceAPI->setSampleSource(nullptr);
+        return -1;
+    }
+
     DeviceEnumerator::instance()->changeRxSelection(deviceSetIndex, deviceIndex);
     const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(deviceIndex);
     deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
@@ -1422,26 +1459,6 @@ int MainWindow::sampleSourceCreate(
         << "id:" << samplingDevice->id
         << "serial:" << samplingDevice->serial
         << "displayedName:" << samplingDevice->displayedName;
-
-    if (deviceAPI->getSamplingDeviceId().size() == 0) // non existent device => replace by default
-    {
-        qDebug("MainWindow::sampleSourceCreate: non existent device replaced by File Input");
-        int fileInputDeviceIndex = DeviceEnumerator::instance()->getFileInputDeviceIndex();
-        if (fileInputDeviceIndex < 0) {
-            qWarning("MainWindow::sampleSourceCreate: File Input is not available");
-            return -1;
-        }
-        deviceIndex = fileInputDeviceIndex;
-        samplingDevice = DeviceEnumerator::instance()->getRxSamplingDevice(fileInputDeviceIndex);
-        deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
-        deviceAPI->setDeviceNbItems(samplingDevice->deviceNbItems);
-        deviceAPI->setDeviceItemIndex(samplingDevice->deviceItemIndex);
-        deviceAPI->setHardwareId(samplingDevice->hardwareId);
-        deviceAPI->setSamplingDeviceId(samplingDevice->id);
-        deviceAPI->setSamplingDeviceSerial(samplingDevice->serial);
-        deviceAPI->setSamplingDeviceDisplayName(samplingDevice->displayedName);
-        deviceAPI->setSamplingDevicePluginInterface(DeviceEnumerator::instance()->getRxPluginInterface(fileInputDeviceIndex));
-    }
 
     QString userArgs = m_mainCore->m_settings.getDeviceUserArgs().findUserArgs(samplingDevice->hardwareId, samplingDevice->sequence);
 
@@ -1579,6 +1596,13 @@ int MainWindow::sampleSinkCreate(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    if ((deviceIndex < 0) || (deviceIndex >= DeviceEnumerator::instance()->getNbTxSamplingDevices()))
+    {
+        qWarning("MainWindow::sampleSinkCreate: invalid Tx device index %d", deviceIndex);
+        deviceAPI->setSampleSink(nullptr);
+        return -1;
+    }
+
     DeviceEnumerator::instance()->changeTxSelection(deviceSetIndex, deviceIndex);
     const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getTxSamplingDevice(deviceIndex);
     deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
@@ -1598,26 +1622,6 @@ int MainWindow::sampleSinkCreate(
         << "id:" << samplingDevice->id
         << "serial:" << samplingDevice->serial
         << "displayedName:" << samplingDevice->displayedName;
-
-    if (deviceAPI->getSamplingDeviceId().size() == 0) // non existent device => replace by default
-    {
-        qDebug("MainWindow::sampleSinkCreate: non existent device replaced by File Sink");
-        int fileSinkDeviceIndex = DeviceEnumerator::instance()->getFileOutputDeviceIndex();
-        if (fileSinkDeviceIndex < 0) {
-            qWarning("MainWindow::sampleSinkCreate: File Sink is not available");
-            return -1;
-        }
-        deviceIndex = fileSinkDeviceIndex;
-        samplingDevice = DeviceEnumerator::instance()->getTxSamplingDevice(fileSinkDeviceIndex);
-        deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
-        deviceAPI->setDeviceNbItems(samplingDevice->deviceNbItems);
-        deviceAPI->setDeviceItemIndex(samplingDevice->deviceItemIndex);
-        deviceAPI->setHardwareId(samplingDevice->hardwareId);
-        deviceAPI->setSamplingDeviceId(samplingDevice->id);
-        deviceAPI->setSamplingDeviceSerial(samplingDevice->serial);
-        deviceAPI->setSamplingDeviceDisplayName(samplingDevice->displayedName);
-        deviceAPI->setSamplingDevicePluginInterface(DeviceEnumerator::instance()->getTxPluginInterface(fileSinkDeviceIndex));
-    }
 
     QString userArgs = m_mainCore->m_settings.getDeviceUserArgs().findUserArgs(samplingDevice->hardwareId, samplingDevice->sequence);
 
@@ -1755,6 +1759,13 @@ int MainWindow::sampleMIMOCreate(
 )
 {
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
+    if ((deviceIndex < 0) || (deviceIndex >= DeviceEnumerator::instance()->getNbMIMOSamplingDevices()))
+    {
+        qWarning("MainWindow::sampleMIMOCreate: invalid MIMO device index %d", deviceIndex);
+        deviceAPI->setSampleMIMO(nullptr);
+        return -1;
+    }
+
     DeviceEnumerator::instance()->changeMIMOSelection(deviceSetIndex, deviceIndex);
     const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getMIMOSamplingDevice(deviceIndex);
     deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
@@ -1774,26 +1785,6 @@ int MainWindow::sampleMIMOCreate(
         << "id:" << samplingDevice->id
         << "serial:" << samplingDevice->serial
         << "displayedName:" << samplingDevice->displayedName;
-
-    if (deviceAPI->getSamplingDeviceId().size() == 0) // non existent device => replace by default
-    {
-        qDebug("MainWindow::sampleMIMOCreate: non existent device replaced by Test MIMO");
-        int testMIMODeviceIndex = DeviceEnumerator::instance()->getTestMIMODeviceIndex();
-        if (testMIMODeviceIndex < 0) {
-            qWarning("MainWindow::sampleMIMOCreate: Test MIMO device is not available");
-            return -1;
-        }
-        deviceIndex = testMIMODeviceIndex;
-        samplingDevice = DeviceEnumerator::instance()->getMIMOSamplingDevice(testMIMODeviceIndex);
-        deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
-        deviceAPI->setDeviceNbItems(samplingDevice->deviceNbItems);
-        deviceAPI->setDeviceItemIndex(samplingDevice->deviceItemIndex);
-        deviceAPI->setHardwareId(samplingDevice->hardwareId);
-        deviceAPI->setSamplingDeviceId(samplingDevice->id);
-        deviceAPI->setSamplingDeviceSerial(samplingDevice->serial);
-        deviceAPI->setSamplingDeviceDisplayName(samplingDevice->displayedName);
-        deviceAPI->setSamplingDevicePluginInterface(DeviceEnumerator::instance()->getMIMOPluginInterface(testMIMODeviceIndex));
-    }
 
     QString userArgs = m_mainCore->m_settings.getDeviceUserArgs().findUserArgs(samplingDevice->hardwareId, samplingDevice->sequence);
 
@@ -2170,6 +2161,11 @@ void MainWindow::saveConfiguration(Configuration *configuration)
 
     for (const auto& deviceUISet : m_deviceUIs)
     {
+        if (!deviceUISet || !deviceUISet->m_deviceAPI || !deviceUISet->m_mainSpectrumGUI
+                || !deviceUISet->m_spectrumGUI) {
+            qWarning("MainWindow::saveConfiguration: skipping device set that is not initialized");
+            continue;
+        }
         deviceSetPresets.push_back(Preset());
         deviceUISet->saveDeviceSetSettings(&deviceSetPresets.back());
         deviceSetPresets.back().setSpectrumGeometry(MDIUtils::saveMDIGeometry(deviceUISet->m_mainSpectrumGUI));
@@ -2190,7 +2186,9 @@ void MainWindow::saveConfiguration(Configuration *configuration)
         }
     }
 
-    m_featureUIs[0]->saveFeatureSetSettings(&configuration->getFeatureSetPreset());
+    if (!m_featureUIs.empty()) {
+        m_featureUIs[0]->saveFeatureSetSettings(&configuration->getFeatureSetPreset());
+    }
 
     for (const auto& workspace : m_workspaces)
     {
@@ -2198,6 +2196,11 @@ void MainWindow::saveConfiguration(Configuration *configuration)
         configuration->getWorkspaceAutoStackOptions().push_back(workspace->getAutoStackOption());
         configuration->getWorkspaceTabSubWindowsOptions().push_back(workspace->getTabSubWindowsOption());
     }
+
+    // Saving a configuration from the Configurations dialog or Web API previously only
+    // updated the in-memory Configuration; a later crash/lost device could leave the
+    // saved registry entry stale. Persist it now, just as Save Preset does.
+    m_mainCore->m_settings.save();
 }
 
 QString MainWindow::openGLVersion() const
@@ -3748,6 +3751,10 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
     DeviceAPI *deviceAPI = deviceUISet->m_deviceAPI;
     DeviceSampleSource *oldSource = deviceAPI->getSampleSource();
     const bool hadOldSource = (oldSource != nullptr);
+    const DeviceAPI::EngineState previousState = deviceAPI->state();
+    const bool restartAfterReload = (previousState == DeviceAPI::StRunning)
+        || (previousState == DeviceAPI::StReady)
+        || (previousState == DeviceAPI::StError);
     std::shared_ptr<SourceDestroyState> oldDestroyState =
         hadOldSource ? deviceAPI->getSampleSourceDestroyState() : std::shared_ptr<SourceDestroyState>();
     MessageQueue *oldSourceGuiQueue = hadOldSource ? oldSource->getMessageQueueToGUI() : nullptr;
@@ -3854,6 +3861,14 @@ bool MainWindow::sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Work
         this,
         [this, workspace, deviceSetIndex](int channelPluginIndex){ this->channelAddClicked(workspace, deviceSetIndex, channelPluginIndex); }
     );
+
+    // A reload is an explicit operator action. If the device was running or in
+    // error, try to start it through the same engine path used by the Run button.
+    // If the device still cannot be opened, the engine goes to its error state and
+    // the Run button tells the operator to replug the dongle and press Run.
+    if (restartAfterReload) {
+        ChannelWebAPIUtils::run(deviceSetIndex);
+    }
     return true;
 }
 

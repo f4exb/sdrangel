@@ -245,6 +245,7 @@ private:
     QPointer<QProgressDialog> m_waitBox;
 
     RemoveAllWorkspacesFSM *m_removeAllWorkspacesFSM;
+    QList<int> m_loadedDeviceSetPresetIndices; //!< Presets whose selected device was available, in created device-set order
 
     void clearWorkspace();
     void createWorkspaces();
