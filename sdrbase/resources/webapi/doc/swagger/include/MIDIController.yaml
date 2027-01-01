@@ -1,0 +1,223 @@
+MIDIControllerMapping:
+  description: "Mapping of one MIDI input control to a device setting, channel setting or command."
+  properties:
+    kind:
+      type: integer
+      minimum: 0
+      maximum: 6
+      description: >
+        MIDI message kind
+          * 0 - none (unbound)
+          * 1 - note
+          * 2 - control change (CC)
+          * 3 - poly key pressure
+          * 4 - program change
+          * 5 - channel pressure
+          * 6 - pitch bend
+    channel:
+      type: integer
+      minimum: 1
+      maximum: 16
+      description: "MIDI channel of the control (1-16)."
+    number:
+      type: integer
+      minimum: 0
+      maximum: 127
+      description: "Note, controller, key or program number (0-127); 0 for channel pressure and pitch bend."
+    target:
+      type: integer
+      minimum: 0
+      maximum: 2
+      description: >
+        Mapping target
+          * 0 - device setting (deviceIndex)
+          * 1 - channel setting (deviceIndex / channelIndex)
+          * 2 - command
+    deviceIndex:
+      type: integer
+      minimum: -1
+      default: -1
+      description: "Device set index for this mapping; -1 follows the current selection"
+    channelIndex:
+      type: integer
+      minimum: -1
+      default: -1
+      description: "Channel index in the device set for this mapping; -1 follows the current selection"
+    setting:
+      type: string
+      description: "Settings key for device or channel targets; command id for command target: DeviceRunStop, TargetNext or TargetPrev."
+    mode:
+      type: integer
+      minimum: 0
+      maximum: 4
+      description: >
+        Mapping mode (ignored for commands)
+          * 0 - toggle
+          * 1 - step up
+          * 2 - step down
+          * 3 - relative
+          * 4 - absolute (set the value from the control position, between rangeMin and rangeMax)
+    event:
+      type: integer
+      minimum: 0
+      maximum: 1
+      default: 0
+      description: >
+        Control edge that fires the mapping (ignored by the relative and absolute modes, which act on every value, and by a program change)
+          * 0 - press: note on with velocity above zero, controller or pressure reaching 64, pitch bend reaching the centre, or a program change
+          * 1 - release: note off or note on with velocity zero, controller or pressure falling below 64, or pitch bend leaving the centre
+    step:
+      type: number
+      format: double
+      description: "Step in the setting's own JSON units (ignored for toggle and commands)."
+    clamp:
+      type: boolean
+      default: true
+      description: "Keep the written value inside the setting schema's minimum and maximum (default true)."
+    rangeMin:
+      type: number
+      format: double
+      default: 0
+      description: "Absolute mode: setting value written at the control minimum (0 for controllers, pressure and pitch bend, 1 for note velocity)."
+    rangeMax:
+      type: number
+      format: double
+      default: 1
+      description: "Absolute mode: setting value written at the control maximum (127 for controllers, pressure and note velocity, 16383 for pitch bend)."
+
+MIDIControllerSettings:
+  description: "MIDI controller settings"
+  properties:
+    title:
+      type: string
+      description: "User-visible title."
+    rgbColor:
+      type: integer
+      description: "Display color encoded as an RGB integer."
+    useReverseAPI:
+      type: integer
+      minimum: 0
+      maximum: 1
+      description: >
+        Synchronize with reverse API
+          * 1 - yes
+          * 0 - no
+    reverseAPIAddress:
+      type: string
+      description: "IPv4 address or host name of the reverse API peer."
+    reverseAPIPort:
+      type: integer
+      description: "TCP port of the reverse API peer."
+      minimum: 1
+      maximum: 65535
+    reverseAPIFeatureSetIndex:
+      type: integer
+      description: "Feature-set index used by the reverse API peer."
+    reverseAPIFeatureIndex:
+      type: integer
+      description: "Feature index used by the reverse API peer."
+    rollupState:
+      $ref: "/doc/swagger/include/RollupState.yaml#/RollupState"
+      description: "Saved expanded or collapsed state of the GUI sections."
+    midiPorts:
+      type: array
+      description: "Names of the MIDI input ports to open. Empty selects the first available port."
+      items:
+        type: string
+    deviceIndex:
+      type: integer
+      description: "Device set of the current selection: default target of mappings that follow the current selection, and the device set started or stopped by the DeviceRunStop command."
+    channelIndex:
+      type: integer
+      description: "Channel of the current selection: default target of mappings that follow the current selection, and the starting point of the TargetNext and TargetPrev commands."
+    relativeFormat:
+      type: integer
+      minimum: 0
+      maximum: 2
+      description: >
+        Relative CC value encoding
+          * 0 - 1/127 (centre 64, 1..63 increment, 65..127 decrement)
+          * 1 - binary offset (value - 64: 64 centre, 65..127 increment, 0..63 decrement)
+          * 2 - two's complement (1..63 increment, 64..127 decrement, 127 is -1)
+    mappings:
+      type: array
+      description: "User-defined mappings from MIDI controls to device settings, channel settings or commands."
+      items:
+        $ref: "/doc/swagger/include/MIDIController.yaml#/MIDIControllerMapping"
+
+MIDIControllerEvent:
+  description: "One MIDI event received by the controller, as listed in the Last events monitor."
+  properties:
+    timestampMs:
+      type: integer
+      format: int64
+      description: "When the event was received, in milliseconds since the epoch."
+    kind:
+      type: integer
+      minimum: 1
+      maximum: 6
+      description: >
+        MIDI message kind
+          * 1 - note
+          * 2 - control change (CC)
+          * 3 - poly key pressure
+          * 4 - program change
+          * 5 - channel pressure
+          * 6 - pitch bend
+    channel:
+      type: integer
+      minimum: 1
+      maximum: 16
+      description: "MIDI channel of the control (1-16)."
+    number:
+      type: integer
+      minimum: 0
+      maximum: 127
+      description: "Note, controller, key or program number (0-127); 0 for channel pressure and pitch bend."
+    value:
+      type: integer
+      minimum: 0
+      maximum: 16383
+      description: "Velocity, controller or pressure value (0-127), or pitch bend value (0-16383); 0 for a note release."
+    input:
+      type: string
+      description: "Name of the MIDI input the event came from."
+    mapping:
+      type: integer
+      description: "Index of the first mapping that matches the control, -1 when no mapping uses it."
+    firedMapping:
+      type: integer
+      description: "Index of the mapping that acted on the event, -1 when none did."
+    pending:
+      type: boolean
+      description: "True while a coalesced write (relative wheel, step or absolute fader) is waiting to be written."
+    detail:
+      type: integer
+      description: "What the mapping did: relative delta, signed step count, absolute source value, new toggle state (0/1) or 0 for a command."
+    applied:
+      type: boolean
+      description: "True when the setting was patched or the command did something; only meaningful once pending is false."
+
+MIDIControllerReport:
+  description: "MIDI controller report: run state, opened inputs and the recent events of the Last events monitor."
+  properties:
+    runningState:
+      type: integer
+      minimum: 0
+      maximum: 3
+      description: >
+        Running state
+          * 0 - not started
+          * 1 - idle
+          * 2 - running
+          * 3 - error
+    openedPorts:
+      type: array
+      description: "Names of the MIDI inputs that are actually open."
+      items:
+        type: string
+    events:
+      type: array
+      description: "The recent MIDI events, oldest first, up to the 100 shown in the Last events monitor."
+      items:
+        $ref: "/doc/swagger/include/MIDIController.yaml#/MIDIControllerEvent"

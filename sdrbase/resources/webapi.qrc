@@ -97,6 +97,7 @@
         <file>webapi/doc/swagger/include/MeshcoreDemod.yaml</file>
         <file>webapi/doc/swagger/include/MeshcoreMod.yaml</file>
         <file>webapi/doc/swagger/include/MetisMISO.yaml</file>
+        <file>webapi/doc/swagger/include/MIDIController.yaml</file>
         <file>webapi/doc/swagger/include/MorseDecoder.yaml</file>
         <file>webapi/doc/swagger/include/NavtexDemod.yaml</file>
         <file>webapi/doc/swagger/include/NFMDemod.yaml</file>

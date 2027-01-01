@@ -74,6 +74,8 @@ SWGFeatureSettings::SWGFeatureSettings() {
     m_rig_ctl_server_settings_isSet = false;
     mcp_server_settings = nullptr;
     m_mcp_server_settings_isSet = false;
+    midicontroller_settings = nullptr;
+    m_midicontroller_settings_isSet = false;
     satellite_tracker_settings = nullptr;
     m_satellite_tracker_settings_isSet = false;
     sid_settings = nullptr;
@@ -140,6 +142,8 @@ SWGFeatureSettings::init() {
     m_rig_ctl_server_settings_isSet = false;
     mcp_server_settings = new SWGMCPServerSettings();
     m_mcp_server_settings_isSet = false;
+    midicontroller_settings = new SWGMIDIControllerSettings();
+    m_midicontroller_settings_isSet = false;
     satellite_tracker_settings = new SWGSatelliteTrackerSettings();
     m_satellite_tracker_settings_isSet = false;
     sid_settings = new SWGSIDSettings();
@@ -221,6 +225,9 @@ SWGFeatureSettings::cleanup() {
     if(mcp_server_settings != nullptr) { 
         delete mcp_server_settings;
     }
+    if(midicontroller_settings != nullptr) {
+        delete midicontroller_settings;
+    }
     if(satellite_tracker_settings != nullptr) { 
         delete satellite_tracker_settings;
     }
@@ -298,6 +305,8 @@ SWGFeatureSettings::fromJsonObject(QJsonObject &pJson) {
     
     ::SWGSDRangel::setValue(&mcp_server_settings, pJson["MCPServerSettings"], "SWGMCPServerSettings", "SWGMCPServerSettings");
     
+    ::SWGSDRangel::setValue(&midicontroller_settings, pJson["MIDIControllerSettings"], "SWGMIDIControllerSettings", "SWGMIDIControllerSettings");
+
     ::SWGSDRangel::setValue(&satellite_tracker_settings, pJson["SatelliteTrackerSettings"], "SWGSatelliteTrackerSettings", "SWGSatelliteTrackerSettings");
     
     ::SWGSDRangel::setValue(&sid_settings, pJson["SIDSettings"], "SWGSIDSettings", "SWGSIDSettings");
@@ -394,6 +403,9 @@ SWGFeatureSettings::asJsonObject() {
     }
     if((mcp_server_settings != nullptr) && (mcp_server_settings->isSet())){
         toJsonValue(QString("MCPServerSettings"), mcp_server_settings, obj, QString("SWGMCPServerSettings"));
+    }
+    if((midicontroller_settings != nullptr) && (midicontroller_settings->isSet())){
+        toJsonValue(QString("MIDIControllerSettings"), midicontroller_settings, obj, QString("SWGMIDIControllerSettings"));
     }
     if((satellite_tracker_settings != nullptr) && (satellite_tracker_settings->isSet())){
         toJsonValue(QString("SatelliteTrackerSettings"), satellite_tracker_settings, obj, QString("SWGSatelliteTrackerSettings"));
@@ -647,6 +659,16 @@ SWGFeatureSettings::setMcpServerSettings(SWGMCPServerSettings* mcp_server_settin
     this->m_mcp_server_settings_isSet = true;
 }
 
+SWGMIDIControllerSettings*
+SWGFeatureSettings::getMidiControllerSettings() {
+    return midicontroller_settings;
+}
+void
+SWGFeatureSettings::setMidiControllerSettings(SWGMIDIControllerSettings* midicontroller_settings) {
+    this->midicontroller_settings = midicontroller_settings;
+    this->m_midicontroller_settings_isSet = true;
+}
+
 SWGSatelliteTrackerSettings*
 SWGFeatureSettings::getSatelliteTrackerSettings() {
     return satellite_tracker_settings;
@@ -779,6 +801,9 @@ SWGFeatureSettings::isSet(){
             isObjectUpdated = true; break;
         }
         if(mcp_server_settings && mcp_server_settings->isSet()){
+            isObjectUpdated = true; break;
+        }
+        if(midicontroller_settings && midicontroller_settings->isSet()){
             isObjectUpdated = true; break;
         }
         if(satellite_tracker_settings && satellite_tracker_settings->isSet()){

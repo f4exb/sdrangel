@@ -36,6 +36,7 @@
 #include "SWGJogdialControllerSettings.h"
 #include "SWGLimeRFESettings.h"
 #include "SWGMCPServerSettings.h"
+#include "SWGMIDIControllerSettings.h"
 #include "SWGMapSettings.h"
 #include "SWGMessageCenterSettings.h"
 #include "SWGMorseDecoderSettings.h"
@@ -137,6 +138,9 @@ public:
     SWGMCPServerSettings* getMcpServerSettings();
     void setMcpServerSettings(SWGMCPServerSettings* mcp_server_settings);
 
+    SWGMIDIControllerSettings* getMidiControllerSettings();
+    void setMidiControllerSettings(SWGMIDIControllerSettings* midicontroller_settings);
+
     SWGSatelliteTrackerSettings* getSatelliteTrackerSettings();
     void setSatelliteTrackerSettings(SWGSatelliteTrackerSettings* satellite_tracker_settings);
 
@@ -227,6 +231,9 @@ private:
 
     SWGMCPServerSettings* mcp_server_settings;
     bool m_mcp_server_settings_isSet;
+
+    SWGMIDIControllerSettings* midicontroller_settings;
+    bool m_midicontroller_settings_isSet;
 
     SWGSatelliteTrackerSettings* satellite_tracker_settings;
     bool m_satellite_tracker_settings_isSet;
