@@ -85,12 +85,32 @@ public:
 	}
 
 	Real next();            //!< Return next real sample
-	Complex nextIQ();       //!< Return next complex sample
+	Complex nextIQ()        //!< Return next complex sample
+	{
+		nextPhase();
+		return getIQ();
+	}
+
 	Complex nextQI();       //!< Return next complex sample (reversed)
 	Complex nextIQ(float imbalance);  //!< Return next complex sample with an imbalance factor on I
 	void nextIQMul(Real& i, Real& q); //!< multiply I,Q separately with next sample
 	Real get() const;                 //!< Return current real sample (no phase increment)
-	Complex getIQ() const;            //!< Return current complex sample (no phase increment)
+
+	// Called for every sample by most channels, so it is inline
+	Complex getIQ() const             //!< Return current complex sample (no phase increment)
+	{
+		Phase intBits = (m_phaseDithered >> IntShift) & IntMask;
+		Phase fracBits = m_phaseDithered & FracMask;
+		unsigned i = intBits;
+		unsigned j = (i + 1) & IntMask;
+		unsigned k = (i + TableSize / 4) & IntMask;
+		unsigned l = (j + TableSize / 4) & IntMask;
+		Frac frac = ((Frac) fracBits) / Denom;
+		Frac s = m_table[i] + frac * (m_table[j] - m_table[i]); // Linear interpolation for sin
+		Frac c = m_table[k] + frac * (m_table[l] - m_table[k]); // Linear interpolation for cos
+		return Complex(s, -c);
+	}
+
 	void getIQ(Complex& c) const;     //!< Sets to the current complex sample (no phase increment)
 	Complex getQI() const;            //!< Return current complex sample (no phase increment, reversed)
 	void getQI(Complex& c) const;     //!< Sets to the current complex sample (no phase increment, reversed)
