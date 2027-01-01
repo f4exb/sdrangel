@@ -830,8 +830,47 @@ void MeshtasticDemodSink::finalizeLoRaFrame()
         m_expectedSymbols
     );
 
-    m_decodeMsg->setSignalDb(CalcDb::dbPower(m_magsqOnAvg.asDouble() / (1 << m_settings.m_spreadFactor)));
-    m_decodeMsg->setNoiseDb(CalcDb::dbPower(m_magsqOffAvg.asDouble() / (1 << m_settings.m_spreadFactor)));
+    static constexpr std::size_t signalBinHalfWidth = 3U;
+    static constexpr std::size_t signalBinCount = 2U * signalBinHalfWidth + 1U;
+    static constexpr double naturalLogOfTwo = 0.69314718055994530942;
+    double signalPower = 0.0;
+    double noisePower = 0.0;
+    std::size_t symbolCount = 0U;
+    std::vector<float> sortedBinPowers;
+    sortedBinPowers.reserve(m_nbSymbols);
+
+    for (const auto& binPowers : m_decodeMsg->getMagnitudes())
+    {
+        const std::size_t binCount = binPowers.size();
+        if (binCount == 0U) {
+            continue;
+        }
+
+        const std::size_t medianIndex = binCount / 2U;
+        sortedBinPowers.assign(binPowers.begin(), binPowers.end());
+        std::nth_element(sortedBinPowers.begin(), sortedBinPowers.begin() + medianIndex, sortedBinPowers.end());
+        // Frequency-domain-calculated (dechirped) Gaussian noise power is exponential.
+        const double meanBinNoisePower = sortedBinPowers[medianIndex] / naturalLogOfTwo;
+        noisePower += meanBinNoisePower * binCount;
+
+        const std::size_t peakIndex = std::max_element(binPowers.begin(), binPowers.end()) - binPowers.begin();
+        for (std::size_t binOffset = 0U; binOffset < signalBinCount; ++binOffset) {
+            signalPower += binPowers[(peakIndex + binCount - signalBinHalfWidth + binOffset) % binCount];
+        }
+        signalPower -= signalBinCount * meanBinNoisePower;
+        ++symbolCount;
+    }
+
+    // Normalize frequency-domain-calculated (dechirped) powers.
+    const double transformLength = static_cast<double>(m_nbSymbols);
+    const double fftPowerGain = symbolCount * transformLength * transformLength;
+    if (fftPowerGain > 0.0)
+    {
+        signalPower /= fftPowerGain;
+        noisePower /= fftPowerGain;
+    }
+    m_decodeMsg->setSignalDb(CalcDb::dbPower(signalPower));
+    m_decodeMsg->setNoiseDb(CalcDb::dbPower(noisePower));
 
     if (m_decoderMsgQueue && m_settings.m_decodeActive) {
         m_decoderMsgQueue->push(m_decodeMsg);
@@ -1315,7 +1354,6 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
     }
 
     m_magsqTotalAvg(magsq);
-    m_magsqOnAvg(magsq);
     m_loRaFrameSymbolCount++;
 
     if (!m_headerLocked

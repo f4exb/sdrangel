@@ -93,9 +93,9 @@ The interface is divided in 3 sections:
 
 Use the wheels to adjust the frequency shift in Hz from the center frequency of reception. Left click on a digit sets the cursor position at this digit. Right click on a digit sets all digits on the right to zero. This effectively floors value at the digit position. Wheels are moved with the mousewheel while pointing at the wheel or by selecting the wheel with the left mouse click and using the keyboard arrows. Pressing shift simultaneously moves digit by 5 and pressing control moves it by 2.
 
-<h3>2: De-chirped channel power</h3>
+<h3>2: Time-domain-calculated channel power</h3>
 
-This is the total power in the FFT of the de-chirped signal in dB. When no Meshtastic signal is detected this corresponds to the power received in the bandwidth (3). It will show a significant increase in presence of a Meshtastic signal that can be detected.
+This is the time-domain-calculated total signal-plus-noise power in the channel bandwidth (3), in dB, averaged over 10 measured symbol windows.
 
 <h3>3: Bandwidth</h3>
 
@@ -138,12 +138,15 @@ The Meshtastic signal is oversampled by two therefore it needs a baseband of at 
 
 <h3>4:Noise and signal power</h3>
 
-The first number prefixed by `N` is the maximum power received in one FFT bin (the argmax bin) in dB when no signal is detected. It is averaged over 10 values.
+`N` is the current time-domain-calculated noise power in the channel bandwidth, in dB, averaged over 10 non-preamble detection windows.
 
-The second number prefixed by `S` is the maximum power received in one FFT bin (the argmax bin) in dB when a signal is detected. It is averaged over 10 values.
+`S` is the last packet's frequency-domain-calculated (dechirped) signal power after noise subtraction, in dB, averaged over its saved header and payload symbols.
 
-The last number after the slash is the de-chirped signal over noise ratio.
-The noise level reference is the noise maximum power just before the detected signal starts and the signal level the signal maximum power just before the detected signal stops. Decode errors are very likely to happen when this value falls below 4 dB.
+The number after the slash is that packet's frequency-domain-calculated (dechirped) signal-to-noise ratio, `10*log10(signal/noise)`. Negative values are valid; the decoding threshold depends on the modem settings. Successful decodes at frequency-domain-calculated (dechirped) signal-to-noise ratios around -20 dB have been observed using a LimeSDR Mini v1.2.
+
+Frequency-domain-calculated (dechirped) packet powers use Fourier-transform bins: noise is estimated from the median, and signal from the peak plus three bins on each side, with noise removed from all seven bins. Time-domain-calculated live powers use sample averages. These estimates should reasonably agree under comparable conditions. The time-domain-calculated activity metric remains a signal-plus-noise/noise ratio.
+
+The displayed `N` and API `noisePowerDB` are time-domain-calculated estimates, so they may differ from the frequency-domain-calculated (dechirped) noise used for the last packet. The time-domain-calculated API values `channelPowerDB` and `noisePowerDB` increase by `10*log10(2^spreadingFactor)` dB compared with earlier versions, about 36.1 dB at spreading factor 12.
 
 <h3>5: Spread Factor</h3>
 
@@ -319,8 +322,8 @@ Header section:
 
   - Timestamp in HH:NN:SS format
   - Sync word. This is the sync word (byte) displayed in hex.
-  - De-chirped signal level. This is the de-chirped signal level in dB.
-  - De-chirped signal to noise ratio. This is the de-chirped signal to noise ratio in dB.
+  - Frequency-domain-calculated (dechirped) packet signal power in the channel bandwidth, excluding estimated noise (dB).
+  - Frequency-domain-calculated (dechirped) packet signal-to-noise ratio, using noise estimated from the same packet (dB).
   - Header FEC status:
     - **n/a**: unknown or not applicable
     - **err**: unrecoverable error

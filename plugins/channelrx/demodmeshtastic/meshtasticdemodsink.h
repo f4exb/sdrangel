@@ -65,8 +65,10 @@ public:
     );
     void applyChannelSettings(int channelSampleRate, int bandwidth, int channelFrequencyOffset, bool force = false);
     void applySettings(const MeshtasticDemodSettings& settings, bool force = false);
-    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
-    double getTotalPower() const { return m_magsqTotalAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
+    // Time-domain-calculated power is independent of spreading factor.
+    // Time-domain-calculated noise uses non-preamble detection windows.
+    double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage(); }
+    double getTotalPower() const { return m_magsqTotalAvg.instantAverage(); }
 
 private:
     enum LoRaFrameSyncState
@@ -106,7 +108,6 @@ private:
     Complex *m_spectrumLine;
     unsigned int m_requiredPreambleChirps;
     double m_magsqMax;
-    MovingAverageUtil<double, double, 10> m_magsqOnAvg;
     MovingAverageUtil<double, double, 10> m_magsqOffAvg;
     MovingAverageUtil<double, double, 10> m_magsqTotalAvg;
     std::queue<double> m_magsqQueue;

@@ -140,19 +140,19 @@ MeshtasticDemodReport:
   description: MeshtasticDemod
   properties:
     channelPowerDB:
-      description: current de-chirped total channel power (dB)
+      description: Current time-domain-calculated signal-plus-noise power in the channel bandwidth (dB), averaged over 10 measured symbol windows.
       type: number
       format: float
     noisePowerDB:
-      description: current de-chirped noise argmax power (dB)
+      description: Current time-domain-calculated channel noise power (dB), averaged over 10 non-preamble detection windows.
       type: number
       format: float
     signalPowerDB:
-      description: last message de-chirped signal argmax power (dB)
+      description: Last packet's frequency-domain-calculated (dechirped) signal power after noise subtraction (dB).
       type: number
       format: float
     snrPowerDB:
-      description: last message de-chirped signal to noise ratio power (dB)
+      description: Last packet's frequency-domain-calculated (dechirped) signal-to-noise ratio (dB); negative values are valid.
       type: number
       format: float
     channelSampleRate:
