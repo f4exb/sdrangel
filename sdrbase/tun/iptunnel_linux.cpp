@@ -206,9 +206,29 @@ private:
             }
 
             int flags = fcntl(m_tunFd, F_GETFL, 0);
-            fcntl(m_tunFd, F_SETFL, flags | O_NONBLOCK);
+            if (flags < 0)
+            {
+                error = linuxError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to get descriptor status flags"));
+                return false;
+            }
+            if (fcntl(m_tunFd, F_SETFL, flags | O_NONBLOCK) < 0)
+            {
+                error = linuxError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to set non-blocking mode"));
+                return false;
+            }
+
             flags = fcntl(m_tunFd, F_GETFD, 0);
-            fcntl(m_tunFd, F_SETFD, flags | FD_CLOEXEC);
+            if (flags < 0)
+            {
+                error = linuxError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to get descriptor flags"));
+                return false;
+            }
+            if (fcntl(m_tunFd, F_SETFD, flags | FD_CLOEXEC) < 0)
+            {
+                error = linuxError(ErrorCode::NativeFailure, QStringLiteral("fcntl"), QStringLiteral("Unable to set close-on-exec"));
+                return false;
+            }
+
             ifreq request {};
 
             if (ioctl(m_tunFd, TUNGETIFF, &request) < 0)

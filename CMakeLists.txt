@@ -1,7 +1,16 @@
 message(STATUS "cmake version: ${CMAKE_VERSION}")
 cmake_minimum_required(VERSION 3.17.0)
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.31")
+
+# Normalize install() DESTINATION paths (CMake 3.31+)
+# https://cmake.org/cmake/help/latest/policy/CMP0177.html
+if(POLICY CMP0177)
     cmake_policy(SET CMP0177 NEW)
+endif()
+
+# Use Boost's upstream package configuration instead of FindBoost (CMake 3.30+)
+# https://cmake.org/cmake/help/latest/policy/CMP0167.html
+if(POLICY CMP0167)
+    cmake_policy(SET CMP0167 NEW)
 endif()
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -565,7 +574,7 @@ elseif (WIN32)
 elseif(ANDROID)
   set(EXTERNAL_LIBRARY_FOLDER "${CMAKE_SOURCE_DIR}/external/android")
 
-  set(Boost_INCLUDE_DIR "${EXTERNAL_LIBRARY_FOLDER}/ndk_26b_boost_1.83.0/include" CACHE INTERNAL "")
+  set(Boost_INCLUDE_DIRS "${EXTERNAL_LIBRARY_FOLDER}/ndk_26b_boost_1.83.0/include" CACHE INTERNAL "")
 
   set(FFTW3F_FOUND ON CACHE INTERNAL "")
   set(FFTW3F_INCLUDE_DIRS "${EXTERNAL_LIBRARY_FOLDER}/${ANDROID_ABI}/fftw-3/include" CACHE INTERNAL "")

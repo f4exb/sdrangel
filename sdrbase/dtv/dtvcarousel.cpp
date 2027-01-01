@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 #include "dtv/dtvcarousel.h"
 
@@ -31,11 +32,15 @@ struct Reader
     int m_offset = 0;
     bool m_ok = true;
 
-    Reader(const uint8_t *data, int length) : m_data(data), m_length(length) {}
+    Reader(const uint8_t *data, int length) :
+        m_data(data),
+        m_length(length),
+        m_ok(data && (length >= 0))
+    {}
 
     bool has(int n)
     {
-        if ((n < 0) || (m_offset + n > m_length)) {
+        if ((n < 0) || (m_offset < 0) || (m_offset > m_length) || (n > m_length - m_offset)) {
             m_ok = false;
         }
         return m_ok;
@@ -72,6 +77,27 @@ struct Reader
         const uint8_t *p = m_data + m_offset;
         m_offset += n;
         return p;
+    }
+    // A 32 bit length, failing if it doesn't fit in an int
+    int length32()
+    {
+        const uint32_t n = u32();
+        if (!m_ok || (n > (uint32_t) std::numeric_limits<int>::max()))
+        {
+            m_ok = false;
+            return 0;
+        }
+        return (int) n;
+    }
+    // A count of entries, failing if that many can't fit in what's left
+    int count(uint32_t n, int minEntrySize)
+    {
+        if (!m_ok || (n > (uint32_t) (left() / minEntrySize)))
+        {
+            m_ok = false;
+            return 0;
+        }
+        return (int) n;
     }
     void skip(int n) { bytes(n); }
     int left() const { return m_length - m_offset; }
@@ -253,7 +279,7 @@ void DTVCarousel::dii(const uint8_t *m, int length, uint32_t transactionId)
     const int blockSize = r.u16();
     r.skip(1 + 1 + 4 + 4);          // windowSize, ackPeriod, tCDownloadWindow, tCDownloadScenario
     r.skip(r.u16());                // compatibilityDescriptor
-    const int numberOfModules = r.u16();
+    const int numberOfModules = r.count(r.u16(), 8);
 
     if (!r.m_ok || (blockSize == 0)) {
         return;
@@ -276,7 +302,7 @@ void DTVCarousel::dii(const uint8_t *m, int length, uint32_t transactionId)
         // BIOP::ModuleInfo: timeouts, taps (the PIDs the module's blocks are on), and descriptors
         Reader ri(info, moduleInfoLength);
         ri.skip(4 + 4 + 4);         // moduleTimeOut, blockTimeOut, minBlockTime
-        const int tapsCount = ri.u8();
+        const int tapsCount = ri.count(ri.u8(), 7);
 
         for (int t = 0; (t < tapsCount) && ri.m_ok; t++)
         {
@@ -293,20 +319,25 @@ void DTVCarousel::dii(const uint8_t *m, int length, uint32_t transactionId)
         const int userInfoLength = ri.u8();
         const uint8_t *userInfo = ri.bytes(userInfoLength);
 
-        for (int d = 0; userInfo && (d + 2 <= userInfoLength); )
-        {
-            const int descriptorLength = userInfo[d + 1];
+        Reader rd(userInfo, userInfo ? userInfoLength : 0);
 
-            if (descriptorLength > userInfoLength - d - 2) {
+        while (rd.left() >= 2)
+        {
+            const int descriptorTag = rd.u8();
+            const int descriptorLength = rd.u8();
+            const uint8_t *descriptor = rd.bytes(descriptorLength);
+
+            if (!descriptor) {
                 break;
             }
 
             // compressed_module_descriptor: compression_method (zlib), original_size
-            if ((userInfo[d] == m_compressedModuleDescriptor) && (userInfo[d + 1] >= 5) && (d + 7 <= userInfoLength)) {
-                originalSize = (int) std::min<uint32_t>(0x7FFFFFFF, ((uint32_t) userInfo[d + 3] << 24) | (userInfo[d + 4] << 16) | (userInfo[d + 5] << 8) | userInfo[d + 6]);
+            if ((descriptorTag == m_compressedModuleDescriptor) && (descriptorLength >= 5))
+            {
+                Reader cd(descriptor, descriptorLength);
+                cd.skip(1);         // compression_method
+                originalSize = (int) std::min<uint32_t>(0x7FFFFFFF, cd.u32());
             }
-
-            d += 2 + descriptorLength;
         }
 
         if ((moduleSize > m_maxModuleSize) || (originalSize > m_maxModuleSize)) {
@@ -457,33 +488,38 @@ void DTVCarousel::completeModule(int moduleId, Module& module)
 // The BIOP messages of a module: each a file, directory, service gateway or stream (TR 101 202 4.7.3)
 void DTVCarousel::parseModule(int moduleId, const uint8_t *data, int length)
 {
-    int offset = 0;
+    Reader messages(data, length);
 
-    while (offset + 12 <= length)
+    while (messages.left() >= 12)
     {
         // magic "BIOP", biop_version 1.0, byte_order 0 (big-endian), message_type 0, message_size
-        if ((std::memcmp(data + offset, "BIOP", 4) != 0) || (data[offset + 6] != 0)) {
+        const uint8_t *magic = messages.bytes(4);
+        messages.skip(2);           // biop_version
+        const int byteOrder = messages.u8();
+        messages.skip(1);           // message_type
+
+        if (!magic || (std::memcmp(magic, "BIOP", 4) != 0) || (byteOrder != 0)) {
             return;
         }
 
-        const int64_t messageSize = ((uint32_t) data[offset + 8] << 24) | (data[offset + 9] << 16) | (data[offset + 10] << 8) | data[offset + 11];
+        const int messageSize = messages.length32();
+        const uint8_t *message = messages.bytes(messageSize);
 
-        if (offset + 12 + messageSize > length) {
+        if (!message) {
             return;
         }
 
-        Reader r(data + offset + 12, (int) messageSize);
-        offset += 12 + (int) messageSize;
+        Reader r(message, messageSize);
 
         ObjectRef ref;
         ref.m_carouselId = (uint32_t) m_carouselId;
         ref.m_moduleId = moduleId;
         const int keyLength = r.u8();
         const uint8_t *key = r.bytes(keyLength);
-        const int kindLength = r.u32();
+        const int kindLength = r.length32();
         const uint8_t *kindId = r.bytes(kindLength);
         r.skip(r.u16());            // objectInfo
-        const int contexts = r.u8();
+        const int contexts = r.count(r.u8(), 6);
 
         for (int i = 0; (i < contexts) && r.m_ok; i++)
         {
@@ -491,7 +527,7 @@ void DTVCarousel::parseModule(int moduleId, const uint8_t *data, int length)
             r.skip(r.u16());        // context_data
         }
 
-        const int bodyLength = r.u32();
+        const int bodyLength = r.length32();
         const uint8_t *body = r.bytes(bodyLength);
 
         if (!r.m_ok) {
@@ -505,7 +541,7 @@ void DTVCarousel::parseModule(int moduleId, const uint8_t *data, int length)
 
         if (object.m_kind == Kind::File)
         {
-            const int contentLength = b.u32();
+            const int contentLength = b.length32();
             const uint8_t *content = b.bytes(contentLength);
 
             if (!b.m_ok) {
@@ -516,13 +552,13 @@ void DTVCarousel::parseModule(int moduleId, const uint8_t *data, int length)
         }
         else if ((object.m_kind == Kind::Directory) || (object.m_kind == Kind::Gateway))
         {
-            const int bindings = b.u16();
+            const int bindings = b.count(b.u16(), 12);
 
             for (int i = 0; (i < bindings) && b.m_ok; i++)
             {
                 // BIOP::Name: its components (one, in DVB): the id (the name) and kind
                 Binding binding;
-                const int components = b.u8();
+                const int components = b.count(b.u8(), 2);
 
                 for (int c = 0; (c < components) && b.m_ok; c++)
                 {
@@ -606,16 +642,16 @@ void DTVCarousel::dropModule(int moduleId)
 bool DTVCarousel::parseIOR(const uint8_t *data, int length, int& used, ObjectRef& object, Kind& kind, std::vector<int> *tags)
 {
     Reader r(data, length);
-    const int typeIdLength = r.u32();
+    const int typeIdLength = r.length32();
     const uint8_t *typeId = r.bytes(typeIdLength);
     kind = typeId ? kindFromId(typeId, typeIdLength) : Kind::Unknown;
     r.skip((4 - (typeIdLength & 3)) & 3);   // Aligned to 4 bytes
-    const int profiles = r.u32();
+    const int profiles = r.count(r.u32(), 8);
 
     for (int p = 0; (p < profiles) && r.m_ok; p++)
     {
         const uint32_t profileTag = r.u32();
-        const int profileLength = r.u32();
+        const int profileLength = r.length32();
         const uint8_t *profile = r.bytes(profileLength);
 
         if (!profile || (profileTag != m_tagBIOP)) {
@@ -624,7 +660,7 @@ bool DTVCarousel::parseIOR(const uint8_t *data, int length, int& used, ObjectRef
 
         Reader pr(profile, profileLength);
         pr.skip(1);                 // profile_data_byte_order
-        const int components = pr.u8();
+        const int components = pr.count(pr.u8(), 5);
 
         for (int c = 0; (c < components) && pr.m_ok; c++)
         {
@@ -654,7 +690,7 @@ bool DTVCarousel::parseIOR(const uint8_t *data, int length, int& used, ObjectRef
             }
             else if ((componentTag == m_tagConnBinder) && tags)
             {
-                const int taps = cr.u8();
+                const int taps = cr.count(cr.u8(), 7);
 
                 for (int t = 0; (t < taps) && cr.m_ok; t++)
                 {

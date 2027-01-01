@@ -45,11 +45,11 @@ FT8DemodWorker::FT8Callback::FT8Callback(
     const QString& name
 ) :
     m_packing(packing),
+    m_msgReportFT8Messages(MsgReportFT8Messages::create()),
     m_periodTS(periodTS),
     m_name(name),
     m_validCallsigns(nullptr)
 {
-    m_msgReportFT8Messages = MsgReportFT8Messages::create();
     m_msgReportFT8Messages->setBaseFrequency(baseFrequency);
 }
 
@@ -411,8 +411,6 @@ void FT8DemodWorker::processBuffer(int16_t *buffer, QDateTime periodTS)
             }
         }
     }
-
-    delete ft8Callback.getReportMessage();
 
     if (m_recordSamples)
     {

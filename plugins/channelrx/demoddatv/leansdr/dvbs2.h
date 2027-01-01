@@ -4065,7 +4065,9 @@ struct s2_framer : runnable
                 if (buf == end)
                 {
                     nremain = (tspacket::SIZE - 1) - nused;
-                    memcpy(rembuf, tsp->data + 1 + nused, nremain);
+                    if (nremain > 0) {
+                        memcpy(rembuf, tsp->data + 1 + nused, nremain);
+                    }
                 }
 
                 in.read(1);
@@ -4196,7 +4198,8 @@ private:
             );
         }
 
-        if (crc != crcexp || dfl > fec_info::KBCH_MAX)
+        // DFL excludes the 10-byte BBHEADER, unlike KBCH_MAX which includes it.
+        if (crc != crcexp || dfl > (sizeof(pin->bytes) - 10) * 8)
         {
             // Note: Maybe accept syncd=65535
             if (sch->debug) {

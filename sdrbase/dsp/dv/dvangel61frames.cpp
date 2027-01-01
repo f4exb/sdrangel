@@ -1138,6 +1138,11 @@ bool DVAngel61SlotQueue::enabled(Item item) const
 
 void DVAngel61SlotQueue::fillItem(Item item, uint8_t *slot)
 {
+    if ((item < 0) || (item >= ItemCount)) {
+        DVAngel61::packIdleSlot(slot);
+        return;
+    }
+
     switch (item)
     {
     case ItemStation: DVAngel61::packStationSlot(m_station, slot); break;
