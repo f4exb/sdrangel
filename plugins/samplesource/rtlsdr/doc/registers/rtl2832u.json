@@ -1,0 +1,3336 @@
+{
+  "device": "RTL2832U",
+  "description": "RTL2832U demodulator/main-chip register reference (demodulator pages 0-4). Compiled from the Realtek RTL2832U datasheet Rev. 1.4, librtlsdr driver use, the Linux rtl2832 DVB-T regmap, and bench observations on a Nooelec NESDR SMArt v5 / R820T. This file is reference metadata only; it is not read by the RTL-SDR device plugin.",
+  "sources": [
+    "Realtek RTL2832U datasheet Rev. 1.4 (Tables 2-13, sections 8.1-9.11)",
+    "librtlsdr / RTL-SDR Blog register use",
+    "Linux drivers/media/dvb-frontends/rtl2832.c regmap and rtl2832_priv.h",
+    "doc/RTL2832U-register-survey.md and doc/AGC-DAGC-bench-notes.md"
+  ],
+  "risk_note": "Writing undocumented or driver-managed bits can disrupt streaming. In particular page 1 0x02/0x03 (DVBT_AGC_TARG_VAL) wedged the USB stream when written while streaming on bench hardware; only test offline with a power-cycle recovery path.",
+  "registers": [
+    {
+      "page": 0,
+      "register": 6,
+      "register_hex": "0x06",
+      "title": "ADC IQ path swap",
+      "note": "opt_adc_iq in bits 5:4. librtlsdr initializes this byte to 0x80 (bit 7 set) and uses 0x90 for direct-sampling input 2.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "opt_adc_iq",
+          "bits": "[5:4]",
+          "shift": 4,
+          "width": 2,
+          "signed": false,
+          "default": 0,
+          "description": "0 = default ADC_I/ADC_Q datapath; 1 = exchange ADC_I and ADC_Q datapaths (datasheet Table 4)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 7,
+      "register_hex": "0x07",
+      "title": "MPEG I/O option 1:0",
+      "note": "DVBT_MPEG_IO_OPT_1_0 [7:6]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 8,
+      "register_hex": "0x08",
+      "title": "ADC enables",
+      "note": "AD_EN_reg1 [6] = ADC_Q; AD_EN_reg [7] = ADC_I (datasheet Table 4). R820T IF mode is initialized to 0x4d.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "AD_EN_reg",
+          "bits": "[7]",
+          "shift": 7,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Enable ADC_I (1 enabled, 0 disabled) (datasheet Table 4)."
+        },
+        {
+          "symbol": "AD_EN_reg1",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Enable ADC_Q (1 enabled, 0 disabled) (datasheet Table 4)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 9,
+      "register_hex": "0x09",
+      "title": "ADC reference / input values",
+      "note": "DVBT_AD_AV_REF [6:0], DVBT_AD_AVQ [3:2], DVBT_AD_AVI [1:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 10,
+      "register_hex": "0x0a",
+      "title": "MPEG parallel interface",
+      "note": "DVBT_REG_PI [2:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 13,
+      "register_hex": "0x0d",
+      "title": "TP_CK0 clock output (driver init)",
+      "note": "librtlsdr init writes 0x83 here to disable the 4.096 MHz clock output on TP_CK0. Also carries DVBT_REG_GPE [7], DVBT_REG_MONSEL [2], DVBT_REG_MON [1:0] in the Linux map.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 14,
+      "register_hex": "0x0e",
+      "title": "AGC pin polarity",
+      "note": "polar_rf_agc [1] and polar_if_agc [0] invert the AGC sigma-delta pins (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "polar_rf_agc",
+          "bits": "[1]",
+          "shift": 1,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Invert the AGC_RF sigma-delta pin (0 normal, 1 inverted) (datasheet Table 2)."
+        },
+        {
+          "symbol": "polar_if_agc",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Invert the AGC_IF sigma-delta pin (0 normal, 1 inverted) (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 16,
+      "register_hex": "0x10",
+      "title": "GPIO output",
+      "note": "DVBT_REG_GPO [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 17,
+      "register_hex": "0x11",
+      "title": "AD7 setting",
+      "note": "DVBT_AD7_SETTING [15:0] across 0x11..0x12. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 19,
+      "register_hex": "0x13",
+      "title": "4 ms selector",
+      "note": "DVBT_REG_4MSEL [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 25,
+      "register_hex": "0x19",
+      "title": "SDR mode / stream enable / DAGC bit 5",
+      "note": "librtlsdr writes 0x05 for SDR mode (stream enable + content gate). Bit 5 is the Gain-row DAGC control (rtlsdr_set_agc_mode): bench shows closed-loop digital AGC regulating steady FM to ~-11.7 dBFS across input levels, not a fixed +18 dB boost, while on pulsed ADS-B it boosts to max gain (dagc_val=255) and can clip peaks. Bit 1 must stay 0. Datasheet does not describe this register.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "stream_enable",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": -1,
+          "description": "SDR stream enable (librtlsdr writes 1 in SDR mode; 0 stops samples). Datasheet does not describe this register."
+        },
+        {
+          "symbol": "content_gate",
+          "bits": "[2]",
+          "shift": 2,
+          "width": 1,
+          "signed": false,
+          "default": -1,
+          "description": "Content gate (librtlsdr init writes 1; 0 produces broken content). Datasheet does not describe this register."
+        },
+        {
+          "symbol": "dagc_p0_19",
+          "bits": "[5]",
+          "shift": 5,
+          "width": 1,
+          "signed": false,
+          "default": -1,
+          "description": "Observed closed-loop digital AGC (driven by rtlsdr_set_agc_mode / the Gain-row DAGC box). On steady FM it regulated output RMS to about -11.7 dBFS across input levels; it is not a fixed +18 dB boost. On pulsed ADS-B it raised gain until dagc_val saturated at 255 and pulse peaks clipped. Datasheet does not describe this bit."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 33,
+      "register_hex": "0x21",
+      "title": "PIP enable",
+      "note": "DVBT_PIP_ON [3]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 97,
+      "register_hex": "0x61",
+      "title": "PID filter control",
+      "note": "enable_PID [7], mode_PID [6], err_pass [5] (datasheet Table 13). librtlsdr init writes 0x60 to disable the PID filter.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "enable_PID",
+          "bits": "[7]",
+          "shift": 7,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "PID filter output enable (1 enable output, 0 no output) (datasheet Table 13)."
+        },
+        {
+          "symbol": "mode_PID",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "PID filter mode (0 pass matched PID, 1 reject matched PID) (datasheet Table 13)."
+        },
+        {
+          "symbol": "err_pass",
+          "bits": "[5]",
+          "shift": 5,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Error packet handling (0 reject all error packets, 1 pass all error packets) (datasheet Table 13)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 98,
+      "register_hex": "0x62",
+      "title": "PID filter enable 0..7",
+      "note": "en_PID[7:0]: one bit per PID filter 0..7 (datasheet Table 13).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_PID[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "Enable (1) / disable (0) PID filters 0..7 (datasheet Table 13)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 99,
+      "register_hex": "0x63",
+      "title": "PID filter enable 8..15",
+      "note": "en_PID[15:8]: one bit per PID filter 8..15 (datasheet Table 13).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_PID[15:8]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "Enable (1) / disable (0) PID filters 8..15 (datasheet Table 13)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 100,
+      "register_hex": "0x64",
+      "title": "PID filter enable 16..23",
+      "note": "en_PID[23:16]: one bit per PID filter 16..23 (datasheet Table 13).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_PID[23:16]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "Enable (1) / disable (0) PID filters 16..23 (datasheet Table 13)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 101,
+      "register_hex": "0x65",
+      "title": "PID filter enable 24..31",
+      "note": "en_PID[31:24]: one bit per PID filter 24..31 (datasheet Table 13).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_PID[31:24]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "Enable (1) / disable (0) PID filters 24..31 (datasheet Table 13)."
+        }
+      ]
+    },
+    {
+      "page": 0,
+      "register": 102,
+      "register_hex": "0x66",
+      "title": "PID0 VALUE (BYTE 0X66)",
+      "note": "PID0 is a 13-bit field across registers 0x66 and 0x67 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 103,
+      "register_hex": "0x67",
+      "title": "PID0 VALUE (BYTE 0X67)",
+      "note": "PID0 is a 13-bit field across registers 0x66 and 0x67 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 104,
+      "register_hex": "0x68",
+      "title": "PID1 VALUE (BYTE 0X68)",
+      "note": "PID1 is a 13-bit field across registers 0x68 and 0x69 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 105,
+      "register_hex": "0x69",
+      "title": "PID1 VALUE (BYTE 0X69)",
+      "note": "PID1 is a 13-bit field across registers 0x68 and 0x69 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 106,
+      "register_hex": "0x6a",
+      "title": "PID2 VALUE (BYTE 0X6A)",
+      "note": "PID2 is a 13-bit field across registers 0x6a and 0x6b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 107,
+      "register_hex": "0x6b",
+      "title": "PID2 VALUE (BYTE 0X6B)",
+      "note": "PID2 is a 13-bit field across registers 0x6a and 0x6b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 108,
+      "register_hex": "0x6c",
+      "title": "PID3 VALUE (BYTE 0X6C)",
+      "note": "PID3 is a 13-bit field across registers 0x6c and 0x6d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 109,
+      "register_hex": "0x6d",
+      "title": "PID3 VALUE (BYTE 0X6D)",
+      "note": "PID3 is a 13-bit field across registers 0x6c and 0x6d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 110,
+      "register_hex": "0x6e",
+      "title": "PID4 VALUE (BYTE 0X6E)",
+      "note": "PID4 is a 13-bit field across registers 0x6e and 0x6f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 111,
+      "register_hex": "0x6f",
+      "title": "PID4 VALUE (BYTE 0X6F)",
+      "note": "PID4 is a 13-bit field across registers 0x6e and 0x6f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 112,
+      "register_hex": "0x70",
+      "title": "PID5 VALUE (BYTE 0X70)",
+      "note": "PID5 is a 13-bit field across registers 0x70 and 0x71 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 113,
+      "register_hex": "0x71",
+      "title": "PID5 VALUE (BYTE 0X71)",
+      "note": "PID5 is a 13-bit field across registers 0x70 and 0x71 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 114,
+      "register_hex": "0x72",
+      "title": "PID6 VALUE (BYTE 0X72)",
+      "note": "PID6 is a 13-bit field across registers 0x72 and 0x73 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 115,
+      "register_hex": "0x73",
+      "title": "PID6 VALUE (BYTE 0X73)",
+      "note": "PID6 is a 13-bit field across registers 0x72 and 0x73 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 116,
+      "register_hex": "0x74",
+      "title": "PID7 VALUE (BYTE 0X74)",
+      "note": "PID7 is a 13-bit field across registers 0x74 and 0x75 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 117,
+      "register_hex": "0x75",
+      "title": "PID7 VALUE (BYTE 0X75)",
+      "note": "PID7 is a 13-bit field across registers 0x74 and 0x75 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 118,
+      "register_hex": "0x76",
+      "title": "PID8 VALUE (BYTE 0X76)",
+      "note": "PID8 is a 13-bit field across registers 0x76 and 0x77 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 119,
+      "register_hex": "0x77",
+      "title": "PID8 VALUE (BYTE 0X77)",
+      "note": "PID8 is a 13-bit field across registers 0x76 and 0x77 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 120,
+      "register_hex": "0x78",
+      "title": "PID9 VALUE (BYTE 0X78)",
+      "note": "PID9 is a 13-bit field across registers 0x78 and 0x79 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 121,
+      "register_hex": "0x79",
+      "title": "PID9 VALUE (BYTE 0X79)",
+      "note": "PID9 is a 13-bit field across registers 0x78 and 0x79 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 122,
+      "register_hex": "0x7a",
+      "title": "PID10 VALUE (BYTE 0X7A)",
+      "note": "PID10 is a 13-bit field across registers 0x7a and 0x7b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 123,
+      "register_hex": "0x7b",
+      "title": "PID10 VALUE (BYTE 0X7B)",
+      "note": "PID10 is a 13-bit field across registers 0x7a and 0x7b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 124,
+      "register_hex": "0x7c",
+      "title": "PID11 VALUE (BYTE 0X7C)",
+      "note": "PID11 is a 13-bit field across registers 0x7c and 0x7d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 125,
+      "register_hex": "0x7d",
+      "title": "PID11 VALUE (BYTE 0X7D)",
+      "note": "PID11 is a 13-bit field across registers 0x7c and 0x7d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 126,
+      "register_hex": "0x7e",
+      "title": "PID12 VALUE (BYTE 0X7E)",
+      "note": "PID12 is a 13-bit field across registers 0x7e and 0x7f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 127,
+      "register_hex": "0x7f",
+      "title": "PID12 VALUE (BYTE 0X7F)",
+      "note": "PID12 is a 13-bit field across registers 0x7e and 0x7f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 128,
+      "register_hex": "0x80",
+      "title": "PID13 VALUE (BYTE 0X80)",
+      "note": "PID13 is a 13-bit field across registers 0x80 and 0x81 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 129,
+      "register_hex": "0x81",
+      "title": "PID13 VALUE (BYTE 0X81)",
+      "note": "PID13 is a 13-bit field across registers 0x80 and 0x81 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 130,
+      "register_hex": "0x82",
+      "title": "PID14 VALUE (BYTE 0X82)",
+      "note": "PID14 is a 13-bit field across registers 0x82 and 0x83 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 131,
+      "register_hex": "0x83",
+      "title": "PID14 VALUE (BYTE 0X83)",
+      "note": "PID14 is a 13-bit field across registers 0x82 and 0x83 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 132,
+      "register_hex": "0x84",
+      "title": "PID15 VALUE (BYTE 0X84)",
+      "note": "PID15 is a 13-bit field across registers 0x84 and 0x85 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 133,
+      "register_hex": "0x85",
+      "title": "PID15 VALUE (BYTE 0X85)",
+      "note": "PID15 is a 13-bit field across registers 0x84 and 0x85 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 134,
+      "register_hex": "0x86",
+      "title": "PID16 VALUE (BYTE 0X86)",
+      "note": "PID16 is a 13-bit field across registers 0x86 and 0x87 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 135,
+      "register_hex": "0x87",
+      "title": "PID16 VALUE (BYTE 0X87)",
+      "note": "PID16 is a 13-bit field across registers 0x86 and 0x87 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 136,
+      "register_hex": "0x88",
+      "title": "PID17 VALUE (BYTE 0X88)",
+      "note": "PID17 is a 13-bit field across registers 0x88 and 0x89 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 137,
+      "register_hex": "0x89",
+      "title": "PID17 VALUE (BYTE 0X89)",
+      "note": "PID17 is a 13-bit field across registers 0x88 and 0x89 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 138,
+      "register_hex": "0x8a",
+      "title": "PID18 VALUE (BYTE 0X8A)",
+      "note": "PID18 is a 13-bit field across registers 0x8a and 0x8b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 139,
+      "register_hex": "0x8b",
+      "title": "PID18 VALUE (BYTE 0X8B)",
+      "note": "PID18 is a 13-bit field across registers 0x8a and 0x8b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 140,
+      "register_hex": "0x8c",
+      "title": "PID19 VALUE (BYTE 0X8C)",
+      "note": "PID19 is a 13-bit field across registers 0x8c and 0x8d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 141,
+      "register_hex": "0x8d",
+      "title": "PID19 VALUE (BYTE 0X8D)",
+      "note": "PID19 is a 13-bit field across registers 0x8c and 0x8d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 142,
+      "register_hex": "0x8e",
+      "title": "PID20 VALUE (BYTE 0X8E)",
+      "note": "PID20 is a 13-bit field across registers 0x8e and 0x8f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 143,
+      "register_hex": "0x8f",
+      "title": "PID20 VALUE (BYTE 0X8F)",
+      "note": "PID20 is a 13-bit field across registers 0x8e and 0x8f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 144,
+      "register_hex": "0x90",
+      "title": "PID21 VALUE (BYTE 0X90)",
+      "note": "PID21 is a 13-bit field across registers 0x90 and 0x91 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 145,
+      "register_hex": "0x91",
+      "title": "PID21 VALUE (BYTE 0X91)",
+      "note": "PID21 is a 13-bit field across registers 0x90 and 0x91 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 146,
+      "register_hex": "0x92",
+      "title": "PID22 VALUE (BYTE 0X92)",
+      "note": "PID22 is a 13-bit field across registers 0x92 and 0x93 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 147,
+      "register_hex": "0x93",
+      "title": "PID22 VALUE (BYTE 0X93)",
+      "note": "PID22 is a 13-bit field across registers 0x92 and 0x93 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 148,
+      "register_hex": "0x94",
+      "title": "PID23 VALUE (BYTE 0X94)",
+      "note": "PID23 is a 13-bit field across registers 0x94 and 0x95 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 149,
+      "register_hex": "0x95",
+      "title": "PID23 VALUE (BYTE 0X95)",
+      "note": "PID23 is a 13-bit field across registers 0x94 and 0x95 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 150,
+      "register_hex": "0x96",
+      "title": "PID24 VALUE (BYTE 0X96)",
+      "note": "PID24 is a 13-bit field across registers 0x96 and 0x97 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 151,
+      "register_hex": "0x97",
+      "title": "PID24 VALUE (BYTE 0X97)",
+      "note": "PID24 is a 13-bit field across registers 0x96 and 0x97 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 152,
+      "register_hex": "0x98",
+      "title": "PID25 VALUE (BYTE 0X98)",
+      "note": "PID25 is a 13-bit field across registers 0x98 and 0x99 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 153,
+      "register_hex": "0x99",
+      "title": "PID25 VALUE (BYTE 0X99)",
+      "note": "PID25 is a 13-bit field across registers 0x98 and 0x99 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 154,
+      "register_hex": "0x9a",
+      "title": "PID26 VALUE (BYTE 0X9A)",
+      "note": "PID26 is a 13-bit field across registers 0x9a and 0x9b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 155,
+      "register_hex": "0x9b",
+      "title": "PID26 VALUE (BYTE 0X9B)",
+      "note": "PID26 is a 13-bit field across registers 0x9a and 0x9b (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 156,
+      "register_hex": "0x9c",
+      "title": "PID27 VALUE (BYTE 0X9C)",
+      "note": "PID27 is a 13-bit field across registers 0x9c and 0x9d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 157,
+      "register_hex": "0x9d",
+      "title": "PID27 VALUE (BYTE 0X9D)",
+      "note": "PID27 is a 13-bit field across registers 0x9c and 0x9d (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 158,
+      "register_hex": "0x9e",
+      "title": "PID28 VALUE (BYTE 0X9E)",
+      "note": "PID28 is a 13-bit field across registers 0x9e and 0x9f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 159,
+      "register_hex": "0x9f",
+      "title": "PID28 VALUE (BYTE 0X9F)",
+      "note": "PID28 is a 13-bit field across registers 0x9e and 0x9f (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 160,
+      "register_hex": "0xa0",
+      "title": "PID29 VALUE (BYTE 0XA0)",
+      "note": "PID29 is a 13-bit field across registers 0xa0 and 0xa1 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 161,
+      "register_hex": "0xa1",
+      "title": "PID29 VALUE (BYTE 0XA1)",
+      "note": "PID29 is a 13-bit field across registers 0xa0 and 0xa1 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 162,
+      "register_hex": "0xa2",
+      "title": "PID30 VALUE (BYTE 0XA2)",
+      "note": "PID30 is a 13-bit field across registers 0xa2 and 0xa3 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 163,
+      "register_hex": "0xa3",
+      "title": "PID30 VALUE (BYTE 0XA3)",
+      "note": "PID30 is a 13-bit field across registers 0xa2 and 0xa3 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 164,
+      "register_hex": "0xa4",
+      "title": "PID31 VALUE (BYTE 0XA4)",
+      "note": "PID31 is a 13-bit field across registers 0xa4 and 0xa5 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 165,
+      "register_hex": "0xa5",
+      "title": "PID31 VALUE (BYTE 0XA5)",
+      "note": "PID31 is a 13-bit field across registers 0xa4 and 0xa5 (datasheet Table 13); this page is one byte of the pair.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 183,
+      "register_hex": "0xb7",
+      "title": "MPEG valid/error/sync/clock output (PIP)",
+      "note": "DVBT_CKOUTPAR_PIP [4], DVBT_CKOUT_PWR_PIP [3], DVBT_SYNC_LVL_PIP [2], DVBT_ERR_LVL_PIP [1], DVBT_VAL_LVL_PIP [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 0,
+      "register": 185,
+      "register_hex": "0xb9",
+      "title": "MPEG valid/error/sync/clock output (PID)",
+      "note": "DVBT_CKOUTPAR_PID [4], DVBT_CKOUT_PWR_PID [3], DVBT_SYNC_LVL_PID [2], DVBT_ERR_LVL_PID [1], DVBT_VAL_LVL_PID [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 1,
+      "register_hex": "0x01",
+      "title": "I2C repeater / soft reset",
+      "note": "IIC_repeat [3] gates tuner I2C repeater access (datasheet Table 3). librtlsdr writes 0x10 idle / 0x18 repeater on and pulses 0x14 for soft reset (bit 2), so unrelated bits are driver handshake state.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "IIC_repeat",
+          "bits": "[3]",
+          "shift": 3,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "I2C repeater for the tuner (1 enable, 0 disable). librtlsdr writes 0x10 idle / 0x18 enabled; 0x14 is the soft-reset pulse (datasheet Table 3 and librtlsdr)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 2,
+      "register_hex": "0x02",
+      "title": "AGC target value bit 0 (undocumented)",
+      "note": "DVBT_AGC_TARG_VAL_0 [0] in the Linux rtl2832 regmap. Power-on 0x02=0x40 / 0x03=0x2d suggest a 9-bit AGC_TARG_VAL of 0x5a if 0x03[7:0] are bits 8:1 (unverified hypothesis). IMPORTANT: writing p1 0x02/0x03 while streaming stopped sample delivery and wedged the USB link on bench hardware; requires stopped-device testing with power-cycle recovery. Read-only here.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "agc_targ_val_0",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": -1,
+          "description": "Linux rtl2832 DVBT_AGC_TARG_VAL_0: bit 0 of the undocumented AGC target value. Power-on 0x02=0x40 / 0x03=0x2d suggest a 9-bit AGC_TARG_VAL of 0x5a if 0x03[7:0] are bits 8:1 (hypothesis, unverified). Read-only here: writing p1 0x02/0x03 while streaming wedged the USB stream on bench hardware; test only with the device stopped and power-cycle recovery ready."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 3,
+      "register_hex": "0x03",
+      "title": "AGC target value bits 8:1 (undocumented)",
+      "note": "DVBT_AGC_TARG_VAL_8_1 [7:0] in the Linux rtl2832 regmap. Linux R820T init writes 0x40 (target 128 if packed), pinkavaj writes 0x5a (90). IMPORTANT: writing p1 0x02/0x03 while streaming wedged the USB stream on bench hardware (needs physical unplug/replug recovery); read-only here until the stopped-stream test is done.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "agc_targ_val_8_1",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": -1,
+          "description": "Linux rtl2832 DVBT_AGC_TARG_VAL_8_1: AGC target value bits 8:1 (undocumented in the datasheet). Linux R820T init writes 0x40 (suggesting target 128), pinkavaj writes 0x5a; power-on reads 0x2d (target 90 if packed with 0x02[0]). Read-only here: writing p1 0x02/0x03 while streaming wedged the USB stream on bench hardware."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 4,
+      "register_hex": "0x04",
+      "title": "AAGC control",
+      "note": "en_if_agc [7], en_rf_agc [6], aagc_hold [5], loop_gain2<3:0> [4:1] (datasheet Table 2). librtlsdr init writes 0x00 to disable both AGC loops. Bench: enabling either loop with default limits railed the VAGC pin high and clipped heavily (~40% clip); clearing the bit did not bring the pin back until the manual IF_AGC word or original SAGC was restored. With VGA code mode the pin is isolated; enabling IF/RF loops still moves page 3 if_agc_val/rf_agc_val to +8191 (an earlier 0 report was a stale status cache), and if_agc_max bounds the output (max 0 -> +63, max 64 -> +4159). aagc_lock stayed 0.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_if_agc",
+          "bits": "[7]",
+          "shift": 7,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable IF AGC loop (1 enabled, 0 disabled) (datasheet Table 2). Bench warning: enabling p1 0x04[7]/[6] with current defaults railed the VAGC pin high and clipped heavily; clear/restore manual IF_AGC or SAGC afterwards."
+        },
+        {
+          "symbol": "en_rf_agc",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable RF AGC loop (1 enabled, 0 disabled) (datasheet Table 2). Bench warning: enabling p1 0x04[7]/[6] with current defaults railed the VAGC pin high and clipped heavily; clear/restore manual IF_AGC or SAGC afterwards."
+        },
+        {
+          "symbol": "aagc_hold",
+          "bits": "[5]",
+          "shift": 5,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Hold AAGC value (open the AAGC loop): 0 disabled, 1 enabled (datasheet Table 2)."
+        },
+        {
+          "symbol": "loop_gain2_lo",
+          "bits": "[4:1]",
+          "shift": 1,
+          "width": 4,
+          "signed": false,
+          "default": 0,
+          "description": "AGC loop gain bits 3:0 for AAGC lock; total loop_gain2 is 0..26, recommended 20 (datasheet 8.1.1 / Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 5,
+      "register_hex": "0x05",
+      "title": "AAGC loop gain high bit",
+      "note": "loop_gain2<4> in bit 7 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "loop_gain2_hi",
+          "bits": "[7]",
+          "shift": 7,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "AGC loop gain bit 4 for AAGC lock (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 6,
+      "register_hex": "0x06",
+      "title": "AAGC take-over point 1",
+      "note": "vtop1 in bits 5:0 (datasheet Table 2 / 8.1.3).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "vtop1",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 16,
+          "description": "Take-over point 1: where RF VGA begins reducing gain; 0 = RF always max, 63 = never delayed (datasheet Table 2 / 8.1.3)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 7,
+      "register_hex": "0x07",
+      "title": "AAGC RF degrade ratio 2",
+      "note": "krf2 in bits 7:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "krf2",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 15,
+          "description": "RF/IF AGC gain degrade ratio 2, format u(8,4f); larger degrades RF faster (datasheet Table 2 / 8.1.4)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 8,
+      "register_hex": "0x08",
+      "title": "IF AAGC minimum",
+      "note": "if_agc_min, signed 8-bit s(8,7f) (datasheet Table 2 / 8.1.2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_min",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -128,
+          "description": "Minimum IF AAGC gain/output voltage, signed two's complement s(8,7f); -128 = 0%, 127 = 100% (datasheet Table 2 / 8.1.2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 9,
+      "register_hex": "0x09",
+      "title": "IF AAGC maximum",
+      "note": "if_agc_max, signed 8-bit s(8,7f) (datasheet Table 2 / 8.1.2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_max",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": 127,
+          "description": "Maximum IF AAGC gain/output voltage, signed two's complement s(8,7f) (datasheet Table 2 / 8.1.2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 10,
+      "register_hex": "0x0a",
+      "title": "RF AAGC minimum",
+      "note": "rf_agc_min, signed 8-bit s(8,7f) (datasheet Table 2 / 8.1.2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_min",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -128,
+          "description": "Minimum RF AAGC gain/output voltage, signed two's complement s(8,7f) (datasheet Table 2 / 8.1.2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 11,
+      "register_hex": "0x0b",
+      "title": "RF AAGC maximum",
+      "note": "rf_agc_max, signed 8-bit s(8,7f) (datasheet Table 2 / 8.1.2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_max",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": 127,
+          "description": "Maximum RF AAGC gain/output voltage, signed two's complement s(8,7f) (datasheet Table 2 / 8.1.2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 12,
+      "register_hex": "0x0c",
+      "title": "IF AGC manual value high",
+      "note": "if_agc_man [6] and IF_AGC_MAN_VAL bits 13:8 [5:0] (driver/bench definition; also exposed through rtlAgc as if_agc_man / if_agc_man_hi). Bench: with if_agc_man=1 the manual IF_AGC word keeps driving the tuner even when en_if_agc is set; page 3 0x59/0x5A then follows the manual word and aagc_lock stayed 0.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_man",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Manual IF AGC output enable: 1 = IF_AGC pin driven by IF_AGC_MAN_VAL instead of the loop (driver/bench definition; also in rtlAgc)."
+        },
+        {
+          "symbol": "if_agc_man_hi",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 0,
+          "description": "IF AGC manual value bits 13:8 (driver/bench definition; also in rtlAgc)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 13,
+      "register_hex": "0x0d",
+      "title": "IF AGC manual value low",
+      "note": "IF_AGC_MAN_VAL bits 7:0 (driver/bench definition; also exposed through rtlAgc as if_agc_man_lo).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_man_lo",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "IF AGC manual value bits 7:0 (driver/bench definition; also in rtlAgc)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 14,
+      "register_hex": "0x0e",
+      "title": "RF AGC manual value high",
+      "note": "rf_agc_man [6] and RF_AGC_MAN_VAL bits 13:8 [5:0] (driver/bench definition; also exposed through rtlAgc).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_man",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Manual RF AGC output enable (driver/bench definition; also in rtlAgc)."
+        },
+        {
+          "symbol": "rf_agc_man_hi",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 0,
+          "description": "RF AGC manual value bits 13:8 (driver/bench definition; also in rtlAgc)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 15,
+      "register_hex": "0x0f",
+      "title": "RF AGC manual value low",
+      "note": "RF_AGC_MAN_VAL bits 7:0 (driver/bench definition; also exposed through rtlAgc).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_man_lo",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "RF AGC manual value bits 7:0 (driver/bench definition; also in rtlAgc)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 17,
+      "register_hex": "0x11",
+      "title": "Digital AGC enable",
+      "note": "en_dagc in bit 0 (datasheet Table 10, default 1). librtlsdr init writes 0x00 to disable DAGC. Bench: sweeping 0/1 produced no observable change in dagc_val readback or SDR sample RMS/peak in the initial 94.7 MHz setup; the Gain-row DAGC box controls p0 0x19[5] instead.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_dagc",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Digital AGC enable: 1 enabled, 0 disabled (datasheet Table 10, default 1; librtlsdr init writes 0). Bench: sweeping 0/1 produced no observable change in dagc_val readback or SDR sample RMS/peak in the initial 94.7 MHz setup; the Gain-row DAGC box drives p0 0x19[5] instead."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 18,
+      "register_hex": "0x12",
+      "title": "DAGC target value (undocumented)",
+      "note": "DVBT_DAGC_TRG_VAL [7:0] (default 0x39; pinkavaj used 0x5a). Bench: sweeping 0..255 strongly and repeatably changed dagc_val readback (for example 0->0, 64->~25..29, 128->~45..52, 255->~231..247) but did not change SDR sample RMS/peak in the initial 94.7 MHz setup. Linux rtl2832 regmap name; not in the datasheet general tables. Bench-verified read/write in the initial 94.7 MHz setup.",
+      "read_only": false,
+      "source": "linux-rtl2832",
+      "fields": [
+        {
+          "symbol": "dagc_trg_val",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": -1,
+          "description": "Linux rtl2832 DVBT_DAGC_TRG_VAL: DAGC target value (undocumented in the datasheet, default 0x39; pinkavaj used 0x5a). Bench: sweeping 0..255 strongly and repeatably changed dagc_val readback, but did not change SDR sample RMS/peak in the initial 94.7 MHz setup."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 21,
+      "register_hex": "0x15",
+      "title": "DDC spectrum / adjacent channel / sync",
+      "note": "spec_inv [0], en_aci [1], en_cfreq_sync [2]. R820T IF mode writes 0x01 here for spectrum inversion.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "spec_inv",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Spectrum inversion in DDC: 1 inverted, 0 normal (datasheet Table 6; R820T IF mode uses 1)."
+        },
+        {
+          "symbol": "en_aci",
+          "bits": "[1]",
+          "shift": 1,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Adjacent channel rejection/canceller: 1 enabled, 0 disabled (datasheet Table 6)."
+        },
+        {
+          "symbol": "en_cfreq_sync",
+          "bits": "[2]",
+          "shift": 2,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable carrier-frequency sync (SDR-setting register notes; datasheet Table 6 does not list this bit)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 22,
+      "register_hex": "0x16",
+      "title": "Pre-set carrier offset (high)",
+      "note": "pset_cfreq_off[21:16] in bits 5:0; multi-byte field across 0x16..0x18 (SDR-setting notes). librtlsdr zeroes these registers during baseband init.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_cfreq_off[21:16]",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 63,
+          "description": "Pre-set carrier frequency offset bits 21:16 (multi-byte field spanning page 1 0x16..0x18, 22-bit signed s(22,22f)) (SDR-setting notes)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 23,
+      "register_hex": "0x17",
+      "title": "Pre-set carrier offset (mid)",
+      "note": "pset_cfreq_off[15:8] (part of 0x16..0x18) (SDR-setting notes).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_cfreq_off[15:8]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 206,
+          "description": "Pre-set carrier frequency offset bits 15:8 (part of page 1 0x16..0x18) (SDR-setting notes)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 24,
+      "register_hex": "0x18",
+      "title": "Pre-set carrier offset (low)",
+      "note": "pset_cfreq_off[7:0] (part of 0x16..0x18) (SDR-setting notes).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_cfreq_off[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 204,
+          "description": "Pre-set carrier frequency offset bits 7:0 (part of page 1 0x16..0x18) (SDR-setting notes)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 25,
+      "register_hex": "0x19",
+      "title": "IF NCO / pre-set IF frequency (high)",
+      "note": "pset_iffreq[21:16] in bits 5:0; with 0x1A/0x1B this is the signed 22-bit IF NCO word programmed by librtlsdr rtlsdr_set_if_freq. Also exposed by rtlAgc p1_19/p1_1a/p1_1b.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_iffreq[21:16]",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 56,
+          "description": "Pre-set IF frequency bits 21:16; with 0x1A/0x1B this is the 22-bit signed IF NCO word pset_iffreq (datasheet Table 6 / 9.3)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 26,
+      "register_hex": "0x1a",
+      "title": "IF NCO / pre-set IF frequency (mid)",
+      "note": "pset_iffreq[15:8] (part of 0x19..0x1B).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_iffreq[15:8]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 17,
+          "description": "Pre-set IF frequency bits 15:8 (part of page 1 0x19..0x1B; librtlsdr rtlsdr_set_if_freq)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 27,
+      "register_hex": "0x1b",
+      "title": "IF NCO / pre-set IF frequency (low)",
+      "note": "pset_iffreq[7:0] (part of 0x19..0x1B).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_iffreq[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 18,
+          "description": "Pre-set IF frequency bits 7:0 (part of page 1 0x19..0x1B; librtlsdr rtlsdr_set_if_freq)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 28,
+      "register_hex": "0x1c",
+      "title": "IF FIR tap 0 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_0",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -54,
+          "description": "IF FIR half-tap 0 (outer), signed 8-bit; the 32-tap filter mirrors 16 half-taps (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 29,
+      "register_hex": "0x1d",
+      "title": "IF FIR tap 1 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_1",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -36,
+          "description": "IF FIR half-tap 1, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 30,
+      "register_hex": "0x1e",
+      "title": "IF FIR tap 2 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_2",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -41,
+          "description": "IF FIR half-tap 2, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 31,
+      "register_hex": "0x1f",
+      "title": "IF FIR tap 3 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_3",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -40,
+          "description": "IF FIR half-tap 3, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 32,
+      "register_hex": "0x20",
+      "title": "IF FIR tap 4 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_4",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -32,
+          "description": "IF FIR half-tap 4, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 33,
+      "register_hex": "0x21",
+      "title": "IF FIR tap 5 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_5",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": -14,
+          "description": "IF FIR half-tap 5, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 34,
+      "register_hex": "0x22",
+      "title": "IF FIR tap 6 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_6",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": 14,
+          "description": "IF FIR half-tap 6, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 35,
+      "register_hex": "0x23",
+      "title": "IF FIR tap 7 (signed int8)",
+      "note": "First eight IF FIR half-taps are signed 8-bit values (librtlsdr FIR format, page 1 0x1C..0x2F). The 32-tap filter mirrors them.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "fir_tap_7",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": true,
+          "default": 53,
+          "description": "IF FIR half-tap 7, signed 8-bit (librtlsdr FIR format)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 36,
+      "register_hex": "0x24",
+      "title": "IF FIR taps 8/9 packed byte 0",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 37,
+      "register_hex": "0x25",
+      "title": "IF FIR taps 8/9 packed byte 1",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 38,
+      "register_hex": "0x26",
+      "title": "IF FIR taps 8/9 packed byte 2",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 39,
+      "register_hex": "0x27",
+      "title": "IF FIR taps 10/11 packed byte 0",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 40,
+      "register_hex": "0x28",
+      "title": "IF FIR taps 10/11 packed byte 1",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 41,
+      "register_hex": "0x29",
+      "title": "IF FIR taps 10/11 packed byte 2",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 42,
+      "register_hex": "0x2a",
+      "title": "IF FIR taps 12/13 packed byte 0",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 43,
+      "register_hex": "0x2b",
+      "title": "IF FIR taps 12/13 packed byte 1",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 44,
+      "register_hex": "0x2c",
+      "title": "IF FIR taps 12/13 packed byte 2",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 45,
+      "register_hex": "0x2d",
+      "title": "IF FIR taps 14/15 packed byte 0",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 46,
+      "register_hex": "0x2e",
+      "title": "IF FIR taps 14/15 packed byte 1",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 47,
+      "register_hex": "0x2f",
+      "title": "IF FIR taps 14/15 packed byte 2",
+      "note": "Half-taps 8..15 are signed 12-bit values packed in pairs, 3 bytes per pair (librtlsdr FIR format): byte 0 = tap0[11:4], byte 1 = (tap0[3:0]<<4)|(tap1[11:8]), byte 2 = tap1[7:0].",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 62,
+      "register_hex": "0x3e",
+      "title": "Sampling freq sync / ppm offset (high)",
+      "note": "en_sfreq_sync [6] and pset_sfreq_off[13:8] [5:0]; librtlsdr writes the ppm correction here (with 0x3F).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_sfreq_sync",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable sampling-frequency offset compensation: 1 use pset_sfreq_off, 0 use pre-set value (SDR-setting register notes / librtlsdr ppm registers)."
+        },
+        {
+          "symbol": "pset_sfreq_off[13:8]",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 0,
+          "description": "Pre-set sampling-frequency offset bits 13:8, signed s(14,24f) ppm; with 0x3F forms pset_sfreq_off {0x3E,0x3F} (SDR-setting notes / librtlsdr)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 63,
+      "register_hex": "0x3f",
+      "title": "Sampling freq ppm offset (low)",
+      "note": "pset_sfreq_off[7:0] (with 0x3E; librtlsdr ppm correction low byte).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "pset_sfreq_off[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 0,
+          "description": "Pre-set sampling-frequency offset bits 7:0 (part of page 1 0x3E/0x3F; librtlsdr writes ppm offsets here)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 64,
+      "register_hex": "0x40",
+      "title": "Co-channel interference rejection",
+      "note": "en_cci in bit 1 (datasheet Table 8).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_cci",
+          "bits": "[1]",
+          "shift": 1,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Co-channel interference rejection/cancellation enable: 1 enabled, 0 disabled (datasheet Table 8)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 93,
+      "register_hex": "0x5d",
+      "title": "Impulse noise cancellation enable",
+      "note": "en_inc in bit 0 (datasheet Table 9).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_inc",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Impulse noise cancellation enable: 1 enabled, 0 disabled (datasheet Table 9)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 94,
+      "register_hex": "0x5e",
+      "title": "Impulse noise counter reset",
+      "note": "inc_det_cnt_rst in bit 6 (datasheet Table 9).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "inc_det_cnt_rst",
+          "bits": "[6]",
+          "shift": 6,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "Reset the inc_det_cnt counter (1 reset, 0 normal) (datasheet Table 9)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 95,
+      "register_hex": "0x5f",
+      "title": "FFT mode detection",
+      "note": "dis_auto_scan [0] and pset_mode_gi [3:1] (datasheet Table 11).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "dis_auto_scan",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 0,
+          "description": "FFT-mode detection: 0 enable auto mode detection, 1 disable (datasheet Table 11)."
+        },
+        {
+          "symbol": "pset_mode_gi",
+          "bits": "[3:1]",
+          "shift": 1,
+          "width": 3,
+          "signed": false,
+          "default": 3,
+          "description": "Pre-set guard interval and FFT mode when auto detection is off: 0..3 = 2k GI 1/32..1/4, 4..7 = 8k GI 1/32..1/4 (datasheet Table 11)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 97,
+      "register_hex": "0x61",
+      "title": "CACQ notch enable",
+      "note": "DVBT_EN_CACQ_NOTCH [4]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 100,
+      "register_hex": "0x64",
+      "title": "KB parameters 1/2",
+      "note": "DVBT_KB_P1 [3:1], DVBT_KB_P2 [6:4]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 101,
+      "register_hex": "0x65",
+      "title": "KB parameter 3",
+      "note": "DVBT_KB_P3 [2:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 102,
+      "register_hex": "0x66",
+      "title": "IQ gain mismatch estimate (byte 0x66)",
+      "note": "Est_kq spans 0x66/0x67, 12-bit read-only u(12,11f) (datasheet Table 5).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 103,
+      "register_hex": "0x67",
+      "title": "IQ gain mismatch estimate (byte 0x67)",
+      "note": "Est_kq spans 0x66/0x67, 12-bit read-only u(12,11f) (datasheet Table 5).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 104,
+      "register_hex": "0x68",
+      "title": "IQ sine mismatch estimate (byte 0x68)",
+      "note": "Est_sin spans 0x68/0x69, 12-bit read-only s(12,10f) (datasheet Table 5).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 105,
+      "register_hex": "0x69",
+      "title": "IQ sine mismatch estimate (byte 0x69)",
+      "note": "Est_sin spans 0x68/0x69, 12-bit read-only s(12,10f) (datasheet Table 5).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 111,
+      "register_hex": "0x6f",
+      "title": "Timing tracker KS P2",
+      "note": "DVBT_TRK_KS_P2 [2:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 112,
+      "register_hex": "0x70",
+      "title": "Timing tracker KS I2",
+      "note": "DVBT_TRK_KS_I2 [5:3]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 114,
+      "register_hex": "0x72",
+      "title": "Timing threshold set 2",
+      "note": "DVBT_TR_THD_SET2 [3:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 115,
+      "register_hex": "0x73",
+      "title": "Carrier tracker KC P2",
+      "note": "DVBT_TRK_KC_P2 [5:3]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 117,
+      "register_hex": "0x75",
+      "title": "Carrier tracker KC I2",
+      "note": "DVBT_TRK_KC_I2 [2:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 118,
+      "register_hex": "0x76",
+      "title": "Carrier threshold set 2",
+      "note": "DVBT_CR_THD_SET2 [7:6]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 123,
+      "register_hex": "0x7b",
+      "title": "MPEG clock out / sync duration",
+      "note": "DVBT_CKOUTPAR [5], DVBT_CKOUT_PWR [6], DVBT_SYNC_DUR [7]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 124,
+      "register_hex": "0x7c",
+      "title": "MPEG error/sync/valid/serial output",
+      "note": "DVBT_SER_LSB [5], DVBT_SERIAL [4], DVBT_VAL_LVL [3], DVBT_ERR_LVL [2], DVBT_SYNC_LVL [1], DVBT_ERR_DUR [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 125,
+      "register_hex": "0x7d",
+      "title": "Clock divider phase",
+      "note": "DVBT_CDIV_PH0 [3:0], DVBT_CDIV_PH1 [7:4]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 136,
+      "register_hex": "0x88",
+      "title": "Wait time minimum 8K",
+      "note": "DVBT_TR_WAIT_MIN_8K [11:2] across 0x88..0x89. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 143,
+      "register_hex": "0x8f",
+      "title": "BER fail threshold",
+      "note": "DVBT_RSD_BER_FAIL_VAL [15:0] across 0x8F..0x90. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 147,
+      "register_hex": "0x93",
+      "title": "FSM state hold 0 (driver init)",
+      "note": "librtlsdr init writes 0xF0 here to initialize the FSM state-holding register. Not described in the datasheet general register tables.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 148,
+      "register_hex": "0x94",
+      "title": "FSM state hold 1 (driver init)",
+      "note": "librtlsdr init writes 0x0F here to initialize the FSM state-holding register. Not described in the datasheet general register tables.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 149,
+      "register_hex": "0x95",
+      "title": "MGD threshold 0",
+      "note": "DVBT_MGD_THD0 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 150,
+      "register_hex": "0x96",
+      "title": "MGD threshold 1",
+      "note": "DVBT_MGD_THD1 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 151,
+      "register_hex": "0x97",
+      "title": "MGD threshold 2",
+      "note": "DVBT_MGD_THD2 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 152,
+      "register_hex": "0x98",
+      "title": "MGD threshold 3",
+      "note": "DVBT_MGD_THD3 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 153,
+      "register_hex": "0x99",
+      "title": "MGD threshold 4",
+      "note": "DVBT_MGD_THD4 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 154,
+      "register_hex": "0x9a",
+      "title": "MGD threshold 5",
+      "note": "DVBT_MGD_THD5 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 155,
+      "register_hex": "0x9b",
+      "title": "MGD threshold 6",
+      "note": "DVBT_MGD_THD6 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 156,
+      "register_hex": "0x9c",
+      "title": "MGD threshold 7",
+      "note": "DVBT_MGD_THD7 [7:0] (multipath group-delay threshold). Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 157,
+      "register_hex": "0x9d",
+      "title": "CFO ratio / timing recovery (0x9D)",
+      "note": "cfreq_off_ratio {0x9D..0x9F} [23:4], signed 24-bit, datasheet default 0xAEBAF (Table 12). Multi-byte packed field shared with the resampler area; raw byte only here.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 158,
+      "register_hex": "0x9e",
+      "title": "CFO ratio / timing recovery (0x9E)",
+      "note": "Part of cfreq_off_ratio 0x9D..0x9F (datasheet Table 12). Raw byte only here.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 159,
+      "register_hex": "0x9f",
+      "title": "Resampler / CFO ratio high",
+      "note": "rsamp_ratio spans 0x9F..0xA2, 28-bit field at bits 27:2, datasheet default 0xC99999 for 8 MHz (Table 7); 0x9F is also shared with cfreq_off_ratio. librtlsdr rtlsdr_set_sample_rate writes 2 bytes at 0x9F and 0xA1.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 160,
+      "register_hex": "0xa0",
+      "title": "Resampler ratio byte 0xA0",
+      "note": "Part of rsamp_ratio 0x9F..0xA2 (datasheet Table 7). Raw byte only here.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 161,
+      "register_hex": "0xa1",
+      "title": "Resampler ratio byte 0xA1",
+      "note": "Part of rsamp_ratio 0x9F..0xA2 (datasheet Table 7). Raw byte only here.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 162,
+      "register_hex": "0xa2",
+      "title": "Resampler ratio byte 0xA2",
+      "note": "Part of rsamp_ratio 0x9F..0xA2 (datasheet Table 7). Raw byte only here.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 166,
+      "register_hex": "0xa6",
+      "title": "Enable blank tracking",
+      "note": "DVBT_EN_BK_TRK [7]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 177,
+      "register_hex": "0xb1",
+      "title": "Zero-IF / DC / IQ compensation",
+      "note": "en_bbin [0], en_dc_est [1], en_iq_comp [3], en_iq_est [4]. R820T low-IF mode uses 0x1a; zero-IF init uses 0x1b.",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "en_bbin",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable zero-IF ADC input/baseband mode (datasheet Table 4; R820T IF mode leaves this 0)."
+        },
+        {
+          "symbol": "en_dc_est",
+          "bits": "[1]",
+          "shift": 1,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable DC estimation and cancellation (datasheet Table 5)."
+        },
+        {
+          "symbol": "en_iq_comp",
+          "bits": "[3]",
+          "shift": 3,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable IQ compensation (datasheet Table 5)."
+        },
+        {
+          "symbol": "en_iq_est",
+          "bits": "[4]",
+          "shift": 4,
+          "width": 1,
+          "signed": false,
+          "default": 1,
+          "description": "Enable IQ estimation for compensation (datasheet Table 5)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 199,
+      "register_hex": "0xc7",
+      "title": "AAGC loop gain while unlocked",
+      "note": "loop_gain1 in bits 5:1 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "loop_gain1",
+          "bits": "[5:1]",
+          "shift": 1,
+          "width": 5,
+          "signed": false,
+          "default": 12,
+          "description": "AAGC loop gain used while unlocked (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 200,
+      "register_hex": "0xc8",
+      "title": "AAGC loop gain with interference",
+      "note": "loop_gain3 in bits 4:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "loop_gain3",
+          "bits": "[4:0]",
+          "shift": 0,
+          "width": 5,
+          "signed": false,
+          "default": 26,
+          "description": "AAGC loop gain used with existing interference (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 201,
+      "register_hex": "0xc9",
+      "title": "AAGC take-over point 2",
+      "note": "vtop2 in bits 5:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "vtop2",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 48,
+          "description": "Take-over point 2 (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 202,
+      "register_hex": "0xca",
+      "title": "AAGC take-over point 3",
+      "note": "vtop3 in bits 5:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "vtop3",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": 40,
+          "description": "Take-over point 3 (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 203,
+      "register_hex": "0xcb",
+      "title": "AAGC RF degrade ratio 1",
+      "note": "krf1 in bits 7:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "krf1",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 2,
+          "description": "RF/IF AGC gain degrade ratio 1, format u(8,4f) (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 205,
+      "register_hex": "0xcd",
+      "title": "AAGC RF degrade ratio 3",
+      "note": "krf3 in bits 7:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "krf3",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 32,
+          "description": "RF/IF AGC gain degrade ratio 3, format u(8,4f) (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 206,
+      "register_hex": "0xce",
+      "title": "AAGC RF degrade ratio 4",
+      "note": "krf4 in bits 7:0 (datasheet Table 2).",
+      "read_only": false,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "krf4",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": 48,
+          "description": "RF/IF AGC gain degrade ratio 4, format u(8,4f) (datasheet Table 2)."
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "register": 215,
+      "register_hex": "0xd7",
+      "title": "AGC PGA enable",
+      "note": "DVBT_EN_AGC_PGA [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 216,
+      "register_hex": "0xd8",
+      "title": "Interpolation counter length",
+      "note": "DVBT_INTER_CNT_LEN [3:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 217,
+      "register_hex": "0xd9",
+      "title": "Lock-up threshold",
+      "note": "DVBT_THD_LOCK_UP [8:0] across 0xD9..0xDA. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 219,
+      "register_hex": "0xdb",
+      "title": "Lock-down threshold",
+      "note": "DVBT_THD_LOCK_DW [8:0] across 0xDB..0xDC. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 221,
+      "register_hex": "0xdd",
+      "title": "Threshold up 1",
+      "note": "DVBT_THD_UP1 [7:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 222,
+      "register_hex": "0xde",
+      "title": "Threshold down 1",
+      "note": "DVBT_THD_DW1 [7:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 229,
+      "register_hex": "0xe5",
+      "title": "GI PGA enable",
+      "note": "DVBT_EN_GI_PGA [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 1,
+      "register": 230,
+      "register_hex": "0xe6",
+      "title": "GI PGA state",
+      "note": "DVBT_GI_PGA_STATE [3]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 146,
+      "register_hex": "0x92",
+      "title": "Scale1 calibration B92",
+      "note": "DVBT_SCALE1_B92 [7:0]; Linux init default 0x04. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 147,
+      "register_hex": "0x93",
+      "title": "Scale1 calibration B93",
+      "note": "DVBT_SCALE1_B93 [7:0]; Linux init default 0xb0. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 167,
+      "register_hex": "0xa7",
+      "title": "Scale1 calibration BA7",
+      "note": "DVBT_SCALE1_BA7 [7:0]; Linux init default 0x78. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 169,
+      "register_hex": "0xa9",
+      "title": "Scale1 calibration BA9",
+      "note": "DVBT_SCALE1_BA9 [7:0]; Linux init default 0x28. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 170,
+      "register_hex": "0xaa",
+      "title": "Scale1 calibration BAA",
+      "note": "DVBT_SCALE1_BAA [7:0]; Linux init default 0x59. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 171,
+      "register_hex": "0xab",
+      "title": "Scale1 calibration BAB",
+      "note": "DVBT_SCALE1_BAB [7:0]; Linux init default 0x83. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 172,
+      "register_hex": "0xac",
+      "title": "Scale1 calibration BAC",
+      "note": "DVBT_SCALE1_BAC [7:0]; Linux init default 0xd4. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 173,
+      "register_hex": "0xad",
+      "title": "CR step12",
+      "note": "DVBT_K1_CR_STEP12 [9:4] across 0xAD..0xAE; Linux init default 0x0a. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 176,
+      "register_hex": "0xb0",
+      "title": "Scale1 calibration BB0",
+      "note": "DVBT_SCALE1_BB0 [7:0]; Linux init default 0x65. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 2,
+      "register": 177,
+      "register_hex": "0xb1",
+      "title": "Scale1 calibration BB1",
+      "note": "DVBT_SCALE1_BB1 [7:0]; Linux init default 0x43. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 1,
+      "register_hex": "0x01",
+      "title": "RSSI reading (read-only)",
+      "note": "DVBT_RSSI_R [6:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 5,
+      "register_hex": "0x05",
+      "title": "DAGC gain value (read-only)",
+      "note": "dagc_val [7:0], linear voltage gain = value / 16 (datasheet Table 10). Bench: readback responds strongly to p1 0x12 target and to p0 0x19[5]; on pulsed ADS-B it saturated at 255 when DAGC was on.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "dagc_val",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": -1,
+          "description": "Digital automatic gain control value; linear voltage gain = dagc_val / 16 (datasheet Table 10, read-only)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 18,
+      "register_hex": "0x12",
+      "title": "ACI detection indicator (read-only)",
+      "note": "DVBT_ACI_DET_IND [0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 24,
+      "register_hex": "0x18",
+      "title": "Sampling-frequency offset (byte 0x18)",
+      "note": "sfreq_off spans 0x18/0x19, signed 14-bit, format s(14,24f); multiply by 1e6/2^24 for ppm (datasheet Table 12). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 25,
+      "register_hex": "0x19",
+      "title": "Sampling-frequency offset (byte 0x19)",
+      "note": "Part of sfreq_off 0x18/0x19 (datasheet Table 12). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 40,
+      "register_hex": "0x28",
+      "title": "Impulse-noise event count (byte 0x28)",
+      "note": "inc_det_cnt spans 0x28/0x29, 9-bit read-only count of impulse-noise events (datasheet Table 9).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 41,
+      "register_hex": "0x29",
+      "title": "Impulse-noise event count (byte 0x29)",
+      "note": "Part of inc_det_cnt 0x28/0x29 (datasheet Table 9). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 60,
+      "register_hex": "0x3c",
+      "title": "Constellation / hierarchy (read-only)",
+      "note": "DVBT_RX_HIER [6:4], DVBT_RX_CONSTEL [3:2]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 61,
+      "register_hex": "0x3d",
+      "title": "Code rate LP/HP (read-only)",
+      "note": "DVBT_RX_C_RATE_HP [5:3], DVBT_RX_C_RATE_LP [2:0]. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 78,
+      "register_hex": "0x4e",
+      "title": "RSD BER estimate (read-only)",
+      "note": "DVBT_RSD_BER_EST [15:0] across 0x4E..0x4F. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 80,
+      "register_hex": "0x50",
+      "title": "AAGC lock status (read-only)",
+      "note": "aagc_lock [0] (datasheet Table 2). Bench: read 0 in all AAGC tests (manual IF_AGC override, bounded IF/RF loops and VGA code mode) even when the loop bits were set. Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "aagc_lock",
+          "bits": "[0]",
+          "shift": 0,
+          "width": 1,
+          "signed": false,
+          "default": -1,
+          "description": "AAGC lock status, read-only (datasheet Table 2, page 3 0x50)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 81,
+      "register_hex": "0x51",
+      "title": "Detected FFT mode/GI (read-only)",
+      "note": "mode_gi_idx [2:0]: 0..3 = 2k GI 1/32..1/4, 4..7 = 8k GI 1/32..1/4 (datasheet Table 11); also carries Linux DVBT_FSM_STAGE [6:3]. Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "mode_gi_idx",
+          "bits": "[2:0]",
+          "shift": 0,
+          "width": 3,
+          "signed": false,
+          "default": -1,
+          "description": "Detected mode and guard interval index: 0..3 = 2k GI 1/32..1/4, 4..7 = 8k GI 1/32..1/4 (datasheet Table 11, read-only)."
+        },
+        {
+          "symbol": "fsm_stage",
+          "bits": "[6:3]",
+          "shift": 3,
+          "width": 4,
+          "signed": false,
+          "default": -1,
+          "description": "Linux rtl2832 DVBT_FSM_STAGE: DVB-T demodulator FSM stage (read-only status)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 89,
+      "register_hex": "0x59",
+      "title": "IF AAGC value (byte 0x59, high)",
+      "note": "if_agc_val bits 13:8 on real silicon (MSB-first bench finding; datasheet Table 2 lists 0x59,0x5A). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_val[13:8]",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": -1,
+          "description": "IF AAGC value bits 13:8, signed 14-bit s(14,13f); bench note: 0x59 carries the MSB on real silicon, 0x5A the LSB (datasheet Table 2 / 8.1.5, read-only)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 90,
+      "register_hex": "0x5a",
+      "title": "IF AAGC value (byte 0x5A, low)",
+      "note": "if_agc_val bits 7:0 (signed 14-bit s(14,13f)). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "if_agc_val[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": -1,
+          "description": "IF AAGC value bits 7:0 (datasheet Table 2 / 8.1.5, read-only)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 91,
+      "register_hex": "0x5b",
+      "title": "RF AAGC value (byte 0x5B, high)",
+      "note": "rf_agc_val bits 13:8 on real silicon (MSB-first bench finding; datasheet Table 2 lists 0x5B,0x5C). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_val[13:8]",
+          "bits": "[5:0]",
+          "shift": 0,
+          "width": 6,
+          "signed": false,
+          "default": -1,
+          "description": "RF AAGC value bits 13:8, signed 14-bit s(14,13f); bench note: 0x5B carries the MSB on real silicon, 0x5C the LSB (datasheet Table 2 / 8.1.5, read-only)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 92,
+      "register_hex": "0x5c",
+      "title": "RF AAGC value (byte 0x5C, low)",
+      "note": "rf_agc_val bits 7:0 (signed 14-bit s(14,13f)). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": [
+        {
+          "symbol": "rf_agc_val[7:0]",
+          "bits": "[7:0]",
+          "shift": 0,
+          "width": 8,
+          "signed": false,
+          "default": -1,
+          "description": "RF AAGC value bits 7:0 (datasheet Table 2 / 8.1.5, read-only)."
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "register": 95,
+      "register_hex": "0x5f",
+      "title": "Carrier-frequency offset (byte 0x5F)",
+      "note": "cfreq_off spans 0x5F..0x61, signed 18-bit s(18,7f), read-only (datasheet Table 12).",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 96,
+      "register_hex": "0x60",
+      "title": "Carrier-frequency offset (byte 0x60)",
+      "note": "Part of cfreq_off 0x5F..0x61 (datasheet Table 12). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 3,
+      "register": 97,
+      "register_hex": "0x61",
+      "title": "Carrier-frequency offset (byte 0x61)",
+      "note": "Part of cfreq_off 0x5F..0x61 (datasheet Table 12). Read-only.",
+      "read_only": true,
+      "source": "datasheet/librtlsdr",
+      "fields": []
+    },
+    {
+      "page": 4,
+      "register": 12,
+      "register_hex": "0x0c",
+      "title": "CE estimate EVM (read-only)",
+      "note": "DVBT_CE_EST_EVM [15:0] across 0x0C..0x0D. Linux rtl2832 regmap name; not in the datasheet general tables. Read-only because its SDR-mode effect is unverified.",
+      "read_only": true,
+      "source": "linux-rtl2832",
+      "fields": []
+    }
+  ],
+  "agc_fields": [
+    {
+      "key": "polar_rf_agc",
+      "label": "RF AGC invert",
+      "page": 0,
+      "register": 14,
+      "shift": 1,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "description": "RTL2832U page 0 0x0E[1]: invert the AGC_RF sigma-delta pin (0 normal, 1 inverted)."
+    },
+    {
+      "key": "polar_if_agc",
+      "label": "IF AGC invert",
+      "page": 0,
+      "register": 14,
+      "shift": 0,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "description": "RTL2832U page 0 0x0E[0]: invert the AGC_IF sigma-delta pin (0 normal, 1 inverted)."
+    },
+    {
+      "key": "loop_gain2_lo",
+      "label": "Loop gain 2 (lo)",
+      "page": 1,
+      "register": 4,
+      "shift": 1,
+      "width": 4,
+      "signed": false,
+      "min": 0,
+      "max": 15,
+      "default": 0,
+      "description": "RTL2832U page 1 0x04[4:1]: AAGC lock loop gain bits 3:0 (loop_gain2<3:0>, recommended total 20)."
+    },
+    {
+      "key": "aagc_hold",
+      "label": "AGC hold",
+      "page": 1,
+      "register": 4,
+      "shift": 5,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "description": "RTL2832U page 1 0x04[5]: hold the AAGC value (opens the AGC loop)."
+    },
+    {
+      "key": "en_rf_agc",
+      "label": "RF AGC loop",
+      "page": 1,
+      "register": 4,
+      "shift": 6,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "description": "RTL2832U page 1 0x04[6]: enable the RF AGC loop (1 enabled, 0 disabled)."
+    },
+    {
+      "key": "en_if_agc",
+      "label": "IF AGC loop",
+      "page": 1,
+      "register": 4,
+      "shift": 7,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "description": "RTL2832U page 1 0x04[7]: enable the IF AGC loop (1 enabled, 0 disabled). Its IF_AGC pin is the tuner VAGC input."
+    },
+    {
+      "key": "loop_gain2_hi",
+      "label": "Loop gain 2 (bit4)",
+      "page": 1,
+      "register": 5,
+      "shift": 7,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "description": "RTL2832U page 1 0x05[7]: AAGC lock loop gain bit 4 (loop_gain2<4>)."
+    },
+    {
+      "key": "loop_gain1",
+      "label": "Loop gain 1",
+      "page": 1,
+      "register": 199,
+      "shift": 1,
+      "width": 5,
+      "signed": false,
+      "min": 0,
+      "max": 31,
+      "default": 12,
+      "description": "RTL2832U page 1 0xC7[5:1]: AAGC loop gain used while unlocked."
+    },
+    {
+      "key": "loop_gain3",
+      "label": "Loop gain 3",
+      "page": 1,
+      "register": 200,
+      "shift": 0,
+      "width": 5,
+      "signed": false,
+      "min": 0,
+      "max": 31,
+      "default": 26,
+      "description": "RTL2832U page 1 0xC8[4:0]: AAGC loop gain used with existing interference."
+    },
+    {
+      "key": "vtop1",
+      "label": "Take-over 1",
+      "page": 1,
+      "register": 6,
+      "shift": 0,
+      "width": 6,
+      "signed": false,
+      "min": 0,
+      "max": 63,
+      "default": 16,
+      "description": "RTL2832U page 1 0x06[5:0]: take-over point 1, where the RF VGA starts to give up gain. 0 = RF gain always max, 63 = RF gain never delayed."
+    },
+    {
+      "key": "vtop2",
+      "label": "Take-over 2",
+      "page": 1,
+      "register": 201,
+      "shift": 0,
+      "width": 6,
+      "signed": false,
+      "min": 0,
+      "max": 63,
+      "default": 48,
+      "description": "RTL2832U page 1 0xC9[5:0]: take-over point 2."
+    },
+    {
+      "key": "vtop3",
+      "label": "Take-over 3",
+      "page": 1,
+      "register": 202,
+      "shift": 0,
+      "width": 6,
+      "signed": false,
+      "min": 0,
+      "max": 63,
+      "default": 40,
+      "description": "RTL2832U page 1 0xCA[5:0]: take-over point 3."
+    },
+    {
+      "key": "krf1",
+      "label": "RF degrade 1",
+      "page": 1,
+      "register": 203,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 2,
+      "description": "RTL2832U page 1 0xCB[7:0]: RF/IF AGC gain degrade ratio 1 (u(8,4f))."
+    },
+    {
+      "key": "krf2",
+      "label": "RF degrade 2",
+      "page": 1,
+      "register": 7,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 15,
+      "description": "RTL2832U page 1 0x07[7:0]: RF/IF AGC gain degrade ratio 2 (u(8,4f))."
+    },
+    {
+      "key": "krf3",
+      "label": "RF degrade 3",
+      "page": 1,
+      "register": 205,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 32,
+      "description": "RTL2832U page 1 0xCD[7:0]: RF/IF AGC gain degrade ratio 3 (u(8,4f))."
+    },
+    {
+      "key": "krf4",
+      "label": "RF degrade 4",
+      "page": 1,
+      "register": 206,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 48,
+      "description": "RTL2832U page 1 0xCE[7:0]: RF/IF AGC gain degrade ratio 4 (u(8,4f))."
+    },
+    {
+      "key": "if_agc_min",
+      "label": "IF AGC min",
+      "page": 1,
+      "register": 8,
+      "shift": 0,
+      "width": 8,
+      "signed": true,
+      "min": -128,
+      "max": 127,
+      "default": -128,
+      "description": "RTL2832U page 1 0x08[7:0]: minimum IF AGC output voltage, signed (-128..127; -128 = 0%, 127 = 100%)."
+    },
+    {
+      "key": "if_agc_max",
+      "label": "IF AGC max",
+      "page": 1,
+      "register": 9,
+      "shift": 0,
+      "width": 8,
+      "signed": true,
+      "min": -128,
+      "max": 127,
+      "default": 127,
+      "description": "RTL2832U page 1 0x09[7:0]: maximum IF AGC output voltage, signed (-128..127)."
+    },
+    {
+      "key": "rf_agc_min",
+      "label": "RF AGC min",
+      "page": 1,
+      "register": 10,
+      "shift": 0,
+      "width": 8,
+      "signed": true,
+      "min": -128,
+      "max": 127,
+      "default": -128,
+      "description": "RTL2832U page 1 0x0A[7:0]: minimum RF AGC output voltage, signed (-128..127)."
+    },
+    {
+      "key": "rf_agc_max",
+      "label": "RF AGC max",
+      "page": 1,
+      "register": 11,
+      "shift": 0,
+      "width": 8,
+      "signed": true,
+      "min": -128,
+      "max": 127,
+      "default": 127,
+      "description": "RTL2832U page 1 0x0B[7:0]: maximum RF AGC output voltage, signed (-128..127)."
+    },
+    {
+      "key": "en_dagc",
+      "label": "Digital AGC",
+      "page": 1,
+      "register": 17,
+      "shift": 0,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "description": "RTL2832U page 1 0x11[0]: digital AGC enable (en_dagc, datasheet default 1). Bench: sweeping 0/1 produced no observable change in dagc_val readback or SDR RMS/peak in the initial 94.7 MHz setup; the Gain-row DAGC box drives p0 0x19[5]."
+    },
+    {
+      "key": "p0_19",
+      "label": "P0 0x19",
+      "page": 0,
+      "register": 25,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 5,
+      "description": "RTL2832U page 0 0x19: bit0 stream enable (clear = no samples), bit1 must be 0, bit2 content gate (clear = broken content), bit5 = DAGC control (rtlsdr_set_agc_mode): bench shows closed-loop digital AGC regulating steady FM to ~-11.7 dBFS, not a fixed +18 dB boost, and saturating/clipping pulsed ADS-B."
+    },
+    {
+      "key": "p0_08",
+      "label": "P0 0x08",
+      "page": 0,
+      "register": 8,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 77,
+      "description": "RTL2832U page 0 0x08: ADC enables (bit6 AD_EN_reg1, bit7 AD_EN_reg); R820T IF-mode value is 0x4d."
+    },
+    {
+      "key": "p1_b1",
+      "label": "P1 0xB1",
+      "page": 1,
+      "register": 177,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 26,
+      "description": "RTL2832U page 1 0xB1: bit0 en_bbin (zero-IF enable); R820T low-IF uses 0x1a (bit0 clear)."
+    },
+    {
+      "key": "if_agc_man",
+      "label": "IF AGC manual",
+      "page": 1,
+      "register": 12,
+      "shift": 6,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "description": "RTL2832U page 1 0x0C bit 6: DVBT_IF_AGC_MAN - 1 = IF AGC pin driven by the manual 14-bit value instead of the loop."
+    },
+    {
+      "key": "if_agc_man_hi",
+      "label": "IF AGC manual hi",
+      "page": 1,
+      "register": 12,
+      "shift": 0,
+      "width": 6,
+      "signed": false,
+      "min": 0,
+      "max": 63,
+      "default": 0,
+      "description": "IF_AGC_MAN_VAL bits 13:8 (page 1 0x0C bits 5:0)."
+    },
+    {
+      "key": "if_agc_man_lo",
+      "label": "IF AGC manual lo",
+      "page": 1,
+      "register": 13,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 0,
+      "description": "IF_AGC_MAN_VAL bits 7:0 (page 1 0x0D)."
+    },
+    {
+      "key": "rf_agc_man",
+      "label": "RF AGC manual",
+      "page": 1,
+      "register": 14,
+      "shift": 6,
+      "width": 1,
+      "signed": false,
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "description": "RTL2832U page 1 0x0E bit 6: DVBT_RF_AGC_MAN."
+    },
+    {
+      "key": "rf_agc_man_hi",
+      "label": "RF AGC manual hi",
+      "page": 1,
+      "register": 14,
+      "shift": 0,
+      "width": 6,
+      "signed": false,
+      "min": 0,
+      "max": 63,
+      "default": 0,
+      "description": "RF_AGC_MAN_VAL bits 13:8 (page 1 0x0E bits 5:0)."
+    },
+    {
+      "key": "rf_agc_man_lo",
+      "label": "RF AGC manual lo",
+      "page": 1,
+      "register": 15,
+      "shift": 0,
+      "width": 8,
+      "signed": false,
+      "min": 0,
+      "max": 255,
+      "default": 0,
+      "description": "RF_AGC_MAN_VAL bits 7:0 (page 1 0x0F)."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 project(rtlsdr)
 
 set(rtlsdr_SOURCES
+    rtlsdrgaincurve.cpp
     rtlsdrinput.cpp
     rtlsdrplugin.cpp
     rtlsdrsettings.cpp
@@ -9,9 +10,13 @@ set(rtlsdr_SOURCES
 )
 
 set(rtlsdr_HEADERS
+    rtlsdrgaincurve.h
+    rtlsdrfir.h
     rtlsdrinput.h
     rtlsdrplugin.h
     rtlsdrsettings.h
+    rtlsdrswagcprofile.h
+    rtlsdradsbrssi.h
     rtlsdrwebapiadapter.h
     rtlsdrthread.h
 )

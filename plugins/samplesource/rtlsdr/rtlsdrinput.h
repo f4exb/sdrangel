@@ -28,6 +28,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <atomic>
 
 #include "dsp/devicesamplesource.h"
 #include "dsp/replaybuffer.h"
@@ -36,12 +37,87 @@
 
 class DeviceAPI;
 class RTLSDRThread;
+class QThread;
 class QNetworkAccessManager;
 class QNetworkReply;
 
 class RTLSDRInput : public DeviceSampleSource {
     Q_OBJECT
+    friend class RTLSDRThread;
+    Q_PROPERTY(bool deviceOpen READ isDeviceOpen)
+    Q_PROPERTY(bool deviceUnavailable READ isDeviceUnavailable)
 public:
+    bool isDeviceOpen() const { return m_handleOpen.load(); }
+    //!< true when the last open/stream failed and explicit operator action is required
+    bool isDeviceUnavailable() const { return m_deviceUnavailable.load(); }
+    // Live R82xx readback straight from the chip (one 16 byte block read covers R00..R0F)
+    float getSnrDb() const;
+    float getAdsbDeviceRssiDb() const;
+    bool isAdsbDeviceRssiValid() const;
+    quint64 getAdsbDeviceRssiMatches() const;
+    bool isDeRunning() const;
+    void requestDeStart();
+    void requestDeStop();
+    bool deRan() const;
+    int deResultVga() const;
+    int deResultMix() const;
+    int deResultLna() const;
+    int getDeProgress() const;
+    int getDeTotal() const;
+    int getDeStage() const;
+    int getDeStageBest() const;
+    int getDeBestLna() const;
+    int getIfBandwidthHz() const;
+    int getFreqErrorTenthsHz() const;
+    int getIfFreqRegWord() const;
+    int getRtlXtalHz() const;
+    int getFirSumHalf() const;
+    bool getFirTaps(int taps[16]) const;
+    bool hasRawRegisterAccess() const;
+    void clearDeResult();
+    int getReg00() const;
+    int getReg01() const;
+    int getReg02() const;
+    int getReg03() const;
+    int getReg04() const;
+    int getReg05() const;
+    int getReg06() const;
+    int getReg07() const;
+    int getReg08() const;
+    int getReg09() const;
+    int getReg0a() const;
+    int getReg0b() const;
+    int getReg0c() const;
+    int getReg0d() const;
+    int getReg0e() const;
+    int getReg0f() const;
+    int getRtlAgcField(int index) const;
+    int getRtlAgcIfVal() const;
+    int getSwAgcDriven() const;
+    int getSwAgcLnaApplied() const;
+    int getSwAgcMixApplied() const;
+    int getSwAgcAppliedWord() const;
+    int getSwAgcOutput() const;
+    float getSwAgcOutputDb() const;
+    void requestSwAgcGainOverride(float gainDb);
+    void requestAgcGainProbe();
+    int getAgcProbeState() const;
+    int getAgcProbeLnaDbTenths() const;
+    int getAgcProbeMixDbTenths() const;
+    // Live R3 (RF_INDICATOR) AGC gain readback decoded by librtlsdr.
+    int getAgcR3LnaIndex() const;
+    int getAgcR3MixIndex() const;
+    int getAgcR3LnaDbTenths() const;
+    int getAgcR3MixDbTenths() const;
+    int getRtlAgcRfVal() const;
+    int getRtlAgcLock() const;
+    int getRtlAgcDagcVal() const;
+    int getP0_08() const;
+    int getP0_19() const;
+    int getP1_b1() const;
+    int getP1_0c() const;
+    int getP1_0e() const;
+
 	class MsgConfigureRTLSDR : public Message {
 		MESSAGE_CLASS_DECLARATION
 
@@ -152,6 +228,10 @@ public:
 	static void webapiFormatDeviceSettings(
         SWGSDRangel::SWGDeviceSettings& response,
         const RTLSDRSettings& settings);
+	static void webapiFormatDeviceSettings(
+        SWGSDRangel::SWGDeviceSettings& response,
+        const RTLSDRSettings& settings,
+        bool rawRegisterAccess);
 
     static void webapiUpdateDeviceSettings(
         RTLSDRSettings& settings,
@@ -159,6 +239,17 @@ public:
         SWGSDRangel::SWGDeviceSettings& response);
 
 	const std::vector<int>& getGains() const { return m_gains; }
+    float getPeakDbfs() const;
+    float getRmsDbfs() const;
+    float getClipPercent() const;
+    void getMagSqLevels(double& avg, double& peak, int& nbSamples);
+    float getLatchedPeakDbfs() const;
+    float getLatchedRmsDbfs() const;
+    float getLatchedClipPercent() const;
+    float getWindowPeakDbfs() const;
+    float getWindowRmsDbfs() const;
+    float getWindowClipPercent() const;
+    int getAppliedGain() const;
     rtlsdr_tuner getTunerType() const { return m_tunerType; }
     QString getTunerName() const;
 	void set_ds_mode(int on);
@@ -180,18 +271,17 @@ private:
 	QPointer<RTLSDRThread> m_rtlSDRThread;
 	quint64 m_workerGeneration; //!< bumped whenever a worker is created or stopped, so a late finished() from a deleted worker is ignored
 	bool m_deviceNeedsReopen;   //!< set when the worker exits on a USB error; the device handle must not be reused
-	QTimer m_restartTimer;      //!< restarts streaming after the worker ends on a USB error
-	int m_restartAttempts;      //!< consecutive auto-restart attempts, cleared once streaming has been stable for a while
-	bool m_autoRestart;         //!< the worker died on its own and streaming should resume automatically
+	bool m_handleLost;          //!< handle's device reported dev_lost; do not touch it with USB calls, abandon it
+	quint64 m_lastSampleBlockCount; //!< worker callback block counter at the previous health tick
+	int m_sampleStallSeconds;   //!< consecutive health ticks with no new sample blocks while running
+	QTimer m_healthTimer;       //!< periodic control-link health check while streaming
+	std::atomic<bool> m_handleOpen;  //!< true while m_dev owns a live librtlsdr handle
+	std::atomic<bool> m_deviceUnavailable; //!< last open/stream failed; operator must replug/check the dongle and press Run
 	QElapsedTimer m_workerElapsed; //!< how long the current worker has been streaming
-	QElapsedTimer m_devLostElapsed; //!< when the handle's device was lost, if it was
-	static constexpr qint64 m_devLostCloseWindowMs = 30000; //!< a handle may be closed only while the loss is this recent
-	static constexpr qint64 m_restartResetMs = 60000;
-	static constexpr int m_maxRestartAttempts = 10; //!< stop probing for a device that stays off the bus
 	QString m_deviceDescription;
 	std::vector<int> m_gains;
     rtlsdr_tuner m_tunerType;
-	bool m_running;
+	std::atomic<bool> m_running;
     QNetworkAccessManager *m_networkManager;
     QNetworkRequest m_networkRequest;
     quint64 m_frequencyHighRangeMin;
@@ -199,9 +289,11 @@ private:
 
 	bool openDevice();
 	void closeDevice();
-	void scheduleRestart();
-	void restartAfterError();
+	void startWorkerLocked();
+	void rollbackThreadSettings(const RTLSDRSettings& attempted, const RTLSDRSettings& accepted,
+			const QStringList& failedKeys);
     void checkDeviceResponsive();
+    void reportDeviceFailure(const QString& errorMessage);
 	bool applySettings(const RTLSDRSettings& settingsIn, const QList<QString>& settingsKeys, bool force);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response) const;
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RTLSDRSettings& settings, bool force);
