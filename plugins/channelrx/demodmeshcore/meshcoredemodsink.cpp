@@ -29,6 +29,7 @@
 #include "dsp/fftfactory.h"
 #include "dsp/fftengine.h"
 #include "util/db.h"
+#include "util/lora_sync.h"
 
 #include "meshcoredemodmsg.h"
 #include "meshcoredemoddecoderlora.h"
@@ -1202,12 +1203,15 @@ int MeshcoreDemodSink::processLoRaFrameSyncStep()
             {
                 // LoRa sync word is encoded across two net-ID chirps.
                 // First chirp (index 0) carries the high nibble, second (index 1) the low nibble.
-                // Each nibble N is mapped to bin N*8. Formula: syncWord = low + 16*high.
+                // An SX126x sends each nibble as a signed 4-bit value * 8 mod 2^SF
+                // (gr-lora_sdr PR #167 by ppapadeas), so nibbles >= 8 wrap to the top of
+                // the bin range; loraSyncWordNibble() undoes that for SF >= 7. Only a high
+                // nibble of 0 collides with the bin-0 preamble check.
                 // Use the coarse state-machine bin values (netIdBin0/1) which are reliably
                 // set from the FFT in LoRaSyncNetId1/2 states, not the refined values which
                 // require m_loRaNetIdSamp to be fully populated.
-                const unsigned int hiNibble = static_cast<unsigned int>(std::round(static_cast<double>(netIdBin0) / 8.0)) & 0xFU;
-                const unsigned int loNibble = static_cast<unsigned int>(std::round(static_cast<double>(netIdBin1) / 8.0)) & 0xFU;
+                const unsigned int hiNibble = loraSyncWordNibble(netIdBin0, m_nbSymbols);
+                const unsigned int loNibble = loraSyncWordNibble(netIdBin1, m_nbSymbols);
                 m_decodeMsg->setSyncWord(loNibble + 16U * hiNibble);
             }
             clearSpectrumHistoryForNewFrame();

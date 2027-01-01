@@ -634,6 +634,7 @@ set(sdrbase_HEADERS
     util/jplhorizons.h
     util/kiwisdrlist.h
     util/lfsr.h
+    util/lora_sync.h
     util/lora_preamble_detect.h
     util/ltegold.h
     util/maidenhead.h
@@ -936,3 +937,8 @@ target_link_libraries(audioinputreadertest Qt::Core sdrbase)
 #   cmake --build <build dir> --target audiotimestretchtest
 add_executable(audiotimestretchtest EXCLUDE_FROM_ALL audio/test/audiotimestretchtest.cpp)
 target_link_libraries(audiotimestretchtest Qt::Core sdrbase)
+
+# Self test of the one-byte LoRa sync word symbol mapping and its inverse, not built by default:
+#   cmake --build <build dir> --target lorasynctest
+add_executable(lorasynctest EXCLUDE_FROM_ALL util/test/lorasynctest.cpp)
+target_link_libraries(lorasynctest Qt::Core sdrbase)
