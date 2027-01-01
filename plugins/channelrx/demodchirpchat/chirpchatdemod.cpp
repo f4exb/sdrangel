@@ -80,7 +80,6 @@ ChirpChatDemod::ChirpChatDemod(DeviceAPI* deviceAPI) :
 	setObjectName(m_channelId);
 	applySettings(m_settings, true);
 
-    m_deviceAPI->addChannelSink(this);
     m_deviceAPI->addChannelSinkAPI(this);
     m_networkManager = new QNetworkAccessManager();
 
@@ -91,7 +90,9 @@ ChirpChatDemod::ChirpChatDemod(DeviceAPI* deviceAPI) :
         &ChirpChatDemod::handleIndexInDeviceSetChanged
     );
 
+    // Start before the engine gets the channel: a running engine calls start() from its own thread
     start();
+    m_deviceAPI->addChannelSink(this);
 }
 
 ChirpChatDemod::~ChirpChatDemod()
