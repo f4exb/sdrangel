@@ -381,7 +381,11 @@ void RemoteTCPInputTCPHandler::setSampleRate(int sampleRate)
 
 void RemoteTCPInputTCPHandler::setCenterFrequency(quint64 frequency)
 {
-    sendCommand(RemoteTCPProtocol::setCenterFrequency, frequency); // FIXME: Can't support >4GHz
+    // setCenterFrequency only has 32 bits. Servers that don't support setCenterFrequencyHigh ignore it
+    if (m_sdra && (frequency > 0xffffffffULL)) {
+        sendCommand(RemoteTCPProtocol::setCenterFrequencyHigh, frequency >> 32);
+    }
+    sendCommand(RemoteTCPProtocol::setCenterFrequency, frequency & 0xffffffffULL);
 }
 
 void RemoteTCPInputTCPHandler::setTunerAGC(bool agc)
@@ -2043,6 +2047,34 @@ void RemoteTCPInputTCPHandler::processCommands()
                         else
                         {
                             qDebug() << "RemoteTCPInputTCPHandler::processCommands: Unexpected command length for dataPosition:" << m_commandLength;
+                        }
+                        break;
+                    }
+
+                    case RemoteTCPProtocol::dataCenterFrequency:
+                    {
+                        quint8 data[8];
+                        if (m_commandLength == sizeof(data))
+                        {
+                            qint64 bytesRead = m_dataSocket->read((char *) data, m_commandLength);
+                            if (bytesRead == m_commandLength)
+                            {
+                                quint64 centerFrequency = RemoteTCPProtocol::extractUInt64(data);
+                                if (centerFrequency != m_settings.m_centerFrequency)
+                                {
+                                    RemoteTCPInputSettings settings = m_settings;
+                                    settings.m_centerFrequency = centerFrequency;
+                                    sendSettings(settings, {"centerFrequency"});
+                                }
+                            }
+                            else
+                            {
+                                qDebug() << "RemoteTCPInputTCPHandler::processCommands: Failed to read:" << bytesRead << "/" << m_commandLength;
+                            }
+                        }
+                        else
+                        {
+                            qDebug() << "RemoteTCPInputTCPHandler::processCommands: Unexpected command length for dataCenterFrequency:" << m_commandLength;
                         }
                         break;
                     }

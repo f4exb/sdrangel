@@ -25,6 +25,7 @@
 #include <QTcpSocket>
 #include <QWebSocketServer>
 #include <QDateTime>
+#include <QHash>
 #include <QTimer>
 
 #include <FLAC/stream_encoder.h>
@@ -94,6 +95,7 @@ private:
     void sendQueuePosition(Socket *client, int position);
     void sendBlacklisted(Socket *client);
     void sendTimeLimit(Socket *client);
+    void sendCenterFrequency(quint64 frequency);
     void sendPosition(float latitude, float longitude, float altitude);
     void sendDirection(bool isotropic, float azimuth, float elevation);
     void sendPosition();
@@ -180,6 +182,7 @@ private:
 
     // Device settings
     double m_centerFrequency;
+    QHash<const Socket *, quint32> m_centerFrequencyHigh; //!< Upper 32 bits for the next setCenterFrequency command from a client
     qint32 m_ppmCorrection;
     int m_biasTeeEnabled;
     int m_directSampling;

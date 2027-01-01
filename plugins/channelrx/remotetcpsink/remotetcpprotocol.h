@@ -108,6 +108,7 @@ public:
         setIQSquelchEnabled = 0xc7,
         setIQSquelch = 0xc8,
         setIQSquelchGate = 0xc9,
+        setCenterFrequencyHigh = 0xca,      // From client to server: upper 32 bits for the setCenterFrequency command that follows
         //setAntenna?
         //setLOOffset?
         sendMessage = 0xd0,
@@ -116,7 +117,8 @@ public:
         dataIQFLAC = 0xf1,                  // IQ data compressed with FLAC
         dataIQzlib = 0xf2,                  // IQ data compressed with zlib
         dataPosition = 0xf3,                // Lat, Long, Alt of anntenna
-        dataDirection = 0xf4                // Az/El of antenna
+        dataDirection = 0xf4,               // Az/El of antenna
+        dataCenterFrequency = 0xf5          // From server to client: 64-bit center frequency, when it doesn't fit in setCenterFrequency
     };
 
     static const int m_rtl0MetaDataSize = 12;

@@ -1138,6 +1138,7 @@ void RemoteTCPSinkSink::disconnected()
         {
             itr.remove();
             delete m_timers.takeAt(idx);
+            m_centerFrequencyHigh.remove(socket);
             m_messageQueueToChannel->push(RemoteTCPSink::MsgReportDisconnect::create(m_clients.size(), socket->peerAddress(), socket->peerPort()));
             if (m_messageQueueToGUI) {
                 m_messageQueueToGUI->push(RemoteTCPSink::MsgReportDisconnect::create(m_clients.size(), socket->peerAddress(), socket->peerPort()));
@@ -1261,9 +1262,14 @@ void RemoteTCPSinkSink::processCommand()
             {
                 switch (cmd[0])
                 {
+                case RemoteTCPProtocol::setCenterFrequencyHigh:
+                {
+                    m_centerFrequencyHigh.insert(client, RemoteTCPProtocol::extractUInt32(&cmd[1]));
+                    break;
+                }
                 case RemoteTCPProtocol::setCenterFrequency:
                 {
-                    quint64 centerFrequency = RemoteTCPProtocol::extractUInt32(&cmd[1]);
+                    quint64 centerFrequency = ((quint64) m_centerFrequencyHigh.take(client) << 32) | RemoteTCPProtocol::extractUInt32(&cmd[1]);
                     qDebug() << "RemoteTCPSinkSink::processCommand: set center frequency " << centerFrequency;
                     ChannelWebAPIUtils::setCenterFrequency(m_deviceIndex, (double)centerFrequency);
                     break;
@@ -1579,6 +1585,29 @@ void RemoteTCPSinkSink::sendTimeLimit(Socket *client)
     sendMessage(client->peerAddress(), client->peerPort(), callsign, "Time limit reached.", false);
 }
 
+void RemoteTCPSinkSink::sendCenterFrequency(quint64 frequency)
+{
+    if (frequency <= 0xffffffffULL)
+    {
+        sendCommand(RemoteTCPProtocol::setCenterFrequency, frequency);
+        return;
+    }
+
+    // Clients that don't support dataCenterFrequency skip it, as the length is sent
+    QMutexLocker mutexLocker(&m_mutex);
+    char msg[1+4+8];
+    msg[0] = (char) RemoteTCPProtocol::dataCenterFrequency;
+    RemoteTCPProtocol::encodeUInt32((quint8 *) &msg[1], 8);
+    RemoteTCPProtocol::encodeUInt64((quint8 *) &msg[1+4], frequency);
+
+    for (const auto client : m_clients)
+    {
+        client->write(msg, sizeof(msg));
+        m_bytesTransmitted += sizeof(msg);
+        client->flush();
+    }
+}
+
 void RemoteTCPSinkSink::sendPosition(float latitude, float longitude, float altitude)
 {
     char msg[1+4+4+4+4];
@@ -1674,7 +1703,7 @@ void RemoteTCPSinkSink::checkDeviceSettings()
             if (centerFrequency != m_centerFrequency)
             {
                 m_centerFrequency = centerFrequency;
-                sendCommand(RemoteTCPProtocol::setCenterFrequency, m_centerFrequency);
+                sendCenterFrequency(m_centerFrequency);
             }
         }
 
