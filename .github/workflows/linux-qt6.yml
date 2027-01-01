@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: write  # upload the package to the GitHub release
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           submodules: true
@@ -77,12 +77,12 @@ jobs:
       - name: Rename
         run: mv ../sdrangel_*_${{ matrix.arch }}.deb sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb
       - name: Upload artifact
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb
           path: sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb
       - name: Upload release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2.6.2
+        uses: softprops/action-gh-release@v3.1.1
         with:
           files: sdrangel_${{ steps.get_version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.deb

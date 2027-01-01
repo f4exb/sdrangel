@@ -27,7 +27,7 @@ jobs:
           - qt: 6
             package: qt6-base-dev
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y ninja-build ${{ matrix.package }}
@@ -58,7 +58,7 @@ jobs:
               qt6-websockets-dev qt6-positioning-dev qt6-charts-dev
               qt6-serialport-dev
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Install dependencies
