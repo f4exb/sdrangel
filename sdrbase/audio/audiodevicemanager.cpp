@@ -110,6 +110,7 @@ AudioDeviceManager::~AudioDeviceManager()
     QMap<int, AudioOutputDevice*>::iterator aoit = m_audioOutputs.begin();
 
     for (; aoit != m_audioOutputs.end(); ++aoit) {
+        (*aoit)->setRecordToFile(false); // completes the file, as the thread may exit before it handles the message
         (*aoit)->getInputMessageQueue()->push(AudioOutputDevice::MsgStop::create());
     }
 
