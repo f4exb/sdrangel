@@ -393,9 +393,9 @@ private:
     bool sampleSourceChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
 	bool sampleSinkChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
 	bool sampleMIMOChange(int deviceSetIndex, int newDeviceIndex, Workspace *workspace);
-    void sampleSourceCreate(
+    int sampleSourceCreate(
         int deviceSetIndex,
-        int& deviceIndex,
+        int deviceIndex,
         DeviceUISet *deviceUISet
     );
     void sampleSourceCreateUI(
@@ -403,9 +403,9 @@ private:
         int deviceIndex,
         DeviceUISet *deviceUISet
     );
-    void sampleSinkCreate(
+    int sampleSinkCreate(
         int deviceSetIndex,
-        int& deviceIndex,
+        int deviceIndex,
         DeviceUISet *deviceUISet
     );
     void sampleSinkCreateUI(
@@ -413,9 +413,9 @@ private:
         int deviceIndex,
         DeviceUISet *deviceUISet
     );
-    void sampleMIMOCreate(
+    int sampleMIMOCreate(
         int deviceSetIndex,
-        int& deviceIndex,
+        int deviceIndex,
         DeviceUISet *deviceUISet
     );
      void sampleMIMOCreateUI(

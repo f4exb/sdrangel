@@ -26,6 +26,7 @@
 #include <QTimer>
 
 #include "dsp/dspengine.h"
+#include "dsp/deviceswapwait.h"
 #include "dsp/dspdevicesourceengine.h"
 #include "dsp/dspdevicesinkengine.h"
 #include "dsp/dspdevicemimoengine.h"
@@ -504,15 +505,17 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
 
         // Detach the old input from the engine; it owns the source via shared_ptr and
         // cross-thread readers keep shared references until they finish.
-        if (deviceSet->m_deviceSourceEngine) {
-            QEventLoop loop;
-            QMetaObject::Connection conn = QObject::connect(
-                deviceSet->m_deviceSourceEngine, &DSPDeviceSourceEngine::sampleSet,
-                &loop, &QEventLoop::quit);
-            deviceSet->m_deviceAPI->setSampleSource(nullptr);
-            QTimer::singleShot(3000, &loop, &QEventLoop::quit);
-            loop.exec();
-            QObject::disconnect(conn);
+        const DeviceSwapWait::Result sourceDetach = DeviceSwapWait::run(
+            deviceSet->m_deviceSourceEngine,
+            [deviceSet]() {
+                deviceSet->m_deviceAPI->setSampleSource(nullptr);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleSource() == nullptr; },
+            QStringLiteral("MainServer: source detach for deviceSet %1").arg(deviceSetIndex));
+        if (!sourceDetach.confirmed) {
+            qWarning("MainServer::changeSampleSource: could not detach old source for deviceSet %d; reload aborted", deviceSetIndex);
+            return;
         }
         if (destroyState
             && !DSPDeviceSourceEngine::waitForSourceDestroyed(destroyState, 5000))
@@ -573,21 +576,27 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
         // constructs new GUI and input object
         DeviceSampleSource *source = deviceSet->m_deviceAPI->getPluginInterface()->createSampleSourcePluginInstance(
                 deviceSet->m_deviceAPI->getSamplingDeviceId(), deviceSet->m_deviceAPI);
-        deviceSet->m_deviceAPI->setSampleSource(source);
-        // wait for sample source to be set, before loading settings
-        auto connection = new QMetaObject::Connection();
-        *connection = connect(
+        if (!source) {
+            qWarning("MainServer::changeSampleSource: could not create source for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        const DeviceSwapWait::Result sourceAttach = DeviceSwapWait::run(
             deviceSet->m_deviceSourceEngine,
-            &DSPDeviceSourceEngine::sampleSet,
-            this,
-            [=]() {
-                deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
-                // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
-                QObject::disconnect(*connection);
-                delete connection;
-            }
-        );
+            [deviceSet, source]() {
+                deviceSet->m_deviceAPI->setSampleSource(source);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleSource() != nullptr; },
+            QStringLiteral("MainServer: source attach for deviceSet %1").arg(deviceSetIndex));
+        if (sourceAttach.value < 0) {
+            qWarning("MainServer::changeSampleSource: source attach request failed for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if (!sourceAttach.confirmed) {
+            qWarning("MainServer::changeSampleSource: source attach not confirmed for deviceSet %d", deviceSetIndex);
+        }
+        deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
+        emit m_mainCore->deviceChanged(deviceSetIndex);
     }
 }
 
@@ -613,9 +622,23 @@ void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
         deviceSet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and output object
+        DeviceSampleSink *oldSink = deviceSet->m_deviceAPI->getSampleSink();
+        const DeviceSwapWait::Result sinkDetach = DeviceSwapWait::run(
+            deviceSet->m_deviceSinkEngine,
+            [deviceSet]() {
+                deviceSet->m_deviceAPI->setSampleSink(nullptr);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleSink() == nullptr; },
+            QStringLiteral("MainServer: sink detach for deviceSet %1").arg(deviceSetIndex));
+        if (!sinkDetach.confirmed) {
+            qWarning("MainServer::changeSampleSink: could not detach old sink for deviceSet %d; reload aborted", deviceSetIndex);
+            return;
+        }
         deviceSet->m_deviceAPI->resetSamplingDeviceId();
-        deviceSet->m_deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(
-                deviceSet->m_deviceAPI->getSampleSink());
+        if (oldSink && deviceSet->m_deviceAPI->getPluginInterface()) {
+            deviceSet->m_deviceAPI->getPluginInterface()->deleteSampleSinkPluginInstanceOutput(oldSink);
+        }
         deviceSet->m_deviceAPI->clearBuddiesLists(); // clear old API buddies lists
 
         const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getTxSamplingDevice(selectedDeviceIndex);
@@ -669,21 +692,27 @@ void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
         // constructs new GUI and output object
         DeviceSampleSink *sink = deviceSet->m_deviceAPI->getPluginInterface()->createSampleSinkPluginInstance(
                 deviceSet->m_deviceAPI->getSamplingDeviceId(), deviceSet->m_deviceAPI);
-        deviceSet->m_deviceAPI->setSampleSink(sink);
-        // wait for sample source to be set, before loading settings
-        auto connection = new QMetaObject::Connection();
-        *connection = connect(
+        if (!sink) {
+            qWarning("MainServer::changeSampleSink: could not create sink for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        const DeviceSwapWait::Result sinkAttach = DeviceSwapWait::run(
             deviceSet->m_deviceSinkEngine,
-            &DSPDeviceSinkEngine::sampleSet,
-            this,
-            [=]() {
-                deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
-                // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
-                QObject::disconnect(*connection);
-                delete connection;
-            }
-        );
+            [deviceSet, sink]() {
+                deviceSet->m_deviceAPI->setSampleSink(sink);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleSink() != nullptr; },
+            QStringLiteral("MainServer: sink attach for deviceSet %1").arg(deviceSetIndex));
+        if (sinkAttach.value < 0) {
+            qWarning("MainServer::changeSampleSink: sink attach request failed for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if (!sinkAttach.confirmed) {
+            qWarning("MainServer::changeSampleSink: sink attach not confirmed for deviceSet %d", deviceSetIndex);
+        }
+        deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
+        emit m_mainCore->deviceChanged(deviceSetIndex);
     }
 }
 
@@ -709,9 +738,24 @@ void MainServer::changeSampleMIMO(int deviceSetIndex, int selectedDeviceIndex)
         deviceSet->m_deviceAPI->stopDeviceEngine();
 
         // deletes old UI and output object
+        DeviceSampleMIMO *oldMIMO = deviceSet->m_deviceAPI->getSampleMIMO();
+        const DeviceSwapWait::Result mimoDetach = DeviceSwapWait::run(
+            deviceSet->m_deviceMIMOEngine,
+            [deviceSet]() {
+                deviceSet->m_deviceAPI->setSampleMIMO(nullptr);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleMIMO() == nullptr; },
+            QStringLiteral("MainServer: MIMO detach for deviceSet %1").arg(deviceSetIndex));
+        if (!mimoDetach.confirmed) {
+            qWarning("MainServer::changeSampleMIMO: could not detach old MIMO device for deviceSet %d; reload aborted", deviceSetIndex);
+            return;
+        }
         deviceSet->m_deviceAPI->resetSamplingDeviceId();
-        deviceSet->m_deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(
-                deviceSet->m_deviceAPI->getSampleMIMO());
+        if (oldMIMO && deviceSet->m_deviceAPI->getPluginInterface()) {
+            deviceSet->m_deviceAPI->getPluginInterface()->deleteSampleMIMOPluginInstanceMIMO(oldMIMO);
+        }
+        deviceSet->m_deviceAPI->clearBuddiesLists();
 
         const PluginInterface::SamplingDevice *samplingDevice = DeviceEnumerator::instance()->getMIMOSamplingDevice(selectedDeviceIndex);
         deviceSet->m_deviceAPI->setSamplingDeviceSequence(samplingDevice->sequence);
@@ -751,21 +795,27 @@ void MainServer::changeSampleMIMO(int deviceSetIndex, int selectedDeviceIndex)
         // constructs new GUI and MIMO object
         DeviceSampleMIMO *mimo = deviceSet->m_deviceAPI->getPluginInterface()->createSampleMIMOPluginInstance(
                 deviceSet->m_deviceAPI->getSamplingDeviceId(), deviceSet->m_deviceAPI);
-        deviceSet->m_deviceAPI->setSampleMIMO(mimo);
-        // wait for sample source to be set, before loading settings
-        auto connection = new QMetaObject::Connection();
-        *connection = connect(
+        if (!mimo) {
+            qWarning("MainServer::changeSampleMIMO: could not create MIMO device for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        const DeviceSwapWait::Result mimoAttach = DeviceSwapWait::run(
             deviceSet->m_deviceMIMOEngine,
-            &DSPDeviceMIMOEngine::sampleSet,
-            this,
-            [=]() {
-                deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
-                // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
-                QObject::disconnect(*connection);
-                delete connection;
-            }
-        );
+            [deviceSet, mimo]() {
+                deviceSet->m_deviceAPI->setSampleMIMO(mimo);
+                return 0;
+            },
+            [deviceSet]() { return deviceSet->m_deviceAPI->getSampleMIMO() != nullptr; },
+            QStringLiteral("MainServer: MIMO attach for deviceSet %1").arg(deviceSetIndex));
+        if (mimoAttach.value < 0) {
+            qWarning("MainServer::changeSampleMIMO: MIMO attach request failed for deviceSet %d", deviceSetIndex);
+            return;
+        }
+        if (!mimoAttach.confirmed) {
+            qWarning("MainServer::changeSampleMIMO: MIMO attach not confirmed for deviceSet %d", deviceSetIndex);
+        }
+        deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
+        emit m_mainCore->deviceChanged(deviceSetIndex);
     }
 }
 
