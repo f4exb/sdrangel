@@ -61,6 +61,7 @@ public:
     ChannelMarker& getChannelMarker() final { return m_channelMarker; }
     int getStreamIndex() const final { return m_settings.m_streamIndex; }
     void setStreamIndex(int streamIndex) final { m_settings.m_streamIndex = streamIndex; }
+    void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
 public slots:
     void channelMarkerChangedByCursor();

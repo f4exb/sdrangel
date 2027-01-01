@@ -63,6 +63,7 @@ public:
     ChannelMarker& getChannelMarker() override { return m_channelMarker; }
     int getStreamIndex() const override { return m_settings.m_streamIndex; }
     void setStreamIndex(int streamIndex) override { m_settings.m_streamIndex = streamIndex; }
+    void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
 private:
     explicit CellularRxGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, BasebandSampleSink *rxChannel, QWidget* parent = nullptr);

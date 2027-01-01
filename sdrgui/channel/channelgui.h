@@ -40,6 +40,7 @@ class QHBoxLayout;
 class QSizeGrip;
 class RollupContents;
 class ChannelMarker;
+class DeviceUISet;
 
 class SDRGUI_API ChannelGUI : public WorkspaceWindow, public SerializableInterface
 {
@@ -74,6 +75,7 @@ public:
     virtual ChannelMarker& getChannelMarker() = 0;
     virtual int getStreamIndex() const = 0;
     virtual void setStreamIndex(int streamIndex) = 0;
+    virtual void setDeviceUISet(DeviceUISet *deviceUISet) = 0; //!< Called when the channel is moved to another device set
 
 	virtual MessageQueue* getInputMessageQueue() = 0;
 

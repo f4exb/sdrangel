@@ -4055,11 +4055,12 @@ void MainWindow::channelMoveToDeviceSet(ChannelGUI *gui, int dsIndexDestination)
             destDeviceUI->registerChannelInstance(channelAPI, gui);
         }
 
+        DeviceAPI *destDeviceAPI = destDeviceUI->m_deviceAPI;
+        channelAPI->setDeviceAPI(destDeviceAPI); // updates the channel index in the device set
         gui->setIndex(channelAPI->getIndexInDeviceSet());
         gui->setDeviceSetIndex(dsIndexDestination);
-        DeviceAPI *destDeviceAPI = destDeviceUI->m_deviceAPI;
         gui->setIndexToolTip(destDeviceAPI->getSamplingDeviceDisplayName());
-        channelAPI->setDeviceAPI(destDeviceAPI);
+        gui->setDeviceUISet(destDeviceUI);
         deviceUI->removeChannelMarker(&gui->getChannelMarker());
         destDeviceUI->addChannelMarker(&gui->getChannelMarker());
     }

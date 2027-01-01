@@ -596,6 +596,13 @@ FreqScannerGUI::FreqScannerGUI(PluginAPI* pluginAPI, DeviceUISet *deviceUISet, B
     connect(m_deviceUISet->m_spectrum->getSpectrumView(), &GLSpectrumView::updateAnnotations, this, &FreqScannerGUI::updateAnnotations);
 }
 
+void FreqScannerGUI::setDeviceUISet(DeviceUISet *deviceUISet)
+{
+    disconnect(m_deviceUISet->m_spectrum->getSpectrumView(), &GLSpectrumView::updateAnnotations, this, &FreqScannerGUI::updateAnnotations);
+    m_deviceUISet = deviceUISet;
+    connect(m_deviceUISet->m_spectrum->getSpectrumView(), &GLSpectrumView::updateAnnotations, this, &FreqScannerGUI::updateAnnotations);
+}
+
 FreqScannerGUI::~FreqScannerGUI()
 {
     delete ui;
