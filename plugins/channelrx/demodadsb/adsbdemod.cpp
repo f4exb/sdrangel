@@ -731,9 +731,18 @@ void ADSBDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& respons
         }
         aircraftState->setAdsbFrames(report.m_adsbFrameCount);
         aircraftState->setModesFrames(report.m_modesFrameCount);
+        aircraftState->setNonTransponderFrames(report.m_nonTransponderFrameCount);
+        aircraftState->setTisBFrames(report.m_tisBFrameCount);
+        aircraftState->setAdsRFrames(report.m_adsrFrameCount);
+        if (!report.m_lastSeen.isEmpty()) {
+            aircraftState->setLastSeen(new QString(report.m_lastSeen));
+        }
         aircraftState->setMinCorrelation(report.m_minCorrelation);
         aircraftState->setMaxCorrelation(report.m_maxCorrelation);
         aircraftState->setCorrelation(report.m_correlation);
+        if (report.m_rssiValid) {
+            aircraftState->setRssi(report.m_rssi);
+        }
 
         list->append(aircraftState);
     }

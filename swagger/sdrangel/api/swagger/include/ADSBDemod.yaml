@@ -335,3 +335,19 @@ ADSBDemodAircraftState:
       description: "Latest preamble correlation in dB"
       type: number
       format: float
+    rssi:
+      description: "Received signal strength in dB relative to full scale: 10-frame per-aircraft average of the preamble ones-chip power"
+      type: number
+      format: float
+    lastSeen:
+      description: "Time the last frame was received for this aircraft in UTC (ISO 8601 extended format)"
+      type: string
+    nonTransponderFrames:
+      description: "Number of non-transponder ADS-B frames received from this aircraft"
+      type: integer
+    tisBFrames:
+      description: "Number of TIS-B frames received from this aircraft"
+      type: integer
+    adsRFrames:
+      description: "Number of ADS-R frames received from this aircraft"
+      type: integer
