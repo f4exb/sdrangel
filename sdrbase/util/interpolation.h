@@ -50,10 +50,10 @@ public:
             y1 = *yBegin;
 
             return extrapolate(x0, y0, x1, y1, x);
-        } else if (xBegin > xEnd) {
-            // Extrapolate right
-            Iter xCur = xBegin;
-            std::advance(xCur, i - 2);
+        } else if (xBegin == xEnd) {
+            // Extrapolate right, from the last two points
+            Iter xCur = xEnd;
+            std::advance(xCur, -2);
             x0 = *xCur;
             ++xCur;
             x1 = *xCur;

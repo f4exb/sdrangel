@@ -495,7 +495,7 @@ void StarTracker::webapiUpdateFeatureSettings(
         settings.m_temperatureLapseRate = response.getStarTrackerSettings()->getTemperatureLapseRate();
     }
     if (featureSettingsKeys.contains("frequency")) {
-        settings.m_frequency = response.getStarTrackerSettings()->getFrequency() * 100000.0;
+        settings.m_frequency = response.getStarTrackerSettings()->getFrequency() * 1000000.0;
     }
     if (featureSettingsKeys.contains("stellariumServerEnabled")) {
         settings.m_enableServer = response.getStarTrackerSettings()->getStellariumServerEnabled() == 1;
