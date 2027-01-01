@@ -23,8 +23,7 @@
 #include <QNetworkDiskCache>
 
 SolarDynamicsObservatory::SolarDynamicsObservatory() :
-    m_size(512),
-    m_todayCache(nullptr)
+    m_size(512)
 {
     connect(&m_dataTimer, &QTimer::timeout, this, qOverload<>(&SolarDynamicsObservatory::getImage));
     m_networkManager = new QNetworkAccessManager();
@@ -47,7 +46,6 @@ SolarDynamicsObservatory::~SolarDynamicsObservatory()
     disconnect(&m_dataTimer, &QTimer::timeout, this, qOverload<>(&SolarDynamicsObservatory::getImage));
     disconnect(m_networkManager, &QNetworkAccessManager::finished, this, &SolarDynamicsObservatory::handleReply);
     delete m_networkManager;
-    delete m_todayCache;
 }
 
 SolarDynamicsObservatory* SolarDynamicsObservatory::create()
@@ -276,9 +274,9 @@ void SolarDynamicsObservatory::getImage(const QString& imageName, QDateTime date
     QDate date = dateTime.date();
     if (m_indexCache.contains(date))
     {
-        handleIndex(m_indexCache.take(date), request);
+        handleIndex(*m_indexCache.object(date), request);
     }
-    else if ((m_todayCache != nullptr) && (date == m_todayCacheDateTime.date()) && (dateTime < m_todayCacheDateTime.addSecs(-60 * 60)))
+    else if (!m_todayCache.isEmpty() && (date == m_todayCacheDateTime.date()) && (dateTime < m_todayCacheDateTime.addSecs(-60 * 60)))
     {
         handleIndex(m_todayCache, request);
     }
@@ -316,9 +314,10 @@ void SolarDynamicsObservatory::handleReply(QNetworkReply* reply)
                 {
                     if (m_requests[i].m_url == urlString)
                     {
-                        QByteArray *bytes = new QByteArray(reply->readAll());
+                        const QByteArray bytes = reply->readAll();
 
                         handleIndex(bytes, m_requests[i]);
+                        cacheIndex(bytes, m_requests[i].m_dateTime.date());
                         m_requests.removeAt(i);
                         break;
                     }
@@ -348,7 +347,7 @@ void SolarDynamicsObservatory::handleJpeg(const QByteArray& bytes)
     }
 }
 
-void SolarDynamicsObservatory::handleIndex(QByteArray* bytes, const Request& request)
+void SolarDynamicsObservatory::handleIndex(const QByteArray& bytes, const Request& request)
 {
     const QStringList names = SolarDynamicsObservatory::getImageNames();
     const QStringList channelNames = SolarDynamicsObservatory::getChannelNames();
@@ -358,7 +357,7 @@ void SolarDynamicsObservatory::handleIndex(QByteArray* bytes, const Request& req
     }
     QString channel = channelNames[idx];
 
-    QString file(*bytes);
+    QString file(bytes);
     QStringList lines = file.split("\n");
 
     QString date = request.m_dateTime.date().toString("yyyyMMdd");
@@ -412,22 +411,17 @@ void SolarDynamicsObservatory::handleIndex(QByteArray* bytes, const Request& req
     {
         qDebug() << "SolarDynamicsObservatory: No image available for " << request.m_dateTime;
     }
+}
 
-    // Save index in cache
-    if (request.m_dateTime.date() == QDate::currentDate())
+void SolarDynamicsObservatory::cacheIndex(const QByteArray& bytes, const QDate& date)
+{
+    if (date == QDate::currentDate())
     {
-        if (m_todayCache != bytes)
-        {
-            m_todayCache = bytes;
-            m_todayCacheDateTime = QDateTime::currentDateTime();
-        }
+        m_todayCache = bytes;
+        m_todayCacheDateTime = QDateTime::currentDateTime();
     }
-    else if (request.m_dateTime.date() < QDate::currentDate())
+    else if (date < QDate::currentDate())
     {
-        m_indexCache.insert(request.m_dateTime.date(), bytes);
-    }
-    else
-    {
-        delete bytes;
+        m_indexCache.insert(date, new QByteArray(bytes)); // QCache takes ownership
     }
 }
