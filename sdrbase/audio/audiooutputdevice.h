@@ -155,6 +155,7 @@ public:
 
 private:
 	QRecursiveMutex m_mutex;
+	QMutex m_recordMutex; //!< The file recorder is used by the thread of the audio output. Locked after m_mutex if both are
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 	QAudioSink* m_audioOutput;
 #else

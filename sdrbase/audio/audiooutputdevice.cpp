@@ -182,7 +182,9 @@ bool AudioOutputDevice::start(int deviceIndex, int sampleRate)
         m_audioOutput = new QAudioOutput(devInfo.deviceInfo(), m_audioFormat);
 #endif
         m_audioNetSink = new AudioNetSink(0, m_audioFormat.sampleRate(), false);
+        m_recordMutex.lock();
         m_wavFileRecord = new WavFileRecord(m_audioFormat.sampleRate());
+        m_recordMutex.unlock();
         applyNetSinkAndRecordSettings();
 		m_audioOutput->setVolume(m_volume);
         // m_audioOutput->setBufferSize(m_audioFormat.sampleRate() / 5); FIXME: does not work generally
@@ -242,8 +244,13 @@ void AudioOutputDevice::stop()
     QIODevice::close();
     delete m_audioNetSink;
     m_audioNetSink = nullptr;
-    delete m_wavFileRecord;
-    m_wavFileRecord = nullptr;
+
+    {
+        QMutexLocker recordLocker(&m_recordMutex);
+        delete m_wavFileRecord;
+        m_wavFileRecord = nullptr;
+    }
+
     // Cleared before the delete: deleting the audio output may run the event loop, which can handle the queued start
     // of the same restart; the output that start creates must not be overwritten here
     auto *audioOutput = m_audioOutput;
@@ -330,6 +337,8 @@ void AudioOutputDevice::applyNetSinkAndRecordSettings()
     m_audioNetSink->selectType(m_udpUseRTP ? AudioNetSink::SinkRTP : AudioNetSink::SinkUDP);
     m_audioNetSink->setParameters((AudioNetSink::Codec) m_udpChannelCodec, m_udpStereo, m_audioFormat.sampleRate());
     m_audioNetSink->setDecimation(m_udpDecimation);
+
+    QMutexLocker recordLocker(&m_recordMutex);
     m_wavFileRecord->setMono(!m_udpStereo);
 
     if (!m_fileRecordName.isEmpty()) {
@@ -384,6 +393,8 @@ void AudioOutputDevice::setUdpChannelFormat(UDPChannelCodec udpChannelCodec, boo
         m_audioNetSink->setParameters((AudioNetSink::Codec) m_udpChannelCodec, stereo, sampleRate);
     }
 
+    QMutexLocker recordLocker(&m_recordMutex);
+
     if (m_wavFileRecord)
     {
         if (m_wavFileRecord->isRecording()) {
@@ -407,6 +418,7 @@ void AudioOutputDevice::setUdpDecimation(uint32_t decimation)
 void AudioOutputDevice::setFileRecordName(const QString& fileRecordName)
 {
     QMutexLocker mutexLocker(&m_mutex);
+    QMutexLocker recordLocker(&m_recordMutex);
 
     if (fileRecordName.isEmpty()) // not set: the recorder's default name, as a new recorder (start()) has it
     {
@@ -448,6 +460,7 @@ void AudioOutputDevice::setFileRecordName(const QString& fileRecordName)
 void AudioOutputDevice::setRecordToFile(bool recordToFile)
 {
     QMutexLocker mutexLocker(&m_mutex);
+    QMutexLocker recordLocker(&m_recordMutex);
 
     if (!m_wavFileRecord)
     {
@@ -474,6 +487,7 @@ void AudioOutputDevice::setRecordToFile(bool recordToFile)
 
 void AudioOutputDevice::setRecordSilenceTime(int recordSilenceTime)
 {
+    QMutexLocker recordLocker(&m_recordMutex);
     m_recordSilenceNbSamples = (recordSilenceTime * m_audioFormat.sampleRate()) / 10; // time in 100'ś ms
     m_recordSilenceCount = 0;
     m_recordSilenceTime = recordSilenceTime;
@@ -536,6 +550,7 @@ qint64 AudioOutputDevice::readData(char* data, qint64 maxLen)
 	//std::vector<qint32>::const_iterator src = m_mixBuffer.begin(); // Valgrind optim
 	qint16* dst = (qint16*) data;
 	qint32 sl, sr;
+	QMutexLocker recordLocker(&m_recordMutex); // the settings can change, and stop the recording, in another thread
 
 	for (unsigned int i = 0; i < samplesPerBuffer; i++)
 	{
