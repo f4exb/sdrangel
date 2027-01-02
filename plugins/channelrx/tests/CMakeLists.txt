@@ -66,3 +66,21 @@ target_link_libraries(${meshcore_fft_residual_test} PRIVATE
     sdrbase
 )
 add_test(NAME meshcore_fft_residual COMMAND ${meshcore_fft_residual_test})
+
+set(meshcore_settings_test meshcore_settings_test)
+add_executable(${meshcore_settings_test}
+    test_meshcore_settings.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/channelrx/demodmeshcore/meshcoredemodsettings.cpp
+    ${CMAKE_SOURCE_DIR}/plugins/channeltx/modmeshcore/meshcoremodsettings.cpp
+)
+target_include_directories(${meshcore_settings_test} PRIVATE
+    ${CMAKE_SOURCE_DIR}/exports
+    ${CMAKE_SOURCE_DIR}/sdrbase
+    ${CMAKE_SOURCE_DIR}/plugins/channelrx/demodmeshcore
+    ${CMAKE_SOURCE_DIR}/plugins/channeltx/modmeshcore
+)
+target_link_libraries(${meshcore_settings_test} PRIVATE
+    Qt::Core
+    sdrbase
+)
+add_test(NAME meshcore_settings COMMAND ${meshcore_settings_test})
