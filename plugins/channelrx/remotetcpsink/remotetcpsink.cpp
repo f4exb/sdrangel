@@ -99,6 +99,10 @@ RemoteTCPSink::~RemoteTCPSink()
         loop.exec();
     }
 
+    // The device engine can start the channel until it is removed, so stop it after that
+    m_deviceAPI->removeChannelSinkAPI(this);
+    m_deviceAPI->removeChannelSink(this, true);
+
     if (m_basebandSink->isRunning()) {
         stop();
     }
@@ -110,8 +114,6 @@ RemoteTCPSink::~RemoteTCPSink()
         &RemoteTCPSink::networkManagerFinished
     );
     delete m_networkManager;
-    m_deviceAPI->removeChannelSinkAPI(this);
-    m_deviceAPI->removeChannelSink(this, true);
 
     m_basebandSink->deleteLater();
 }

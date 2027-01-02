@@ -82,7 +82,6 @@ FreeDVDemod::FreeDVDemod(DeviceAPI *deviceAPI) :
 
 FreeDVDemod::~FreeDVDemod()
 {
-    stop();
     QObject::disconnect(
         m_networkManager,
         &QNetworkAccessManager::finished,
@@ -90,8 +89,10 @@ FreeDVDemod::~FreeDVDemod()
         &FreeDVDemod::networkManagerFinished
     );
     delete m_networkManager;
-	m_deviceAPI->removeChannelSinkAPI(this);
+    // The device engine can start the channel until it is removed, so stop it after that
+    m_deviceAPI->removeChannelSinkAPI(this);
     m_deviceAPI->removeChannelSink(this, true);
+    stop();
     delete m_basebandSink;
     delete m_thread;
 }

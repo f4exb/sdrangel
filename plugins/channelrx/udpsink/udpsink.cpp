@@ -88,7 +88,6 @@ UDPSink::UDPSink(DeviceAPI *deviceAPI) :
 
 UDPSink::~UDPSink()
 {
-    stop();
     QObject::disconnect(
         m_networkManager,
         &QNetworkAccessManager::finished,
@@ -96,8 +95,10 @@ UDPSink::~UDPSink()
         &UDPSink::networkManagerFinished
     );
     delete m_networkManager;
+    // The device engine can start the channel until it is removed, so stop it after that
     m_deviceAPI->removeChannelSinkAPI(this);
     m_deviceAPI->removeChannelSink(this, true);
+    stop();
     delete m_basebandSink;
     delete m_thread;
 }
