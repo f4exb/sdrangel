@@ -403,7 +403,7 @@ void DSPDeviceSinkEngine::handleSetSink(DeviceSampleSink* sink)
 {
     // The previous sink is stopped on the engine thread before the pointer is cleared or
     // replaced, so the GUI/server can delete it safely once this swap is confirmed.
-    gotoIdle();
+    setState(gotoIdle());
 
     {
         QMutexLocker locker(&m_sinkMutex);

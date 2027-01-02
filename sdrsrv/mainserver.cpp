@@ -594,6 +594,7 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
         }
         if (!sourceAttach.confirmed) {
             qWarning("MainServer::changeSampleSource: source attach not confirmed for deviceSet %d", deviceSetIndex);
+            return;
         }
         deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
         emit m_mainCore->deviceChanged(deviceSetIndex);
@@ -710,6 +711,7 @@ void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
         }
         if (!sinkAttach.confirmed) {
             qWarning("MainServer::changeSampleSink: sink attach not confirmed for deviceSet %d", deviceSetIndex);
+            return;
         }
         deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
         emit m_mainCore->deviceChanged(deviceSetIndex);
@@ -813,6 +815,7 @@ void MainServer::changeSampleMIMO(int deviceSetIndex, int selectedDeviceIndex)
         }
         if (!mimoAttach.confirmed) {
             qWarning("MainServer::changeSampleMIMO: MIMO attach not confirmed for deviceSet %d", deviceSetIndex);
+            return;
         }
         deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
         emit m_mainCore->deviceChanged(deviceSetIndex);
