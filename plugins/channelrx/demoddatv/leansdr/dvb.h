@@ -1756,7 +1756,7 @@ struct viterbi_sync : runnable
 
     ~viterbi_sync()
     {
-        delete syncs;
+        delete[] syncs;
     }
 
     viterbi_sync(const viterbi_sync&) = delete;

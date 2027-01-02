@@ -2105,7 +2105,7 @@ struct spectrum : runnable
     ~spectrum()
     {
         if (avgpower) {
-            delete avgpower;
+            delete[] avgpower;
         }
     }
 
