@@ -26,6 +26,7 @@
 #include <QBuffer>
 #include <QThread>
 
+#include "SWGChannelActions.h"
 #include "SWGChannelSettings.h"
 #include "SWGWorkspaceInfo.h"
 #include "SWGADSBDemodSettings.h"
@@ -494,6 +495,29 @@ int ADSBDemod::webapiReportGet(
     return 200;
 }
 
+int ADSBDemod::webapiActionsPost(
+            const QStringList& channelActionsKeys,
+            SWGSDRangel::SWGChannelActions& query,
+            QString& errorMessage)
+{
+    SWGSDRangel::SWGADSBDemodActions *actions = query.getAdsbDemodActions();
+
+    if (!actions)
+    {
+        errorMessage = "Missing ADSBDemodActions in query";
+        return 400;
+    }
+
+    if (channelActionsKeys.contains("resetStats") && actions->getResetStats() != 0)
+    {
+        QMetaObject::invokeMethod(m_tracker, "resetStats", Qt::QueuedConnection);
+        return 202;
+    }
+
+    errorMessage = "Unknown ADSBDemodActions";
+    return 400;
+}
+
 void ADSBDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings& response, const ADSBDemodSettings& settings)
 {
     response.getAdsbDemodSettings()->setInputFrequencyOffset(settings.m_inputFrequencyOffset);
@@ -735,9 +759,18 @@ void ADSBDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& respons
         }
         aircraftState->setAdsbFrames(report.m_adsbFrameCount);
         aircraftState->setModesFrames(report.m_modesFrameCount);
+        aircraftState->setNonTransponderFrames(report.m_nonTransponderFrameCount);
+        aircraftState->setTisBFrames(report.m_tisBFrameCount);
+        aircraftState->setAdsRFrames(report.m_adsrFrameCount);
+        if (!report.m_lastSeen.isEmpty()) {
+            aircraftState->setLastSeen(new QString(report.m_lastSeen));
+        }
         aircraftState->setMinCorrelation(report.m_minCorrelation);
         aircraftState->setMaxCorrelation(report.m_maxCorrelation);
         aircraftState->setCorrelation(report.m_correlation);
+        if (report.m_rssiValid) {
+            aircraftState->setRssi(report.m_rssi);
+        }
 
         list->append(aircraftState);
     }

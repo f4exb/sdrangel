@@ -5388,6 +5388,11 @@ bool WebAPIRequestMapper::getChannelActions(
             channelActions->setAisModActions(new SWGSDRangel::SWGAISModActions());
             channelActions->getAisModActions()->fromJsonObject(actionsJsonObject);
         }
+        else if (channelActionsKey == "ADSBDemodActions")
+        {
+            channelActions->setAdsbDemodActions(new SWGSDRangel::SWGADSBDemodActions());
+            channelActions->getAdsbDemodActions()->fromJsonObject(actionsJsonObject);
+        }
         else if (channelActionsKey == "APTDemodActions")
         {
             channelActions->setAptDemodActions(new SWGSDRangel::SWGAPTDemodActions());
