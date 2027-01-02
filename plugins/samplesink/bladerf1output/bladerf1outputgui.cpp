@@ -218,10 +218,20 @@ void Bladerf1OutputGui::displaySampleRate()
     ui->sampleRate->blockSignals(false);
 }
 
+void Bladerf1OutputGui::updateFrequencyLimits()
+{
+    if (m_settings.m_xb200) {
+        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN_XB200/1000, BLADERF_FREQUENCY_MAX/1000);
+    } else {
+        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN/1000, BLADERF_FREQUENCY_MAX/1000);
+    }
+}
+
 void Bladerf1OutputGui::displaySettings()
 {
     setTitle(m_settings.m_title);
     getDeviceUISet()->m_mainSpectrumGUI->setTitle(m_settings.m_title);
+    updateFrequencyLimits();
 	ui->centerFrequency->setValue(m_settings.m_centerFrequency / 1000);
 	displaySampleRate();
 
@@ -380,11 +390,7 @@ void Bladerf1OutputGui::on_xb200_currentIndexChanged(int index)
 		m_settings.m_xb200 = false;
 	}
 
-	if (m_settings.m_xb200) {
-        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN_XB200/1000, BLADERF_FREQUENCY_MAX/1000);
-	} else {
-        ui->centerFrequency->setValueRange(7, BLADERF_FREQUENCY_MIN/1000, BLADERF_FREQUENCY_MAX/1000);
-	}
+	updateFrequencyLimits();
 
 	sendSettings();
 }
