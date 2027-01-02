@@ -144,10 +144,10 @@ bool TetraDemodGUI::handleMessage(const Message& message)
         const TetraDemod::MsgReportCall& report = (TetraDemod::MsgReportCall&) message;
 
         if (ui->callsTable->rowCount() >= 500) {
-            ui->callsTable->removeRow(0);
+            ui->callsTable->removeRow(ui->callsTable->rowCount() -1);
         }
 
-        int row = ui->callsTable->rowCount();
+        int row = 0;
         ui->callsTable->insertRow(row);
         ui->callsTable->setItem(row, 0, new QTableWidgetItem(QDateTime::currentDateTime().toString("HH:mm:ss")));
         ui->callsTable->setItem(row, 1, new QTableWidgetItem(report.getTime()));
@@ -159,7 +159,7 @@ bool TetraDemodGUI::handleMessage(const Message& message)
         ui->callsTable->setItem(row, 7, new QTableWidgetItem(report.isEncrypted() ? tr("yes") : tr("no")));
         ui->callsTable->setItem(row, 8, new QTableWidgetItem(QString("0x%1").arg(report.getTimeslots(), 0, 16)));
         ui->callsTable->setItem(row, 9, new QTableWidgetItem(QString::number(report.getCause())));
-        ui->callsTable->scrollToBottom();
+        ui->callsTable->scrollToTop();
         return true;
     }
     else if (TetraDemod::MsgReportCell::match(message))
