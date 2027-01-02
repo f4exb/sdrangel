@@ -81,12 +81,13 @@ private:
     // Index page isn't cacheable (using network cache), so we cache it ourselves, as it can take up to 5 seconds to fetch
     QCache<QDate, QByteArray> m_indexCache;
     QDateTime m_todayCacheDateTime;
-    QByteArray *m_todayCache;
+    QByteArray m_todayCache;
 
     QList<Request> m_requests;
 
     void handleJpeg(const QByteArray& bytes);
-    void handleIndex(QByteArray *bytes, const Request& request);
+    void handleIndex(const QByteArray& bytes, const Request& request);
+    void cacheIndex(const QByteArray& bytes, const QDate& date);
     static const QStringList getImageFileNames();
     static const QStringList getVideoFileNames();
 
