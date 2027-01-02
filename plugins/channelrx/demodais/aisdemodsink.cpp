@@ -239,12 +239,25 @@ void AISDemodSink::processOneSample(Complex &ci)
             {
                 std::complex<double> acc(0.0, 0.0);
 
-                for (int i = b*blockLen; i < (b+1)*blockLen; i++)
+                const int end = (b+1)*blockLen;
+
+                // The block is in one piece in the circular buffers, or in two when it wraps
+                for (int i = b*blockLen; i < end; )
                 {
-                    int j = (m_rxBufIdx + i) % m_rxBufLength;
-                    acc += m_iqBuf[j] * std::conj(m_trainIQ[i]);
-                    iqEnergy += std::norm(m_iqBuf[j]);
-                    trainingSum += m_rxBuf[j];
+                    const int start = (m_rxBufIdx + i) % m_rxBufLength;
+                    const int count = std::min(end - i, m_rxBufLength - start);
+                    const std::complex<double> *iq = &m_iqBuf[start];
+                    const std::complex<double> *trainIQ = &m_trainIQ[i];
+                    const Real *rx = &m_rxBuf[start];
+
+                    for (int j = 0; j < count; j++)
+                    {
+                        acc += iq[j] * std::conj(trainIQ[j]);
+                        iqEnergy += std::norm(iq[j]);
+                        trainingSum += rx[j];
+                    }
+
+                    i += count;
                 }
 
                 sumMag += std::abs(acc);
