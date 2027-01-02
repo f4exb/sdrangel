@@ -392,10 +392,14 @@ void RadiosondeDemodSink::processOneSample(Complex &ci)
 Real RadiosondeDemodSink::correlate(int idx) const
 {
     Real corr = 0.0f;
+    int j = idx % m_rxBufLength;
     for (int i = 0; i < m_correlationLength; i++)
     {
-        int j = (idx + i) % m_rxBufLength;
         corr += m_train[i] * m_rxBuf[j];
+        // This runs for every sample, so avoid a division per element
+        if (++j == m_rxBufLength) {
+            j = 0;
+        }
     }
     return corr;
 }
