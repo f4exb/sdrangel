@@ -90,8 +90,6 @@ void Interpolator::createPolyphaseLowPass(
 Interpolator::Interpolator() :
 	m_taps(0),
 	m_alignedTaps(0),
-	m_taps2(0),
-	m_alignedTaps2(0),
     m_ptr(0),
 	m_phaseSteps(1),
     m_nTaps(1)
@@ -172,11 +170,7 @@ void Interpolator::initPolyphase(const std::vector<Real>& taps, int phaseSteps)
 	m_ptr = 0;
 	m_nTaps = taps.size() / phaseSteps;
 	m_phaseSteps = phaseSteps;
-	m_samples.resize(m_nTaps + 2);
-
-	for (int i = 0; i < m_nTaps + 2; i++) {
-	    m_samples[i] = 0;
-	}
+	m_samples.assign(2 * m_nTaps, Complex(0, 0));
 
 	// reorder into polyphase
 	std::vector<Real> polyphase(taps.size());
@@ -216,20 +210,6 @@ void Interpolator::initPolyphase(const std::vector<Real>& taps, int phaseSteps)
 		m_alignedTaps[2 * i + 0] = polyphase[i];
 		m_alignedTaps[2 * i + 1] = polyphase[i];
 	}
-
-	m_taps2 = new float[2 * taps.size() + 8];
-
-	for (uint i = 0; i < 2 * taps.size() + 8; ++i) {
-	    m_taps2[i] = 0;
-	}
-
-	m_alignedTaps2 = (float*)((((quint64)m_taps2) + 15) & ~15);
-
-	for (uint i = 1; i < taps.size(); ++i)
-	{
-		m_alignedTaps2[2 * (i - 1) + 0] = polyphase[i];
-		m_alignedTaps2[2 * (i - 1) + 1] = polyphase[i];
-	}
 }
 
 void Interpolator::free()
@@ -239,8 +219,5 @@ void Interpolator::free()
 		delete[] m_taps;
 		m_taps = NULL;
 		m_alignedTaps = NULL;
-		delete[] m_taps2;
-		m_taps2 = NULL;
-		m_alignedTaps2 = NULL;
 	}
 }
