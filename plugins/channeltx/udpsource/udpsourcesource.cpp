@@ -161,6 +161,14 @@ void UDPSourceSource::modulateSample()
         if (m_squelchOpen)
         {
             m_modPhasor += (m_settings.m_fmDeviation / m_settings.m_inputSampleRate) * (t / SDR_TX_SCALEF) * M_PI * 2.0f;
+
+            // limit phasor range to ]-pi,pi]
+            if (m_modPhasor > M_PI) {
+                m_modPhasor -= (2.0f * M_PI);
+            } else if (m_modPhasor <= -M_PI) {
+                m_modPhasor += (2.0f * M_PI);
+            }
+
             m_modSample.real(cos(m_modPhasor) * 0.3162292f * SDR_TX_SCALEF * m_settings.m_gainOut);
             m_modSample.imag(sin(m_modPhasor) * 0.3162292f * SDR_TX_SCALEF * m_settings.m_gainOut);
             calculateLevel(m_modSample);

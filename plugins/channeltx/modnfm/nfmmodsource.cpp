@@ -160,6 +160,8 @@ void NFMModSource::modulateSample()
     // limit phasor range to ]-pi,pi]
     if (m_modPhasor > M_PI) {
         m_modPhasor -= (float) (2.0 * M_PI);
+    } else if (m_modPhasor <= -M_PI) {
+        m_modPhasor += (float) (2.0 * M_PI);
     }
 
     m_modSample.real((float) (cos(m_modPhasor) * 0.891235351562f * SDR_TX_SCALEF)); // -1 dB
