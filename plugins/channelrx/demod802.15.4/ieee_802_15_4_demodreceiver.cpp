@@ -325,9 +325,13 @@ bool IEEE_802_15_4_DemodReceiver::acquire()
     const double omegaStep = 2.0 * M_PI / m_P;
     int mMax = (int) std::ceil((m_maxOmega + omegaStep / 2.0) / omegaStep);
 
-    std::vector<Cf> d(segLength + m_pulseLength - 1);
-    std::vector<Cf> y(segLength);
-    std::vector<Cf> bestY;
+    // Real and imaginary parts are kept apart, so that the compiler can vectorise the loops.
+    // This matters, as any carrier within the channel also triggers the detector, repeatedly
+    const int nCorr = (m_window + 1) * m_P;
+    std::vector<float> dRe(segLength + m_pulseLength - 1), dIm(dRe.size());
+    std::vector<float> yRe(segLength), yIm(segLength);
+    std::vector<float> cRe(nCorr), cIm(nCorr);
+    std::vector<Cf> bestY(segLength);
     std::vector<double> metric(m_P);
     std::vector<double> bestMetric;
     double bestValue = -1.0;
@@ -344,22 +348,45 @@ bool IEEE_802_15_4_DemodReceiver::acquire()
 
         // De-rotate and matched filter the segment
         int64_t dStart = segStart - m_pulseLength + 1;
-        for (int i = 0; i < (int) d.size(); i++)
+        Cd rot = std::polar(1.0, -omega * (double) (dStart - segStart));
+        const Cd rotStep = std::polar(1.0, -omega);
+        for (int i = 0; i < (int) dRe.size(); i++)
         {
-            double a = -omega * (double) (dStart + i - segStart);
-            d[i] = m_x[(dStart + i) & m_mask] * Cf((float) std::cos(a), (float) std::sin(a));
+            Cf v = m_x[(dStart + i) & m_mask] * Cf((float) rot.real(), (float) rot.imag());
+            dRe[i] = v.real();
+            dIm[i] = v.imag();
+            rot *= rotStep;
         }
-        for (int i = 0; i < segLength; i++)
+        std::fill(yRe.begin(), yRe.end(), 0.0f);
+        std::fill(yIm.begin(), yIm.end(), 0.0f);
+        for (int j = 0; j < m_pulseLength; j++)
         {
-            Cf acc(0.0f, 0.0f);
-            for (int j = 0; j < m_pulseLength; j++) {
-                acc += m_pulse[j] * d[i + j];
+            const float pulse = m_pulse[j];
+            for (int i = 0; i < segLength; i++)
+            {
+                yRe[i] += pulse * dRe[i + j];
+                yIm[i] += pulse * dIm[i + j];
             }
-            y[i] = acc;
         }
 
-        // Correlate against the preamble symbol at each timing offset,
-        // combining symbols non-coherently
+        // Correlate against the preamble symbol at each sample offset
+        std::fill(cRe.begin(), cRe.end(), 0.0f);
+        std::fill(cIm.begin(), cIm.end(), 0.0f);
+        for (int k = 0; k < N; k++)
+        {
+            const Cf chip = m_chipSigns[0][k] * m_chipRotation[k];
+            const float chipRe = chip.real();
+            const float chipIm = chip.imag();
+            const float *re = &yRe[k * m_spc];
+            const float *im = &yIm[k * m_spc];
+            for (int i = 0; i < nCorr; i++)
+            {
+                cRe[i] += chipRe * re[i] - chipIm * im[i];
+                cIm[i] += chipRe * im[i] + chipIm * re[i];
+            }
+        }
+
+        // Combine symbols non-coherently for each timing offset
         double maxValue = -1.0;
         int maxO = 0;
 
@@ -367,14 +394,8 @@ bool IEEE_802_15_4_DemodReceiver::acquire()
         {
             double sum = 0.0;
 
-            for (int j = 0; j <= m_window; j++)
-            {
-                int idx = o + j * m_P;
-                Cf c(0.0f, 0.0f);
-                for (int k = 0; k < N; k++) {
-                    c += m_chipSigns[0][k] * (y[idx + k * m_spc] * m_chipRotation[k]);
-                }
-                sum += std::abs(c);
+            for (int idx = o; idx < nCorr; idx += m_P) {
+                sum += std::abs(Cf(cRe[idx], cIm[idx]));
             }
 
             metric[o] = sum;
@@ -390,7 +411,9 @@ bool IEEE_802_15_4_DemodReceiver::acquire()
             bestValue = maxValue;
             bestO = maxO;
             bestOmega = omega;
-            bestY = y;
+            for (int i = 0; i < segLength; i++) {
+                bestY[i] = Cf(yRe[i], yIm[i]);
+            }
             bestMetric = metric;
         }
     }
