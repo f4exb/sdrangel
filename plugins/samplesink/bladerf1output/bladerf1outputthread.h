@@ -21,9 +21,9 @@
 #ifndef INCLUDE_BLADERFOUTPUTTHREAD_H
 #define INCLUDE_BLADERFOUTPUTTHREAD_H
 
+#include <atomic>
+
 #include <QThread>
-#include <QMutex>
-#include <QWaitCondition>
 #include <libbladeRF.h>
 #include "dsp/interpolators.h"
 
@@ -44,9 +44,7 @@ public:
 	bool isRunning() const { return m_running; }
 
 private:
-	QMutex m_startWaitMutex;
-	QWaitCondition m_startWaiter;
-	bool m_running;
+	std::atomic<bool> m_running;
 
 	struct bladerf* m_dev;
 	qint16 m_buf[2*BLADERFOUTPUT_BLOCKSIZE];
