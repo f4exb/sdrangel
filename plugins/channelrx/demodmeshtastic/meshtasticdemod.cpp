@@ -131,6 +131,8 @@ void MeshtasticDemod::feed(const SampleVector::const_iterator& begin, const Samp
 {
     (void) pO;
 
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -377,6 +379,8 @@ bool MeshtasticDemod::pipelineLayoutMatches(const std::vector<PipelineConfig>& c
 
 void MeshtasticDemod::syncPipelinesWithSettings(const MeshtasticDemodSettings& settings, bool force)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -403,6 +407,8 @@ void MeshtasticDemod::syncPipelinesWithSettings(const MeshtasticDemodSettings& s
 
 void MeshtasticDemod::applyExtraPipelineSettings(const QVector<MeshtasticDemodSettings>& settingsList, bool force)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -927,6 +933,8 @@ bool MeshtasticDemod::handleMessage(const Message& cmd)
         qDebug() << "MeshtasticDemod::handleMessage: DSPSignalNotification: m_basebandSampleRate: " << m_basebandSampleRate;
 
         // Forward to the sink
+        QMutexLocker m_lock(&m_startStopMutex);
+
         if (m_running)
         {
             for (PipelineRuntime& runtime : m_pipelines)
@@ -1109,6 +1117,8 @@ void MeshtasticDemod::applySettings(MeshtasticDemodSettings settings, bool force
 
         reverseAPIKeys.append("streamIndex");
     }
+
+    QMutexLocker m_lock(&m_startStopMutex);
 
     if (m_running) {
         syncPipelinesWithSettings(settings, force);
@@ -1401,6 +1411,8 @@ void MeshtasticDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSetting
 
 void MeshtasticDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (m_running && !m_pipelines.empty() && m_pipelines[0].basebandSink) {
         response.getMeshtasticDemodReport()->setChannelSampleRate(m_pipelines[0].basebandSink->getChannelSampleRate());
     }
@@ -1624,6 +1636,8 @@ void MeshtasticDemod::networkManagerFinished(QNetworkReply *reply)
 
 bool MeshtasticDemod::getDemodActive() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return false;
     }
@@ -1640,6 +1654,8 @@ bool MeshtasticDemod::getDemodActive() const
 
 double MeshtasticDemod::getCurrentNoiseLevel() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return 0.0;
     }
@@ -1658,6 +1674,8 @@ double MeshtasticDemod::getCurrentNoiseLevel() const
 
 double MeshtasticDemod::getTotalPower() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return 0.0;
     }
@@ -1676,6 +1694,8 @@ double MeshtasticDemod::getTotalPower() const
 
 void MeshtasticDemod::handleIndexInDeviceSetChanged(int index)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running || (index < 0)) {
         return;
     }
@@ -1697,5 +1717,7 @@ void MeshtasticDemod::handleIndexInDeviceSetChanged(int index)
 
 int MeshtasticDemod::getChannelSampleRate() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     return m_pipelines.empty() || !m_pipelines[0].basebandSink ? 0 : m_pipelines[0].basebandSink->getChannelSampleRate();
 }
