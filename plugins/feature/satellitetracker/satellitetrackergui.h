@@ -146,7 +146,7 @@ private:
     void makeUIConnections();
     void limitAzElRange(double& azimuth, double& elevation) const;
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

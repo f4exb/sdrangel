@@ -175,14 +175,14 @@ private:
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const AaroniaRTSAInputSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-signals:
+Q_SIGNALS:
 	void startWorker();
 	void stopWorker();
 	void setWorkerCenterFrequency(quint64 centerFrequency);
     void setWorkerSampleRate(int sampleRate);
 	void setWorkerServerAddress(QString serverAddress);
 
-private slots:
+private Q_SLOTS:
 	void setWorkerStatus(int status);
     void networkManagerFinished(QNetworkReply *reply);
 };

@@ -53,7 +53,7 @@ public:
 
     void applyChannelSettings(int channelSampleRate, bool force = false);
 
-signals:
+Q_SIGNALS:
     void newRemoteSampleRate(unsigned int sampleRate);
 
 private:
@@ -77,7 +77,7 @@ private:
     void handleDataFrame(RemoteDataFrame *dataFrame);
     void printMeta(const QString& header, RemoteMetaDataFEC *metaData);
 
-private slots:
+private Q_SLOTS:
     void handleData();
 };
 

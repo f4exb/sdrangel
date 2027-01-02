@@ -50,7 +50,7 @@ public:
     int m_processed;              //!< number of samples processed at the end of correlation
     int m_remaining[2];           //!< number of samples remaining per member at the end of correlation
 
-signals:
+Q_SIGNALS:
     void dataReady(int start, int stop);
 
 private:

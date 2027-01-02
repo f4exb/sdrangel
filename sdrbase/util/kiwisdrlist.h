@@ -59,11 +59,11 @@ public:
     void getData();
     void getDataPeriodically(int periodInMins=30); // 0 to stop
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
     void update();
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<KiwiSDR>& sdrs);  // Emitted when data are available.
 
 private:

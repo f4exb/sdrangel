@@ -439,7 +439,7 @@ public:
     static QByteArray serializeStatistics(const AircraftStatistics& statistics);
     static AircraftStatistics deserializeStatistics(const QByteArray& data);
 
-public slots:
+public Q_SLOTS:
     void startWork();
     // Invoked from the GUI thread by the coverage button's right click, so it has
     // to be a slot to cross to the tracker's own thread
@@ -449,7 +449,7 @@ public slots:
 
 public:
     //!< A snapshot of what is being tracked, for the web API's report. In a public
-    //!< section of its own: moc reads everything under "public slots:" as a slot
+    //!< section of its own: moc reads everything under "public Q_SLOTS:" as a slot
     //!< declaration and rejects a type there.
     struct Totals {
         int m_aircraft = 0;
@@ -472,7 +472,7 @@ public:
     //!< the same and says nothing
     static QString sourceText(int protocol, qint64 frequency);
 
-signals:
+Q_SIGNALS:
     void aircraftUpdated(const QList<AircraftDisplay>& aircraft);
     //!< Asked to select an aircraft or flight from outside - see MsgSelect
     void selectRequested(int kind, const QString& value);
@@ -1146,7 +1146,7 @@ public:
     // the ACARS archive is left alone: it is not held in memory to be written back.
     bool m_dbMessageRewrite = false;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void flush();
     void removeOldAircraft();

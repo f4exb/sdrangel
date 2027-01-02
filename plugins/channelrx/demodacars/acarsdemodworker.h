@@ -196,10 +196,10 @@ public:
 
     MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
 
-public slots:
+public Q_SLOTS:
     void startWork();
 
-signals:
+Q_SIGNALS:
     void rowReady(const AcarsRowEvent& event);
     void assemblyUpdated(const AcarsAssemblyEvent& event);
 
@@ -270,7 +270,7 @@ private:
     void sendAircraftReport(AircraftReport& report);
     void emitAssemblyState(const QSharedPointer<AcarsMultipartAssembler::Assembly>& assembly);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

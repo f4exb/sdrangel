@@ -57,10 +57,10 @@ public:
         bool usb = true
     );
 
-signals:
+Q_SIGNALS:
     void payloadToSend(const QByteArray& payload);
 
-private slots:
+private Q_SLOTS:
     void onNewConnection();
     void processClientMessage(const QString &message);
     void socketDisconnected();

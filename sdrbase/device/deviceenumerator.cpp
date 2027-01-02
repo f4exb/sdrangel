@@ -269,7 +269,7 @@ void DeviceEnumerator::enumerateDevices(std::initializer_list<PluginAPI::Samplin
         for (auto &deviceRegistration : *deviceRegistrations) 
         {
             qDebug("DeviceEnumerator::enumerateDevices: %s", qPrintable(deviceRegistration.m_deviceId));
-            emit enumeratingDevices(deviceRegistration.m_deviceId);
+            Q_EMIT enumeratingDevices(deviceRegistration.m_deviceId);
             deviceRegistration.m_plugin->enumOriginDevices(originDevicesHwIds, originDevices);
             auto func = [&](const PluginInterface::SamplingDevices &devices, DevicesEnumeration& enumeration) 
             {

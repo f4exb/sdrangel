@@ -41,7 +41,7 @@ public:
 	int size(); //!< Returns queue size
 	void clear(); //!< Empty queue
 
-signals:
+Q_SIGNALS:
 	void messageEnqueued();
 
 private:

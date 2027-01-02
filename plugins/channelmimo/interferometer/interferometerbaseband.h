@@ -159,7 +159,7 @@ private:
     std::weak_ptr<DeviceSampleSource> m_localSampleSource;
     bool m_play;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

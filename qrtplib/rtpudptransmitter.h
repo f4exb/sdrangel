@@ -374,11 +374,11 @@ private:
 
     bool ShouldAcceptData(const RTPAddress& address);
 
-private slots:
+private Q_SLOTS:
     void readRTPPendingDatagrams();
     void readRTCPPendingDatagrams();
 
-signals:
+Q_SIGNALS:
     void NewDataAvailable();
 };
 

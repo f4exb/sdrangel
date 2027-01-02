@@ -159,7 +159,7 @@ private:
 	void paintGL() override;
 	void resizeGL(int width, int height);
 
-private slots:
+private Q_SLOTS:
 	void cleanup();
 	void tick();
 };

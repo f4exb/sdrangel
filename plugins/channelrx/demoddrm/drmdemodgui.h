@@ -69,11 +69,11 @@ public:
     void setStreamIndex(int index) override { m_settings.m_streamIndex = index; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void tick();
     void on_frequencyOffset_changed(qint64 value);

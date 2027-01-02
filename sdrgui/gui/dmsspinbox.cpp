@@ -54,7 +54,7 @@ void DMSSpinBox::setValue(double degrees)
             m_value = m_maximum;
         }
         m_text = QString();
-        emit valueChanged(m_value);
+        Q_EMIT valueChanged(m_value);
     }
     lineEdit()->setText(convertDegreesToText(m_value));
 }

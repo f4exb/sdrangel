@@ -76,7 +76,7 @@ public:
     QAtomicInt m_featureAdded;
     QAtomicInt m_featureRemoved;
 
-private slots:
+private Q_SLOTS:
     void onDeviceSetAdded(int index, DeviceAPI *device);
     void onDeviceSetRemoved(int index);
     void onDeviceChanged(int index);

@@ -59,7 +59,7 @@ bool WefaxDemodImageWorker::enqueueLines(quint64 imageId, Lines&& lines)
         if ((m_queuedRows + incomingRows) > MaxQueuedRows)
         {
             ++m_overflowCount;
-            emit queueOverloaded(m_overflowCount);
+            Q_EMIT queueOverloaded(m_overflowCount);
             return false;
         }
 
@@ -83,7 +83,7 @@ void WefaxDemodImageWorker::enqueueClear(quint64 imageId)
     QMetaObject::invokeMethod(this, [this, imageId]() {
         m_imageId = imageId;
         clearImage();
-        emit imageUpdated(imageId, QImage(), 0, 0.0, 0);
+        Q_EMIT imageUpdated(imageId, QImage(), 0, 0.0, 0);
 
         bool schedule = false;
         {
@@ -132,7 +132,7 @@ void WefaxDemodImageWorker::enqueueSave(
         if (!current) {
             error = tr("Image was replaced before it could be saved");
         }
-        emit saveCompleted(imageId, success, resolvedName, error);
+        Q_EMIT saveCompleted(imageId, success, resolvedName, error);
     }, Qt::QueuedConnection);
 }
 
@@ -330,7 +330,7 @@ void WefaxDemodImageWorker::publishImage(bool final)
         // than proportional to every received row.
         m_nextPublishRow = rows + std::max(8, rows / 50);
     }
-    emit imageUpdated(m_imageId, completedImage, rows, slantCorrectionPpm(), alignmentOffset());
+    Q_EMIT imageUpdated(m_imageId, completedImage, rows, slantCorrectionPpm(), alignmentOffset());
 }
 
 QString WefaxDemodImageWorker::resolveSaveFileName(

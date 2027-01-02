@@ -333,7 +333,7 @@ private:
             const QStringList& spectrumSettingsKeys,
             SWGSDRangel::SWGGLSpectrum& response);
 
-private slots:
+private Q_SLOTS:
 	void handleInputMessages();
 };
 

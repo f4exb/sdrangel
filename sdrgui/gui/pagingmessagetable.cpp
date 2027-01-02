@@ -1706,7 +1706,7 @@ void PagingMessageTable::showGroupMembers(const MessageRecord& record)
         const QString capcode = table->item(clicked->row(), 1)->text();
         QMenu menu(table);
         connect(menu.addAction(tr("Messages of %1").arg(capcode)), &QAction::triggered, this, [this, capcode]() {
-            emit addressFilterRequested(capcode);
+            Q_EMIT addressFilterRequested(capcode);
         });
         connect(menu.addAction(tr("Copy")), &QAction::triggered, table, [capcode]() { QApplication::clipboard()->setText(capcode); });
         menu.exec(table->viewport()->mapToGlobal(pos));
@@ -1940,7 +1940,7 @@ void PagingMessageTable::selectAudioDevice(const QPoint& pos)
     if (audioSelect.m_selected && (audioSelect.m_audioDeviceName != m_player->audioDevice()))
     {
         m_player->setAudioDevice(audioSelect.m_audioDeviceName);
-        emit audioDeviceChanged(audioSelect.m_audioDeviceName);
+        Q_EMIT audioDeviceChanged(audioSelect.m_audioDeviceName);
     }
 }
 
@@ -1956,7 +1956,7 @@ void PagingMessageTable::showColumnMenu(const QPoint& pos)
         action->setChecked(!isColumnHidden(i));
         connect(action, &QAction::triggered, this, [this, i](bool checked) {
             setColumnHidden(i, !checked);
-            emit columnsChanged();
+            Q_EMIT columnsChanged();
         });
     }
 
@@ -2060,7 +2060,7 @@ void PagingMessageTable::showRowMenu(const QPoint& pos)
                 fillRow(r, out, state);
             }
 
-            emit recordRedecoded(out);
+            Q_EMIT recordRedecoded(out);
         };
 
         for (const QString& type : RadioPagingRecode::types(record))

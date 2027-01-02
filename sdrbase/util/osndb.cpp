@@ -64,10 +64,10 @@ void OsnDB::downloadAircraftInformation()
     QString urlString = OSNDB_URL;
     QUrl dbURL(CORSProxy::adjustHost(urlString));
     qDebug() << "OsnDB::downloadAircraftInformation: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     QNetworkReply *reply = m_dlm.download(dbURL, filename);
     connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 bytesRead, qint64 totalBytes) {
-        emit downloadProgress(bytesRead, totalBytes);
+        Q_EMIT downloadProgress(bytesRead, totalBytes);
     });
 }
 
@@ -76,7 +76,7 @@ void OsnDB::downloadFinished(const QString& filename, bool success)
     if (!success)
     {
         qWarning() << "OsnDB::downloadFinished: Failed to download: " << filename;
-        emit downloadError(QString("Failed to download: %1").arg(filename));
+        Q_EMIT downloadError(QString("Failed to download: %1").arg(filename));
     }
     else if (filename == OsnDB::getZipFilename())
     {
@@ -84,18 +84,18 @@ void OsnDB::downloadFinished(const QString& filename, bool success)
         QZipReader reader(filename);
         if (reader.extractAll(getDataDir()))
         {
-            emit downloadAircraftInformationFinished();
+            Q_EMIT downloadAircraftInformationFinished();
         }
         else
         {
             qWarning() << "OsnDB::downloadFinished - Failed to extract files from " << filename;
-            emit downloadError(QString("Failed to extract files from %1").arg(filename));
+            Q_EMIT downloadError(QString("Failed to extract files from %1").arg(filename));
         }
     }
     else
     {
         qDebug() << "OsnDB::downloadFinished: Unexpected filename: " << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }
 

@@ -84,17 +84,17 @@ void ComplexFactorGUI::on_automatic_toggled(bool set)
 {
     ui->module->setEnabled(!set);
     ui->arg->setEnabled(!set);
-    emit automaticChanged(set);
+    Q_EMIT automaticChanged(set);
 }
 
 void ComplexFactorGUI::on_module_valueChanged(int value)
 {
     ui->moduleText->setText(tr("%1").arg(value/100.0f, 0, 'f', 2));
-    emit moduleChanged(value/100.0f);
+    Q_EMIT moduleChanged(value/100.0f);
 }
 
 void ComplexFactorGUI::on_arg_valueChanged(int value)
 {
     ui->argText->setText(tr("%1").arg(value));
-    emit argumentChanged(value);
+    Q_EMIT argumentChanged(value);
 }

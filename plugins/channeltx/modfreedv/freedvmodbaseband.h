@@ -76,7 +76,7 @@ public:
     Real getLowCutoff() const { return m_source.getLowCutoff(); }
     Real getHiCutoff() const { return m_source.getHiCutoff(); }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -99,7 +99,7 @@ private:
     static int getInputSampleRate(const FreeDVModSettings& settings);
     void applyInputSampleRate(int sampleRate);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

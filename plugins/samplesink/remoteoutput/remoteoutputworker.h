@@ -80,7 +80,7 @@ private:
 
     UDPSinkFEC m_udpSinkFEC;
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

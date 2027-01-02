@@ -59,7 +59,7 @@ private:
     void applySettings(const SIDSettings& settings, const QList<QString>& settingsKeys, bool force = false);
     MessageQueue *getMessageQueueToGUI() { return m_msgQueueToGUI; }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void update();
 };

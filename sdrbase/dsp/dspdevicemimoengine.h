@@ -350,14 +350,14 @@ private:
     void iqCorrections(SampleVector::iterator begin, SampleVector::iterator end, int isource, bool imbalanceCorrection);
     bool handleMessage(const Message& cmd);
 
-private slots:
+private Q_SLOTS:
 	void handleDataRxSync();           //!< Handle data when Rx samples have to be processed synchronously
 	void handleDataRxAsync(int streamIndex); //!< Handle data when Rx samples have to be processed asynchronously
 	void handleDataTxSync();           //!< Handle data when Tx samples have to be processed synchronously
 	void handleDataTxAsync(int streamIndex); //!< Handle data when Tx samples have to be processed asynchronously
 	void handleInputMessages();        //!< Handle input message queue
 
-signals:
+Q_SIGNALS:
 	void stateChanged();
 
     void acquisitionStopped();

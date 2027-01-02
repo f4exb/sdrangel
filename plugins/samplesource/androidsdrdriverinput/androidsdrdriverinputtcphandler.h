@@ -119,7 +119,7 @@ public:
     void stop();
     int getBufferGauge() const { return 0; }
 
-public slots:
+public Q_SLOTS:
     void dataReadyRead();
     void connected();
     void disconnected();
@@ -177,7 +177,7 @@ private:
     void rspSetLNAState(int state);
     void applySettings(const AndroidSDRDriverInputSettings& settings, const QList<QString>& settingsKeys, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void started();
     void finished();
     void handleInputMessages();

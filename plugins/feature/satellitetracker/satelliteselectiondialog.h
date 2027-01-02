@@ -43,7 +43,7 @@ public:
 private:
     void displaySatInfo(const QString& name);
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_find_textChanged(const QString &text);
     void on_addSat_clicked();

@@ -230,10 +230,10 @@ private:
 
     void renumerateChannels();
 
-private slots:
+private Q_SLOTS:
     void engineStateChanged();
 
-signals:
+Q_SIGNALS:
     void stateChanged(DeviceAPI *deviceAPI);
 };
 #endif // SDRBASE_DEVICE_DEVICEAPI_H_

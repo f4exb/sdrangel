@@ -87,12 +87,12 @@ void FFTNRDialog::setAboveAvgFactor(float aboveAvgFactor)
     if (aboveAvgFactor < 20.0f)
     {
         m_aboveAvgFactor = 20.0f;
-        emit valueChanged(ChangedAboveAvgFactor);
+        Q_EMIT valueChanged(ChangedAboveAvgFactor);
     }
     else if (aboveAvgFactor > 99.0f)
     {
         m_aboveAvgFactor = 99.0f;
-        emit valueChanged(ChangedAboveAvgFactor);
+        Q_EMIT valueChanged(ChangedAboveAvgFactor);
     }
     else{
         m_aboveAvgFactor = aboveAvgFactor;
@@ -112,12 +112,12 @@ void FFTNRDialog::setSigmaFactor(float sigmaFactor)
     if (sigmaFactor < 2.0f)
     {
         m_sigmaFactor = 2.0f;
-        emit valueChanged(ChangedSigmaFactor);
+        Q_EMIT valueChanged(ChangedSigmaFactor);
     }
     else if (sigmaFactor > 16.0f)
     {
         m_sigmaFactor = 16.0f;
-        emit valueChanged(ChangedSigmaFactor);
+        Q_EMIT valueChanged(ChangedSigmaFactor);
     }
     else{
         m_sigmaFactor = sigmaFactor;
@@ -137,12 +137,12 @@ void FFTNRDialog::setNbPeaks(int nbPeaks)
     if (nbPeaks < 1)
     {
         m_nbPeaks = 1;
-        emit valueChanged(ChangedNbPeaks);
+        Q_EMIT valueChanged(ChangedNbPeaks);
     }
     else if (nbPeaks > 40)
     {
         m_nbPeaks = 40;
-        emit valueChanged(ChangedNbPeaks);
+        Q_EMIT valueChanged(ChangedNbPeaks);
     }
     else{
         m_nbPeaks = nbPeaks;
@@ -182,7 +182,7 @@ void FFTNRDialog::setAlpha(float alpha, int fftLength, int sampleRate)
 void FFTNRDialog::on_scheme_currentIndexChanged(int index)
 {
     setScheme((FFTNoiseReduction::Scheme) index);
-    emit valueChanged(ChangedScheme);
+    Q_EMIT valueChanged(ChangedScheme);
 }
 
 void FFTNRDialog::on_genParam_valueChanged(int value)
@@ -192,17 +192,17 @@ void FFTNRDialog::on_genParam_valueChanged(int value)
     case FFTNoiseReduction::Scheme::SchemeAverage:
         m_aboveAvgFactor = value / 10.0f;
         ui->genParamValue->setText(tr("%1").arg(m_aboveAvgFactor, 0, 'f', 1));
-        emit valueChanged(ChangedAboveAvgFactor);
+        Q_EMIT valueChanged(ChangedAboveAvgFactor);
         break;
     case FFTNoiseReduction::Scheme::SchemeAvgStdDev:
         m_sigmaFactor = value / 10.0f;
         ui->genParamValue->setText(tr("%1").arg(m_sigmaFactor, 0, 'f', 1));
-        emit valueChanged(ChangedSigmaFactor);
+        Q_EMIT valueChanged(ChangedSigmaFactor);
         break;
     case FFTNoiseReduction::Scheme::SchemePeaks:
         m_nbPeaks = value;
         ui->genParamValue->setText(tr("%1").arg(m_nbPeaks));
-        emit valueChanged(ChangedNbPeaks);
+        Q_EMIT valueChanged(ChangedNbPeaks);
         break;
     default:
         break;
@@ -218,5 +218,5 @@ void FFTNRDialog::on_alpha_valueChanged(int value)
     t /= m_sampleRate;
     float tau = -(t / log(m_alpha));
     ui->tauText->setText(tr("%1").arg(tau, 0, 'f', 3));
-    emit valueChanged(ChangedAlpha);
+    Q_EMIT valueChanged(ChangedAlpha);
 }

@@ -314,7 +314,7 @@ void GLSpectrumView::queueRequestCenterFrequency(qint64 frequency)
     {
         m_frequencyRequested = true;
         m_requestedFrequency = frequency;
-        emit requestCenterFrequency(frequency);
+        Q_EMIT requestCenterFrequency(frequency);
     }
     else
     {
@@ -4362,7 +4362,7 @@ void GLSpectrumView::updateWaterfallMarkers()
 
 void GLSpectrumView::updateAnnotationMarkers()
 {
-    emit updateAnnotations(); // Notify other plugins we have updated annotations
+    Q_EMIT updateAnnotations(); // Notify other plugins we have updated annotations
 
     if (!(m_markersDisplay & SpectrumSettings::MarkersDisplayAnnotations)) {
         return;
@@ -4967,7 +4967,7 @@ void GLSpectrumView::mousePressEvent(QMouseEvent* event)
                 pWat.rx() = (ep.x()/width() - m_waterfallRect.left()) / m_waterfallRect.width();
                 pWat.ry() = (ep.y()/height() - m_waterfallRect.top()) / m_waterfallRect.height();
                 float time = m_timeScale.getRangeMin() + pWat.y()*m_timeScale.getRange();
-                emit timeSelected(time);
+                Q_EMIT timeSelected(time);
             }
             return;
         }

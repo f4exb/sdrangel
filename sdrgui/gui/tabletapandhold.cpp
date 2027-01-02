@@ -54,7 +54,7 @@ bool TableTapAndHold::eventFilter(QObject *obj, QEvent *event)
             QSize size = m_table->viewport()->size();
             if ((point.x() >= 0) && (point.x() < size.width()) && (point.y() >= 0) && (point.y() < size.height()))
             {
-                emit tapAndHold(point);
+                Q_EMIT tapAndHold(point);
                 return true;
             }
         }

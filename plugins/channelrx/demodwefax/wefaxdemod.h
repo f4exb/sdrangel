@@ -364,7 +364,7 @@ private:
         const WefaxDemodSettings& settings,
         bool force) const;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

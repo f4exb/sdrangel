@@ -449,7 +449,7 @@ void AudioScopeCanvas::wheelEvent(QWheelEvent *event)
     }
     if (delta != 0.0) {
         const double zoom = qBound(0.25, m_zoom * std::pow(1.25, delta), 8.0);
-        emit zoomRequested(zoom);
+        Q_EMIT zoomRequested(zoom);
         event->accept();
     } else {
         QOpenGLWidget::wheelEvent(event);
@@ -462,7 +462,7 @@ bool AudioScopeCanvas::event(QEvent *event)
         QNativeGestureEvent *gesture = static_cast<QNativeGestureEvent*>(event);
         if (gesture->gestureType() == Qt::ZoomNativeGesture) {
             const double zoom = qBound(0.25, m_zoom * (1.0 + gesture->value()), 8.0);
-            emit zoomRequested(zoom);
+            Q_EMIT zoomRequested(zoom);
             return true;
         }
     }

@@ -221,7 +221,7 @@ private:
     void webapiReverseSendSettings(QList<QString>& deviceSettingsKeys, const SoapySDRInputSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

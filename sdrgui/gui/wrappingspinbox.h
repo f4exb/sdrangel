@@ -38,7 +38,7 @@ private:
     bool m_wheelEvent;
     bool m_wheelUp;
 
-signals:
+Q_SIGNALS:
     void wrapUp();
     void wrapDown();
 

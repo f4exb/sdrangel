@@ -39,7 +39,7 @@ private:
 public:
     static bool open(const QString& target);
 
-private slots:
+private Q_SLOTS:
     void onSkyMapAdded(int featureSetIndex, Feature *feature);
 
 };

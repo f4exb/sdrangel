@@ -159,7 +159,7 @@ void HttpDownloadManager::downloadFinished(QNetworkReply *reply)
                     QNetworkReply *newReply = download(newUrl, filename);
 
                     // Indicate that we are retrying, so progress dialogs can be updated
-                    emit retryDownload(filename, reply, newReply);
+                    Q_EMIT retryDownload(filename, reply, newReply);
 
                     retry = true;
                 }
@@ -203,7 +203,7 @@ void HttpDownloadManager::downloadFinished(QNetworkReply *reply)
                     QNetworkReply *newReply = download(newUrl, filename);
 
                     // Indicate that we are retrying, so progress dialogs can be updated
-                    emit retryDownload(filename, reply, newReply);
+                    Q_EMIT retryDownload(filename, reply, newReply);
 
                     retry = true;
                 }
@@ -232,7 +232,7 @@ void HttpDownloadManager::downloadFinished(QNetworkReply *reply)
     {
         m_downloads.removeAll(reply);
         m_filenames.remove(idx);
-        emit downloadComplete(filename, success, url, reply->errorString());
+        Q_EMIT downloadComplete(filename, success, url, reply->errorString());
     }
     reply->deleteLater();
 }

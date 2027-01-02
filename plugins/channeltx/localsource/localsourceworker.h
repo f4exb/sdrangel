@@ -41,10 +41,10 @@ public:
     void stopWork();
     void setSampleFifo(SampleSourceFifo *sampleFifo);
 
-public slots:
+public Q_SLOTS:
     void pullSamples(unsigned int count);
 
-signals:
+Q_SIGNALS:
     void samplesAvailable(unsigned int iPart1Begin, unsigned int iPart1End, unsigned int iPart2Begin, unsigned int iPart2End);
 
 private:
@@ -52,7 +52,7 @@ private:
     SampleSourceFifo *m_sampleFifo;
     MessageQueue m_inputMessageQueue;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

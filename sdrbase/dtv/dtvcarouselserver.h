@@ -63,7 +63,7 @@ public:
 
     static constexpr int m_waitMs = 20000;      //!< For a file not received yet
 
-signals:
+Q_SIGNALS:
     //! A request answered: the file's path, and the HTTP status
     void served(const QString& path, int status);
 

@@ -130,7 +130,7 @@ private:
     void calculateSolarSystemPositions(const QDateTime& dateTime);
     void calculateJupiterParameters(const QDateTime& dateTime);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void update();
     void acceptConnection();

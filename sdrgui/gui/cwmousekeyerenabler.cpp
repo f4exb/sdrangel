@@ -35,14 +35,14 @@ bool CWMouseKeyerEnabler::eventFilter(QObject *obj, QEvent *event)
 
         if (mouseEvent->button() == Qt::RightButton)
         {
-            emit rightButtonPress(mouseEvent->globalPos());
+            Q_EMIT rightButtonPress(mouseEvent->globalPos());
             mouseEvent->setAccepted(true);
             return true;
         }
 
         if (mouseEvent->button() == Qt::LeftButton)
         {
-            emit leftButtonPress(mouseEvent->globalPos());
+            Q_EMIT leftButtonPress(mouseEvent->globalPos());
             mouseEvent->setAccepted(true);
             return true;
         }
@@ -53,14 +53,14 @@ bool CWMouseKeyerEnabler::eventFilter(QObject *obj, QEvent *event)
 
         if (mouseEvent->button() == Qt::RightButton)
         {
-            emit rightButtonRelease(mouseEvent->globalPos());
+            Q_EMIT rightButtonRelease(mouseEvent->globalPos());
             mouseEvent->setAccepted(true);
             return true;
         }
 
         if (mouseEvent->button() == Qt::LeftButton)
         {
-            emit leftButtonRelease(mouseEvent->globalPos());
+            Q_EMIT leftButtonRelease(mouseEvent->globalPos());
             mouseEvent->setAccepted(true);
             return true;
         }

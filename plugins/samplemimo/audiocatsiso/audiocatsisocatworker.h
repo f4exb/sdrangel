@@ -138,7 +138,7 @@ private:
     uint64_t m_frequency;
     int m_rxSampleRate;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void pollingTick();
 };

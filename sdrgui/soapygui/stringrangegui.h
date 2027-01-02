@@ -42,10 +42,10 @@ public:
     const std::string& getCurrentValue();
     void setValue(const std::string& value);
 
-signals:
+Q_SIGNALS:
     void valueChanged();
 
-private slots:
+private Q_SLOTS:
     void on_rangeCombo_currentIndexChanged(int index);
 
 private:

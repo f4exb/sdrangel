@@ -416,7 +416,7 @@ void Aurora::handleJSON(QJsonDocument& document)
                 }
             }
 
-            emit dataUpdated(image);
+            Q_EMIT dataUpdated(image);
         }
         else
         {

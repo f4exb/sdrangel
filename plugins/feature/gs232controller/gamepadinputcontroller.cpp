@@ -98,7 +98,7 @@ void GamepadInputController::configure(InputControllerSettings *settings)
 void GamepadInputController::configurationDialogClosed()
 {
     m_configurationDialog = nullptr;
-    emit configurationComplete();
+    Q_EMIT configurationComplete();
 }
 
 void GamepadInputController::axisRightXChanged(double value)
@@ -123,62 +123,62 @@ void GamepadInputController::axisLeftYChanged(double value)
 
 void GamepadInputController::buttonAChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_BOTTOM, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_BOTTOM, !value);
 }
 
 void GamepadInputController::buttonBChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_RIGHT, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_RIGHT, !value);
 }
 
 void GamepadInputController::buttonXChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_LEFT, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_LEFT, !value);
 }
 
 void GamepadInputController::buttonYChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_TOP, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_RIGHT_TOP, !value);
 }
 
 void GamepadInputController::buttonUpChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_UP, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_UP, !value);
 }
 
 void GamepadInputController::buttonDownChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_DOWN, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_DOWN, !value);
 }
 
 void GamepadInputController::buttonLeftChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_LEFT, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_LEFT, !value);
 }
 
 void GamepadInputController::buttonRightChanged(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_RIGHT, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_LEFT_RIGHT, !value);
 }
 
 void GamepadInputController::buttonL1Changed(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_L1, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_L1, !value);
 }
 
 void GamepadInputController::buttonR1Changed(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_R1, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_R1, !value);
 }
 
 void GamepadInputController::buttonL3Changed(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_L3, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_L3, !value);
 }
 
 void GamepadInputController::buttonR3Changed(bool value)
 {
-    emit buttonChanged(INPUTCONTROLLER_BUTTON_R3, !value);
+    Q_EMIT buttonChanged(INPUTCONTROLLER_BUTTON_R3, !value);
 }
 
 QStringList GamepadInputController::getAllControllers()

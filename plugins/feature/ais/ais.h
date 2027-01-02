@@ -184,7 +184,7 @@ private:
     void applySettings(const AISSettings& settings, const QList<QString>& settingsKeys, bool force = false);
     void webapiReverseSendSettings(const QList<QString>& featureSettingsKeys, const AISSettings& settings, bool force);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleChannelMessageQueue(MessageQueue* messageQueue);
 };

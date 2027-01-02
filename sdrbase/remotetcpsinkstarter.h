@@ -48,7 +48,7 @@ private:
     RemoteTCPSinkStarter(const QString& address, int port, const QString& hwType, const QString& serial);
     void startDevice();
 
-private slots:
+private Q_SLOTS:
     void deviceOpened(int deviceSetIndex);
     void channelAdded(int deviceSetIndex, ChannelAPI *channel);
 

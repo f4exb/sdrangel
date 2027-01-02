@@ -31,7 +31,7 @@ class SDRGUI_API CRightClickEnabler : public QObject {
 public:
     CRightClickEnabler(QWidget *widget);
 
-signals:
+Q_SIGNALS:
     void rightClick(const QPoint&);  // Emitted for right mouse click and touch tap and hold
 
 protected:

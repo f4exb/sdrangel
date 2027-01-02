@@ -88,11 +88,11 @@ public:
 
     void setAverageSmoothing(uint32_t smoothingFactor);
 
-public slots:
+public Q_SLOTS:
     void reset();
     void levelChanged(qreal rmsLevel, qreal peakLevel, int numSamples);
 
-protected slots:
+protected Q_SLOTS:
     void redrawTimerExpired();
 
 protected:

@@ -68,7 +68,7 @@ public:
     // the colour of a type by its text (typeText), as the grid shows it; invalid if unknown
     static QColor typeColourOf(const QString& text);
 
-signals:
+Q_SIGNALS:
     void changed();
 
 private:

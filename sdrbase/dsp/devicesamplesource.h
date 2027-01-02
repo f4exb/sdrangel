@@ -162,10 +162,10 @@ public:
             FrequencyShiftScheme frequencyShiftScheme
     );
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
 
-signals:
+Q_SIGNALS:
     void positionChanged(float latitude, float longitude, float altitude);
     void directionChanged(bool isotropic, float azimuth, float elevation);
 

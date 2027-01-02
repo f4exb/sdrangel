@@ -107,15 +107,15 @@ private:
 	//void workIQ(unsigned int n_items);
 
 
-signals:
+Q_SIGNALS:
 	void updateStatus(int status);
 
-public slots:
+public Q_SLOTS:
 	void onCenterFrequencyChanged(quint64 centerFrequency);
     void onSampleRateChanged(int sampleRate);
 	void onServerAddressChanged(QString serverAddress);
 
-private slots:
+private Q_SLOTS:
 	void onSocketError(QAbstractSocket::SocketError error);
 	void onError(QNetworkReply::NetworkError code);
 	void onFinished(void);

@@ -58,10 +58,10 @@ public:
 
     void getShipPhoto(const QString& imo, const QString& mmsi);
 
-signals:
+Q_SIGNALS:
     void shipPhoto(const VesselFinderPhoto *photo);
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply *reply);
 
 private:

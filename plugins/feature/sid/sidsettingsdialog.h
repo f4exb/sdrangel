@@ -35,7 +35,7 @@ public:
 private:
     void addColor(const QString& name, QRgb rgb);
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_browse_clicked();
     void on_remove_clicked();
@@ -60,7 +60,7 @@ private:
         COLORS_COL_COLOR
     };
 
-signals:
+Q_SIGNALS:
     void removeChannels(const QStringList& ids);
 
 };

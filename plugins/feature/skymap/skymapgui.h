@@ -120,7 +120,7 @@ private:
     void find(const QString& text);
     void sendToRotator(const QString& name, double az, double alt);
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

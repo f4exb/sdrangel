@@ -99,7 +99,7 @@ private:
     void sendPosition();
     void sendRotatorDirection(bool force);
 
-private slots:
+private Q_SLOTS:
     void acceptTCPConnection();
     void acceptWebConnection();
     void disconnected();

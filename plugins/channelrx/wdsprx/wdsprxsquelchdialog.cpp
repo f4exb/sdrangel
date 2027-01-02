@@ -99,7 +99,7 @@ void WDSPRxSquelchDialog::on_voiceSquelchGroup_clicked(bool checked)
 
         ui->amSquelchGroup->blockSignals(false);
         ui->fmSquelchGroup->blockSignals(false);
-        emit valueChanged(ChangedMode);
+        Q_EMIT valueChanged(ChangedMode);
     }
     else
     {
@@ -123,7 +123,7 @@ void WDSPRxSquelchDialog::on_amSquelchGroup_clicked(bool checked)
 
         ui->voiceSquelchGroup->blockSignals(false);
         ui->fmSquelchGroup->blockSignals(false);
-        emit valueChanged(ChangedMode);
+        Q_EMIT valueChanged(ChangedMode);
     }
     else
     {
@@ -147,7 +147,7 @@ void WDSPRxSquelchDialog::on_fmSquelchGroup_clicked(bool checked)
 
         ui->voiceSquelchGroup->blockSignals(false);
         ui->amSquelchGroup->blockSignals(false);
-        emit valueChanged(ChangedMode);
+        Q_EMIT valueChanged(ChangedMode);
     }
     else
     {
@@ -160,17 +160,17 @@ void WDSPRxSquelchDialog::on_fmSquelchGroup_clicked(bool checked)
 void WDSPRxSquelchDialog::on_ssqlTauMute_valueChanged(double value)
 {
     m_ssqlTauMute = value;
-    emit valueChanged(ChangedSSQLTauMute);
+    Q_EMIT valueChanged(ChangedSSQLTauMute);
 }
 
 void WDSPRxSquelchDialog::on_ssqlTauUnmute_valueChanged(double value)
 {
     m_ssqlTauUnmute = value;
-    emit valueChanged(ChangedSSQLTauUnmute);
+    Q_EMIT valueChanged(ChangedSSQLTauUnmute);
 }
 
 void WDSPRxSquelchDialog::on_amsqMaxTail_valueChanged(double value)
 {
     m_amsqMaxTail = value;
-    emit valueChanged(ChangedAMSQMaxTail);
+    Q_EMIT valueChanged(ChangedAMSQMaxTail);
 }

@@ -179,7 +179,7 @@ ReleaseUpdateServiceGitHub::ReleaseUpdateServiceGitHub(QObject *parent) :
             ReleaseInfo release;
             release.version = m_latestVersion;
             release.updateUrl = m_updateUrl;
-            emit releaseAvailable(release);
+            Q_EMIT releaseAvailable(release);
         });
     }
 }
@@ -271,7 +271,7 @@ void ReleaseUpdateServiceGitHub::handleReply(QNetworkReply *reply)
     if (reply->property("releaseCheckResponseTooLarge").toBool())
     {
         reply->deleteLater();
-        emit checkFailed("GitHub response exceeded maximum size", -1, QtWarningMsg);
+        Q_EMIT checkFailed("GitHub response exceeded maximum size", -1, QtWarningMsg);
         return;
     }
 
@@ -283,7 +283,7 @@ void ReleaseUpdateServiceGitHub::handleReply(QNetworkReply *reply)
     if (response.size() + tail.size() > maxResponseSize)
     {
         reply->deleteLater();
-        emit checkFailed("GitHub response exceeded maximum size", -1, QtWarningMsg);
+        Q_EMIT checkFailed("GitHub response exceeded maximum size", -1, QtWarningMsg);
         return;
     }
 
@@ -312,7 +312,7 @@ void ReleaseUpdateServiceGitHub::handleReply(QNetworkReply *reply)
             .arg(errorString);
 
         reply->deleteLater();
-        emit checkFailed(error, -1, isConnectivityError(networkError) ? QtDebugMsg : QtWarningMsg);
+        Q_EMIT checkFailed(error, -1, isConnectivityError(networkError) ? QtDebugMsg : QtWarningMsg);
         return;
     }
 
@@ -324,7 +324,7 @@ void ReleaseUpdateServiceGitHub::handleReply(QNetworkReply *reply)
             .arg(errorString);
 
         reply->deleteLater();
-        emit checkFailed(error);
+        Q_EMIT checkFailed(error);
         return;
     }
 
@@ -409,7 +409,7 @@ bool ReleaseUpdateServiceGitHub::handleRateLimit(QNetworkReply *reply, const QBy
         }
 
         reply->deleteLater();
-        emit checkFailed(error, retryDelaySeconds);
+        Q_EMIT checkFailed(error, retryDelaySeconds);
         return true;
     }
 
@@ -428,7 +428,7 @@ void ReleaseUpdateServiceGitHub::handleNotModified(QNetworkReply *reply)
         if (reply->property("releaseCheckUnconditionalRetry").toBool())
         {
             reply->deleteLater();
-            emit checkFailed("GitHub returned 304 without valid cached release information", -1, QtWarningMsg);
+            Q_EMIT checkFailed("GitHub returned 304 without valid cached release information", -1, QtWarningMsg);
             return;
         }
         qWarning() << "ReleaseCheck: received 304 but cached release is invalid;"
@@ -447,8 +447,8 @@ void ReleaseUpdateServiceGitHub::handleNotModified(QNetworkReply *reply)
     release.updateUrl = m_updateUrl;
 
     reply->deleteLater();
-    emit checkCompleted();
-    emit releaseAvailable(release);
+    Q_EMIT checkCompleted();
+    Q_EMIT releaseAvailable(release);
 }
 
 void ReleaseUpdateServiceGitHub::handleRelease(
@@ -460,7 +460,7 @@ void ReleaseUpdateServiceGitHub::handleRelease(
     if (!document.isObject())
     {
         reply->deleteLater();
-        emit checkFailed("GitHub returned invalid JSON");
+        Q_EMIT checkFailed("GitHub returned invalid JSON");
         return;
     }
 
@@ -480,7 +480,7 @@ void ReleaseUpdateServiceGitHub::handleRelease(
             .arg(tagName.left(64)).arg(updateUrl.left(256));
 
         reply->deleteLater();
-        emit checkFailed(error, -1 , QtWarningMsg);
+        Q_EMIT checkFailed(error, -1 , QtWarningMsg);
         return;
     }
 
@@ -515,8 +515,8 @@ void ReleaseUpdateServiceGitHub::handleRelease(
         qWarning() << "ReleaseCheck: failed to persist GitHub settings";
     }
 
-    emit checkCompleted();
-    emit releaseAvailable(release);
+    Q_EMIT checkCompleted();
+    Q_EMIT releaseAvailable(release);
 }
 
 void ReleaseUpdateServiceGitHub::openUpdate()

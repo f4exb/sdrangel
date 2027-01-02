@@ -44,7 +44,7 @@ public:
     virtual double getCurrentValue();
     virtual void setValue(double value);
 
-private slots:
+private Q_SLOTS:
     void on_rangeCombo_currentIndexChanged(int index);
 
 private:

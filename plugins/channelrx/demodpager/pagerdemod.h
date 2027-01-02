@@ -249,7 +249,7 @@ private:
     );
     void webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleIndexInDeviceSetChanged(int index);
 };

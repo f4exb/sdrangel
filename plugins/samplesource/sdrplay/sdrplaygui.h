@@ -91,7 +91,7 @@ private:
     void displayFrontEndSettings();
     void displayCapabilities(const SDRPlayInput::MsgReportSDRPlayCapabilities& report);
 
-private slots:
+private Q_SLOTS:
     void updateHardware();
     void updateStatus();
     void handleInputMessages();

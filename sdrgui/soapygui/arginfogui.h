@@ -73,10 +73,10 @@ public:
     void setStringValue(const QString& value);
     void addStringValue(const QString& text, const QString& value);
 
-signals:
+Q_SIGNALS:
     void valueChanged();
 
-private slots:
+private Q_SLOTS:
     void on_argCheck_toggled(bool checked);
     void on_argEdit_editingFinished();
     void on_argCombo_currentIndexChanged(int index);

@@ -38,10 +38,10 @@ public:
     QVariant getValue() const;
     void setValue(const QVariant& value);
 
-signals:
+Q_SIGNALS:
     void valueChanged(QString itemName, QVariant value);
 
-private slots:
+private Q_SLOTS:
     void processValueChanged();
 
 private:

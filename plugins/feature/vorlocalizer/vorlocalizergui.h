@@ -75,7 +75,7 @@ public:
     QToolButton *m_muteButton;
 
     VORGUI(NavAid *navAid, VORLocalizerGUI *gui);
-private slots:
+private Q_SLOTS:
     void on_audioMute_toggled(bool checked);
 };
 
@@ -131,7 +131,7 @@ public:
         for (int i = 0; i < m_vors.count(); i++)
         {
             QModelIndex idx = index(i);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -202,7 +202,7 @@ public:
                 else
                     m_radials[i] = -1; // -1 to indicate invalid
                 QModelIndex idx = index(i);
-                emit dataChanged(idx, idx);
+                Q_EMIT dataChanged(idx, idx);
                 break;
             }
         }
@@ -293,7 +293,7 @@ private:
     void sendPositionToMapFeature(float lat, float lon);
     void sendRadialToMapFeature(VORGUI *vorGUI, Real radial);
 
-private slots:
+private Q_SLOTS:
     void on_startStop_toggled(bool checked);
     void on_getOpenAIPVORDB_clicked();
     void on_magDecAdjust_toggled(bool checked);

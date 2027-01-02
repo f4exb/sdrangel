@@ -128,7 +128,7 @@ public:
         numSamples = m_levelNbSamples;
     }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -219,7 +219,7 @@ private:
     void applyAudioRates();
     void calculateLevel(const Real& sample);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

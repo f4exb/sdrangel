@@ -464,7 +464,7 @@ private:
 
     static QList<SWGSDRangel::SWGFreqScannerFrequency *> *createFrequencyList(const FreqScannerSettings& settings);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleIndexInDeviceSetChanged(int index);
     void channelsChanged(const QStringList& renameFrom, const QStringList& renameTo);

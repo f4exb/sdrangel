@@ -72,7 +72,7 @@ public:
     int getBestTxSamplingDeviceIndex(const QString& deviceId, const QString& serial, int sequence, int deviceItemIndex);
     int getBestMIMOSamplingDeviceIndex(const QString& deviceId, const QString& serial, int sequence);
 
-signals:
+Q_SIGNALS:
     void enumeratingDevices(const QString &deviceId);
 
 private:

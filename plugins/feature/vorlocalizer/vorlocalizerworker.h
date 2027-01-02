@@ -172,7 +172,7 @@ private:
     static void filterVORRanges(std::vector<VORRange>& vorRanges, int thresholdBW);
     static void getChannelsByDevice(const QHash<ChannelAPI*, VORLocalizerSettings::AvailableChannel> *availableChannels, std::vector<RRTurnPlan>& m_deviceChannels);
 
-private slots:
+private Q_SLOTS:
     void started();
     void finished();
     void handleInputMessages();

@@ -46,7 +46,7 @@ public:
     virtual bool isRunning() { return m_running; }
     void setLog2Interpolation(unsigned int log2_interp);
 
-signals:
+Q_SIGNALS:
     void error(int errorCode);
 
 private:

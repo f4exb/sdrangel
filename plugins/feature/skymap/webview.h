@@ -34,7 +34,7 @@ public:
 
     void setTabs(QTabWidget *tabs) { m_tabs = tabs; }
 
-private slots:
+private Q_SLOTS:
     void on_titleChanged(const QString& title);
 
 private:

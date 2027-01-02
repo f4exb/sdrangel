@@ -99,7 +99,7 @@ private:
     void applyDecimation();
     void applyPosition();
 
-private slots:
+private Q_SLOTS:
     void handleSourceMessages();
     void on_decimationFactor_currentIndexChanged(int index);
     void on_position_valueChanged(int value);

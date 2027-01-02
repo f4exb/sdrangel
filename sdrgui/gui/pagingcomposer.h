@@ -93,7 +93,7 @@ public:
     //!< protocol if not set
     void setDefaultCodepage(const QString& protocol, const RadioPagingCharset::Key& key);
 
-signals:
+Q_SIGNALS:
     void sendRequested();
     void microphoneInputRequested();
     //!< The protocol, the type, the transmitter or the voice source changed

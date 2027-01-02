@@ -46,7 +46,7 @@ public:
     void send(const char *data, int length);
     void close();
 
-private slots:
+private Q_SLOTS:
     void readClient();
     void discardClient();
 };
@@ -86,7 +86,7 @@ public:
     ~ADSBDemodWorker();
     MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
 
-public slots:
+public Q_SLOTS:
     // Called when the worker thread starts; everything with thread affinity is
     // created here rather than in the constructor
     void startWork();
@@ -110,7 +110,7 @@ private:
     char *escape(char *p, char c);
     void handleADSB(QByteArray data, const QDateTime dateTime, float correlation);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void connected();
     void disconnected();

@@ -74,7 +74,7 @@ private:
     void blockApplySettings(bool block);
     void setKeyLabel(QLabel *label, Qt::Key key, Qt::KeyboardModifiers keyModifiers);
 
-private slots:
+private Q_SLOTS:
     void on_cwTextClear_clicked(bool checked);
     void on_cwTextEdit_editingFinished();
     void on_cwSpeed_valueChanged(int value);

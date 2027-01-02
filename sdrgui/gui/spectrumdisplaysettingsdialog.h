@@ -52,7 +52,7 @@ private:
     QRgb m_spectrumColor;
     QList<MemorySettings> m_memorySettings;
 
-private slots:
+private Q_SLOTS:
     void on_waterfallVerticalAxisUnits_currentIndexChanged(int index);
     void on_waterfallScrollBar_clicked(bool checked=false);
     void on_scrollLength_valueChanged(int value);

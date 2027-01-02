@@ -33,13 +33,13 @@ DynamicArgSettingGUI::~DynamicArgSettingGUI()
 void DynamicArgSettingGUI::processValueChanged()
 {
     if (m_argSettingGUI->getValueType() == ArgInfoGUI::ArgInfoValueBool) {
-        emit valueChanged(m_name, QVariant(m_argSettingGUI->getBoolValue()));
+        Q_EMIT valueChanged(m_name, QVariant(m_argSettingGUI->getBoolValue()));
     } else if (m_argSettingGUI->getValueType() == ArgInfoGUI::ArgInfoValueInt) {
-        emit valueChanged(m_name, QVariant(m_argSettingGUI->getIntValue()));
+        Q_EMIT valueChanged(m_name, QVariant(m_argSettingGUI->getIntValue()));
     } else if (m_argSettingGUI->getValueType() == ArgInfoGUI::ArgInfoValueFloat) {
-        emit valueChanged(m_name, QVariant(m_argSettingGUI->getFloatValue()));
+        Q_EMIT valueChanged(m_name, QVariant(m_argSettingGUI->getFloatValue()));
     } else if (m_argSettingGUI->getValueType() == ArgInfoGUI::ArgInfoValueString) {
-        emit valueChanged(m_name, QVariant(m_argSettingGUI->getStringValue()));
+        Q_EMIT valueChanged(m_name, QVariant(m_argSettingGUI->getStringValue()));
     }
 }
 

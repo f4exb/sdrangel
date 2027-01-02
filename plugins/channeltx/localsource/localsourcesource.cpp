@@ -141,7 +141,7 @@ void LocalSourceSource::pullOne(Sample& sample)
                 m_localSamplesIndexOffset = 0;
             }
 
-            emit pullSamples(m_chunkSize);
+            Q_EMIT pullSamples(m_chunkSize);
         }
     }
     else

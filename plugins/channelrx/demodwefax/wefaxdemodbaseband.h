@@ -241,7 +241,7 @@ private:
     void sendDecoderReport(bool actionSucceeded = true);
     void sendDecoderReport(MsgDecoderReport::Lines&& lines, bool actionSucceeded = true);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData();
 };

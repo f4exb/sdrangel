@@ -102,15 +102,15 @@ private:
 	void sendCenterFrequency();
 	void sendGain();
 
-signals:
+Q_SIGNALS:
 	void updateStatus(int status);
 
-public slots:
+public Q_SLOTS:
 	void onCenterFrequencyChanged(quint64 centerFrequency);
 	void onServerAddressChanged(QString serverAddress);
 	void onGainChanged(quint32 gain, bool useAGC);
 
-private slots:
+private Q_SLOTS:
 	void onConnected();
     void onDisconnected();
 	void onBinaryMessageReceived(const QByteArray &message);

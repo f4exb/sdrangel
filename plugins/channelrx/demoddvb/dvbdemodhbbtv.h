@@ -133,7 +133,7 @@ public:
     //! What applications have stored (cookies, as sign-ins, and the cache) forgotten
     static void clearData();
 
-signals:
+Q_SIGNALS:
     void visibleChanged(bool visible);
     //! Where the application wants the video, as fractions of the page: null for all of it
     void videoAreaChanged(const QRectF& area);

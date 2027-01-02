@@ -37,11 +37,11 @@ public:
     void setValue(double value);
 
 
-signals:
+Q_SIGNALS:
 
     void logValueChanged(double value);
 
-private slots:
+private Q_SLOTS:
     void handleValueChanged(int value);
 
 private:

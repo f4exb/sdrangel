@@ -135,7 +135,7 @@ void Waypoints::downloadWaypoints()
     QString urlString = WAYPOINTS_URL;
     QUrl dbURL(urlString);
     qDebug() << "Waypoints::downloadWaypoints: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     m_dlm.download(dbURL, filename);
 }
 
@@ -144,7 +144,7 @@ void Waypoints::downloadFinished(const QString& filename, bool success)
     if (!success)
     {
         qWarning() << "Waypoints::downloadFinished: Failed to download: " << filename;
-        emit downloadError(QString("Failed to download: %1").arg(filename));
+        Q_EMIT downloadError(QString("Failed to download: %1").arg(filename));
     }
     else if (filename == getWaypointsZipFilename())
     {
@@ -153,18 +153,18 @@ void Waypoints::downloadFinished(const QString& filename, bool success)
 
         if (reader.extractAll(getDataDir()))
         {
-            emit downloadWaypointsFinished();
+            Q_EMIT downloadWaypointsFinished();
         }
         else
         {
             qWarning() << "Waypoints::downloadFinished: Failed to extract files from " << filename;
-            emit downloadError(QString("Failed to extract files from %1").arg(filename));
+            Q_EMIT downloadError(QString("Failed to extract files from %1").arg(filename));
         }
     }
     else
     {
         qDebug() << "Waypoints::downloadFinished: Unexpected filename: " << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }
 

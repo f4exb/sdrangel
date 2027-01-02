@@ -33,7 +33,7 @@ public:
     float m_repeatDelay;        // Delay in seconds between packets
     int m_repeatCount;          // Number of packets to transmit (-1 = infinite)
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

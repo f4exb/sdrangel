@@ -55,7 +55,7 @@ public:
     virtual bool supportsConfiguration() const { return false; }
     virtual void configure(InputControllerSettings *settings) { (void) settings; };
 
-signals:
+Q_SIGNALS:
     void buttonChanged(int button, bool released);
     void configurationComplete();
 
@@ -69,11 +69,11 @@ public:
     static InputController* open(const QString& name);
     static InputControllerManager* instance();
 
-signals:
+Q_SIGNALS:
 
     void controllersChanged();
 
-private slots:
+private Q_SLOTS:
     void connectedGamepadsChanged();
 
 private:

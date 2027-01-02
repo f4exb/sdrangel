@@ -51,7 +51,7 @@ private:
     void setErrorText(const QProcess::ProcessError& processError);
     void setExitText(const QProcess::ExitStatus& processExit);
 
-private slots:
+private Q_SLOTS:
     void on_processRefresh_toggled(bool checked);
     void on_processKill_toggled(bool checked);
 };

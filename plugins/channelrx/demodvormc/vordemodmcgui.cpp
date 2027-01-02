@@ -520,7 +520,7 @@ bool VORModel::setData(const QModelIndex &index, const QVariant& value, int role
             vorGUI = m_vorGUIs[row];
         m_gui->selectVOR(vorGUI, selected);
         m_selected[row] = selected;
-        emit dataChanged(index, index);
+        Q_EMIT dataChanged(index, index);
         if (!selected)
         {
             delete vorGUI;

@@ -123,7 +123,7 @@ private:
     /** Settings flag */
     bool useQtSettings;
 
-private slots:
+private Q_SLOTS:
 
     /** Called every minute to cleanup expired sessions. */
     void sessionTimerEvent();

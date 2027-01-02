@@ -98,7 +98,7 @@ void SampleSourceFifo::read(
         m_readHead = remaining;
     }
 
-    emit dataRead();
+    Q_EMIT dataRead();
 }
 
 void SampleSourceFifo::write(

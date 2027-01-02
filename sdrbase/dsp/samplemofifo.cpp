@@ -116,7 +116,7 @@ void SampleMOFifo::readSync(
         m_readHead = remaining;
     }
 
-    emit dataReadSync();
+    Q_EMIT dataReadSync();
 }
 
 void SampleMOFifo::writeSync(
@@ -191,7 +191,7 @@ void SampleMOFifo::readAsync(
         m_vReadHead[stream] = remaining;
     }
 
-    emit dataReadAsync(stream);
+    Q_EMIT dataReadAsync(stream);
 }
 
 void SampleMOFifo::writeAsync( //!< in place write with given amount

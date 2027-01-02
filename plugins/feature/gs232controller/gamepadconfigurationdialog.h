@@ -33,7 +33,7 @@ public:
     explicit GamepadConfigurationDialog(QGamepad *gamepad, InputControllerSettings *settings, bool supportsConfiguraiton, QWidget* parent = 0);
     ~GamepadConfigurationDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_configReset_clicked();
     void on_config0_clicked();

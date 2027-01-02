@@ -40,7 +40,7 @@ public:
     void setStreamIndex(int index);
     int getSelectedStreamIndex() const { return m_streamIndex; };
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

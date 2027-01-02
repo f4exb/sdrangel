@@ -75,12 +75,12 @@ BFMDemodBlendDialog::BFMDemodBlendDialog(BFMDemodSettings& settings, QWidget *pa
     connect(m_highBlend, &QCheckBox::toggled, this, [this](bool checked) {
         m_settings.m_highBlend = checked;
         enableLevels();
-        emit settingsChanged(QStringList({"highBlend"}));
+        Q_EMIT settingsChanged(QStringList({"highBlend"}));
     });
     connect(m_softMute, &QCheckBox::toggled, this, [this](bool checked) {
         m_settings.m_softMute = checked;
         enableLevels();
-        emit settingsChanged(QStringList({"softMute"}));
+        Q_EMIT settingsChanged(QStringList({"softMute"}));
     });
 
     setStatus(0.0, 0.0, false);
@@ -171,7 +171,7 @@ void BFMDemodBlendDialog::levelChanged(int index)
     }
 
     display();
-    emit settingsChanged(keys);
+    Q_EMIT settingsChanged(keys);
 }
 
 void BFMDemodBlendDialog::enableLevels()
@@ -186,7 +186,7 @@ void BFMDemodBlendDialog::defaults()
     m_settings.m_highBlend = true;
     m_settings.m_softMute = true;
     display();
-    emit settingsChanged(m_keys);
+    Q_EMIT settingsChanged(m_keys);
 }
 
 void BFMDemodBlendDialog::reject()
@@ -199,6 +199,6 @@ void BFMDemodBlendDialog::reject()
     m_settings.m_softMuteCNR = m_initial.m_softMuteCNR;
     m_settings.m_blendAttack = m_initial.m_blendAttack;
     m_settings.m_blendRelease = m_initial.m_blendRelease;
-    emit settingsChanged(m_keys);
+    Q_EMIT settingsChanged(m_keys);
     QDialog::reject();
 }

@@ -53,7 +53,7 @@ private:
     QList<QTableWidgetItem*> takeRow(int row);
     void setRow(int row, const QList<QTableWidgetItem*>& rowItems);
 
-private slots:
+private Q_SLOTS:
     void on_decoderMode_currentIndexChanged(int index);
     void accept();
     void reject();

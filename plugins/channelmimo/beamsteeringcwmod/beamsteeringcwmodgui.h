@@ -98,7 +98,7 @@ private:
     void applyInterpolation();
     void applyPosition();
 
-private slots:
+private Q_SLOTS:
     void handleSourceMessages();
     void on_channelOutput_currentIndexChanged(int index);
     void on_interpolationFactor_currentIndexChanged(int index);

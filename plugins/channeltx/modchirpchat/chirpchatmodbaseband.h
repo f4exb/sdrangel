@@ -90,7 +90,7 @@ public:
     int getChannelSampleRate() const;
     bool getActive() const { return m_source.getActive(); }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -111,7 +111,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const ChirpChatModSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

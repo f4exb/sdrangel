@@ -119,7 +119,7 @@ public:
                 currentState = state;
             }
 
-            emit q->stateChanged(state);
+            Q_EMIT q->stateChanged(state);
         }, Qt::QueuedConnection);
     }
 
@@ -140,14 +140,14 @@ public:
                 currentState = error.isError() ? State::Error : State::Open;
             }
 
-            emit q->stateChanged(error.isError() ? State::Error : State::Open);
+            Q_EMIT q->stateChanged(error.isError() ? State::Error : State::Open);
             OperationResult result;
             result.success = !error.isError();
             result.error = error;
-            emit q->operationFinished(id, result);
+            Q_EMIT q->operationFinished(id, result);
 
             if (error.isError()) {
-                emit q->errorOccurred(error);
+                Q_EMIT q->errorOccurred(error);
             }
         }, Qt::QueuedConnection);
     }
@@ -201,7 +201,7 @@ public:
         if (notify)
         {
             QMetaObject::invokeMethod(q, [this]() {
-                emit q->outboundPacketsAvailable();
+                Q_EMIT q->outboundPacketsAvailable();
             }, Qt::QueuedConnection);
         }
     }
@@ -238,7 +238,7 @@ public:
         if (capacity)
         {
             QMetaObject::invokeMethod(q, [this]() {
-                emit q->inboundCapacityAvailable();
+                Q_EMIT q->inboundCapacityAvailable();
             }, Qt::QueuedConnection);
         }
 
@@ -267,10 +267,10 @@ public:
                 }
             }
 
-            emit q->operationFinished(id, result);
+            Q_EMIT q->operationFinished(id, result);
 
             if (!result.success) {
-                emit q->errorOccurred(result.error);
+                Q_EMIT q->errorOccurred(result.error);
             }
         }, Qt::QueuedConnection);
     }
@@ -292,10 +292,10 @@ public:
                 }
             }
 
-            emit q->errorOccurred(error);
+            Q_EMIT q->errorOccurred(error);
 
             if (fatal) {
-                emit q->stateChanged(State::Error);
+                Q_EMIT q->stateChanged(State::Error);
             }
         }, Qt::QueuedConnection);
     }
@@ -348,8 +348,8 @@ IPTunnel::RequestId IPTunnel::open(const Configuration& configuration)
             OperationResult result;
             result.success = false;
             result.error = validation.error;
-            emit operationFinished(id, result);
-            emit errorOccurred(validation.error);
+            Q_EMIT operationFinished(id, result);
+            Q_EMIT errorOccurred(validation.error);
         });
 
         return id;
@@ -368,8 +368,8 @@ IPTunnel::RequestId IPTunnel::open(const Configuration& configuration)
                 OperationResult r;
                 r.success = false;
                 r.error = error;
-                emit operationFinished(id, r);
-                emit errorOccurred(error);
+                Q_EMIT operationFinished(id, r);
+                Q_EMIT errorOccurred(error);
             });
 
             return id;
@@ -382,7 +382,7 @@ IPTunnel::RequestId IPTunnel::open(const Configuration& configuration)
         m_private->stats = {};
     }
 
-    emit stateChanged(State::Opening);
+    Q_EMIT stateChanged(State::Opening);
     IPTunnelBackend::Callbacks callbacks;
 
     callbacks.opened = [p=m_private, generation](const InterfaceInfo& info, const Error& error) {
@@ -426,7 +426,7 @@ IPTunnel::RequestId IPTunnel::previewRouting(const RoutingConfiguration& routing
     OperationResult result = planRouting(routing);
 
     QTimer::singleShot(0, this, [this, id, result]() {
-        emit operationFinished(id, result);
+        Q_EMIT operationFinished(id, result);
     });
 
     return id;
@@ -457,10 +457,10 @@ IPTunnel::RequestId IPTunnel::applyRouting(const RoutingConfiguration& routing)
         }
 
         QTimer::singleShot(0, this, [this, id, plan]() {
-            emit operationFinished(id, plan);
+            Q_EMIT operationFinished(id, plan);
 
             if (!plan.success) {
-                emit errorOccurred(plan.error);
+                Q_EMIT errorOccurred(plan.error);
             }
         });
     }
@@ -486,7 +486,7 @@ void IPTunnel::close()
     }
 
     if (notify) {
-        emit stateChanged(State::Closing);
+        Q_EMIT stateChanged(State::Closing);
     }
 
     if (backend)
@@ -512,7 +512,7 @@ void IPTunnel::close()
         m_private->currentState = State::Closed;
     }
 
-    emit stateChanged(State::Closed);
+    Q_EMIT stateChanged(State::Closed);
 }
 
 IPTunnel::State IPTunnel::state() const

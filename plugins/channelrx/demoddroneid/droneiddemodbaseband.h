@@ -98,7 +98,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const DroneIDDemodSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

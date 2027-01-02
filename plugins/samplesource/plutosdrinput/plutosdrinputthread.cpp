@@ -98,7 +98,7 @@ void PlutoSDRInputThread::run()
         if (nbytes_rx < 0)
         {
             qCritical("PlutoSDRInputThread::run: error refilling buffer: %s (%zd)", strerror(-nbytes_rx), nbytes_rx);
-            emit error((int)nbytes_rx);
+            Q_EMIT error((int)nbytes_rx);
             break;
         }
 

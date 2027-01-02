@@ -485,7 +485,7 @@ void AddSampleSourceFSM::addDeviceUI()
     if (m_loadDefaults) {
     m_mainWindow->loadDefaultPreset(m_deviceAPI->getSamplingDeviceId(), m_deviceUISet);
     }
-    emit m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
+    Q_EMIT m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
 
 #ifdef ANDROID
     // Seemingly needed on some versions of Android, otherwise the new windows aren't always displayed??
@@ -610,7 +610,7 @@ void AddSampleSinkFSM::addDeviceUI()
     if (m_loadDefaults) {
     m_mainWindow->loadDefaultPreset(m_deviceAPI->getSamplingDeviceId(), m_deviceUISet);
     }
-    emit m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
+    Q_EMIT m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
 
 #ifdef ANDROID
     // Seemingly needed on some versions of Android, otherwise the new windows aren't always displayed??
@@ -735,7 +735,7 @@ void AddSampleMIMOFSM::addDeviceUI()
     if (m_loadDefaults) {
     m_mainWindow->loadDefaultPreset(m_deviceAPI->getSamplingDeviceId(), m_deviceUISet);
     }
-    emit m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
+    Q_EMIT m_mainWindow->m_mainCore->deviceSetAdded(m_deviceSetIndex, m_deviceAPI);
 
 #ifdef ANDROID
     // Seemingly needed on some versions of Android, otherwise the new windows aren't always displayed??
@@ -871,12 +871,12 @@ void RemoveDeviceSetFSM::stopEngine()
         }
         m_mainWindow->m_dspEngine->removeDeviceEngineAt(m_deviceSetIndex);
         if (finished) {
-            emit m_mainWindow->engineStopped();
+            Q_EMIT m_mainWindow->engineStopped();
         }
     }
     else
     {
-        emit m_mainWindow->engineStopped();
+        Q_EMIT m_mainWindow->engineStopped();
     }
 }
 
@@ -955,7 +955,7 @@ void RemoveDeviceSetFSM::removeDeviceSet()
         m_mainWindow->updateConnectionOverlays();
         m_mainWindow->m_connectionOverlayRefreshTimer.start();
     }
-    emit m_mainWindow->m_mainCore->deviceSetRemoved(m_deviceSetIndex);
+    Q_EMIT m_mainWindow->m_mainCore->deviceSetRemoved(m_deviceSetIndex);
 }
 
 RemoveAllDeviceSetsFSM::RemoveAllDeviceSetsFSM(MainWindow *mainWindow, QObject *parent) :
@@ -991,7 +991,7 @@ void RemoveAllDeviceSetsFSM::removeNext()
             });
         }
     } else {
-        emit m_mainWindow->allDeviceSetsRemoved();
+        Q_EMIT m_mainWindow->allDeviceSetsRemoved();
     }
 }
 
@@ -1109,7 +1109,7 @@ void LoadConfigurationFSM::loadDeviceSets()
     connect(m_addDevicesFSM, &QStateMachine::finished, this, [=](){
         // Wait slighter longer than the 100ms timer used in Device GUI sendSettings, so we know devices should be initialised
         QTimer::singleShot(250, [this] {
-            emit m_mainWindow->allDeviceSetsAdded();
+            Q_EMIT m_mainWindow->allDeviceSetsAdded();
         });
     });
     connect(m_addDevicesFSM, &QStateMachine::finished, m_addDevicesFSM, &QStateMachine::deleteLater);
@@ -1942,7 +1942,7 @@ void MainWindow::addFeatureSet()
 
     m_mainCore->appendFeatureSet();
     m_featureUIs.push_back(new FeatureUISet(newFeatureSetIndex, m_mainCore->m_featureSets[newFeatureSetIndex]));
-    emit m_mainCore->featureSetAdded(newFeatureSetIndex);
+    Q_EMIT m_mainCore->featureSetAdded(newFeatureSetIndex);
 }
 
 void MainWindow::removeFeatureSet(unsigned int tabIndex)
@@ -1952,7 +1952,7 @@ void MainWindow::removeFeatureSet(unsigned int tabIndex)
         delete m_featureUIs[tabIndex];
         m_featureUIs.pop_back();
         m_mainCore->removeFeatureSet(tabIndex);
-        emit m_mainCore->featureSetRemoved(tabIndex);
+        Q_EMIT m_mainCore->featureSetRemoved(tabIndex);
     }
 }
 
@@ -3683,7 +3683,7 @@ bool MainWindow::sampleDeviceChange(int deviceType, int deviceSetIndex, int newD
         changed = sampleMIMOChange(deviceSetIndex, newDeviceIndex, workspace);
     }
     if (changed) {
-        emit MainCore::instance()->deviceChanged(deviceSetIndex);
+        Q_EMIT MainCore::instance()->deviceChanged(deviceSetIndex);
     }
     return changed;
 }
@@ -4765,7 +4765,7 @@ void MainWindow::startStop(const Workspace *workspace, bool start, bool includeF
 
 void MainWindow::deviceStateChanged(DeviceAPI *deviceAPI)
 {
-    emit m_mainCore->deviceStateChanged(deviceAPI->getDeviceSetIndex(), deviceAPI);
+    Q_EMIT m_mainCore->deviceStateChanged(deviceAPI->getDeviceSetIndex(), deviceAPI);
 }
 
 void MainWindow::openFeaturePresetsDialog(QPoint p, Workspace *workspace)

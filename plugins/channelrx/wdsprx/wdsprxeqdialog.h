@@ -43,7 +43,7 @@ public:
     const std::array<float, 11>& getEqF() const { return m_eqF; }
     const std::array<float, 11>& getEqG() const { return m_eqG; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -51,7 +51,7 @@ private:
     std::array<float, 11> m_eqF;
     std::array<float, 11> m_eqG;
 
-private slots:
+private Q_SLOTS:
     void on_f1_valueChanged(int value);
     void on_f2_valueChanged(int value);
     void on_f3_valueChanged(int value);

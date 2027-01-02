@@ -47,10 +47,10 @@ private:
     Ui::FeatureAddDialog* ui;
     std::vector<int> m_featureIndexes;
 
-private slots:
+private Q_SLOTS:
     void apply(QAbstractButton*);
 
-signals:
+Q_SIGNALS:
     void addFeature(int);
 };
 

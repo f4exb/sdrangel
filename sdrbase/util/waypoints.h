@@ -78,10 +78,10 @@ private:
     static QString getWaypointsFilename();
     static QDateTime getWaypointsModifiedDateTime();
 
-public slots:
+public Q_SLOTS:
     void downloadFinished(const QString& filename, bool success);
 
-signals:
+Q_SIGNALS:
     void downloadingURL(const QString& url);
     void downloadError(const QString& error);
     void downloadWaypointsFinished();

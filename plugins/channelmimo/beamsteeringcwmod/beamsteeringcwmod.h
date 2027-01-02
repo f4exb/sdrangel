@@ -184,7 +184,7 @@ private:
         bool force
     ) const;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void networkManagerFinished(QNetworkReply *reply) const;
 };

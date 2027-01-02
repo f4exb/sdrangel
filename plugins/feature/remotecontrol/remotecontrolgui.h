@@ -125,7 +125,7 @@ private:
     void deviceUpdated(const QString &protocol, const QString &deviceId, const QHash<QString, QVariant> &status);
     void deviceUnavailable(const QString &protocol, const QString &deviceId);
 
-private slots:
+private Q_SLOTS:
     void updateFeatureState();
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);

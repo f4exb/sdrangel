@@ -93,7 +93,7 @@ private:
     void calcScannerSampleRate(int basebandSampleRate, float rfBandwidth, int inputFrequencyOffset);
     MessageQueue* getMessageQueueToGUI() { return m_messageQueueToGUI; }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

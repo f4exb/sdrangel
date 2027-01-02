@@ -650,7 +650,7 @@ private:
         return std::clamp(value, 0, 255);
     }
 
-private slots:
+private Q_SLOTS:
     void cleanup();
     void tick();
     void channelMarkerChanged();
@@ -659,7 +659,7 @@ private slots:
     bool eventFilter(QObject *object, QEvent *event);
     void scrollBarValueChanged(int value);
 
-signals:
+Q_SIGNALS:
     // Emitted when user tries to scroll to frequency currently out of range
     void requestCenterFrequency(qint64 frequency);
     // Emitted when annotations are changed

@@ -275,7 +275,7 @@ void SpectrumMarkersDialog::on_markerFrequency_changed(qint64 value)
     }
 
     m_histogramMarkers[m_histogramMarkerIndex].m_frequency = value;
-    emit updateHistogram();
+    Q_EMIT updateHistogram();
 }
 
 void SpectrumMarkersDialog::on_centerFrequency_clicked()
@@ -286,7 +286,7 @@ void SpectrumMarkersDialog::on_centerFrequency_clicked()
 
     m_histogramMarkers[m_histogramMarkerIndex].m_frequency = m_centerFrequency;
     displayHistogramMarker();
-    emit updateHistogram();
+    Q_EMIT updateHistogram();
 }
 
 void SpectrumMarkersDialog::on_markerColor_clicked()
@@ -326,7 +326,7 @@ void SpectrumMarkersDialog::on_fixedPower_changed(qint64 value)
 
     float powerDB = (value / 10.0f) - m_calibrationShiftdB;
     m_histogramMarkers[m_histogramMarkerIndex].m_power = CalcDb::powerFromdB(powerDB);
-    emit updateHistogram();
+    Q_EMIT updateHistogram();
 }
 
 void SpectrumMarkersDialog::on_marker_valueChanged(int value)
@@ -353,7 +353,7 @@ void SpectrumMarkersDialog::on_setReference_clicked()
     m_histogramMarkers[m_histogramMarkerIndex] = marker0;
     m_histogramMarkers[m_histogramMarkerIndex].m_markerColor = colorI;
     displayHistogramMarker();
-    emit updateHistogram();
+    Q_EMIT updateHistogram();
 }
 
 void SpectrumMarkersDialog::on_markerAdd_clicked()
@@ -426,7 +426,7 @@ void SpectrumMarkersDialog::on_wMarkerFrequency_changed(qint64 value)
     }
 
     m_waterfallMarkers[m_waterfallMarkerIndex].m_frequency = value;
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_timeCoarse_valueChanged(int value)
@@ -439,7 +439,7 @@ void SpectrumMarkersDialog::on_timeCoarse_valueChanged(int value)
     }
 
     m_waterfallMarkers[m_waterfallMarkerIndex].m_time = getTime();
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_timeFine_valueChanged(int value)
@@ -452,7 +452,7 @@ void SpectrumMarkersDialog::on_timeFine_valueChanged(int value)
     }
 
     m_waterfallMarkers[m_waterfallMarkerIndex].m_time = getTime();
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_timeExp_valueChanged(int value)
@@ -464,7 +464,7 @@ void SpectrumMarkersDialog::on_timeExp_valueChanged(int value)
     }
 
     m_waterfallMarkers[m_waterfallMarkerIndex].m_time = getTime();
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_wCenterFrequency_clicked()
@@ -475,7 +475,7 @@ void SpectrumMarkersDialog::on_wCenterFrequency_clicked()
 
     m_waterfallMarkers[m_waterfallMarkerIndex].m_frequency = m_centerFrequency;
     displayWaterfallMarker();
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_wMarkerColor_clicked()
@@ -531,7 +531,7 @@ void SpectrumMarkersDialog::on_wSetReference_clicked()
     m_waterfallMarkers[m_waterfallMarkerIndex] = marker0;
     m_waterfallMarkers[m_waterfallMarkerIndex].m_markerColor = colorI;
     displayWaterfallMarker();
-    emit updateWaterfall();
+    Q_EMIT updateWaterfall();
 }
 
 void SpectrumMarkersDialog::on_wMarkerAdd_clicked()
@@ -583,7 +583,7 @@ void SpectrumMarkersDialog::on_aMarkerFrequency_changed(qint64 value)
     }
 
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aCenterFrequency_clicked()
@@ -596,7 +596,7 @@ void SpectrumMarkersDialog::on_aCenterFrequency_clicked()
     m_annotationMarkers[m_annotationMarkerIndex].m_startFrequency = m_centerFrequency -
         (m_annoFreqStartElseCenter ? 0 : m_annotationMarkers[m_annotationMarkerIndex].m_bandwidth/2);
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMakerDuplicate_clicked()
@@ -609,14 +609,14 @@ void SpectrumMarkersDialog::on_aMakerDuplicate_clicked()
     ui->aMarker->setMaximum(m_annotationMarkers.size() - 1);
     m_annotationMarkerIndex = m_annotationMarkers.size() - 1;
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMakersSort_clicked()
 {
     std::sort(m_annotationMarkers.begin(), m_annotationMarkers.end(), annotationMarkerLessThan);
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMarkerColor_clicked()
@@ -674,7 +674,7 @@ void SpectrumMarkersDialog::on_aMarkerText_editingFinished()
     }
 
     m_annotationMarkers[m_annotationMarkerIndex].m_text = ui->aMarkerText->text();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMarker_valueChanged(int value)
@@ -695,7 +695,7 @@ void SpectrumMarkersDialog::on_aMarkerAdd_clicked()
     ui->aMarker->setMaximum(m_annotationMarkers.size() - 1);
     ui->aMarker->setMinimum(0);
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMarkerDel_clicked()
@@ -709,7 +709,7 @@ void SpectrumMarkersDialog::on_aMarkerDel_clicked()
         m_annotationMarkerIndex : m_annotationMarkerIndex - 1;
     ui->aMarker->setMaximum(m_annotationMarkers.size() - 1);
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMarkerBandwidth_changed(qint64 value)
@@ -727,7 +727,7 @@ void SpectrumMarkersDialog::on_aMarkerBandwidth_changed(qint64 value)
     }
 
     displayAnnotationMarker();
-    emit updateAnnotations();
+    Q_EMIT updateAnnotations();
 }
 
 void SpectrumMarkersDialog::on_aMarkersImport_clicked()
@@ -795,7 +795,7 @@ void SpectrumMarkersDialog::on_aMarkersImport_clicked()
                     m_annotationMarkerIndex = 0;
                     ui->aMarker->setMaximum(m_annotationMarkers.size() - 1);
                     displayAnnotationMarker();
-                    emit updateAnnotations();
+                    Q_EMIT updateAnnotations();
                 }
             }
         }
@@ -847,7 +847,7 @@ void SpectrumMarkersDialog::on_aMarkersExport_clicked()
 void SpectrumMarkersDialog::on_showSelect_currentIndexChanged(int index)
 {
     m_markersDisplay = (SpectrumSettings::MarkersDisplay) index;
-    emit updateMarkersDisplay();
+    Q_EMIT updateMarkersDisplay();
 }
 
 void SpectrumMarkersDialog::updateHistogramMarkersDisplay()

@@ -152,7 +152,7 @@ private:
     void enableDoppler(SatWorkerState *satWorkerState);
     void disableDoppler(SatWorkerState *satWorkerState);
 
-private slots:
+private Q_SLOTS:
     void stopWork();
     void handleInputMessages();
     void update();

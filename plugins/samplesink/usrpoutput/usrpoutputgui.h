@@ -92,7 +92,7 @@ private:
     void blockApplySettings(bool block);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_startStop_toggled(bool checked);
     void on_centerFrequency_changed(quint64 value);

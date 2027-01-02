@@ -58,7 +58,7 @@ public:
         DataType& daaType);
     unsigned int readCommit(unsigned int count);
 
-signals:
+Q_SIGNALS:
     void dataReady();
 
 private:

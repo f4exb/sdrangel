@@ -93,7 +93,7 @@ void VesselFinder::getShipPhoto(const QString& imo, const QString& mmsi)
         VesselFinderPhoto *photo = m_photos.value(id);
 
         if (photo->m_complete) {
-            emit shipPhoto(photo);
+            Q_EMIT shipPhoto(photo);
         }
 
         return;
@@ -280,5 +280,5 @@ bool VesselFinder::tryMMSIFallback(VesselFinderPhoto *photo)
 void VesselFinder::finish(VesselFinderPhoto *photo)
 {
     photo->m_complete = true;
-    emit shipPhoto(photo);
+    Q_EMIT shipPhoto(photo);
 }

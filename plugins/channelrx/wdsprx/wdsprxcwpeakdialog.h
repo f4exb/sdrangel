@@ -44,7 +44,7 @@ public:
     double getCWBandwidth() const { return m_cwBandwidth; }
     double getCWGain() const { return m_cwGain; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -53,7 +53,7 @@ private:
     double m_cwBandwidth;
     double m_cwGain;
 
-private slots:
+private Q_SLOTS:
     void on_cwPeakFrequency_valueChanged(double value);
     void on_cwBandwidth_valueChanged(double value);
     void on_cwGain_valueChanged(double value);

@@ -75,10 +75,10 @@ public:
     void downloadLegend(const Legend& legend);
     void downloadHTML(const QString& url);
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<DataSet>& dataSets);  // Emitted when paths to new data are available.
     void metaDataUpdated(const MetaData& metaData);
     void legendAvailable(const QString& url, const QByteArray data);

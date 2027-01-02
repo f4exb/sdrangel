@@ -201,7 +201,7 @@ private:
     double m_multiplier;
     QRecursiveMutex m_dateTimeMutex;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void channelsOrFeaturesChanged(const QStringList& renameFrom, const QStringList& renameTo);
     void handlePipeMessageQueue(MessageQueue* messageQueue);

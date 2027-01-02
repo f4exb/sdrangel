@@ -248,7 +248,7 @@ void NASAGlobalImagery::handleXML(const QByteArray& bytes)
         qDebug() << "NASAGlobalImagery::handleReply: Error parsing XML: " << xmlReader.errorString();
     }
 
-    emit dataUpdated(dataSets);
+    Q_EMIT dataUpdated(dataSets);
 }
 
 void NASAGlobalImagery::downloadLegend(const Legend& legend)
@@ -265,7 +265,7 @@ void NASAGlobalImagery::downloadHTML(const QString& urlString)
 
 void NASAGlobalImagery::handleSVG(const QString& url, const QByteArray& bytes)
 {
-    emit legendAvailable(url, bytes);
+    Q_EMIT legendAvailable(url, bytes);
 }
 
 void NASAGlobalImagery::handleJSON(const QByteArray& bytes)
@@ -317,10 +317,10 @@ void NASAGlobalImagery::handleJSON(const QByteArray& bytes)
         }
     }
 
-    emit metaDataUpdated(metaData);
+    Q_EMIT metaDataUpdated(metaData);
 }
 
 void NASAGlobalImagery::handleHTML(const QString& url, const QByteArray& bytes)
 {
-    emit htmlAvailable(url, bytes);
+    Q_EMIT htmlAvailable(url, bytes);
 }

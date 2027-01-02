@@ -70,11 +70,11 @@ public:
 
     void getPrediction(const QString& serial);
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
     void uploadQueuedTelemetry();
 
-signals:
+Q_SIGNALS:
     void prediction(const QString& serial, const QList<Position>& path);
 
 private:

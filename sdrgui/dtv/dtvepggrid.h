@@ -62,7 +62,7 @@ public:
     //! The programme selected, false if none
     bool selection(int& row, int& event) const;
 
-signals:
+Q_SIGNALS:
     void eventSelected(int row, int event);
     void eventActivated(int row, int event);
     void eventMenuRequested(int row, int event, const QPoint& globalPosition);

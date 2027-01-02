@@ -500,7 +500,7 @@ private:
     void keepReport(const MsgReportStatus& report);
     void dropReport(int network);
 
-private slots:
+private Q_SLOTS:
     void handlePipeToBeDeleted(int reason, QObject *object);
     void retryWaiting();
 };

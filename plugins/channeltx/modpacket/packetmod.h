@@ -258,7 +258,7 @@ private:
     void openUDP(const PacketModSettings& settings);
     void closeUDP();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void udpRx();
 };

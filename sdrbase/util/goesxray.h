@@ -72,13 +72,13 @@ public:
     ~GOESXRay();
     void getDataPeriodically(int periodInMins=10);
 
-public slots:
+public Q_SLOTS:
     void getData();
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void xRayDataUpdated(const QList<GOESXRay::XRayData>& data, bool primary);  // Called when new data available.
     void protonDataUpdated(const QList<GOESXRay::ProtonData> &data, bool primary);
 

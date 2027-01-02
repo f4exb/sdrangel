@@ -161,7 +161,7 @@ void GOESXRay::handleXRayJson(const QByteArray& bytes, bool primary)
             }
         }
         if (data.size() > 0) {
-            emit xRayDataUpdated(data, primary);
+            Q_EMIT xRayDataUpdated(data, primary);
         } else {
             qDebug() << "GOESXRay::handleXRayJson: No data in array: " << document;
         }
@@ -211,7 +211,7 @@ void GOESXRay::handleProtonJson(const QByteArray& bytes, bool primary)
             }
         }
         if (data.size() > 0) {
-            emit protonDataUpdated(data, primary);
+            Q_EMIT protonDataUpdated(data, primary);
         } else {
             qDebug() << "GOESXRay::handleProtonJson: No data in array: " << document;
         }

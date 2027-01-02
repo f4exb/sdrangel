@@ -34,7 +34,7 @@ public:
     QColor selectedColor() const;
     bool noColorSelected() const;
 
-public slots:
+public Q_SLOTS:
     virtual void accept() override;
     void noColorClicked();
 

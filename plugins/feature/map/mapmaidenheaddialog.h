@@ -32,7 +32,7 @@ public:
 
     void geoReply();
 
-private slots:
+private Q_SLOTS:
     void on_address_returnPressed();
     void on_latAndLong_returnPressed();
     void on_maidenhead_returnPressed();

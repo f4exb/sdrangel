@@ -281,7 +281,7 @@ private:
     bool stopIfGeneration(quint64 generation);
     void stopLocked();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

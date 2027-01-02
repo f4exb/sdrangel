@@ -44,7 +44,7 @@ private:
     WrappingSpinBox *m_spinBox;
     QComboBox *m_units;
 
-private slots:
+private Q_SLOTS:
 
     void on_dial_valueChanged(int value);
     void on_spinBox_valueChanged(int value);
@@ -52,7 +52,7 @@ private slots:
     void on_wrapUp();
     void on_wrapDown();
 
-signals:
+Q_SIGNALS:
     void valueChanged(double value);
 
 };

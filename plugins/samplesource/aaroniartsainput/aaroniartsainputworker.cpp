@@ -96,7 +96,7 @@ void AaroniaRTSAInputWorker::onSocketError(QAbstractSocket::SocketError error)
 {
 	(void) error;
     m_status = AaroniaRTSAInputSettings::ConnectionError;
-	emit updateStatus(m_status);
+	Q_EMIT updateStatus(m_status);
 }
 
 void AaroniaRTSAInputWorker::sendCenterFrequencyAndSampleRate()
@@ -196,7 +196,7 @@ void AaroniaRTSAInputWorker::onError(QNetworkReply::NetworkError code)
     (void) code;
 	qWarning() << "AaroniaRTSAInputWorker::onError: network Error: " << mReply->errorString();
     m_status = 3;
-	emit updateStatus(3);
+	Q_EMIT updateStatus(3);
 }
 
 void AaroniaRTSAInputWorker::onFinished()
@@ -213,7 +213,7 @@ void AaroniaRTSAInputWorker::onReadyRead()
     if (m_status != AaroniaRTSAInputSettings::ConnectionOK)
     {
         m_status = AaroniaRTSAInputSettings::ConnectionOK;
-        emit updateStatus(m_status);
+        Q_EMIT updateStatus(m_status);
     }
 
 	// read as many bytes as possible into input buffer
@@ -302,7 +302,7 @@ void AaroniaRTSAInputWorker::onReadyRead()
                     //     if (m_status != AaroniaRTSAInputSettings::ConnectionUnstable)
                     //     {
                     //         m_status = AaroniaRTSAInputSettings::ConnectionUnstable;
-                    //         emit updateStatus(m_status);
+                    //         Q_EMIT updateStatus(m_status);
                     //     }
                     // }
 

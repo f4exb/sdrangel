@@ -508,7 +508,7 @@ void RTPUDPTransmitter::readRTPPendingDatagrams()
             m_rawPacketQueue.append(pack);
             m_rawPacketQueueLock.unlock();
 
-            emit NewDataAvailable();
+            Q_EMIT NewDataAvailable();
         }
     }
 }
@@ -539,7 +539,7 @@ void RTPUDPTransmitter::readRTCPPendingDatagrams()
             m_rawPacketQueue.append(pack);
             m_rawPacketQueueLock.unlock();
 
-            emit NewDataAvailable();
+            Q_EMIT NewDataAvailable();
         }
     }
 }

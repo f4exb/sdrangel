@@ -64,7 +64,7 @@ public:
 
 	static const int udpBlockSize = 512; // UDP block size in number of bytes
 
-private slots:
+private Q_SLOTS:
     void audioReadyRead();
 
 private:

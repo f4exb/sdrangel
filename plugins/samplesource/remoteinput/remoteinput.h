@@ -429,7 +429,7 @@ private:
     void analyzeRemoteChannelSettingsReply(const QJsonObject& jsonObject);
     void analyzeInstanceSummaryReply(const QJsonObject& jsonObject);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

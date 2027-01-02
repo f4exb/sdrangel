@@ -40,7 +40,7 @@ bool CommandKeyReceiver::eventFilter(QObject* obj, QEvent* event)
             Qt::Key key;
             Qt::KeyboardModifiers keyModifiers;
             keyEventHandler(keyEvent, key, keyModifiers);
-            emit capturedKey(key, keyModifiers, false);
+            Q_EMIT capturedKey(key, keyModifiers, false);
 
             if (!m_pass) { // do not pass the event
                 return true;
@@ -57,7 +57,7 @@ bool CommandKeyReceiver::eventFilter(QObject* obj, QEvent* event)
             Qt::Key key;
             Qt::KeyboardModifiers keyModifiers;
             keyEventHandler(keyEvent, key, keyModifiers);
-            emit capturedKey(key, keyModifiers, true);
+            Q_EMIT capturedKey(key, keyModifiers, true);
 
             if (!m_pass) { // do not pass the event
                 return true;

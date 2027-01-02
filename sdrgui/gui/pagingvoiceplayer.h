@@ -49,7 +49,7 @@ public:
     //!< The path, the length and the format of a WAV file, for a tool tip; why not if it can not be read
     static QString fileInfo(const QString& file);
 
-signals:
+Q_SIGNALS:
     //!< Started or stopped (at its end, or stopped)
     void stateChanged();
 

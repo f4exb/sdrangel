@@ -168,7 +168,7 @@ private:
     static void copyImage(apt_image_t *dst, apt_image_t *src);
     static uchar roundAndClip(float p);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

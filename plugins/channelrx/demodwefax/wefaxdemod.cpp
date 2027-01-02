@@ -772,7 +772,7 @@ void WefaxDemod::applySettings(
         m_deviceAPI->removeChannelSink(this, m_settings.m_streamIndex);
         m_deviceAPI->addChannelSink(this, settings.m_streamIndex);
         m_deviceAPI->addChannelSinkAPI(this);
-        emit streamIndexChanged(settings.m_streamIndex);
+        Q_EMIT streamIndexChanged(settings.m_streamIndex);
     }
 
     m_basebandSink->getInputMessageQueue()->push(

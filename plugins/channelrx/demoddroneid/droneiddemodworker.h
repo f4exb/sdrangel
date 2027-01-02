@@ -85,7 +85,7 @@ private:
 
     void decodeBurst(const MsgBurst& burst);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

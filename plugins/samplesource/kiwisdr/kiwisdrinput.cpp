@@ -297,13 +297,13 @@ bool KiwiSDRInput::applySettings(const KiwiSDRSettings& settings, const QList<QS
 
 	if (settingsKeys.contains("serverAddress") || force)
     {
-		emit setWorkerServerAddress(settings.m_serverAddress);
+		Q_EMIT setWorkerServerAddress(settings.m_serverAddress);
     }
 
 	if (settingsKeys.contains("gain") ||
 		settingsKeys.contains("useAGC") || force)
 	{
-		emit setWorkerGain(settings.m_gain, settings.m_useAGC);
+		Q_EMIT setWorkerGain(settings.m_gain, settings.m_useAGC);
 	}
 
     if (settingsKeys.contains("dcBlock")) {
@@ -312,7 +312,7 @@ bool KiwiSDRInput::applySettings(const KiwiSDRSettings& settings, const QList<QS
 
     if (settingsKeys.contains("centerFrequency") || force)
     {
-        emit setWorkerCenterFrequency(settings.m_centerFrequency);
+        Q_EMIT setWorkerCenterFrequency(settings.m_centerFrequency);
 
 		DSPSignalNotification *notif = new DSPSignalNotification(
 			getSampleRate(), settings.m_centerFrequency);

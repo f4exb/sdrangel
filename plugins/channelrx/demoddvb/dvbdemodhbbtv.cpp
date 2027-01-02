@@ -225,7 +225,7 @@ DVBDemodHbbTV::DVBDemodHbbTV(DTVApps *apps, QObject *parent) :
         if (info.status() == QWebEngineLoadingInfo::LoadSucceededStatus) {
             loadFinished(true);
         } else if (info.status() == QWebEngineLoadingInfo::LoadFailedStatus) {
-            emit log(QString("Load failed: %1: %2").arg(info.url().toString()).arg(info.errorString()));
+            Q_EMIT log(QString("Load failed: %1: %2").arg(info.url().toString()).arg(info.errorString()));
             loadFinished(false);
         }
     });
@@ -244,7 +244,7 @@ DVBDemodHbbTV::DVBDemodHbbTV(DTVApps *apps, QObject *parent) :
         QTimer::singleShot(500, this, [this, loads]() {
             if (loads == m_loadsStarted)
             {
-                emit log(QString("Load failed: %1").arg(m_page->url().toString()));
+                Q_EMIT log(QString("Load failed: %1").arg(m_page->url().toString()));
                 loadFinished(false);
             }
         });
@@ -546,7 +546,7 @@ void DVBDemodHbbTV::setUserAgent(const QString& userAgent)
     if (!userAgent.isEmpty())
     {
         m_profile->setHttpUserAgent(userAgent);
-        emit log(QString("User agent: %1").arg(userAgent));
+        Q_EMIT log(QString("User agent: %1").arg(userAgent));
         updateProxy();
         return;
     }
@@ -672,7 +672,7 @@ bool DVBDemodHbbTV::pressRed()
 
     if (!isRunning() && hasAutostartApp())
     {
-        emit log("Red: starting the AUTOSTART application");
+        Q_EMIT log("Red: starting the AUTOSTART application");
         m_autostartDisabled = false;
         m_autostartRetryAt = 0;
         m_pendingRed = true;
@@ -790,7 +790,7 @@ void DVBDemodHbbTV::setService(const Channel& channel, const std::vector<Channel
 
         if (!keep && isRunning())
         {
-            emit log("Service changed: application stopped");
+            Q_EMIT log("Service changed: application stopped");
             destroyApplication();
         }
 
@@ -857,7 +857,7 @@ void DVBDemodHbbTV::check()
             if ((app.m_organisationId == m_organisationId) && (app.m_applicationId == m_applicationId) && (m_applicationId != 0)
                 && ((app.m_controlCode == m_kill) || (app.m_controlCode == m_destroy)))
             {
-                emit log(QString("The AIT stops application %1").arg(app.idText()));
+                Q_EMIT log(QString("The AIT stops application %1").arg(app.idText()));
                 destroyApplication();
                 return;
             }
@@ -920,7 +920,7 @@ void DVBDemodHbbTV::launch(const DTVApps::App& app, const QString& suffix)
 
     if (url.isEmpty())
     {
-        emit log(QString("Application %1 can't be loaded: it's in another service's carousel").arg(app.idText()));
+        Q_EMIT log(QString("Application %1 can't be loaded: it's in another service's carousel").arg(app.idText()));
         return;
     }
 
@@ -956,7 +956,7 @@ void DVBDemodHbbTV::navigate(const QString& url, const QString& name, uint32_t o
 
     if (m_mediaId != 0)
     {
-        emit mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
+        Q_EMIT mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
         m_mediaId = 0;
     }
 
@@ -964,9 +964,9 @@ void DVBDemodHbbTV::navigate(const QString& url, const QString& name, uint32_t o
     updateScript();
 
     showView();
-    emit log(QString("Starting \"%1\": %2%3").arg(name).arg(url)
+    Q_EMIT log(QString("Starting \"%1\": %2%3").arg(name).arg(url)
         .arg(m_server->isServerUrl(url) ? QString(" (%1)").arg(m_server->dvbUrl(url)) : QString()));
-    emit appStarted(url, name);
+    Q_EMIT appStarted(url, name);
     m_page->load(QUrl(url));
 }
 
@@ -1006,7 +1006,7 @@ void DVBDemodHbbTV::destroyApplication()
 {
     if (m_mediaId != 0)
     {
-        emit mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
+        Q_EMIT mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
         m_mediaId = 0;
     }
 
@@ -1025,11 +1025,11 @@ void DVBDemodHbbTV::destroyApplication()
     if (!m_videoArea.isNull())
     {
         m_videoArea = QRectF();
-        emit videoAreaChanged(m_videoArea);
+        Q_EMIT videoAreaChanged(m_videoArea);
     }
 
     if (wasRunning) {
-        emit appStopped();
+        Q_EMIT appStopped();
     }
 
     // An application other than the AUTOSTART one exiting starts that again (TS 102 796 6.2.2.6); the AUTOSTART one
@@ -1045,7 +1045,7 @@ void DVBDemodHbbTV::setVisible(bool visible)
 
     m_visible = visible;
     showView();
-    emit visibleChanged(visible);
+    Q_EMIT visibleChanged(visible);
 }
 
 void DVBDemodHbbTV::consoleMessage(int level, const QString& message, int line, const QString& source)
@@ -1071,7 +1071,7 @@ void DVBDemodHbbTV::logLimited(const QString& text, const QString& from)
 {
     if (!m_logLimited)
     {
-        emit log(text);
+        Q_EMIT log(text);
         return;
     }
 
@@ -1087,7 +1087,7 @@ void DVBDemodHbbTV::logLimited(const QString& text, const QString& from)
     }
 
     const int held = it != m_repeated.end() ? it->m_held : 0;
-    emit log(held > 0 ? QString("%1 (and %2 like it in the last minute, not logged)").arg(text).arg(held) : text);
+    Q_EMIT log(held > 0 ? QString("%1 (and %2 like it in the last minute, not logged)").arg(text).arg(held) : text);
 
     // The old forgotten, now and then
     if (m_repeated.size() > 500)
@@ -1113,7 +1113,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
             m_keysetSinceLoad = true;
         }
 
-        emit log(QString("Keyset 0x%1").arg(m_keyset, 0, 16));
+        Q_EMIT log(QString("Keyset 0x%1").arg(m_keyset, 0, 16));
 
         // Red pressed to start it: given now it's asked for, if that's soon after
         if (m_pendingRed && (m_keyset & m_keysetRed))
@@ -1135,7 +1135,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
     }
     else if (type == "destroy")
     {
-        emit log("Application destroyed itself");
+        Q_EMIT log("Application destroyed itself");
         // Not from within the page's own call
         QTimer::singleShot(0, this, [this]() {
             const bool autostart = m_autostartApp;
@@ -1153,8 +1153,8 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
     }
     else if (type == "setChannel")
     {
-        emit log(QString("setChannel %1.%2.%3").arg(message.value("onid").toInt()).arg(message.value("tsid").toInt()).arg(message.value("sid").toInt()));
-        emit channelChangeRequested(message.value("onid").toInt(-1), message.value("tsid").toInt(-1), message.value("sid").toInt());
+        Q_EMIT log(QString("setChannel %1.%2.%3").arg(message.value("onid").toInt()).arg(message.value("tsid").toInt()).arg(message.value("sid").toInt()));
+        Q_EMIT channelChangeRequested(message.value("onid").toInt(-1), message.value("tsid").toInt(-1), message.value("sid").toInt());
     }
     else if (type == "drm")
     {
@@ -1164,15 +1164,15 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
         const QString id = message.value("system").toString();
         const QString number = id.section(':', -1);
         const QString system = names.value(number, id.isEmpty() ? QString("DRM") : id);
-        emit log(QString("DRM message (%1) for %2: no DRM system, so protected video can't be played").arg(message.value("type").toString(), system));
+        Q_EMIT log(QString("DRM message (%1) for %2: no DRM system, so protected video can't be played").arg(message.value("type").toString(), system));
         m_drmSystem = system;
         m_drmRequest.start();
         showStatus();
-        emit drmRequested(system);
+        Q_EMIT drmRequested(system);
     }
     else if (type == "step")
     {
-        emit channelStepRequested(message.value("d").toInt());
+        Q_EMIT channelStepRequested(message.value("d").toInt());
     }
     else if (type == "layout")
     {
@@ -1189,7 +1189,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
         {
             m_layoutWidth = layoutWidth;
             applyZoom();
-            emit log(QString("Laid out for %1 pixels wide: zoomed to fit").arg(layoutWidth));
+            Q_EMIT log(QString("Laid out for %1 pixels wide: zoomed to fit").arg(layoutWidth));
         }
     }
     else if (type == "video")
@@ -1211,7 +1211,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
             qDebug("DVBDemodHbbTV::message: video %s: %s", qPrintable(message.value("what").toString()),
                 message.value("full").toBool() ? "full screen" : message.value("hidden").toBool() ? "hidden (full screen)"
                 : qPrintable(QString("%1,%2 %3x%4").arg(area.x(), 0, 'f', 3).arg(area.y(), 0, 'f', 3).arg(area.width(), 0, 'f', 3).arg(area.height(), 0, 'f', 3)));
-            emit videoAreaChanged(area);
+            Q_EMIT videoAreaChanged(area);
         }
     }
     else if (type == "media")
@@ -1232,7 +1232,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
 
             if (!allowed)
             {
-                emit log(QString("Media %1 refused: %2").arg(id).arg(url));
+                Q_EMIT log(QString("Media %1 refused: %2").arg(id).arg(url));
                 QJsonObject data;
                 data.insert("code", http ? 2 : 4);     // MEDIA_ERR_NETWORK, MEDIA_ERR_SRC_NOT_SUPPORTED
                 data.insert("message", http ? "The internet isn't allowed" : "Not an HTTP URL");
@@ -1260,7 +1260,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
 
             // One at a time: another element's stopped
             if ((m_mediaId != 0) && (m_mediaId != id)) {
-                emit mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
+                Q_EMIT mediaRequest("stop", m_mediaId, QString(), QMap<QString, QString>(), 0.0);
             }
 
             m_mediaId = id;
@@ -1270,9 +1270,9 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
             return;     // Of media no longer played
         }
 
-        emit log(QString("Media %1 %2%3").arg(id).arg(command).arg(command == "load" ? " " + url
+        Q_EMIT log(QString("Media %1 %2%3").arg(id).arg(command).arg(command == "load" ? " " + url
             : command == "seek" ? QString(" %1 s").arg(message.value("position").toDouble()) : QString()));
-        emit mediaRequest(command, id, url, options, message.value("position").toDouble());
+        Q_EMIT mediaRequest(command, id, url, options, message.value("position").toDouble());
 
         if (command == "stop") {
             m_mediaId = 0;
@@ -1280,11 +1280,11 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
     }
     else if (type == "loaded")
     {
-        emit log(QString("Loaded %1").arg(message.value("url").toString()));
+        Q_EMIT log(QString("Loaded %1").arg(message.value("url").toString()));
     }
     else if (type == "error")
     {
-        emit log(QString("Script error: %1 (%2:%3)").arg(message.value("message").toString())
+        Q_EMIT log(QString("Script error: %1 (%2:%3)").arg(message.value("message").toString())
             .arg(message.value("source").toString()).arg(message.value("line").toInt()));
     }
 }
@@ -1293,7 +1293,7 @@ void DVBDemodHbbTV::message(const QJsonObject& message)
 // a file of a carousel, or a URL
 void DVBDemodHbbTV::createApplication(const QString& uri)
 {
-    emit log(QString("createApplication %1").arg(uri));
+    Q_EMIT log(QString("createApplication %1").arg(uri));
     const QString aitPrefix = "dvb://current.ait/";
 
     if (uri.startsWith(aitPrefix, Qt::CaseInsensitive))
@@ -1327,7 +1327,7 @@ void DVBDemodHbbTV::createApplication(const QString& uri)
             }
         }
 
-        emit log(QString("createApplication: %1 isn't in the AIT").arg(uri));
+        Q_EMIT log(QString("createApplication: %1 isn't in the AIT").arg(uri));
         return;
     }
 
@@ -1338,7 +1338,7 @@ void DVBDemodHbbTV::createApplication(const QString& uri)
         if (!url.isEmpty()) {
             navigate(url, QString(), 0, 0, false);
         } else {
-            emit log(QString("createApplication: can't load %1").arg(uri));
+            Q_EMIT log(QString("createApplication: can't load %1").arg(uri));
         }
 
         return;
@@ -1351,7 +1351,7 @@ void DVBDemodHbbTV::createApplication(const QString& uri)
     } else if (url.isRelative() && isRunning()) {
         navigate(QUrl(m_appUrl).resolved(url).toString(), QString(), 0, 0, false);
     } else {
-        emit log(QString("createApplication: can't load %1").arg(uri));
+        Q_EMIT log(QString("createApplication: can't load %1").arg(uri));
     }
 }
 
@@ -1365,7 +1365,7 @@ void DVBDemodHbbTV::downloadRequested(const QUrl& url, const QString& mimeType)
 
     if (!isRunning() || !allowed || !(mimeType.contains("hbbtv") || mimeType.contains("xhtml") || mimeType.contains("cehtml")))
     {
-        emit log(QString("Download of %1 (%2) refused").arg(url.toString()).arg(mimeType));
+        Q_EMIT log(QString("Download of %1 (%2) refused").arg(url.toString()).arg(mimeType));
         return;
     }
 
@@ -1380,7 +1380,7 @@ void DVBDemodHbbTV::downloadRequested(const QUrl& url, const QString& mimeType)
 
         if ((reply->error() != QNetworkReply::NoError) || !isRunning() || (m_appUrl != appUrl))
         {
-            emit log(QString("Can't load %1: %2").arg(url.toString()).arg(reply->errorString()));
+            Q_EMIT log(QString("Can't load %1: %2").arg(url.toString()).arg(reply->errorString()));
             return;
         }
 
@@ -1398,7 +1398,7 @@ void DVBDemodHbbTV::downloadRequested(const QUrl& url, const QString& mimeType)
         // Too large to be given: a page that loads it (from where it is, so of its origin) and writes it into itself
         const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
         const QRegularExpressionMatch charset = QRegularExpression("charset\\s*=\\s*\"?([^\";\\s]+)", QRegularExpression::CaseInsensitiveOption).match(contentType);
-        emit log(QString("%1 is too large to be given to the page (%2 bytes): loaded by a script").arg(url.toString()).arg(page.size()));
+        Q_EMIT log(QString("%1 is too large to be given to the page (%2 bytes): loaded by a script").arg(url.toString()).arg(page.size()));
         m_page->setContent(loaderPage(url, charset.hasMatch() ? charset.captured(1) : QString("utf-8")), "text/html", url);
     });
 }

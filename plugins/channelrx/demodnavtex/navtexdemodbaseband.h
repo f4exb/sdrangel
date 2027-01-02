@@ -98,7 +98,7 @@ private:
     void calculateOffset(NavtexDemodSink *sink);
     void applySettings(const QStringList& settingsKeys, const NavtexDemodSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

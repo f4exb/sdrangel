@@ -74,7 +74,7 @@ public:
     void setStreamIndex(int streamIndex) final { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
 	void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -137,7 +137,7 @@ private:
 	void leaveEvent(QEvent*) final;
 	void enterEvent(EnterEventType*) final;
 
-private slots:
+private Q_SLOTS:
 	void on_deltaFrequency_changed(qint64 value);
 	void on_audioBinaural_toggled(bool binaural);
 	void on_audioFlipChannels_toggled(bool flip);

@@ -506,7 +506,7 @@ private:
     void notifyUpdateFeatures(const QStringList& renameFrom, const QStringList& renameTo);
     void notifyUpdateRotators(const QStringList& renameFrom, const QStringList& renameTo);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void startMeasurement();
     void sweepStartMeasurement();

@@ -44,7 +44,7 @@ public:
         ENR_COL_ENR
     };
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_addRow_clicked();
     void on_deleteRow_clicked();

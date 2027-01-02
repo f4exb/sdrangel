@@ -36,10 +36,10 @@ private:
     bool m_wheelEvent;
     bool m_wheelUp;
 
-private slots:
+private Q_SLOTS:
     void on_actionTriggered(int action);
 
-signals:
+Q_SIGNALS:
     void wrapUp();
     void wrapDown();
 

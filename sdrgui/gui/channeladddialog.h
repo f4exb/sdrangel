@@ -47,10 +47,10 @@ private:
     Ui::ChannelAddDialog* ui;
     std::vector<int> m_channelIndexes;
 
-private slots:
+private Q_SLOTS:
     void apply(QAbstractButton*);
 
-signals:
+Q_SIGNALS:
     void addChannel(int channelPluginIndex);
 };
 

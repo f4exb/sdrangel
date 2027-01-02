@@ -64,7 +64,7 @@ public:
 
     virtual void getFlightInformation(const QString& flight) = 0;
 
-signals:
+Q_SIGNALS:
     void flightUpdated(const Flight& flight);  // Called when new data available.
 
 private:
@@ -85,7 +85,7 @@ private:
     QString m_apiKey;
     QNetworkAccessManager *m_networkManager;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };

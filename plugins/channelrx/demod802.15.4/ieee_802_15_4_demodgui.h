@@ -63,7 +63,7 @@ public:
     virtual void setStreamIndex(int streamIndex) { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -125,7 +125,7 @@ private:
     void resizeTable();
     QAction *createCheckableItem(QString& text, int idx, bool checked, const char *slot);
 
-private slots:
+private Q_SLOTS:
     void on_deltaFrequency_changed(qint64 value);
     void on_phy_currentIndexChanged(int index);
     void on_samplesPerChip_valueChanged(int value);

@@ -527,7 +527,7 @@ void DenoiserWorker::handleData()
     qreal rmsLevel, peakLevel;
     int numSamples;
     getLevels(rmsLevel, peakLevel, numSamples);
-    emit levelChanged(rmsLevel, peakLevel, numSamples);
+    Q_EMIT levelChanged(rmsLevel, peakLevel, numSamples);
 }
 
 void DenoiserWorker::processSample(

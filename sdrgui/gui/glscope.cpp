@@ -1016,7 +1016,7 @@ void GLScope::setSampleRate(int sampleRate)
     m_configChanged = true;
     m_mutex.unlock();
     update();
-    emit sampleRateChanged(m_sampleRate);
+    Q_EMIT sampleRateChanged(m_sampleRate);
 }
 
 void GLScope::setTimeBase(int timeBase)
@@ -1037,7 +1037,7 @@ void GLScope::setTriggerPre(uint32_t triggerPre, bool emitSignal)
     update();
 
     if (emitSignal) {
-        emit preTriggerChanged(m_triggerPre);
+        Q_EMIT preTriggerChanged(m_triggerPre);
     }
 }
 
@@ -1079,7 +1079,7 @@ void GLScope::setTraceSize(int traceSize, bool emitSignal)
     update();
 
     if (emitSignal) {
-        emit traceSizeChanged(m_traceSize);
+        Q_EMIT traceSizeChanged(m_traceSize);
     }
 }
 

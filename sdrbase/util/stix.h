@@ -59,13 +59,13 @@ public:
     ~STIX();
     void getDataPeriodically(int periodInMins=60);
 
-public slots:
+public Q_SLOTS:
     void getData();
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<STIX::FlareData>& data);  // Called when new data available.
 
 private:

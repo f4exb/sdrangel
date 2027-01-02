@@ -127,7 +127,7 @@ public:
 
     static constexpr int m_coalesceMs = 1000;
 
-private slots:
+private Q_SLOTS:
     void onDeviceSetAdded(int index, DeviceAPI *device);
     void onDeviceStateChanged(int index, DeviceAPI *device);
     void onDeviceSetRemoved(int index);

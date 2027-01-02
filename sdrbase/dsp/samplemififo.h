@@ -84,7 +84,7 @@ public:
         return fill;
     }
 
-signals:
+Q_SIGNALS:
 	void dataSyncReady();
     void dataAsyncReady(int streamIndex);
 

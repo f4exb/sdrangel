@@ -84,7 +84,7 @@ private:
         return (val<<24) | ((val<<8) & 0x00ff0000) | ((val>>8) & 0x0000ff00) | (val>>24);
     }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 
 };

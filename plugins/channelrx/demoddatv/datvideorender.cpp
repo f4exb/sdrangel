@@ -192,7 +192,7 @@ int64_t DATVideoRender::SeekFunction(void *opaque, int64_t offset, int whence)
 void DATVideoRender::resetMetaData()
 {
     m_metaData.reset();
-    emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+    Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
 }
 
 bool DATVideoRender::preprocessStream()
@@ -275,7 +275,7 @@ bool DATVideoRender::preprocessStream()
         m_metaData.Stream = QString("%1").arg(buffer);
     }
 
-    emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+    Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
 
     //Decoder
     videoCodec = avcodec_find_decoder(m_videoDecoderCtx->codec_id);
@@ -326,7 +326,7 @@ bool DATVideoRender::preprocessStream()
     m_metaData.formatString(metaStr);
     qDebug() << "DATVideoRender::preprocessStream: video: " << metaStr;
 
-    emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+    Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
 
     // Prepare Audio Codec
 
@@ -405,12 +405,12 @@ bool DATVideoRender::openStream(DATVideostream *device)
     {
         qDebug() << "DATVideoRender::openStream no data available";
         m_metaData.OK_Data = false;
-        emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+        Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
         return false;
     }
 
     m_metaData.OK_Data = true;
-    emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+    Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
 
     if (!device->open(QIODevice::ReadOnly))
     {
@@ -573,7 +573,7 @@ bool DATVideoRender::renderStream()
                     m_metaData.Width = m_frame->width;
                     m_metaData.Height = m_frame->height;
                     m_metaData.OK_Decoding = true;
-                    emit onMetaDataChanged(new DataTSMetaData2(m_metaData));
+                    Q_EMIT onMetaDataChanged(new DataTSMetaData2(m_metaData));
                 }
 
                 //Frame rendering

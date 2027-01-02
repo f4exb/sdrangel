@@ -73,10 +73,10 @@ void OurAirportsDB::downloadAirportInformation()
     QString urlString = AIRPORTS_URL;
     QUrl dbURL(urlString);
     qDebug() << "OurAirportsDB::downloadAirportInformation: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     QNetworkReply *reply = m_dlm.download(dbURL, OurAirportsDB::getAirportDBFilename());
     connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 bytesRead, qint64 totalBytes) {
-        emit downloadProgress(bytesRead, totalBytes);
+        Q_EMIT downloadProgress(bytesRead, totalBytes);
     });
 }
 
@@ -85,7 +85,7 @@ void OurAirportsDB::downloadFinished(const QString& filename, bool success)
     if (!success)
     {
         qWarning() << "OurAirportsDB::downloadFinished: Failed to download: " << filename;
-        emit downloadError(QString("Failed to download: %1").arg(filename));
+        Q_EMIT downloadError(QString("Failed to download: %1").arg(filename));
     }
     else if (filename == OurAirportsDB::getAirportDBFilename())
     {
@@ -93,20 +93,20 @@ void OurAirportsDB::downloadFinished(const QString& filename, bool success)
         QString urlString = AIRPORT_FREQUENCIES_URL;
         QUrl dbURL(urlString);
         qDebug() << "OurAirportsDB::downloadFinished: Downloading " << urlString;
-        emit downloadingURL(urlString);
+        Q_EMIT downloadingURL(urlString);
         QNetworkReply *reply = m_dlm.download(dbURL, OurAirportsDB::getAirportFrequenciesDBFilename());
         connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 bytesRead, qint64 totalBytes) {
-            emit downloadProgress(bytesRead, totalBytes);
+            Q_EMIT downloadProgress(bytesRead, totalBytes);
         });
     }
     else if (filename == OurAirportsDB::getAirportFrequenciesDBFilename())
     {
-        emit downloadAirportInformationFinished();
+        Q_EMIT downloadAirportInformationFinished();
     }
     else
     {
         qDebug() << "OurAirportsDB::downloadFinished: Unexpected filename: " << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }
 

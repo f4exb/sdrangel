@@ -33,7 +33,7 @@ public:
     ~MapRadioTimeDialog();
     void updateTable();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_transmitters_cellDoubleClicked(int row, int column);
 

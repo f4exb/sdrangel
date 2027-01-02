@@ -34,7 +34,7 @@ public:
     void setKeySpecList(const QString& keySpecList);
     QString getKeySpecList() const;
 
-private slots:
+private Q_SLOTS:
     void on_validate_clicked();
     void accept() override;
 

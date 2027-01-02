@@ -110,7 +110,7 @@ private:
     /** Settings flag */
     bool useQtSettings;
 
-private slots:
+private Q_SLOTS:
 
     /** Received from the clean-up timer.  */
     void cleanup();

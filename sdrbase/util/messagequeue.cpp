@@ -52,7 +52,7 @@ void MessageQueue::push(Message* message, bool emitSignal)
 
 	if (emitSignal)
 	{
-		emit messageEnqueued();
+		Q_EMIT messageEnqueued();
 	}
 }
 

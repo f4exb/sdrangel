@@ -109,7 +109,7 @@ private:
     void stepDisplayZoom(int direction);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void tick();
     void onWidgetRolled(QWidget *widget, bool rollDown);

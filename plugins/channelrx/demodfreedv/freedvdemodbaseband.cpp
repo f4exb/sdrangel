@@ -94,7 +94,7 @@ void FreeDVDemodBaseband::handleData()
     qreal rmsLevel, peakLevel;
     int numSamples;
     m_sink.getLevels(rmsLevel, peakLevel, numSamples);
-    emit levelChanged(rmsLevel, peakLevel, numSamples);
+    Q_EMIT levelChanged(rmsLevel, peakLevel, numSamples);
 }
 
 void FreeDVDemodBaseband::handleInputMessages()

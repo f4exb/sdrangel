@@ -64,7 +64,7 @@ private:
     bool m_running;
     QTimer m_gcTimer;
 
-private slots:
+private Q_SLOTS:
     void processGC(); //!< Collect garbage
 };
 

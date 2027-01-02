@@ -91,12 +91,12 @@ void IntervalRangeGUI::setValue(double value)
 
 void IntervalRangeGUI::on_value_changed(qint64 value)
 {
-    emit ItemSettingGUI::valueChanged(value);
+    Q_EMIT ItemSettingGUI::valueChanged(value);
 }
 
 void IntervalRangeGUI::on_rangeInterval_currentIndexChanged(int index)
 {
     ui->value->setValueRange(m_minima[index] >= 0, m_nbDigits, m_minima[index], m_maxima[index]);
-    emit ItemSettingGUI::valueChanged(ui->value->getValueNew());
+    Q_EMIT ItemSettingGUI::valueChanged(ui->value->getValueNew());
 }
 

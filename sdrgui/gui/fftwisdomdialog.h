@@ -40,7 +40,7 @@ public:
     ~FFTWisdomDialog();
     QProcess *getProcess() { return m_process; }
 
-private slots:
+private Q_SLOTS:
     void on_showFileDialog_clicked();
     void on_fftwMaxSize_currentIndexChanged(int index);
     void on_fftwReverse_toggled(bool checked);

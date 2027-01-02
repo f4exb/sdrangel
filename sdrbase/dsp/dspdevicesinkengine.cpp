@@ -53,7 +53,7 @@ void DSPDeviceSinkEngine::setState(State state)
     if (m_state != state)
     {
         m_state = state;
-        emit stateChanged();
+        Q_EMIT stateChanged();
     }
 }
 
@@ -481,14 +481,14 @@ bool DSPDeviceSinkEngine::handleMessage(const Message& message)
 	else if (DSPGenerationStop::match(message))
 	{
 		setState(gotoIdle());
-		emit generationStopped();
+		Q_EMIT generationStopped();
         return true;
 	}
 	else if (DSPSetSink::match(message))
     {
         const auto& cmd = (const DSPSetSink&) message;
 		handleSetSink(cmd.getSampleSink());
-		emit sampleSet();
+		Q_EMIT sampleSet();
         return true;
 	}
 	else if (DSPRemoveSpectrumSink::match(message))
@@ -501,7 +501,7 @@ bool DSPDeviceSinkEngine::handleMessage(const Message& message)
 		}
 
 		m_spectrumSink = nullptr;
-		emit spectrumSinkRemoved();
+		Q_EMIT spectrumSinkRemoved();
         return true;
 	}
 	else if (DSPAddBasebandSampleSource::match(message))

@@ -103,7 +103,7 @@ private:
 	//void decimate1(SampleVector::iterator* it, const qint16* buf, qint32 len);
 	void writeToSampleFifo(const quint8* buf, qint32 nbBytes);
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

@@ -250,7 +250,7 @@ void DRMDemod::applySettings(const DRMDemodSettings& settings, const QStringList
         m_registeredStreamIndex = sanitized.m_streamIndex;
         // Listeners read getStreamIndex() when notified.
         m_settings.m_streamIndex = sanitized.m_streamIndex;
-        emit streamIndexChanged(sanitized.m_streamIndex);
+        Q_EMIT streamIndexChanged(sanitized.m_streamIndex);
     }
 
     m_basebandSink->getInputMessageQueue()->push(

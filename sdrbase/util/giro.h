@@ -85,16 +85,16 @@ public:
 
     QString getRunId(const QDateTime& dateTime);
 
-public slots:
+public Q_SLOTS:
     void getIndex();
     void getData();
     void getMUF();
     void getfoF2();
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void indexUpdated(const QList<DataSet>& data);
     void dataUpdated(const GIROStationData& data);  // Called when new data available.
     void mufUpdated(const QJsonDocument& doc);

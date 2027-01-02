@@ -41,7 +41,7 @@ private:
 	Ui::MyPositionDialog* ui;
 	MainSettings& m_mainSettings;
 
-private slots:
+private Q_SLOTS:
 	void accept();
 	void on_gps_clicked();
 };

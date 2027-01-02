@@ -38,7 +38,7 @@ public:
     float m_highFreq;
     int m_taps;
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

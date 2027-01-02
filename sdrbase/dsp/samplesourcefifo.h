@@ -68,7 +68,7 @@ public:
     static const unsigned int m_rwDivisor;
     static const unsigned int m_guardDivisor;
 
-signals:
+Q_SIGNALS:
     void dataRead();
 
 private:

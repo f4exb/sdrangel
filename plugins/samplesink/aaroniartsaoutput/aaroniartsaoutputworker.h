@@ -47,7 +47,7 @@ public:
     void setCenterFrequency(quint64 centerFrequency) { m_centerFrequency = centerFrequency; }
     void setSampleRate(int sampleRate);
 
-signals:
+Q_SIGNALS:
 	void updateStatus(int status);
 
 private:
@@ -76,7 +76,7 @@ private:
     void callbackPart(int16_t *buf, SampleVector& data, unsigned int iBegin, unsigned int iEnd);
 	void postData(QJsonDocument jdoc, int16_t *samplesArray, int nSamples);
 
-private slots:
+private Q_SLOTS:
 	void onGeneratePacket();
     void onError(QNetworkReply::NetworkError code);
 	void onFinished(QNetworkReply *);

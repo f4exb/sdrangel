@@ -396,7 +396,7 @@ private:
         float hz1_for_cb
     );
 
-signals:
+Q_SIGNALS:
     void finished();
 private:
     FT8Params params;

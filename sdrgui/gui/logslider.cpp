@@ -52,7 +52,7 @@ void LogSlider::setRange(double min, double max)
 void LogSlider::handleValueChanged(int value)
 {
     double v = pow(10.0, value/(double)m_stepsPerPower + m_start);
-    emit logValueChanged(v);
+    Q_EMIT logValueChanged(v);
 }
 
 void LogSlider::setValue(double value)

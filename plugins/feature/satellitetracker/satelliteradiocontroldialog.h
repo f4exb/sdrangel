@@ -39,7 +39,7 @@ public:
 
 private:
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_add_clicked();
     void on_tabCloseRequested(int index);

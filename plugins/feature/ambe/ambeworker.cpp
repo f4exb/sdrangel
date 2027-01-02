@@ -80,7 +80,7 @@ void AMBEWorker::process()
     }
 
     qDebug("AMBEWorker::process: stopped");
-    emit finished();
+    Q_EMIT finished();
 }
 
 void AMBEWorker::stop()

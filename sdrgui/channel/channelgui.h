@@ -107,7 +107,7 @@ protected:
     void setHighlighted(bool highlighted);
     int gripSize() const { return m_resizer.m_gripSize; } // size in pixels of resize grip around the window
 
-protected slots:
+protected Q_SLOTS:
     void shrinkWindow();
     void maximizeWindow();
 
@@ -144,7 +144,7 @@ private:
     bool m_disableResize;
     QMdiArea *m_mdi;                    // Saved pointer to MDI when in full screen mode
 
-private slots:
+private Q_SLOTS:
     void activateSettingsDialog();
     void showHelp() const;
     void openMoveToWorkspaceDialog();
@@ -152,7 +152,7 @@ private slots:
     void duplicateChannel();
     void openMoveToDeviceSetDialog();
 
-signals:
+Q_SIGNALS:
     void closing();
     void moveToWorkspace(int workspaceIndex);
     void forceShrink();

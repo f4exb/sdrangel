@@ -42,7 +42,7 @@ public:
     // Restrict size of widget to size of desktop (but not smaller than minimumSize)
     static void sizeToDesktop(QWidget *widget);
 
-private slots:
+private Q_SLOTS:
     void orientationChanged(Qt::ScreenOrientation orientation);
 
 protected:

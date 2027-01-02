@@ -570,7 +570,7 @@ void OpenAIP::downloadAirspace()
     QString urlString = getAirspaceURL(m_countryIndex);
     QUrl dbURL(urlString);
     qDebug() << "OpenAIP::downloadAirspace: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     m_dlm.download(dbURL, filename);
 }
 
@@ -605,7 +605,7 @@ void OpenAIP::downloadNavAid()
     QString urlString = getNavAidsURL(m_countryIndex);
     QUrl dbURL(urlString);
     qDebug() << "OpenAIP::downloadNavAid: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     m_dlm.download(dbURL, filename);
 }
 
@@ -622,7 +622,7 @@ void OpenAIP::downloadFinished(const QString& filename, bool success)
         if (m_countryIndex < m_countryCodes.size()) {
             downloadNavAid();
         } else {
-            emit downloadNavAidsFinished();
+            Q_EMIT downloadNavAidsFinished();
         }
     }
     else if (filename == getAirspaceFilename(m_countryIndex))
@@ -631,13 +631,13 @@ void OpenAIP::downloadFinished(const QString& filename, bool success)
         if (m_countryIndex < m_countryCodes.size()) {
             downloadAirspace();
         } else {
-            emit downloadAirspaceFinished();
+            Q_EMIT downloadAirspaceFinished();
         }
     }
     else
     {
         qDebug() << "OpenAIP::downloadFinished: Unexpected filename: " << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }
 

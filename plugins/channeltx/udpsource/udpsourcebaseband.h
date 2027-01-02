@@ -133,7 +133,7 @@ public:
     bool isSquelchOpen() const;
     void setSpectrumSink(BasebandSampleSink *spectrumSink) { m_source.setSpectrumSink(spectrumSink); }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -154,7 +154,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const UDPSourceSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

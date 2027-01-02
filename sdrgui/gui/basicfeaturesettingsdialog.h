@@ -52,7 +52,7 @@ public:
     void setDefaultTitle(const QString& title) { m_defaultTitle = title; }
     bool hasChanged() const { return m_hasChanged; }
 
-private slots:
+private Q_SLOTS:
     void on_title_editingFinished();
     void on_titleReset_clicked();
     void on_reverseAPI_toggled(bool checked);

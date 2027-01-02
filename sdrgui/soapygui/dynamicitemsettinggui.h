@@ -34,10 +34,10 @@ public:
     double getValue() const { return m_itemSettingGUI->getCurrentValue(); }
     void setValue(double value) { m_itemSettingGUI->setValue(value); }
 
-signals:
+Q_SIGNALS:
     void valueChanged(QString itemName, double value);
 
-private slots:
+private Q_SLOTS:
     void processValueChanged(double value);
 
 private:

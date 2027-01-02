@@ -69,7 +69,7 @@ public:
 
     static const char* const m_strChannelID;
 
-private slots:
+private Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 

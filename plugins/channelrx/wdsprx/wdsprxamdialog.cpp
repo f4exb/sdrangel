@@ -42,5 +42,5 @@ void WDSPRxAMDialog::setFadeLevel(bool fadeLevel)
 void WDSPRxAMDialog::on_fadeLevel_clicked(bool checked)
 {
     m_fadeLevel = checked;
-    emit valueChanged(ChangedFadeLevel);
+    Q_EMIT valueChanged(ChangedFadeLevel);
 }

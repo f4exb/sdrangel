@@ -487,7 +487,7 @@ void DeviceGUI::setWorkspaceIndex(int index)
 void DeviceGUI::closeEvent(QCloseEvent *event)
 {
     qDebug("DeviceGUI::closeEvent");
-    emit closing();
+    Q_EMIT closing();
     event->ignore(); // Don't automatically delete the GUI -  MainWindow::RemoveDeviceSetFSM::removeUI will do it
 }
 
@@ -501,14 +501,14 @@ void DeviceGUI::openChangeDeviceDialog()
         // keeps using the old DeviceGUI and must not remember the dropped selection.
         const int selectedDeviceIndex = dialog.getSelectedDeviceIndex();
         dialog.setParent(nullptr);
-        emit deviceChange(selectedDeviceIndex);
+        Q_EMIT deviceChange(selectedDeviceIndex);
     }
 }
 
 void DeviceGUI::deviceReload()
 {
     if (m_currentDeviceIndex >= 0) {
-        emit deviceChange(m_currentDeviceIndex);
+        Q_EMIT deviceChange(m_currentDeviceIndex);
     }
 }
 
@@ -516,7 +516,7 @@ void DeviceGUI::activateSettingsDialog()
 {
     QPoint p = QCursor::pos();
     m_contextMenuType = ContextMenuDeviceSettings;
-    emit customContextMenuRequested(p);
+    Q_EMIT customContextMenuRequested(p);
 }
 
 void DeviceGUI::showHelp()
@@ -543,7 +543,7 @@ void DeviceGUI::openMoveToWorkspaceDialog()
     dialog.exec();
 
     if (dialog.hasChanged()) {
-        emit moveToWorkspace(dialog.getSelectedIndex());
+        Q_EMIT moveToWorkspace(dialog.getSelectedIndex());
     }
 }
 
@@ -555,12 +555,12 @@ void DeviceGUI::openAddChannelsDialog()
 
 void DeviceGUI::showSpectrumHandler()
 {
-    emit showSpectrum(m_deviceSetIndex);
+    Q_EMIT showSpectrum(m_deviceSetIndex);
 }
 
 void DeviceGUI::showAllChannelsHandler()
 {
-    emit showAllChannels(m_deviceSetIndex);
+    Q_EMIT showAllChannels(m_deviceSetIndex);
 }
 
 void DeviceGUI::shrinkWindow()
@@ -580,7 +580,7 @@ void DeviceGUI::maximizeWindow()
 void DeviceGUI::deviceSetPresetsDialog()
 {
     QPoint p = mapFromGlobal(QCursor::pos());
-    emit deviceSetPresetsDialogRequested(p, this);
+    Q_EMIT deviceSetPresetsDialogRequested(p, this);
 }
 
 void DeviceGUI::setTitle(const QString& title)

@@ -144,7 +144,7 @@ private:
     void calculateLevel(const Complex& sample);
     void modulateSample();
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

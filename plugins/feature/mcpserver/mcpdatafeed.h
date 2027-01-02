@@ -120,11 +120,11 @@ private:
     static QJsonObject mapItemToJson(SWGSDRangel::SWGMapItem *item, bool includeTrack);
     static QJsonObject packetToJson(const Packet& packet);
 
-signals:
+Q_SIGNALS:
     void packetsChanged();   //!< A packet was added to the buffer
     void mapItemsChanged();  //!< A map item was added, updated or removed
 
-private slots:
+private Q_SLOTS:
     void handlePacketMessages(MessageQueue *queue);
     void handleMapMessages(MessageQueue *queue);
     void handleMessageRecords(MessageQueue *queue);

@@ -45,7 +45,7 @@ public:
     void stop();
     bool isRunning() const { return m_running; }
 
-signals:
+Q_SIGNALS:
     void pullSamples(unsigned int count);
 
 private:
@@ -61,7 +61,7 @@ private:
     void startWorker();
     void stopWorker();
 
-private slots:
+private Q_SLOTS:
     void processSamples(unsigned int iPart1Begin, unsigned int iPart1End, unsigned int iPart2Begin, unsigned int iPart2End);
 };
 

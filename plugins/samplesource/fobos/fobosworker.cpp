@@ -231,7 +231,7 @@ void FOBOSWorker::startWork()
     }
 
     qInfo() << "FOBOSWorker::startWork: Fobos SDR sync source starting";
-    emit backendStatusChanged(QStringLiteral("Probing"), QStringLiteral("Backend mode: Auto. Trying Agile API first, then regular API."));
+    Q_EMIT backendStatusChanged(QStringLiteral("Probing"), QStringLiteral("Backend mode: Auto. Trying Agile API first, then regular API."));
     if (runAgileStart()) {
         qInfo() << "FOBOSWorker::startWork: Agile sync source started";
         return;
@@ -247,12 +247,12 @@ void FOBOSWorker::startWork()
     }
 
     qInfo() << "FOBOSWorker::startWork: no usable Fobos backend started";
-    emit backendStatusChanged(QStringLiteral("No device"), QStringLiteral("No Fobos SDR device was found through Agile or regular API."));
+    Q_EMIT backendStatusChanged(QStringLiteral("No device"), QStringLiteral("No Fobos SDR device was found through Agile or regular API."));
 }
 
 void FOBOSWorker::stopWork()
 {
-    emit backendStatusChanged(QStringLiteral("Stopped"), QStringLiteral("Fobos source is stopped. Backend will be detected on next Start."));
+    Q_EMIT backendStatusChanged(QStringLiteral("Stopped"), QStringLiteral("Fobos source is stopped. Backend will be detected on next Start."));
     m_stopRequested.store(true);
     m_running.store(false);
 
@@ -696,7 +696,7 @@ bool FOBOSWorker::runAgileStart()
     logLine("reader_thread=STARTING");
     m_readerThread = std::thread(&FOBOSWorker::readerLoop, this);
     logLine("reader_thread=STARTED");
-    emit backendStatusChanged(QStringLiteral("Agile"), agileBackendDetails);
+    Q_EMIT backendStatusChanged(QStringLiteral("Agile"), agileBackendDetails);
     return true;
 }
 
@@ -923,7 +923,7 @@ bool FOBOSWorker::runRegularStart()
     logLine("regular_reader_thread=STARTING");
     m_readerThread = std::thread(&FOBOSWorker::readerLoop, this);
     logLine("regular_reader_thread=STARTED");
-    emit backendStatusChanged(QStringLiteral("Regular"), regularBackendDetails);
+    Q_EMIT backendStatusChanged(QStringLiteral("Regular"), regularBackendDetails);
     return true;
 }
 

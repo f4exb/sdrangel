@@ -103,7 +103,7 @@ void RadioPagingModMessageModel::update(const MessageRecord& record, const QStri
         Row& row = m_rows[it.value()];
         row.m_record.m_protocolData.insert("events", record.m_protocolData.value("events"));
         fill(row);
-        emit dataChanged(index(it.value(), 0), index(it.value(), ColCount - 1));
+        Q_EMIT dataChanged(index(it.value(), 0), index(it.value(), ColCount - 1));
         return;
     }
 
@@ -127,7 +127,7 @@ void RadioPagingModMessageModel::update(const MessageRecord& record, const QStri
             m_onAir = it.value();
         }
 
-        emit dataChanged(index(it.value(), 0), index(it.value(), ColCount - 1));
+        Q_EMIT dataChanged(index(it.value(), 0), index(it.value(), ColCount - 1));
         evict();
         return;
     }

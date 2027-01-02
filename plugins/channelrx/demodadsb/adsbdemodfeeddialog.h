@@ -30,7 +30,7 @@ public:
 
     ADSBDemodSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_exportClientHost_currentIndexChanged(int value);
 

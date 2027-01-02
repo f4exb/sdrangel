@@ -44,7 +44,7 @@ private:
 
     void appendLine(const QString& line);
 
-private slots:
+private Q_SLOTS:
     void on_clear_clicked();
     void on_saveLog_clicked();
 };

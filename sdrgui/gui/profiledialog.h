@@ -38,7 +38,7 @@ public:
     explicit ProfileDialog(QWidget* parent = nullptr);
     ~ProfileDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void clicked(QAbstractButton *button);
     void updateData();

@@ -100,7 +100,7 @@ private:
     QRecursiveMutex m_mutex;
     unsigned int m_lastStream;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

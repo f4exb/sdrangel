@@ -456,7 +456,7 @@ void Workspace::addRxDeviceClicked()
     SamplingDeviceDialog dialog(0, this);
 
     if (dialog.exec() == QDialog::Accepted) {
-        emit addRxDevice(this, dialog.getSelectedDeviceIndex());
+        Q_EMIT addRxDevice(this, dialog.getSelectedDeviceIndex());
     }
 }
 
@@ -465,7 +465,7 @@ void Workspace::addTxDeviceClicked()
     SamplingDeviceDialog dialog(1, this);
 
     if (dialog.exec() == QDialog::Accepted) {
-        emit addTxDevice(this, dialog.getSelectedDeviceIndex());
+        Q_EMIT addTxDevice(this, dialog.getSelectedDeviceIndex());
     }
 }
 
@@ -474,7 +474,7 @@ void Workspace::addMIMODeviceClicked()
     SamplingDeviceDialog dialog(2, this);
 
     if (dialog.exec() == QDialog::Accepted) {
-        emit addMIMODevice(this, dialog.getSelectedDeviceIndex());
+        Q_EMIT addMIMODevice(this, dialog.getSelectedDeviceIndex());
     }
 }
 
@@ -486,19 +486,19 @@ void Workspace::addFeatureDialog()
 void Workspace::addFeatureEmitted(int featureIndex)
 {
     if (featureIndex >= 0) {
-        emit addFeature(this, featureIndex);
+        Q_EMIT addFeature(this, featureIndex);
     }
 }
 
 void Workspace::featurePresetsDialog()
 {
     QPoint p = mapFromGlobal(QCursor::pos());
-    emit featurePresetsDialogRequested(p, this);
+    Q_EMIT featurePresetsDialogRequested(p, this);
 }
 
 void Workspace::configurationPresetsDialog()
 {
-    emit configurationPresetsDialogRequested();
+    Q_EMIT configurationPresetsDialogRequested();
 }
 
 void Workspace::cascadeSubWindows()
@@ -976,7 +976,7 @@ void Workspace::tabSubWindows()
 void Workspace::subWindowActivated(QMdiSubWindow *activatedWindow)
 {
     if (activatedWindow) {
-        emit focused(this);
+        Q_EMIT focused(this);
     }
 
     if (m_connectionOverlay->isVisible()) {
@@ -1011,7 +1011,7 @@ void Workspace::startStopClicked(bool checked)
         || (m_startStopMode == StartStopAllWorkspacesDevicesAndFeatures);
     const bool allWorkspaces = (m_startStopMode == StartStopAllWorkspacesDevices)
         || (m_startStopMode == StartStopAllWorkspacesDevicesAndFeatures);
-    emit startStopRequested(this, checked, includeFeatures, allWorkspaces);
+    Q_EMIT startStopRequested(this, checked, includeFeatures, allWorkspaces);
     updateStartStopButton(checked);
 }
 

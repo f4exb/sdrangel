@@ -58,7 +58,7 @@ void DATVideostream::cleanUp()
 void DATVideostream::resetTotalReceived()
 {
     m_totalReceived = 0;
-    emit fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
+    Q_EMIT fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
 }
 
 void DATVideostream::setMultiThreaded(bool multiThreaded)
@@ -95,14 +95,14 @@ int DATVideostream::pushData(const char * chrData, int intSize)
     m_mutex.unlock();
 
     if (m_eventLoop.isRunning()) {
-        emit dataAvailable();
+        Q_EMIT dataAvailable();
     }
 
     m_percentBuffer = (100*m_bytesWaiting) / m_memoryLimit;
     m_percentBuffer = m_percentBuffer > 100 ? 100 : m_percentBuffer;
 
     if (m_packetReceived % 10 == 1) {
-        emit fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
+        Q_EMIT fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
     }
 
     return intSize;
@@ -211,7 +211,7 @@ qint64 DATVideostream::readData(char *data, qint64 len)
     m_percentBuffer = m_percentBuffer > 100 ? 100 : m_percentBuffer;
 
     if (m_packetReceived % 10 == 0) {
-        emit fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
+        Q_EMIT fifoData(m_bytesWaiting, m_percentBuffer, m_totalReceived);
     }
 
     //Next available DATA

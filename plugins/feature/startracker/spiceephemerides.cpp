@@ -84,7 +84,7 @@ void SpiceEphemerides::downloadComplete(const QString &filename, bool success, c
     {
         m_pendingDownloads.clear();
         m_completedDownloads.clear();
-        emit allDownloadsComplete();
+        Q_EMIT allDownloadsComplete();
     }
 }
 

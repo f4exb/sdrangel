@@ -123,7 +123,7 @@ private:
     void readBackSampleRate();
     void resizeSampleFifo(unsigned int size);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

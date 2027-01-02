@@ -113,7 +113,7 @@ private:
     void webapiFormatFeatureReport(SWGSDRangel::SWGFeatureReport& response);
     void applySettings(const FreqDisplaySettings& settings, const QStringList& settingsKeys, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

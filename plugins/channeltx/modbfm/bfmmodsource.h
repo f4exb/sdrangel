@@ -140,7 +140,7 @@ private:
     void createRFFilter(Real rfBandwidth, int channelSampleRate);
     static Real audioCutoff(Real afBandwidth, int audioSampleRate);
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

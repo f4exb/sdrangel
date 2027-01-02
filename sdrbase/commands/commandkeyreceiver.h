@@ -48,7 +48,7 @@ private:
 
     static const std::vector<Qt::Key> m_composeKeys;
 
-signals:
+Q_SIGNALS:
     void capturedKey(Qt::Key key, Qt::KeyboardModifiers keyModifiers, bool release);
 };
 

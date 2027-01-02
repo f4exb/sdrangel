@@ -315,7 +315,7 @@ private:
     void removePublicListing(const QString& address, quint16 port);
     void updatePublicListing();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleIndexInDeviceSetChanged(int index);
 };

@@ -125,7 +125,7 @@ private:
     bool turnDevice(bool on);
     void preSwitch(bool tx);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 	void updateHardware();
     void handleAudio();

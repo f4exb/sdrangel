@@ -74,7 +74,7 @@ public:
     QToolButton *m_muteButton;
 
     VORGUI(NavAid *navAid, VORDemodMCGUI *gui);
-private slots:
+private Q_SLOTS:
     void on_audioMute_toggled(bool checked);
 };
 
@@ -126,7 +126,7 @@ public:
         for (int i = 0; i < m_vors.count(); i++)
         {
             QModelIndex idx = index(i);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -183,7 +183,7 @@ public:
                 else
                     m_radials[i] = -1; // -1 to indicate invalid
                 QModelIndex idx = index(i);
-                emit dataChanged(idx, idx);
+                Q_EMIT dataChanged(idx, idx);
                 break;
             }
         }
@@ -226,7 +226,7 @@ public:
 
     void selectVOR(VORGUI *vorGUI, bool selected);
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -287,7 +287,7 @@ private:
     qint64 fileAgeInDays(QString filename);
     bool confirmDownload(QString filename);
 
-private slots:
+private Q_SLOTS:
     void on_thresh_valueChanged(int value);
     void on_volume_valueChanged(int value);
     void on_squelch_valueChanged(int value);

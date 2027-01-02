@@ -45,12 +45,12 @@ void WDSPRxPanDialog::on_zero_clicked()
     ui->pan->setValue(0);
     ui->panText->setText(tr("%1").arg(ui->pan->value()));
     m_pan = 0.5;
-    emit valueChanged(ChangedPan);
+    Q_EMIT valueChanged(ChangedPan);
 }
 
 void WDSPRxPanDialog::on_pan_valueChanged(int value)
 {
     ui->panText->setText(tr("%1").arg(ui->pan->value()));
     m_pan = 0.5 + (value / 200.0);
-    emit valueChanged(ChangedPan);
+    Q_EMIT valueChanged(ChangedPan);
 }

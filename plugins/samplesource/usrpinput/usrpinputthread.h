@@ -123,7 +123,7 @@ private:
     void callbackIQ(const qint16* buf, qint32 len);
     void readBackSampleRate();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

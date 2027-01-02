@@ -128,7 +128,7 @@ void OpenWeatherMap::handleReply(QNetworkReply* reply)
                     if (mainObj.contains(QStringLiteral("humidity"))) {
                         humidity = mainObj.value(QStringLiteral("humidity")).toDouble();
                     }
-                    emit weatherUpdated(temp, pressure, humidity);
+                    Q_EMIT weatherUpdated(temp, pressure, humidity);
                 }
                 else
                 {

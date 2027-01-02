@@ -410,7 +410,7 @@ private:
     void calculateLevel(int16_t sample);
     float channelFilterCutoff(const DSEModSettings& settings) const;
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

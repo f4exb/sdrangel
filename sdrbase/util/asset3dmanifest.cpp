@@ -125,7 +125,7 @@ void Asset3DManifest::handleReply(QNetworkReply* reply)
         if (!reply->error())
         {
             if (parse(reply->readAll())) {
-                emit dataUpdated(m_assets);
+                Q_EMIT dataUpdated(m_assets);
             }
         }
         else

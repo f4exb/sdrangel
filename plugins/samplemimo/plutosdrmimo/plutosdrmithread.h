@@ -48,7 +48,7 @@ public:
     SampleMIFifo *getFifo() { return m_sampleFifo; }
     void setIQOrder(bool iqOrder) { m_iqOrder = iqOrder; }
 
-signals:
+Q_SIGNALS:
     void error(int errorCode);
 
 private:

@@ -126,7 +126,7 @@ private:
 	void writeToSampleFifo(const quint8* buf, qint32 nbBytes);
 	void writeToSampleFifoBAK(const quint8* buf, qint32 nbBytes);
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

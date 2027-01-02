@@ -39,7 +39,7 @@ public:
 private:
     void downloadFinished(const QString& filename, bool success, const QString &url, const QString &errorMessage);
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_downloadIARU_clicked();
     void on_beacons_cellDoubleClicked(int row, int column);

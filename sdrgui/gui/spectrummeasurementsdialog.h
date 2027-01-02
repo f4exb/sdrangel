@@ -46,7 +46,7 @@ private:
     GLSpectrum *m_glSpectrum;
     SpectrumSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void on_measurement_currentIndexChanged(int index);
     void on_precision_valueChanged(int value);
     void on_position_currentIndexChanged(int index);
@@ -61,7 +61,7 @@ private slots:
     void on_m1Mask_toggled(bool checked);
     void on_m2Mask_toggled(bool checked);
 
-signals:
+Q_SIGNALS:
     void updateMeasurements();
 };
 

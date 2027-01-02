@@ -45,7 +45,7 @@ public:
     int getAGCSlope() const { return m_agcSlope; }
     int getAGCHangThreshold() const { return m_agcHangThreshold; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -54,7 +54,7 @@ private:
     int m_agcSlope;         // centi-Bels 0 - 200
     int m_agcHangThreshold; // 0 - 100
 
-private slots:
+private Q_SLOTS:
     void on_agcMode_currentIndexChanged(int index);
     void on_agcSlope_valueChanged(int value);
     void on_agcHangThreshold_valueChanged(int value);

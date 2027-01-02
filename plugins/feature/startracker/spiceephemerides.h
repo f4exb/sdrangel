@@ -53,10 +53,10 @@ private:
     QStringList m_pendingDownloads;
     QStringList m_completedDownloads;
 
-private slots:
+private Q_SLOTS:
     void downloadComplete(const QString &filename, bool success, const QString &url, const QString &errorMessage);
 
-signals:
+Q_SIGNALS:
     void allDownloadsComplete();
 
 };

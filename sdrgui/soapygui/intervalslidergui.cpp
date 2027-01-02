@@ -70,5 +70,5 @@ void IntervalSliderGUI::setValue(double value)
 void IntervalSliderGUI::on_intervalSlider_valueChanged(int value)
 {
     ui->valueText->setText(QString("%1").arg(value));
-    emit ItemSettingGUI::valueChanged(value);
+    Q_EMIT ItemSettingGUI::valueChanged(value);
 }

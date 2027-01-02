@@ -87,7 +87,7 @@ void MainBench::run()
         qDebug() << "MainBench::run: unknown test type: " << m_parser.getTestType();
     }
 
-    emit finished();
+    Q_EMIT finished();
 }
 
 void MainBench::testDecimateII(ParserBench::TestType testType)

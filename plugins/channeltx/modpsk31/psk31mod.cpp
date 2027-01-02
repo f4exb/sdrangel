@@ -217,7 +217,7 @@ void PSK31::applySettings(const QStringList& settingsKeys, const PSK31Settings& 
             m_deviceAPI->addChannelSource(this, settings.m_streamIndex);
             m_deviceAPI->addChannelSourceAPI(this);
             m_settings.m_streamIndex = settings.m_streamIndex; // make sure ChannelAPI::getStreamIndex() is consistent
-            emit streamIndexChanged(settings.m_streamIndex);
+            Q_EMIT streamIndexChanged(settings.m_streamIndex);
         }
     }
 

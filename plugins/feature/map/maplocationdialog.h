@@ -36,7 +36,7 @@ public:
     const QList<QGeoLocation> *m_locations;
     QGeoLocation m_selectedLocation;
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

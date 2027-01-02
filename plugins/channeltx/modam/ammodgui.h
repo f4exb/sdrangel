@@ -63,7 +63,7 @@ public:
     void setStreamIndex(int streamIndex) final { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
 
 private:
@@ -108,7 +108,7 @@ private:
     void leaveEvent(QEvent*) final;
     void enterEvent(EnterEventType*) final;
 
-private slots:
+private Q_SLOTS:
     void handleSourceMessages();
 
     void on_deltaFrequency_changed(qint64 value);

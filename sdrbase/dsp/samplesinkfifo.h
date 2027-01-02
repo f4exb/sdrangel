@@ -73,7 +73,7 @@ public:
     void setLabel(const QString& label) { m_label = label; }
     static unsigned int getSizePolicy(unsigned int sampleRate);
 
-signals:
+Q_SIGNALS:
     void dataReady();
     void written(int nsamples, qint64 timestamp);
     void overflow(int nsamples);

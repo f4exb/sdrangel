@@ -45,7 +45,7 @@ private:
     bool& m_deltaFrequencyActive;
     bool& m_iqOrder;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_iqOrder_toggled(bool checked);
 };

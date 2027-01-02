@@ -118,7 +118,7 @@ protected:
     QWidget *m_contents;
     ContextMenuType m_contextMenuType;
 
-protected slots:
+protected Q_SLOTS:
     void shrinkWindow();
     void maximizeWindow();
 
@@ -158,7 +158,7 @@ private:
     int m_currentDeviceIndex; //!< Index in device plugins registrations
     ChannelAddDialog m_channelAddDialog;
 
-private slots:
+private Q_SLOTS:
     void activateSettingsDialog();
     void openChangeDeviceDialog();
     void openAddChannelsDialog();
@@ -169,7 +169,7 @@ private slots:
     void showAllChannelsHandler();
     void deviceSetPresetsDialog();
 
-signals:
+Q_SIGNALS:
     void closing();
     void moveToWorkspace(int workspaceIndex);
     void forceShrink();

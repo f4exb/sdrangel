@@ -200,7 +200,7 @@ private:
     int convertTemperature(int temperature);
     int convertRainfall(int rainfall);
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

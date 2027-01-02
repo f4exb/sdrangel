@@ -297,7 +297,7 @@ private:
 
     bool matchSatellite(const QString satelliteName);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleIndexInDeviceSetChanged(int index);
 };

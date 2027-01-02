@@ -44,7 +44,7 @@ private:
     */
     QString m_unknownlyCheckedText;
 
-signals:
+Q_SIGNALS:
     void globalCheckStateChanged(int);
 
 public:
@@ -82,7 +82,7 @@ protected:
 private:
     void updateText();
 
-private slots:
+private Q_SLOTS:
     void on_modelDataChanged();
 
     void on_itemPressed(const QModelIndex &index);

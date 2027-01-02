@@ -64,7 +64,7 @@ public:
     DTVVideoPlayer *getPlayer() { return m_player; }
     int getBuffered();                  //!< Bytes of the stream written, not yet read by the player
 
-signals:
+Q_SIGNALS:
     void metadata(double duration, int width, int height);
     void playing();                     //!< The first picture's shown, after play() or a seek
     void ended();

@@ -124,63 +124,63 @@ public:
 	void setSourceDevice(const QString& value)
 	{
 		m_preferences.setSourceDevice(value);
-		emit preferenceChanged(Preferences::SourceDevice);
+		Q_EMIT preferenceChanged(Preferences::SourceDevice);
 	}
 
 	int getSourceIndex() const { return m_preferences.getSourceIndex(); }
 	void setSourceIndex(int value)
 	{
 		m_preferences.setSourceIndex(value);
-		emit preferenceChanged(Preferences::SourceIndex);
+		Q_EMIT preferenceChanged(Preferences::SourceIndex);
 	}
 
 	int getSourceItemIndex() const { return m_preferences.getSourceItemIndex(); }
 	void setSourceItemIndex(int value)
 	{
 		m_preferences.setSourceItemIndex(value);
-		emit preferenceChanged(Preferences::SourceItemIndex);
+		Q_EMIT preferenceChanged(Preferences::SourceItemIndex);
 	}
 
 	const QString& getAudioType() const { return m_preferences.getAudioType(); }
 	void setAudioType(const QString& value)
 	{
 		m_preferences.setAudioType(value);
-		emit preferenceChanged(Preferences::AudioType);
+		Q_EMIT preferenceChanged(Preferences::AudioType);
 	}
 
 	const QString& getAudioDevice() const { return m_preferences.getAudioDevice(); }
 	void setAudioDevice(const QString& value)
 	{
 		m_preferences.setAudioDevice(value);
-		emit preferenceChanged(Preferences::AudioDevice);
+		Q_EMIT preferenceChanged(Preferences::AudioDevice);
 	}
 
     QString getStationName() const { return m_preferences.getStationName(); }
 	void setStationName(const QString& name)
 	{
 		m_preferences.setStationName(name);
-		emit preferenceChanged(Preferences::StationName);
+		Q_EMIT preferenceChanged(Preferences::StationName);
 	}
 
 	float getLatitude() const { return m_preferences.getLatitude(); }
 	void setLatitude(float latitude)
 	{
 		m_preferences.setLatitude(latitude);
-		emit preferenceChanged(Preferences::Latitude);
+		Q_EMIT preferenceChanged(Preferences::Latitude);
 	}
 
 	float getLongitude() const { return m_preferences.getLongitude(); }
 	void setLongitude(float longitude)
 	{
 		m_preferences.setLongitude(longitude);
-		emit preferenceChanged(Preferences::Longitude);
+		Q_EMIT preferenceChanged(Preferences::Longitude);
 	}
 
 	float getAltitude() const { return m_preferences.getAltitude(); }
 	void setAltitude(float altitude)
 	{
 		m_preferences.setAltitude(altitude);
-		emit preferenceChanged(Preferences::Altitude);
+		Q_EMIT preferenceChanged(Preferences::Altitude);
 	}
 
     bool getAutoUpdatePosition() const { return m_preferences.getAutoUpdatePosition(); }
@@ -193,28 +193,28 @@ public:
 	void setConsoleMinLogLevel(const QtMsgType& minLogLevel)
 	{
 		m_preferences.setConsoleMinLogLevel(minLogLevel);
-		emit preferenceChanged(Preferences::ConsoleMinLogLevel);
+		Q_EMIT preferenceChanged(Preferences::ConsoleMinLogLevel);
 	}
 
     QtMsgType getFileMinLogLevel() const { return m_preferences.getFileMinLogLevel(); }
     void setFileMinLogLevel(const QtMsgType& minLogLevel)
 	{
 		m_preferences.setFileMinLogLevel(minLogLevel);
-		emit preferenceChanged(Preferences::FileMinLogLevel);
+		Q_EMIT preferenceChanged(Preferences::FileMinLogLevel);
 	}
 
     bool getUseLogFile() const { return m_preferences.getUseLogFile(); }
 	void setUseLogFile(bool useLogFile)
 	{
 		m_preferences.setUseLogFile(useLogFile);
-		emit preferenceChanged(Preferences::UseLogFile);
+		Q_EMIT preferenceChanged(Preferences::UseLogFile);
 	}
 
     const QString& getLogFileName() const { return m_preferences.getLogFileName(); }
 	void setLogFileName(const QString& value)
 	{
 		m_preferences.setLogFileName(value);
-		emit preferenceChanged(Preferences::LogFileName);
+		Q_EMIT preferenceChanged(Preferences::LogFileName);
 	}
 
 	DeviceUserArgs& getDeviceUserArgs() { return m_hardwareDeviceUserArgs; }
@@ -225,31 +225,31 @@ public:
     void setMultisampling(int samples)
     {
         m_preferences.setMultisampling(samples);
-        emit preferenceChanged(Preferences::Multisampling);
+        Q_EMIT preferenceChanged(Preferences::Multisampling);
     }
 
     int getMapMultisampling() const { return m_preferences.getMapMultisampling(); }
     void setMapMultisampling(int samples)
     {
         m_preferences.setMapMultisampling(samples);
-        emit preferenceChanged(Preferences::MapMultisampling);
+        Q_EMIT preferenceChanged(Preferences::MapMultisampling);
     }
 
     bool getMapSmoothing() const { return m_preferences.getMapSmoothing(); }
     void setMapSmoothing(bool smoothing)
     {
         m_preferences.setMapSmoothing(smoothing);
-        emit preferenceChanged(Preferences::MapSmoothing);
+        Q_EMIT preferenceChanged(Preferences::MapSmoothing);
     }
 
     const QString& getFFTEngine() const { return m_preferences.getFFTEngine(); }
     void setFFTEngine(const QString& fftEngine)
     {
         m_preferences.setFFTEngine(fftEngine);
-        emit preferenceChanged(Preferences::FFTEngine);
+        Q_EMIT preferenceChanged(Preferences::FFTEngine);
     }
 
-signals:
+Q_SIGNALS:
 	void preferenceChanged(int);
 
 protected:

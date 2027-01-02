@@ -186,5 +186,5 @@ void SamplingDeviceDialogWorker::enumerateDevices()
     } else if (m_deviceType == 2) {
         DeviceEnumerator::instance()->enumerateMIMODevices(pluginManager);
     }
-    emit finishedWork();
+    Q_EMIT finishedWork();
 }

@@ -79,7 +79,7 @@ private:
     int getGainValue(float gainDB);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_centerFrequency_changed(quint64 value);
     void on_LOppm_valueChanged(int value);

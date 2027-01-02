@@ -302,7 +302,7 @@ void SondeHub::handleReply(QNetworkReply* reply)
                                 positions.append(position);
                             }
 
-                            emit prediction(obj.value("vehicle").toString(), positions);
+                            Q_EMIT prediction(obj.value("vehicle").toString(), positions);
                         }
                     }
                     else

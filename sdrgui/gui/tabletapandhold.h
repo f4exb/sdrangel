@@ -35,7 +35,7 @@ class SDRGUI_API TableTapAndHold : public QObject {
 public:
     TableTapAndHold(QTableView *table);
 
-signals:
+Q_SIGNALS:
     void tapAndHold(const QPoint& itemPos);
 
 protected:

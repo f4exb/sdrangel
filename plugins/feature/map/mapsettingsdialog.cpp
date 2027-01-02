@@ -1149,7 +1149,7 @@ void MapSettingsDialog::downloadAirspaceFinished()
     if (m_progressDialog) {
         m_progressDialog->setLabelText("Reading airspaces.");
     }
-    emit airspacesUpdated();
+    Q_EMIT airspacesUpdated();
     m_openAIP.downloadNavAids();
 }
 
@@ -1158,7 +1158,7 @@ void MapSettingsDialog::downloadNavAidsFinished()
     if (m_progressDialog) {
         m_progressDialog->setLabelText("Reading NAVAIDs.");
     }
-    emit navAidsUpdated();
+    Q_EMIT navAidsUpdated();
     if (m_progressDialog)
     {
         m_progressDialog->close();
@@ -1172,7 +1172,7 @@ void MapSettingsDialog::downloadAirportInformationFinished()
     if (m_progressDialog) {
         m_progressDialog->setLabelText("Reading airports.");
     }
-    emit airportsUpdated();
+    Q_EMIT airportsUpdated();
     if (m_progressDialog)
     {
         m_progressDialog->close();
@@ -1186,7 +1186,7 @@ void MapSettingsDialog::downloadWaypointsFinished()
     if (m_progressDialog) {
         m_progressDialog->setLabelText("Reading waypoints.");
     }
-    emit waypointsUpdated();
+    Q_EMIT waypointsUpdated();
     if (m_progressDialog)
     {
         m_progressDialog->close();

@@ -59,7 +59,7 @@ void RemoteDataQueue::push(RemoteDataFrame* data, bool emitSignal)
 	}
 
 	if (emitSignal) {
-		emit dataBlockEnqueued();
+		Q_EMIT dataBlockEnqueued();
 	}
 }
 

@@ -173,7 +173,7 @@ private:
     void calculateLevel(qint16& sample);
     void modulateSample();
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

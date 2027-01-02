@@ -563,7 +563,7 @@ void DTVGuideOverlay::stepRibbon(int delta)
     {
         m_playedNetworkId = s.m_networkId;
         m_playedServiceId = s.m_serviceId;
-        emit playService(s.m_networkId, s.m_serviceId);
+        Q_EMIT playService(s.m_networkId, s.m_serviceId);
     }
 }
 
@@ -585,7 +585,7 @@ void DTVGuideOverlay::play(int row)
         // The service playing until the transport stream it's on is received
         m_playedNetworkId = s.m_networkId;
         m_playedServiceId = s.m_serviceId;
-        emit playService(s.m_networkId, s.m_serviceId);
+        Q_EMIT playService(s.m_networkId, s.m_serviceId);
     }
 }
 
@@ -600,7 +600,7 @@ bool DTVGuideOverlay::playSimulcast(int networkId, int serviceId)
     hide();
     m_playedNetworkId = simulcast.m_networkId;
     m_playedServiceId = simulcast.m_serviceId;
-    emit playService(simulcast.m_networkId, simulcast.m_serviceId);
+    Q_EMIT playService(simulcast.m_networkId, simulcast.m_serviceId);
     return true;
 }
 
@@ -873,7 +873,7 @@ bool DTVGuideOverlay::handleMouse(QMouseEvent *event)
         if (!doubleClick)
         {
             hide();
-            emit redButton();
+            Q_EMIT redButton();
         }
         return true;
 

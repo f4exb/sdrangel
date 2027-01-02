@@ -32,7 +32,7 @@ public:
     ~DFMStatusDialog();
     void displayStatus(const DFMProtocol::DFMStatus& dfmStatus);
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

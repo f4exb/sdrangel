@@ -75,7 +75,7 @@ private:
 	bool create(uint32_t numSamples);
 	void countWrite(uint32_t offered, uint32_t written); //!< refused count and overflow run log (lock not held)
 
-signals:
+Q_SIGNALS:
 	void dataReady();
 	void overflow(int nsamples);
     void underflow();

@@ -222,7 +222,7 @@ ChannelGUI::~ChannelGUI()
 void ChannelGUI::closeEvent(QCloseEvent *event)
 {
     qDebug("ChannelGUI::closeEvent");
-    emit closing();
+    Q_EMIT closing();
     event->accept();
 }
 
@@ -230,7 +230,7 @@ void ChannelGUI::activateSettingsDialog()
 {
     QPoint p = QCursor::pos();
     m_contextMenuType = ContextMenuType::ContextMenuChannelSettings;
-    emit customContextMenuRequested(p);
+    Q_EMIT customContextMenuRequested(p);
 }
 
 void ChannelGUI::showHelp() const
@@ -257,7 +257,7 @@ void ChannelGUI::openMoveToWorkspaceDialog()
     dialog.exec();
 
     if (dialog.hasChanged()) {
-        emit moveToWorkspace(dialog.getSelectedIndex());
+        Q_EMIT moveToWorkspace(dialog.getSelectedIndex());
     }
 }
 
@@ -345,7 +345,7 @@ void ChannelGUI::sizeToContents()
 
 void ChannelGUI::duplicateChannel()
 {
-    emit duplicateChannelEmitted();
+    Q_EMIT duplicateChannelEmitted();
 }
 
 void ChannelGUI::openMoveToDeviceSetDialog()
@@ -354,7 +354,7 @@ void ChannelGUI::openMoveToDeviceSetDialog()
     dialog.exec();
 
     if (dialog.hasChanged() && (dialog.getSelectedIndex() != m_deviceSetIndex)) {
-        emit moveToDeviceSet(dialog.getSelectedIndex());
+        Q_EMIT moveToDeviceSet(dialog.getSelectedIndex());
     }
 }
 

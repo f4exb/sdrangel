@@ -42,7 +42,7 @@ public:
     void setAddress(const QString& address);
     void setPort(uint16_t port);
 
-private slots:
+private Q_SLOTS:
     void on_address_editingFinished();
     void on_port_editingFinished();
     void accept();

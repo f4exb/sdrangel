@@ -933,7 +933,7 @@ void GLSpectrumGUI::on_gotoMarker_currentIndexChanged(int index)
         {
             if (i == index)
             {
-                emit requestCenterFrequency(marker.m_startFrequency + marker.m_bandwidth/2);
+                Q_EMIT requestCenterFrequency(marker.m_startFrequency + marker.m_bandwidth/2);
                 break;
             }
             i++;

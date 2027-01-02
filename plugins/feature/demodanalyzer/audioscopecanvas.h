@@ -29,7 +29,7 @@ public:
     void addSegments(const QVector<QVector<QPointF>>& segments);
     void clearTrace();
     void setView(double zoom, int mode, int decayRate, bool smooth);
-signals:
+Q_SIGNALS:
     void zoomRequested(double zoom);
 protected:
     void initializeGL() override;

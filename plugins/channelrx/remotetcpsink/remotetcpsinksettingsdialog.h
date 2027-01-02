@@ -36,7 +36,7 @@ public:
 
     const QStringList& getSettingsKeys() const { return m_settingsKeys; };
 
-private slots:
+private Q_SLOTS:
     void accept() override;
     void on_browseCertificate_clicked();
     void on_browseKey_clicked();

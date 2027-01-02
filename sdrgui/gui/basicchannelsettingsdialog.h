@@ -51,7 +51,7 @@ public:
     void setStreamIndex(int index);
     void setDefaultTitle(const QString& title) { m_defaultTitle = title; }
 
-private slots:
+private Q_SLOTS:
     void on_titleReset_clicked();
     void on_colorBtn_clicked();
     void on_reverseAPI_toggled(bool checked);

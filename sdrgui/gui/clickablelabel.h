@@ -33,7 +33,7 @@ public:
     explicit ClickableLabel(QWidget* parent);
     explicit ClickableLabel(const QString& text, QWidget* parent=nullptr);
     ~ClickableLabel();
-signals:
+Q_SIGNALS:
     void clicked();
 protected:
     void mousePressEvent(QMouseEvent* event);

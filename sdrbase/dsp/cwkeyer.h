@@ -156,7 +156,7 @@ private:
     void nextStateIambic();
     void nextStateText();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

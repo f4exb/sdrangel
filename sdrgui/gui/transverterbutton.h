@@ -55,7 +55,7 @@ public:
         updateState();
     }
 
-private slots:
+private Q_SLOTS:
     void onClicked();
 
 private:

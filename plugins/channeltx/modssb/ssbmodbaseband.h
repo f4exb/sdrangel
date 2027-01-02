@@ -79,7 +79,7 @@ public:
     void setSpectrumSink(SpectrumVis *sampleSink) { m_spectrumVis = sampleSink; m_source.setSpectrumSink(sampleSink); }
     void setChannel(ChannelAPI *channel);
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -103,7 +103,7 @@ private:
     static int getInputSampleRate(const SSBModSettings& settings);
     void applyInputSampleRate(int sampleRate, int spanLog2);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

@@ -162,5 +162,5 @@ void SpyServerList::handleJSON(const QString& url, const QByteArray& bytes)
         qDebug() << "SpyServerList::handleJSON: Doc doesn't contain an object:\n" << document;
     }
 
-    emit dataUpdated(sdrs);
+    Q_EMIT dataUpdated(sdrs);
 }

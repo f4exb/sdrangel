@@ -57,7 +57,7 @@ public:
     int getNBThreshold() const { return m_nbThreshold; }
     double getNBAvgTime() const { return m_nbAvgTime; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -70,7 +70,7 @@ private:
     int m_nbThreshold;
     double m_nbAvgTime;
 
-private slots:
+private Q_SLOTS:
     void on_nb_currentIndexChanged(int index);
     void on_nb2Mode_currentIndexChanged(int index);
     void on_nbSlewTime_valueChanged(double value);

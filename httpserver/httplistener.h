@@ -117,7 +117,7 @@ private:
     /** Settings flag */
     bool useQtSettings;
 
-signals:
+Q_SIGNALS:
 
     /**
       Sent to the connection handler to process a new incoming connection.

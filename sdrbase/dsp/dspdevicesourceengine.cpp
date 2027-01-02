@@ -104,7 +104,7 @@ void DSPDeviceSourceEngine::setState(State state)
     if (m_state != state)
     {
         m_state = state;
-        emit stateChanged();
+        Q_EMIT stateChanged();
     }
 }
 
@@ -233,7 +233,7 @@ void DSPDeviceSourceEngine::removeSink(BasebandSampleSink* sink, bool deleting)
         QMetaObject::invokeMethod(this, [this, sink]() {
 			// Same code as for DSPRemoveBasebandSampleSink in handleMessage
             m_basebandSampleSinks.remove(sink);
-            emit sinkRemoved();
+            Q_EMIT sinkRemoved();
         }, Qt::BlockingQueuedConnection);
         return;
     }
@@ -714,14 +714,14 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
 	else if (DSPAcquisitionStop::match(message))
 	{
 		setState(gotoIdle());
-		emit acquistionStopped();
+		Q_EMIT acquistionStopped();
         return true;
 	}
 	else if (DSPSetSource::match(message))
     {
         const auto& cmd = (const DSPSetSource&) message;
 		handleSetSource(cmd.getSampleSource(), cmd.getDestroyState());
-		emit sampleSet();
+		Q_EMIT sampleSet();
 		return true;
 	}
 	else if (DSPAddBasebandSampleSink::match(message))
@@ -750,7 +750,7 @@ bool DSPDeviceSourceEngine::handleMessage(const Message& message)
 		}
 
 		m_basebandSampleSinks.remove(sink);
-		emit sinkRemoved();
+		Q_EMIT sinkRemoved();
 		return true;
 	}
     else if (DSPAcquisitionError::match(message))

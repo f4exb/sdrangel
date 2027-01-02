@@ -89,7 +89,7 @@ public:
     //! What's shown, transparent where nothing is, as given to the widget
     QImage image(const QSize& size);
 
-signals:
+Q_SIGNALS:
     void playService(int networkId, int serviceId);
     void redButton();               //!< The red button's clicked
 

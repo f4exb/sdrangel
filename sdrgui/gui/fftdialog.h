@@ -36,7 +36,7 @@ public:
     explicit FFTDialog(MainSettings& mainSettings, QWidget* parent = nullptr);
     ~FFTDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

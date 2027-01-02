@@ -101,6 +101,6 @@ void Feature::setState(FeatureState state)
     if (m_state != state)
     {
         m_state = state;
-        emit stateChanged(this);
+        Q_EMIT stateChanged(this);
     }
 }

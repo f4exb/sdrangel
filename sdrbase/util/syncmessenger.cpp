@@ -44,7 +44,7 @@ int SyncMessenger::sendWait(Message& message, unsigned long msPollTime)
 	m_complete.store(0);
 #endif
 
-	emit messageSent();
+	Q_EMIT messageSent();
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
 	while (!m_complete.loadRelaxed()) {

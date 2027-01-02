@@ -146,11 +146,11 @@ private:
             const std::shared_ptr<SourceDestroyState>& destroyState); //!< Manage source setting
     bool handleMessage(const Message& cmd);
 
-private slots:
+private Q_SLOTS:
 	void handleData(); //!< Handle data when samples from source FIFO are ready to be processed
 	void handleInputMessages(); //!< Handle input message queue
 
-signals:
+Q_SIGNALS:
 	void stateChanged();
 
 	void acquistionStopped();

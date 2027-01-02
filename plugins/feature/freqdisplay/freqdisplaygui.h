@@ -67,7 +67,7 @@ public:
     /// Returns the label that displays the frequency/power text.
     QLabel* label() { return m_label; }
 
-signals:
+Q_SIGNALS:
     void exitTransparentMode();
     void resized();
 
@@ -161,7 +161,7 @@ private:
     void updateDropShadowColorButton();
     QString formatFrequency(qint64 frequencyHz) const;
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

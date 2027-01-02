@@ -87,7 +87,7 @@ private:
     MessageQueue *getMessageQueueToGUI() { return m_msgQueueToGUI; }
     void send(const char *data, int length);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void connected();
     void disconnected();

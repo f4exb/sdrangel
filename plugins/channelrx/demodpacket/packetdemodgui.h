@@ -70,7 +70,7 @@ public:
     virtual void setStreamIndex(int streamIndex) { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -120,7 +120,7 @@ private:
         PACKET_COL_DATA_HEX
     };
 
-private slots:
+private Q_SLOTS:
     void on_deltaFrequency_changed(qint64 value);
     void on_mode_currentIndexChanged(int value);
     void on_rfBW_valueChanged(int index);

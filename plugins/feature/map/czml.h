@@ -217,7 +217,7 @@ public:
     bool filter(const MapItem *mapItem) const;
     void setPosition(const QGeoCoordinate& position);
 
-signals:
+Q_SIGNALS:
     void connected();
 };
 

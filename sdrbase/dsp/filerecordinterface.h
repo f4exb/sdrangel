@@ -70,7 +70,7 @@ protected:
 	MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
     MessageQueue *m_guiMessageQueue;  //!< Input message queue to the GUI
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
 
 };

@@ -209,7 +209,7 @@ void FreeDVDemod::applySettings(const QStringList& settingsKeys, const FreeDVDem
             m_deviceAPI->addChannelSink(this, settings.m_streamIndex);
             m_deviceAPI->addChannelSinkAPI(this);
             m_settings.m_streamIndex = settings.m_streamIndex; // make sure ChannelAPI::getStreamIndex() is consistent
-            emit streamIndexChanged(settings.m_streamIndex);
+            Q_EMIT streamIndexChanged(settings.m_streamIndex);
         }
     }
 

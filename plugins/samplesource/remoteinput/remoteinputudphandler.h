@@ -79,7 +79,7 @@ public:
     int getMaxNbRecovery() { return m_remoteInputBuffer.getMaxNbRecovery(); }
 	const RemoteMetaDataFEC& getCurrentMeta() const { return m_currentMeta; }
 
-public slots:
+public Q_SLOTS:
 	void dataReadyRead();
 
 private:
@@ -157,7 +157,7 @@ private:
 	void applyUDPLink(const QString& address, quint16 port, const QString& multicastAddress, bool muticastJoin);
 	bool handleMessage(const Message& message);
 
-private slots:
+private Q_SLOTS:
 	void tick();
     void handleMessages();
 };

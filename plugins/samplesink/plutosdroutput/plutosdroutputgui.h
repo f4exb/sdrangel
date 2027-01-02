@@ -79,7 +79,7 @@ private:
     bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void on_startStop_toggled(bool checked);
     void on_centerFrequency_changed(quint64 value);
     void on_loPPM_valueChanged(int value);

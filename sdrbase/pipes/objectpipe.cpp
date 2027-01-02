@@ -32,7 +32,7 @@ void ObjectPipe::setToBeDeleted(int reason, QObject *object)
 {
     qDebug("ObjectPipe::setToBeDeleted: %d (%p)", reason, object);
     m_gcCount = 2; // will defer actual deletion by one GC pass
-    emit toBeDeleted(reason, object);
+    Q_EMIT toBeDeleted(reason, object);
 }
 
 void ObjectPipe::unsetToBeDeleted()

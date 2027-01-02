@@ -39,11 +39,11 @@ public:
     void getPath();
     void getPathPeriodically(int periodInMins=15);
 
-public slots:
+public Q_SLOTS:
     void update();
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void pathUpdated(const QString& radarPath, const QString& satellitePath);  // Emitted when paths to new data are available.
 
 private:

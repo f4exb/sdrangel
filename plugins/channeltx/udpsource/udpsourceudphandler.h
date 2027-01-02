@@ -65,7 +65,7 @@ public:
     static const int m_udpBlockSize = 512; // UDP block size in number of bytes
     static const int m_minNbUDPFrames = 256;  // number of frames of block size in the UDP buffer
 
-public slots:
+public Q_SLOTS:
     void dataReadyRead();
 
 private:
@@ -127,7 +127,7 @@ private:
     MessageQueue *m_feedbackMessageQueue;
     MessageQueue m_inputMessageQueue;
 
-private slots:
+private Q_SLOTS:
     void handleMessages();
 };
 

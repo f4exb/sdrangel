@@ -82,7 +82,7 @@ public:
     uint32_t getAudioUnderrunCount() const { return m_source.getAudioUnderrunCount(); }
     uint32_t getAudioOverrunCount() const { return m_source.getAudioOverrunCount(); }
 
-signals:
+Q_SIGNALS:
     /**
      * Level changed
      * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -104,7 +104,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const DSEModSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData();
 };

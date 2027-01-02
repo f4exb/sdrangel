@@ -76,7 +76,7 @@ private:
     void makeUIConnections();
     bool openFobosOperatorSettingsDialog(const QPoint& p);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 	void on_startStop_toggled(bool checked);
     void on_centerFrequency_changed(quint64 value);

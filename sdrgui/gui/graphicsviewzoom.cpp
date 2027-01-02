@@ -45,7 +45,7 @@ void GraphicsViewZoom::gentleZoom(double factor)
                                                              m_view->viewport()->height() / 2.0);
     QPointF viewportCenter = m_view->mapFromScene(m_targetScenePos) - deltaViewportPos;
     m_view->centerOn(m_view->mapToScene(viewportCenter.toPoint()));
-    emit zoomed();
+    Q_EMIT zoomed();
 }
 
 void GraphicsViewZoom::setModifiers(Qt::KeyboardModifiers modifiers)
@@ -92,7 +92,7 @@ bool GraphicsViewZoom::eventFilter(QObject *object, QEvent *event)
             if (pinchGesture->changeFlags() & QPinchGesture::ScaleFactorChanged)
             {
                 m_view->scale(pinchGesture->scaleFactor(), pinchGesture->scaleFactor());
-                emit zoomed();
+                Q_EMIT zoomed();
             }
             return true;
         }

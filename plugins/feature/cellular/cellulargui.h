@@ -368,7 +368,7 @@ private:
 
     static const int m_maxLogLines = 5000;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void onStartStop(bool checked);

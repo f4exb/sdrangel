@@ -436,7 +436,7 @@ bool DTVVideoPlayer::open()
     m_services = getServices();
     m_servicesChecked = std::chrono::steady_clock::now();
     qDebug() << "DTVVideoPlayer::open:" << m_services.size() << "services";
-    emit servicesChanged(m_services);
+    Q_EMIT servicesChanged(m_services);
     m_selectedRequest = -1;
 
     return true;
@@ -487,7 +487,7 @@ void DTVVideoPlayer::updateServices()
     if (changed)
     {
         m_services = services;
-        emit servicesChanged(m_services);
+        Q_EMIT servicesChanged(m_services);
     }
 
     // The service asked for now here, when another was selected (it wasn't, or wasn't yet): selected. Or the selected
@@ -953,7 +953,7 @@ void DTVVideoPlayer::selectService(bool reselect)
     }
 
     startVideoThread();
-    emit serviceSelected(id, m_videoCtx != nullptr, m_audioCtx != nullptr);
+    Q_EMIT serviceSelected(id, m_videoCtx != nullptr, m_audioCtx != nullptr);
 }
 
 bool DTVVideoPlayer::readAndDecode()
@@ -3734,7 +3734,7 @@ void DTVVideoPlayer::selectTracks()
     }
 
     m_tracks = tracks;
-    emit tracksChanged(tracks);
+    Q_EMIT tracksChanged(tracks);
 }
 
 // Captions found in the video after the tracks were chosen: listed, and played if preferred (and no subtitles are)
@@ -3766,5 +3766,5 @@ void DTVVideoPlayer::addCaptionTrack()
         m_info.m_subtitles = true;
     }
 
-    emit tracksChanged(m_tracks);
+    Q_EMIT tracksChanged(m_tracks);
 }

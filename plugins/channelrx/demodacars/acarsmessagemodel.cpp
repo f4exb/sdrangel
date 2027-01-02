@@ -243,7 +243,7 @@ void AcarsMessageModel::columnChanged(int column)
     if (m_rows.isEmpty()) {
         return;
     }
-    emit dataChanged(index(0, column), index(m_rows.size() - 1, column),
+    Q_EMIT dataChanged(index(0, column), index(m_rows.size() - 1, column),
                      { Qt::DisplayRole });
 }
 

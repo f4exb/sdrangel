@@ -77,7 +77,7 @@ bool VISADevice::open()
         m_session = m_visa.open(m_deviceId);
     }
     if (!m_session) {
-        emit deviceUnavailable();
+        Q_EMIT deviceUnavailable();
     }
     return m_session != 0;
 }
@@ -193,7 +193,7 @@ void VISADevice::getState()
             }
         }
 
-        emit deviceUpdated(status);
+        Q_EMIT deviceUpdated(status);
     }
 }
 
@@ -428,7 +428,7 @@ void VISADeviceDiscoverer::getDevices()
 
         devices.append(info);
     }
-    emit deviceList(devices);
+    Q_EMIT deviceList(devices);
 }
 
 DeviceDiscoverer::ControlInfo *VISADevice::VISAControl::clone() const

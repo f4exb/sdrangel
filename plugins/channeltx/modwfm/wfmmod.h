@@ -246,7 +246,7 @@ public:
     static const char* const m_channelIdURI;
     static const char* const m_channelId;
 
-signals:
+Q_SIGNALS:
     /**
      * Level changed
      * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -302,7 +302,7 @@ private:
         bool force
     );
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

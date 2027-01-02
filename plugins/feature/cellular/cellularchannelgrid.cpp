@@ -734,7 +734,7 @@ void CellularChannelGrid::cellChanged(int index)
 {
     paintCell(index);
     paintHeader(m_rowSection[m_cellRow[index]]);
-    emit changed();
+    Q_EMIT changed();
 }
 
 void CellularChannelGrid::menu(const QPoint& pos)

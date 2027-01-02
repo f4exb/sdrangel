@@ -155,7 +155,7 @@ private:
     void calculateLevel(Real& sample);
     void modulateSample();
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

@@ -90,7 +90,7 @@ private:
     void calculateOffset(APTDemodSink *sink);
     void applySettings(const QStringList& settingsKeys, const APTDemodSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

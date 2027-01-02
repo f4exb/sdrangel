@@ -152,7 +152,7 @@ private:
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const BladeRF1InputSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply) const;
 };
 

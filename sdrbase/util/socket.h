@@ -83,7 +83,7 @@ public:
     quint16 peerPort() override;
     bool isConnected() override;
 
-private slots:
+private Q_SLOTS:
 
     void binaryFrameReceived(const QByteArray &frame, bool isLastFrame);
 

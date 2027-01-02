@@ -141,7 +141,7 @@ void ADSBDemodTracker::flush()
 {
     if (!m_removedAircraft.isEmpty())
     {
-        emit aircraftRemoved(m_removedAircraft);
+        Q_EMIT aircraftRemoved(m_removedAircraft);
         m_removedAircraft.clear();
     }
 
@@ -165,7 +165,7 @@ void ADSBDemodTracker::flush()
             aircraft->m_positionUpdates.clear();
         }
         m_dirtyAircraft.clear();
-        emit aircraftUpdated(updates);
+        Q_EMIT aircraftUpdated(updates);
     }
 
     if (!m_pendingMapUpdates.isEmpty())
@@ -178,7 +178,7 @@ void ADSBDemodTracker::flush()
 
     if (m_statsChanged)
     {
-        emit statsUpdated(m_stats);
+        Q_EMIT statsUpdated(m_stats);
         m_statsChanged = false;
     }
 }
@@ -249,7 +249,7 @@ void ADSBDemodTracker::tick()
         m_modesFrameRateCount = 0;
         m_totalBytes = 0;
 
-        emit rates(adsbRate, modesRate, countActiveAircraft());
+        Q_EMIT rates(adsbRate, modesRate, countActiveAircraft());
     }
 }
 
@@ -292,7 +292,7 @@ void ADSBDemodTracker::setPosition(float latitude, float longitude, float altitu
         // The coverage outline is centred on the station, so start it again from here
         initCoverageMap();
         for (int i = 0; i < 2; i++) {
-            emit coverageUpdated(i, m_coverageAirspace[i].m_polygon);
+            Q_EMIT coverageUpdated(i, m_coverageAirspace[i].m_polygon);
         }
     }
 }

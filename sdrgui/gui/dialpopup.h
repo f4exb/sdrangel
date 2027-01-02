@@ -43,7 +43,7 @@ public:
     // Add popups to all child QDials in a widget
     static void addPopupsToChildDials(QWidget *parent);
 
-public slots:
+public Q_SLOTS:
     virtual void accept() override;
     virtual void reject() override;
     void on_value_valueChanged(int value);

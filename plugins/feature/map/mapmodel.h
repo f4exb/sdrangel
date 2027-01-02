@@ -124,7 +124,7 @@ public:
         return Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable;
     }
 
-public slots:
+public Q_SLOTS:
 
 protected:
 
@@ -381,10 +381,10 @@ public:
         m_selected3D = selected;
     }
 
-//public slots:
+//public Q_SLOTS:
 //    void update3DMap(const QModelIndex &topLeft, const QModelIndex &bottomRight, const QVector<int> &roles = QVector<int>()) override;
 
-signals:
+Q_SIGNALS:
     void linkClicked(const QString& url);
 
 protected:

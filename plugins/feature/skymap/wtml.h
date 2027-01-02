@@ -41,10 +41,10 @@ public:
 
     void getData();
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<ImageSet>& dataSets);  // Emitted when new data are available.
 
 private:

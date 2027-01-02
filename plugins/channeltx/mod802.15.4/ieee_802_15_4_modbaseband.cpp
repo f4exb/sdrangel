@@ -112,7 +112,7 @@ void IEEE_802_15_4_ModBaseband::handleData()
     }
 
     m_source.getLevels(rmsLevel, peakLevel, numSamples);
-    emit levelChanged(rmsLevel, peakLevel, numSamples);
+    Q_EMIT levelChanged(rmsLevel, peakLevel, numSamples);
 }
 
 void IEEE_802_15_4_ModBaseband::processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd)

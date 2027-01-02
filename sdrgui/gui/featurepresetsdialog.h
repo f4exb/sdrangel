@@ -74,7 +74,7 @@ private:
     void deletePreset(const FeatureSetPreset* preset);
     void deletePresetGroup(const QString& groupName);
 
-private slots:
+private Q_SLOTS:
 	void on_presetSave_clicked();
 	void on_presetUpdate_clicked();
     void on_presetEdit_clicked();

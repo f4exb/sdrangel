@@ -65,7 +65,7 @@ private:
     void setKeyLabel();
     void setKeyAssociate();
 
-private slots:
+private Q_SLOTS:
     void on_showFileDialog_clicked(bool checked);
     void on_keyCapture_toggled(bool checked);
     void commandKeyPressed(Qt::Key key, Qt::KeyboardModifiers keyModifiers, bool release);

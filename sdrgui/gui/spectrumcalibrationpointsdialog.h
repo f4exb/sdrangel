@@ -61,7 +61,7 @@ private:
         return m1.m_frequency < m2.m_frequency;
     }
 
-private slots:
+private Q_SLOTS:
     void on_calibPoint_valueChanged(int value);
     void on_calibPointAdd_clicked();
     void on_calibPointDel_clicked();
@@ -80,7 +80,7 @@ private slots:
     void on_calibPointsExport_clicked();
     void on_calibPointsImport_clicked();
 
-signals:
+Q_SIGNALS:
     void updateCalibrationPoints();
 };
 

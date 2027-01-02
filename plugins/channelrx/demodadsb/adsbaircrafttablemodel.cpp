@@ -351,7 +351,7 @@ void ADSBAircraftTableModel::flushDirty()
         aircraft->clearDirtyCells();
 
         if (first >= 0) {
-            emit dataChanged(index(row, first), index(row, last));
+            Q_EMIT dataChanged(index(row, first), index(row, last));
         }
     }
 }
@@ -363,7 +363,7 @@ void ADSBAircraftTableModel::allDataChanged()
         for (Aircraft *aircraft : m_aircraft) {
             aircraft->clearDirtyCells();
         }
-        emit dataChanged(index(0, 0), index(m_aircraft.size() - 1, ADSBDEMOD_COLUMNS - 1));
+        Q_EMIT dataChanged(index(0, 0), index(m_aircraft.size() - 1, ADSBDEMOD_COLUMNS - 1));
     }
 }
 
@@ -372,7 +372,7 @@ void ADSBAircraftTableModel::aircraftDataChanged(const Aircraft *aircraft)
     int row = rowForAircraft(aircraft);
 
     if (row >= 0) {
-        emit dataChanged(index(row, 0), index(row, ADSBDEMOD_COLUMNS - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, ADSBDEMOD_COLUMNS - 1));
     }
 }
 

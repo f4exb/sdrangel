@@ -119,7 +119,7 @@ private:
     QString m_currentProcessCommandLine;
     qint64 m_currentProcessPid;
 
-private slots:
+private Q_SLOTS:
 #if QT_CONFIG(process)
     void processStateChanged(QProcess::ProcessState newState);
     void processError(QProcess::ProcessError error);

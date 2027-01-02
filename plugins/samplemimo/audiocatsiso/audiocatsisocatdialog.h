@@ -38,7 +38,7 @@ public:
     AudioCATSISOCATDialog(AudioCATSISOSettings& settings, QList<QString>& settingsKeys, QWidget* parent = nullptr);
     ~AudioCATSISOCATDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_baudRate_currentIndexChanged(int index);
     void on_handshake_currentIndexChanged(int index);

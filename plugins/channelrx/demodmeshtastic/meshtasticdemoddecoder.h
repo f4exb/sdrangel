@@ -89,7 +89,7 @@ private:
     MessageQueue *m_outputMessageQueue;
     MessageQueue *m_headerFeedbackMessageQueue;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

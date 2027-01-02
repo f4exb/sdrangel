@@ -72,7 +72,7 @@ public:
     QString substitute(QString path, QString html);
     void sendFile(QTcpSocket* socket, const QByteArray &data, MimeType *mimeType, const QString &path);
 
-private slots:
+private Q_SLOTS:
     void readClient();
     void discardClient();
 

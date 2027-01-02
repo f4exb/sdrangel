@@ -201,7 +201,7 @@ void ConfigurationsDialog::on_configurationSave_clicked()
     {
         Configuration* configuration = newConfiguration(dlg.group(), dlg.description());
         rememberConfiguration(configuration->getGroup(), configuration->getDescription());
-        emit saveConfiguration(configuration);
+        Q_EMIT saveConfiguration(configuration);
         sortConfigurations();
 
         // Rebuild the tree from the sorted list. Appending the new entry to an
@@ -237,7 +237,7 @@ void ConfigurationsDialog::on_configurationUpdate_clicked()
 			{
 				Configuration* configuration_mod = const_cast<Configuration*>(configuration);
 				rememberConfiguration(configuration_mod->getGroup(), configuration_mod->getDescription());
-				emit saveConfiguration(configuration_mod);
+				Q_EMIT saveConfiguration(configuration_mod);
 				changedConfiguration = configuration;
 			}
 		}
@@ -410,7 +410,7 @@ void ConfigurationsDialog::on_configurationLoad_clicked()
 	}
 
 	rememberConfiguration(configuration->getGroup(), configuration->getDescription());
-	emit loadConfiguration(configuration);
+	Q_EMIT loadConfiguration(configuration);
 }
 
 void ConfigurationsDialog::on_configurationExport_clicked()

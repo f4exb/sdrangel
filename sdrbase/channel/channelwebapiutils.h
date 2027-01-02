@@ -54,14 +54,14 @@ private:
     DeviceAPI *m_device;
 
     void createDeviceSet();
-private slots:
+private Q_SLOTS:
     void deviceSetAdded(int index, DeviceAPI *device);
     void deviceChanged(int index);
 public:
     bool open(const QString hwType, int direction, const QStringList& settingsKeys, SWGSDRangel::SWGDeviceSettings *response);
 
     static bool open(const QString hwType, int direction, const QStringList& settingsKeys, SWGSDRangel::SWGDeviceSettings *response, QObject *receiver, const char *slot);
-signals:
+Q_SIGNALS:
     void deviceOpened(int deviceSetIndex);
 };
 

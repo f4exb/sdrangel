@@ -169,7 +169,7 @@ public:
     static const char* const m_channelIdURI;
     static const char* const m_channelId;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 
 private:

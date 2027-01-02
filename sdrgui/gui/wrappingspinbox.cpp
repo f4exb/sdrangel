@@ -34,10 +34,10 @@ void WrappingSpinBox::stepBy(int steps)
     if (wrapping())
     {
         if (v + steps > maximum()) {
-            emit wrapUp();
+            Q_EMIT wrapUp();
         }
         if (v + steps < minimum()) {
-            emit wrapDown();
+            Q_EMIT wrapDown();
         }
     }
 }

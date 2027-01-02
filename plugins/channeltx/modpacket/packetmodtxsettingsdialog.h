@@ -61,7 +61,7 @@ public:
    bool m_rfNoise;
    bool m_writeToFile;
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

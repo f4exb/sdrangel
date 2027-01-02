@@ -85,7 +85,7 @@ private:
     static int getDataSocketBufferSize(uint32_t inSampleRate);
     void processData();
 
-private slots:
+private Q_SLOTS:
     void started();
     void finished();
     void errorOccurred(QAbstractSocket::SocketError socketError);

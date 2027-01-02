@@ -43,7 +43,7 @@ void LocalSourceWorker::pullSamples(unsigned int count)
 {
     unsigned int iPart1Begin, iPart1End, iPart2Begin, iPart2End;
     m_sampleFifo->read(count, iPart1Begin, iPart1End, iPart2Begin, iPart2End);
-    emit samplesAvailable(iPart1Begin, iPart1End, iPart2Begin, iPart2End);
+    Q_EMIT samplesAvailable(iPart1Begin, iPart1End, iPart2Begin, iPart2End);
 }
 
 void LocalSourceWorker::startWork()

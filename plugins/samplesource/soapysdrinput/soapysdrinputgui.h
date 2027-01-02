@@ -106,7 +106,7 @@ private:
     void blockApplySettings(bool block);
     bool handleMessage(const Message& message);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void antennasChanged();
     void sampleRateChanged(double sampleRate);

@@ -59,13 +59,13 @@ public:
     ~GRB();
     void getDataPeriodically(int periodInMins=1440); // GRBweb is updated every 24 hours, usually just after 9am UTC
 
-public slots:
+public Q_SLOTS:
     void getData();
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<Data>data);  // Called when new data is available.
 
 private:

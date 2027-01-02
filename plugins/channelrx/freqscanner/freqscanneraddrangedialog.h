@@ -35,7 +35,7 @@ public:
 
     QList<qint64> m_frequencies;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_preset_currentTextChanged(const QString& text);
 

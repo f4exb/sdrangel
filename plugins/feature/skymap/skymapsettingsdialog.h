@@ -38,7 +38,7 @@ public:
 private:
     SkyMapSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_constellationBoundaries_toggled(bool checked);
     void on_ecliptic_toggled(bool checked);

@@ -258,7 +258,7 @@ private:
         bool force
     );
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

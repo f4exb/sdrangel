@@ -46,7 +46,7 @@ public:
     virtual double getCurrentValue();
     virtual void setValue(double value);
 
-private slots:
+private Q_SLOTS:
     void on_value_changed(qint64 value);
     void on_rangeInterval_currentIndexChanged(int index);
 

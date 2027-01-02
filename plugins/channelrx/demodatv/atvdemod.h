@@ -142,7 +142,7 @@ private:
     void applySettings(const QStringList& settingsKeys, const ATVDemodSettings& settings, bool force = false);
     void webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response);
 
-private slots:
+private Q_SLOTS:
     void handleIndexInDeviceSetChanged(int index);
 };
 

@@ -76,7 +76,7 @@ public:
         m_overlay = enableOverlay;
     }
 
-private slots:
+private Q_SLOTS:
     void readClient()
     {
         QTcpSocket* socket = (QTcpSocket*)sender();

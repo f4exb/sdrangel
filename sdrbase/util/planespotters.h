@@ -64,7 +64,7 @@ public:
     void getAircraftPhoto(const QString& icao);
     void getAircraftPhotoByRegistration(const QString& registration);
 
-signals:
+Q_SIGNALS:
     void aircraftPhoto(const PlaneSpottersPhoto *photo);  // Called when photo is available.
 
 private:
@@ -74,7 +74,7 @@ private:
     QNetworkAccessManager *m_networkManager;
     QHash<QString, PlaneSpottersPhoto *> m_photos;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };

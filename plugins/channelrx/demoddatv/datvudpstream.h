@@ -41,7 +41,7 @@ public:
 
     static const int m_tsBlocksPerFrame;
 
-signals:
+Q_SIGNALS:
     void fifoData(int dataBytes, int percentBuffer, qint64 totalReceived);
 
 private:

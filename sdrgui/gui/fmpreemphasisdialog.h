@@ -40,7 +40,7 @@ public:
     float m_tau;
     float m_highFreq;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_tau_valueChanged(double value);
     void on_lowFreq_valueChanged(double value);

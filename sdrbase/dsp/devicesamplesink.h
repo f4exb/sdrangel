@@ -150,7 +150,7 @@ public:
             fcPos_t fcPos,
             quint32 devSampleRate);
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
 
 protected:

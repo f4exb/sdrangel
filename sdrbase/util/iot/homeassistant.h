@@ -43,7 +43,7 @@ private:
     QString m_url;          // Typically http://homeassistant.local:8123
     QNetworkAccessManager *m_networkManager;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };
@@ -63,7 +63,7 @@ private:
     QString m_url;          // Typically http://homeassistant.local:8123
     QNetworkAccessManager *m_networkManager;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };

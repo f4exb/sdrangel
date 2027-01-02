@@ -27,7 +27,7 @@ class SDRGUI_API CWMouseKeyerEnabler : public QObject {
 public:
     CWMouseKeyerEnabler(QWidget *widget);
 
-signals:
+Q_SIGNALS:
     void leftButtonPress(const QPoint&);  // Emitted for left mouse press
     void leftButtonRelease(const QPoint&);  // Emitted for left mouse release
     void rightButtonPress(const QPoint&);  // Emitted for right mouse press

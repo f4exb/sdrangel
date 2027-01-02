@@ -57,11 +57,11 @@ public:
     void getData();
     void getDataPeriodically(int periodInMins=2);
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
     void update();
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<SpyServer>& sdrs);  // Emitted when data are available.
 
 private:

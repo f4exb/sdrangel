@@ -37,7 +37,7 @@ public:
     // from the thread of the channel object
     void setQueue(MessageQueue *queue);
 
-private slots:
+private Q_SLOTS:
     void handleQueue();
 
 private:
