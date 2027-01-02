@@ -1053,7 +1053,7 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
                     std::copy_n(m_loRaSampleFifo.begin(), m_loRaSymbolSpan, m_loRaPreambleRawUp.begin() + dstOfs);
                 }
 
-                m_loRaAdditionalUpchirps = std::min(m_loRaAdditionalUpchirps + 1, 3);
+                ++m_loRaAdditionalUpchirps; // Count one additional preamble upchirp.
             }
             else
             {
@@ -1237,7 +1237,11 @@ int MeshtasticDemodSink::processLoRaFrameSyncStep()
             m_waitHeaderFeedback = false;
             m_headerFeedbackWaitSteps = 0U;
             m_demodActive = true;
-            m_loRaSTOFrac += m_loRaSFOHat * 4.25f;
+            // clock timing error compensation for the entire packet so far: upchirps, sync word, and 2.25 downchirps.
+            static constexpr float syncAndDownchirpSymbols = 2.0f + 2.25f;
+            const float elapsedSymbols = syncAndDownchirpSymbols
+                + static_cast<float>(m_loRaUpSymbToUse + m_loRaAdditionalUpchirps);
+            m_loRaSTOFrac += m_loRaSFOHat * elapsedSymbols;
 
             // Guard against NaN/inf from a degenerate STO/SFO estimate: loRaRound()
             // casts float to int, which is undefined behaviour for non-finite
