@@ -172,12 +172,15 @@ void AFCWorker::applySettings(const AFCSettings& settings, const QList<QString>&
 
 void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
 {
-    if (deviceSetIndex < 0) {
+    const std::vector<DeviceSet*>& deviceSets = MainCore::instance()->getDeviceSets();
+    m_trackerDeviceSet = nullptr;
+    m_freqTracker = nullptr;
+
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) deviceSets.size())) {
         return;
     }
 
-    MainCore *mainCore = MainCore::instance();
-    m_trackerDeviceSet = mainCore->getDeviceSets()[deviceSetIndex];
+    m_trackerDeviceSet = deviceSets[deviceSetIndex];
 
     for (int i = 0; i < m_trackerDeviceSet->getNumberOfChannels(); i++)
     {
@@ -228,13 +231,15 @@ void AFCWorker::initTrackerDeviceSet(int deviceSetIndex)
 
 void AFCWorker::initTrackedDeviceSet(int deviceSetIndex)
 {
-    if (deviceSetIndex < 0) {
+    const std::vector<DeviceSet*>& deviceSets = MainCore::instance()->getDeviceSets();
+    m_trackedDeviceSet = nullptr;
+    m_channelsMap.clear();
+
+    if ((deviceSetIndex < 0) || (deviceSetIndex >= (int) deviceSets.size())) {
         return;
     }
 
-    MainCore *mainCore = MainCore::instance();
-    m_trackedDeviceSet = mainCore->getDeviceSets()[deviceSetIndex];
-    m_channelsMap.clear();
+    m_trackedDeviceSet = deviceSets[deviceSetIndex];
 
     for (int i = 0; i < m_trackedDeviceSet->getNumberOfChannels(); i++)
     {
@@ -365,6 +370,10 @@ bool AFCWorker::updateChannelOffset(ChannelAPI *channelAPI, int direction, int o
 
 void AFCWorker::updateTarget()
 {
+    if (!m_freqTracker) {
+        return; // nothing to track with
+    }
+
     SWGSDRangel::SWGDeviceSettings resDevice;
     SWGSDRangel::SWGChannelSettings resChannel;
     SWGSDRangel::SWGErrorResponse error;
