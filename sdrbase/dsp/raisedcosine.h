@@ -20,6 +20,7 @@
 #ifndef INCLUDE_RAISEDCOSINE_H
 #define INCLUDE_RAISEDCOSINE_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "dsp/dsptypes.h"
@@ -90,36 +91,18 @@ public:
         else
         {
             // Calculate maximum output of filter, assuming upsampled bipolar input E.g. [1 0 0 -1 0 0..]
+            // Each output is the sum of the taps that are samplesPerSymbol apart, each with the sign of its symbol.
+            // The largest is when all signs match those of the taps, so it is the sum of their absolute values.
             // This doesn't necessarily include the centre tap, as ISI there should be zero,
-            // it's often at the midpoint between two symbols. However, depending on beta,
-            // the input that produces the worst case can vary, so we currently try them all
+            // it's often at the midpoint between two symbols, so we try all positions in the symbol
             double maxGain = 0;
-            for (int input = 0; input < (1 << symbolSpan); input++)
+            for (int offset = 0; offset < samplesPerSymbol; offset++)
             {
-                double maxV = 0;
-                for(int i = 0; i < nTaps; i++) {
-                    m_samples[i] = 0;
+                double gain = 0;
+                for (int j = offset; j < nTaps; j += samplesPerSymbol) {
+                    gain += std::fabs(m_taps[std::min(j, nTaps - 1 - j)]); // Only first half of the taps is stored
                 }
-                for (int i = 0; i < symbolSpan; i++)
-                {
-                    Type sym = (input >> i) & 1 ? 1 : -1;
-                    for (int j = 0; j < samplesPerSymbol; j++)
-                    {
-                        Type out;
-                        if (j == 1) {
-                            out = filter(sym);
-                        } else {
-                            out = filter(0);
-                        }
-                        double outAbs = abs(out);
-                        if (outAbs > maxV) {
-                            maxV = outAbs;
-                        }
-                    }
-                }
-                if (maxV > maxGain) {
-                    maxGain = maxV;
-                }
+                maxGain = std::max(maxGain, gain);
             }
 
             // Scale up so maximum out is 1
