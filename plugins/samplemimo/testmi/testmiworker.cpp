@@ -242,7 +242,7 @@ void TestMIWorker::generate(quint32 chunksize)
             Real t, re, im;
             pullAF(t);
             m_fmPhasor += m_fmDeviationUnit * t;
-            m_fmPhasor = m_fmPhasor < -1.0f ? -m_fmPhasor - 1.0f  : m_fmPhasor > 1.0f ? m_fmPhasor - 1.0f : m_fmPhasor;
+            m_fmPhasor = m_fmPhasor < -1.0f ? m_fmPhasor + 2.0f : m_fmPhasor > 1.0f ? m_fmPhasor - 2.0f : m_fmPhasor; // in units of pi
             re =  c.real()*cos(m_fmPhasor*M_PI) - c.imag()*sin(m_fmPhasor*M_PI);
             im = (c.real()*sin(m_fmPhasor*M_PI) + c.imag()*cos(m_fmPhasor*M_PI)) + m_phaseImbalance*re;
             m_buf[i++] = (int16_t) (re * (float) m_amplitudeBitsI) + m_amplitudeBitsDC;
