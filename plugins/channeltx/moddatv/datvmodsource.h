@@ -134,6 +134,7 @@ private:
     void pullFinalize(Complex& ci, Sample& sample);
     void calculateLevel(Real& sample);
     void modulateSample();
+    void setNullPacket();                                       //!< Fill m_mpegTS with a null packet. PID=0x1fff
 
     int getTSBitrate(const QString& filename);
     int getDVBSDataBitrate(const DATVModSettings& settings) const;
