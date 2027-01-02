@@ -49,10 +49,10 @@ public:
     virtual void feed(const SampleVector::const_iterator& begin, const SampleVector::const_iterator& end);
 
   	void setScopeSink(ScopeVis* scopeSink) { m_scopeSink = scopeSink; }
-    void setTVScreen(TVScreenAnalog *tvScreen) //!< set by the GUI
+    void setTVScreen(TVScreenAnalog *tvScreen) //!< set by the GUI. nullptr when the screen is deleted
     {
         m_registeredTVScreen = tvScreen;
-        m_tvScreenBuffer = m_registeredTVScreen->getBackBuffer();
+        m_tvScreenBuffer = tvScreen ? tvScreen->getBackBuffer() : nullptr;
     }
     double getMagSq() const { return m_magSqAverage; } //!< Beware this is scaled to 2^30
     bool getBFOLocked();

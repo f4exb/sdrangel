@@ -72,7 +72,7 @@ public:
     int getChannelSampleRate() const;
     double getMagSq() const { return m_sink.getMagSq(); }
     ScopeVis *getScopeSink() { return &m_scopeSink; }
-    void setTVScreen(TVScreenAnalog *tvScreen) { m_sink.setTVScreen(tvScreen); }
+    void setTVScreen(TVScreenAnalog *tvScreen);
     bool getBFOLocked() { return m_sink.getBFOLocked(); }
     bool getColourLocked() const { return m_sink.getColourLocked(); }
     float getBurstAmplitude() const { return m_sink.getBurstAmplitude(); }

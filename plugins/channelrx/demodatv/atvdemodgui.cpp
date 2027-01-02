@@ -388,6 +388,7 @@ ATVDemodGUI::ATVDemodGUI(PluginAPI* objPluginAPI, DeviceUISet *deviceUISet, Base
 
 ATVDemodGUI::~ATVDemodGUI()
 {
+    m_atvDemod->setTVScreen(nullptr); // the channel can still be running
     delete ui;
 }
 
