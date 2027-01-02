@@ -42,3 +42,16 @@ endfunction()
 
 channelrx_add_start_stop_test(demodmeshcore MeshcoreDemod MCDemod: 2)
 channelrx_add_start_stop_test(demodmeshtastic MeshtasticDemod Mesh: 2)
+
+set(meshcore_fft_residual_test meshcore_fft_residual_test)
+add_executable(${meshcore_fft_residual_test} test_meshcore_fft_residual.cpp)
+target_include_directories(${meshcore_fft_residual_test} PRIVATE
+    ${CMAKE_SOURCE_DIR}/exports
+    ${CMAKE_SOURCE_DIR}/sdrbase
+    ${CMAKE_SOURCE_DIR}/plugins/channelrx/demodmeshcore
+)
+target_link_libraries(${meshcore_fft_residual_test} PRIVATE
+    Qt::Core
+    sdrbase
+)
+add_test(NAME meshcore_fft_residual COMMAND ${meshcore_fft_residual_test})

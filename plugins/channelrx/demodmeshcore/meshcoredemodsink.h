@@ -22,6 +22,7 @@
 #include <vector>
 #include <queue>
 #include <deque>
+#include <cmath>
 #include <cstdint>
 #include <QtGlobal>
 
@@ -65,6 +66,13 @@ public:
     );
     void applyChannelSettings(int channelSampleRate, int bandwidth, int channelFrequencyOffset, bool force = false);
     void applySettings(const MeshcoreDemodSettings& settings, bool force = false);
+
+    //! Integer upchirp FFT bin residual (modulo `nbSymbols`) for a peak at fractional bin `peak` whose returned fractional STO is `frac`
+    static int loRaUpBinResidual(double peak, double frac, unsigned int nbSymbols)
+    {
+        const double pos = std::remainder(peak, static_cast<double>(nbSymbols));
+        return static_cast<int>(std::round(pos - frac));
+    }
     double getCurrentNoiseLevel() const { return m_magsqOffAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
     double getTotalPower() const { return m_magsqTotalAvg.instantAverage() / (1<<m_settings.m_spreadFactor); }
 
@@ -151,6 +159,7 @@ private:
     unsigned int m_loRaFrameSymbolCount;
     float m_loRaCFOFrac;
     float m_loRaSTOFrac;
+    int m_loRaPendingShift; //!< Extra FIFO samples to consume once after the current step
     float m_loRaSFOHat;
     float m_loRaSFOCum;
     bool m_loRaCFOSTOEstimated;
@@ -198,7 +207,7 @@ private:
         bool publishSpectrum = false
     );
     float estimateLoRaCFOFracBernier(const Complex *samples);
-    float estimateLoRaSTOFrac();
+    float estimateLoRaSTOFrac(int *upBinResidual = nullptr);
     void buildLoRaPayloadDownchirp();
     void finalizeLoRaFrame();
 };
