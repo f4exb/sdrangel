@@ -686,7 +686,7 @@ void APRS::webapiUpdateFeatureSettings(
     }
 
     // 4
-    if (featureSettingsKeys.contains("packetsTableColumnIndexes"))
+    if (featureSettingsKeys.contains("weatherTableColumnSizes"))
     {
         const QList<int> *indexes = response.getAprsSettings()->getWeatherTableColumnSizes();
 
