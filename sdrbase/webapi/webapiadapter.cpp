@@ -144,6 +144,7 @@ int WebAPIAdapter::instanceDelete(
         SWGSDRangel::SWGErrorResponse& error)
 {
     (void) response;
+    error.init();
     *error.getMessage() = QString("Not supported in GUI instance");
     return 400;
 }
@@ -2080,6 +2081,7 @@ int WebAPIAdapter::devicesetSpectrumSettingsPutPatch(
     if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
+        error.init();
         return deviceSet->webapiSpectrumSettingsPutPatch(force, spectrumSettingsKeys, response, *error.getMessage());
     }
     else
@@ -2099,6 +2101,7 @@ int WebAPIAdapter::devicesetSpectrumServerGet(
     if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
         const DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
+        error.init();
         deviceSet->webapiSpectrumServerGet(response, *error.getMessage());
 
         return 200;
@@ -2120,6 +2123,7 @@ int WebAPIAdapter::devicesetSpectrumServerPost(
     if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
+        error.init();
         deviceSet->webapiSpectrumServerPost(response, *error.getMessage());
 
         return 200;
@@ -2141,6 +2145,7 @@ int WebAPIAdapter::devicesetSpectrumServerDelete(
     if ((deviceSetIndex >= 0) && (deviceSetIndex < (int) m_mainCore->m_deviceSets.size()))
     {
         DeviceSet *deviceSet = m_mainCore->m_deviceSets[deviceSetIndex];
+        error.init();
         deviceSet->webapiSpectrumServerDelete(response, *error.getMessage());
 
         return 200;
@@ -3820,6 +3825,7 @@ int WebAPIAdapter::featuresetFeatureRunGet(
         {
             response.init();
             const Feature *feature = featureSet->getFeatureAt(featureIndex);
+            error.init();
             return feature->webapiRunGet(response, *error.getMessage());
         }
         else
@@ -3853,6 +3859,7 @@ int WebAPIAdapter::featuresetFeatureRunPost(
         {
             response.init();
             Feature *feature = featureSet->getFeatureAt(featureIndex);
+            error.init();
             return feature->webapiRun(true, response, *error.getMessage());
         }
         else
@@ -3886,6 +3893,7 @@ int WebAPIAdapter::featuresetFeatureRunDelete(
         {
             response.init();
             Feature *feature = featureSet->getFeatureAt(featureIndex);
+            error.init();
             return feature->webapiRun(false, response, *error.getMessage());
         }
         else
