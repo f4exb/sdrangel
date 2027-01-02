@@ -616,7 +616,7 @@ void AircraftPathModel::add()
 void AircraftPathModel::updateLast()
 {
     QModelIndex idx = index(m_paths - 1);
-    emit dataChanged(idx, idx);
+    Q_EMIT dataChanged(idx, idx);
 }
 
 void AircraftPathModel::clear()
@@ -787,7 +787,7 @@ bool AircraftModel::setData(const QModelIndex &index, const QVariant& value, int
         if (showAll != m_aircrafts[row]->m_showAll)
         {
             m_aircrafts[row]->m_showAll = showAll;
-            emit dataChanged(index, index);
+            Q_EMIT dataChanged(index, index);
         }
         return true;
     }
@@ -797,7 +797,7 @@ bool AircraftModel::setData(const QModelIndex &index, const QVariant& value, int
         if (highlight != m_aircrafts[row]->m_isHighlighted)
         {
             m_aircrafts[row]->m_gui->highlightAircraft(m_aircrafts[row]);
-            emit dataChanged(index, index);
+            Q_EMIT dataChanged(index, index);
         }
         return true;
     }
@@ -807,7 +807,7 @@ bool AircraftModel::setData(const QModelIndex &index, const QVariant& value, int
         if (target != m_aircrafts[row]->m_isTarget)
         {
             m_aircrafts[row]->m_gui->targetAircraft(m_aircrafts[row]);
-            emit dataChanged(index, index);
+            Q_EMIT dataChanged(index, index);
         }
         return true;
     }
@@ -950,9 +950,9 @@ bool AirportModel::setData(const QModelIndex &index, const QVariant& value, int 
         if (showFreq != m_showFreq[row])
         {
             m_showFreq[row] = showFreq;
-            emit dataChanged(index, index);
+            Q_EMIT dataChanged(index, index);
             if (showFreq) {
-                emit requestMetar(m_airports[row]->m_ident);
+                Q_EMIT requestMetar(m_airports[row]->m_ident);
             }
         }
         return true;
@@ -971,7 +971,7 @@ bool AirportModel::setData(const QModelIndex &index, const QVariant& value, int 
         {
             // Set airport as target
             m_gui->target(m_airports[row]->m_name, m_azimuth[row], m_elevation[row], m_range[row]);
-            emit dataChanged(index, index);
+            Q_EMIT dataChanged(index, index);
         }
         return true;
     }
@@ -1135,7 +1135,7 @@ bool NavAidModel::setData(const QModelIndex &index, const QVariant& value, int r
     {
         bool selected = value.toBool();
         m_selected[row] = selected;
-        emit dataChanged(index, index);
+        Q_EMIT dataChanged(index, index);
         return true;
     }
     return true;
@@ -3789,7 +3789,7 @@ void ADSBDemodGUI::displaySettings(const QStringList& settingsKeys, bool force)
     // settings - it just needs to know they have changed
     if (settingsKeys.contains("siUnits") || force)
     {
-        emit ui->adsbData->model()->headerDataChanged(Qt::Horizontal, 0, ADSBDEMOD_COLUMNS - 1);
+        Q_EMIT ui->adsbData->model()->headerDataChanged(Qt::Horizontal, 0, ADSBDEMOD_COLUMNS - 1);
         m_aircraftTableModel.allDataChanged();
     }
 

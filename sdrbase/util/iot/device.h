@@ -107,7 +107,7 @@ public:
 
     virtual void getDevices() = 0;
 
-signals:
+Q_SIGNALS:
     void deviceList(const QList<DeviceInfo> &devices);
     void error(const QString &msg);
 };
@@ -131,7 +131,7 @@ public:
     virtual QString getProtocol() const = 0;
     virtual QString getDeviceId() const = 0;
 
-signals:
+Q_SIGNALS:
     void deviceUpdated(QHash<QString, QVariant>);   // Called when new state available. Hash keys are control and sensor IDs
     void deviceUnavailable();                       // Called when device is unavailable. error() isn't signalled, as we expect devices to come and go
     void error(const QString &msg);                 // Called on terminal error, such as invalid authentication details

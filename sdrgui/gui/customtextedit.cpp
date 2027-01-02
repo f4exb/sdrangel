@@ -42,7 +42,7 @@ void CustomTextEdit::focusOutEvent(QFocusEvent *e)
     if (textChanged)
     {
         textChanged = false;
-        emit editingFinished();
+        Q_EMIT editingFinished();
     }
 }
 

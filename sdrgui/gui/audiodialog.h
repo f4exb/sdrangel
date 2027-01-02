@@ -52,7 +52,7 @@ private:
 	AudioDeviceManager::OutputDeviceInfo m_outputDeviceInfo;
 	quint16 m_outputUDPPort;
 
-private slots:
+private Q_SLOTS:
 	void accept();
 	void reject();
 	void check();

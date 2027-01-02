@@ -85,7 +85,7 @@ private:
     bool handleMessage(const Message& message);
     void run(const QString& command, int rxDeviceSetIndex, double rxCenterFrequency, int txDeviceSetIndex, double txCenterFrequency);
 
-private slots:
+private Q_SLOTS:
     void processStateChanged(QProcess::ProcessState newState);
     void processError(QProcess::ProcessError error);
     void processFinished(int exitCode, QProcess::ExitStatus exitStatus);

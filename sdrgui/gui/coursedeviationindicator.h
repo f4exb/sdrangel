@@ -54,7 +54,7 @@ private:
     float m_glideSlopeDDM;
     Mode m_mode;
 
-private slots:
+private Q_SLOTS:
 
 
 };

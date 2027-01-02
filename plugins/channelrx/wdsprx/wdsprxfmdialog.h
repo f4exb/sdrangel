@@ -57,7 +57,7 @@ public:
     bool getCTCSSNotch() const { return m_ctcssNotch; }
     double getCTCSSNotchFrequency() { return m_ctcssNotchFrequency; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -70,7 +70,7 @@ private:
     bool m_ctcssNotch;
     double m_ctcssNotchFrequency;
 
-private slots:
+private Q_SLOTS:
     void on_deviation_valueChanged(int value);
     void on_afLow_valueChanged(int value);
     void on_afHigh_valueChanged(int value);

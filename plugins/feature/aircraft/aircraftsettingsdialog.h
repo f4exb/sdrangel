@@ -37,7 +37,7 @@ public:
     // Which settings the user actually changed, for applySettings
     const QStringList& changedSettings() const { return m_changed; }
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_browse_clicked();
 

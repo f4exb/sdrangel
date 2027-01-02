@@ -241,7 +241,7 @@ public:
     virtual void setStreamIndex(int streamIndex) { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -571,7 +571,7 @@ private:
 protected:
     void resizeEvent(QResizeEvent* size);
 
-private slots:
+private Q_SLOTS:
     void on_deltaFrequency_changed(qint64 value);
     void on_sampleRate_changed(qint64 index);
     void on_rfBW_changed(qint64 index);

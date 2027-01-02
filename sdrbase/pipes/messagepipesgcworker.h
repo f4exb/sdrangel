@@ -42,7 +42,7 @@ private:
     QTimer m_gcTimer;
     ObjectPipesRegistrations& m_objectPipesRegistrations;
 
-private slots:
+private Q_SLOTS:
     void processGC(); //!< Collect garbage
 };
 

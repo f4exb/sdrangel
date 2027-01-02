@@ -64,7 +64,7 @@ public:
         auto renumber = [this]()
         {
             if (rowCount() > 0) {
-                emit headerDataChanged(Qt::Vertical, 0, rowCount() - 1);
+                Q_EMIT headerDataChanged(Qt::Vertical, 0, rowCount() - 1);
             }
         };
         connect(this, &QAbstractItemModel::rowsInserted, this, renumber);

@@ -126,7 +126,7 @@ private:
 	bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_nbFECBlocks_valueChanged(int value);
     void on_deviceIndex_returnPressed();

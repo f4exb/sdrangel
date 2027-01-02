@@ -181,7 +181,7 @@ private:
 
 	friend class MainSettings;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

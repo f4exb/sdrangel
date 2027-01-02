@@ -34,10 +34,10 @@ protected:
     void focusInEvent(QFocusEvent* e);
     void focusOutEvent(QFocusEvent *e);
 
-signals:
+Q_SIGNALS:
     void editingFinished();
 
-private slots:
+private Q_SLOTS:
     void handleTextChange();
 
 private:

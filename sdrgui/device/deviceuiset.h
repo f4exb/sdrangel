@@ -161,7 +161,7 @@ private:
     void saveTxChannelSettings(Preset* preset) const;
     void saveMIMOChannelSettings(Preset* preset) const;
 
-private slots:
+private Q_SLOTS:
     void handleChannelGUIClosing(const ChannelGUI* channelGUI);
     void handleDeleteChannel(ChannelAPI *channelAPI) const;
     void onTimeSelected(int deviceSetIndex, float time);

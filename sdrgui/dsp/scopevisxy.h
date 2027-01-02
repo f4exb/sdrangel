@@ -75,7 +75,7 @@ private:
 	std::vector<int> m_graticuleCols;
 	MessageQueue m_inputMessageQueue;
 
-private slots:
+private Q_SLOTS:
 	void handleInputMessages();
 };
 

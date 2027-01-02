@@ -43,11 +43,11 @@ public:
     bool isConnected();
     void send(const QJsonObject &obj);
 
-signals:
+Q_SIGNALS:
     void connected();
     void received(const QJsonObject &obj);
 
-public slots:
+public Q_SLOTS:
 
     void onNewConnection();
     void processTextMessage(QString message);

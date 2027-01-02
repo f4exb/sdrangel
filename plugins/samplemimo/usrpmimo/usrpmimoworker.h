@@ -59,7 +59,7 @@ private:
     MessageQueue *m_reportQueue;        //!< Where to send MsgReportDeviceSettings (USRPMIMO's input queue)
     MessageQueue m_inputMessageQueue;   //!< Settings to apply to the device
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

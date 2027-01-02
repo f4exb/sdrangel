@@ -195,7 +195,7 @@ void RemoteSourceSource::handleDataFrame(RemoteDataFrame* dataFrame)
                     printMeta("RemoteSourceSource::handleDataFrame", metaData);
 
                     if (m_currentMeta.m_sampleRate != metaData->m_sampleRate) {
-                        emit newRemoteSampleRate(metaData->m_sampleRate);
+                        Q_EMIT newRemoteSampleRate(metaData->m_sampleRate);
                         // returns via applyChannelSettings to set interpolator
                     }
                 }

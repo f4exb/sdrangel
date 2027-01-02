@@ -58,7 +58,7 @@ private:
     MessageQueue *getMessageQueueToGUI() { return m_msgQueueToGUI; }
     Device *getDevice(const QString &protocol, const QString deviceId) const;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void update();
     void deviceUpdated(QHash<QString, QVariant> status);

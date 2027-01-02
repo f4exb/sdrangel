@@ -30,7 +30,7 @@ public:
 
     APTDemodSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_autoSavePathBrowse_clicked();
     void on_autoSave_clicked(bool checked);

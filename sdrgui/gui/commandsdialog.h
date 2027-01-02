@@ -58,7 +58,7 @@ private:
 
     QTreeWidgetItem* addCommandToTree(const Command* command);
 
-private slots:
+private Q_SLOTS:
     void on_commandNew_clicked();
     void on_commandDuplicate_clicked();
     void on_commandEdit_clicked();

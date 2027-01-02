@@ -198,7 +198,7 @@ private:
     ) const;
     static double normalizeAngle(double angle, double max);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void networkManagerFinished(QNetworkReply *reply) const;
 };

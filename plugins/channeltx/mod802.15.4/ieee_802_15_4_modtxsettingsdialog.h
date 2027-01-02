@@ -51,7 +51,7 @@ public:
    bool m_bbNoise;
    bool m_writeToFile;
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

@@ -314,7 +314,7 @@ private:
     //! The page to the transmitter named on it, as the "tx" action of its channel. The HTTP code and the error
     int postToTransmitter(const MessageCenterPage& page, QString& error);
 
-private slots:
+private Q_SLOTS:
     void handleChannelMessageQueue(MessageQueue *messageQueue);
     void networkManagerFinished(QNetworkReply *reply);
 };

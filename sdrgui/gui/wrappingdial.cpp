@@ -39,7 +39,7 @@ void WrappingDial::on_actionTriggered(int action)
                )
             && (value() < sliderPosition()))
         {
-            emit wrapDown();
+            Q_EMIT wrapDown();
         }
         if (   (   (action == QAbstractSlider::SliderSingleStepAdd)
                 || (action == QAbstractSlider::SliderPageStepAdd)
@@ -47,7 +47,7 @@ void WrappingDial::on_actionTriggered(int action)
                 )
             && (value() > sliderPosition()))
         {
-            emit wrapUp();
+            Q_EMIT wrapUp();
         }
     }
 }

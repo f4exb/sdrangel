@@ -61,7 +61,7 @@ PeriodDial::PeriodDial(QWidget *parent) :
 void PeriodDial::on_dial_valueChanged(int dialValue)
 {
     m_spinBox->setValue(dialValue);
-    emit valueChanged(value());
+    Q_EMIT valueChanged(value());
 }
 
 void PeriodDial::on_spinBox_valueChanged(int boxValue)
@@ -73,7 +73,7 @@ void PeriodDial::on_units_currentIndexChanged(int index)
 {
     (void) index;
 
-    emit valueChanged(value());
+    Q_EMIT valueChanged(value());
 }
 
 void PeriodDial::on_wrapUp()
@@ -112,7 +112,7 @@ void PeriodDial::setValue(double newValue)
     blockSignals(blocked);
 
     if (newValue != oldValue) {
-        emit valueChanged(value());
+        Q_EMIT valueChanged(value());
     }
 }
 

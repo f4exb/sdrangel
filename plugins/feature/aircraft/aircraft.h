@@ -129,7 +129,7 @@ private:
     void webapiFormatFeatureReport(SWGSDRangel::SWGFeatureReport& response);
     void webapiReverseSendSettings(const QList<QString>& featureSettingsKeys, const AircraftSettings& settings, bool force);
 
-private slots:
+private Q_SLOTS:
     void handleChannelMessageQueue(MessageQueue* messageQueue);
     void updateReportPipes();
     void networkManagerFinished(QNetworkReply *reply);

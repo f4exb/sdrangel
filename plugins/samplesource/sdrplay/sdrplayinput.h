@@ -246,7 +246,7 @@ private:
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const SDRPlaySettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

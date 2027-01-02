@@ -71,7 +71,7 @@ PagingCodepageTable::PagingCodepageTable(QWidget *parent) :
     connect(m_table, &QTableWidget::cellClicked, this, [this](int row, int column) {
         if (m_codepage)
         {
-            emit codeSelected(codeText(*m_codepage, column * rows + row));
+            Q_EMIT codeSelected(codeText(*m_codepage, column * rows + row));
             hide();
         }
     });

@@ -46,10 +46,10 @@ public:
     }
     void enumerateDevices();
 
-signals:
+Q_SIGNALS:
     void finishedWork();
 
-private slots:
+private Q_SLOTS:
 
 private:
     int m_deviceType;
@@ -77,7 +77,7 @@ private:
 
     void displayDevices();
 
-private slots:
+private Q_SLOTS:
     void on_deviceSelect_currentIndexChanged(int index);
     void on_refreshDevices_clicked();
     void accept();

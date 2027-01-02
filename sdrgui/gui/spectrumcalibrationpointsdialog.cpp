@@ -150,7 +150,7 @@ void SpectrumCalibrationPointsDialog::on_relativePower_changed(qint64 value)
 
     float powerDB = value / 100.0f;
     m_calibrationPoints[m_calibrationPointIndex].m_powerRelativeReference = CalcDb::powerFromdB(powerDB);
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibratedPower_changed(qint64 value)
@@ -161,7 +161,7 @@ void SpectrumCalibrationPointsDialog::on_calibratedPower_changed(qint64 value)
 
     float powerDB = value / 100.0f;
     m_calibrationPoints[m_calibrationPointIndex].m_powerCalibratedReference = CalcDb::powerFromdB(powerDB);
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibPointFrequency_changed(qint64 value)
@@ -171,7 +171,7 @@ void SpectrumCalibrationPointsDialog::on_calibPointFrequency_changed(qint64 valu
     }
 
     m_calibrationPoints[m_calibrationPointIndex].m_frequency = value;
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibPointDuplicate_clicked()
@@ -207,7 +207,7 @@ void SpectrumCalibrationPointsDialog::on_importMarkerZero_clicked()
     m_calibrationPoints[m_calibrationPointIndex].m_frequency = m_markerZero->m_frequency;
     m_calibrationPoints[m_calibrationPointIndex].m_powerRelativeReference = CalcDb::powerFromdB(m_markerZero->m_powerMax);
     displayCalibrationPoint();
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_centerFrequency_clicked()
@@ -218,13 +218,13 @@ void SpectrumCalibrationPointsDialog::on_centerFrequency_clicked()
 
     m_calibrationPoints[m_calibrationPointIndex].m_frequency = m_centerFrequency;
     displayCalibrationPoint();
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibInterpMode_currentIndexChanged(int index)
 {
     m_calibrationInterpMode = (SpectrumSettings::CalibrationInterpolationMode) index;
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibrationGlobalCorr_changed(qint64 value)
@@ -255,7 +255,7 @@ void SpectrumCalibrationPointsDialog::on_globalRelativeCorrection_clicked()
     }
 
     displayCalibrationPoint();
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_globalCalibratedCorrection_clicked()
@@ -270,7 +270,7 @@ void SpectrumCalibrationPointsDialog::on_globalCalibratedCorrection_clicked()
     }
 
     displayCalibrationPoint();
-    emit updateCalibrationPoints();
+    Q_EMIT updateCalibrationPoints();
 }
 
 void SpectrumCalibrationPointsDialog::on_calibPointsExport_clicked()
@@ -362,7 +362,7 @@ void SpectrumCalibrationPointsDialog::on_calibPointsImport_clicked()
                     ui->calibPoint->setMaximum(m_calibrationPoints.size() - 1);
                     ui->calibPoint->setMinimum(0);
                     displayCalibrationPoint();
-                    emit updateCalibrationPoints();
+                    Q_EMIT updateCalibrationPoints();
                 }
             }
         }

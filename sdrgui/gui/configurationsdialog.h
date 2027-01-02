@@ -66,7 +66,7 @@ private:
     void deleteConfiguration(const Configuration* configuration);
     void deleteConfigurationGroup(const QString& groupName);
 
-private slots:
+private Q_SLOTS:
 	void on_configurationSave_clicked();
 	void on_configurationUpdate_clicked();
     void on_configurationEdit_clicked();
@@ -80,7 +80,7 @@ private slots:
 	void on_configurationsTree_itemExpanded(QTreeWidgetItem *item);
     void accept() override;
 
-signals:
+Q_SIGNALS:
     void saveConfiguration(Configuration*);
     void loadConfiguration(const Configuration*);
 };

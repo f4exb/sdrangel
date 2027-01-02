@@ -91,7 +91,7 @@ private:
     double dishSurfaceErrorMetres() const;
     double getDeviceSetFrequencyMHz(int index);
 
-private slots:
+private Q_SLOTS:
     void on_dipoleFrequency_valueChanged(double value);
     void on_dipoleFrequencySelect_currentIndexChanged(int index);
     void on_dipoleEndEffectFactor_valueChanged(double value);

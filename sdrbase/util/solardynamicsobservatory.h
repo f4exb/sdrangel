@@ -55,11 +55,11 @@ public:
     static QList<int> getVideoSizes();
     static const QStringList getVideoNames();
 
-private slots:
+private Q_SLOTS:
     void getImage();
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void imageUpdated(const QImage& image);  // Called when new image is available.
 
 private:

@@ -357,7 +357,7 @@ private:
     }
 
 
-private slots:
+private Q_SLOTS:
     void tick();
     void handleInputMessages();
 };

@@ -87,7 +87,7 @@ private:
 	bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
 	void onMenuDialogCalled(const QPoint &p);
 	void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

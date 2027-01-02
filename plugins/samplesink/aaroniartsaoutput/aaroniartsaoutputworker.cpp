@@ -67,7 +67,7 @@ void AaroniaRTSAOutputWorker::stopWork()
     qDebug("aroniaRTSAOutputWorker::stopWork");
     m_running = false;
     m_status = AaroniaRTSAOutputSettings::ConnectionIdle;
-    emit updateStatus(m_status);
+    Q_EMIT updateStatus(m_status);
     disconnect(m_timer, SIGNAL(timeout()), this, SLOT(onGeneratePacket()));
     m_timer->stop();
 }
@@ -174,7 +174,7 @@ void AaroniaRTSAOutputWorker::onError(QNetworkReply::NetworkError)
 	qDebug() << "AaroniaRTSAOutputWorker::onError: Network Error: " + nReply->errorString();
 	m_timer->stop();
     m_status = AaroniaRTSAOutputSettings::ConnectionError;
-	emit updateStatus(m_status);
+	Q_EMIT updateStatus(m_status);
 }
 
 void AaroniaRTSAOutputWorker::onFinished(QNetworkReply *reply)
@@ -182,7 +182,7 @@ void AaroniaRTSAOutputWorker::onFinished(QNetworkReply *reply)
     if ((m_status != AaroniaRTSAOutputSettings::ConnectionOK) && (reply->error() == QNetworkReply::NoError))
     {
         m_status = AaroniaRTSAOutputSettings::ConnectionOK;
-        emit updateStatus(m_status);
+        Q_EMIT updateStatus(m_status);
     }
 
 	reply->deleteLater();

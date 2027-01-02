@@ -61,19 +61,19 @@ void WDSPRxAGCDialog::setAGCHangThreshold(int hangThreshold)
 void WDSPRxAGCDialog::on_agcMode_currentIndexChanged(int index)
 {
     m_agcMode = (WDSPRxProfile::WDSPRxAGCMode) index;
-    emit valueChanged(ChangedMode);
+    Q_EMIT valueChanged(ChangedMode);
 }
 
 void WDSPRxAGCDialog::on_agcSlope_valueChanged(int value)
 {
     m_agcSlope = value;
     ui->agcSlopeText->setText(tr("%1 dB").arg(value/10.0, 0, 'f', 1));
-    emit valueChanged(ChangedSlope);
+    Q_EMIT valueChanged(ChangedSlope);
 }
 
 void WDSPRxAGCDialog::on_agcHangThreshold_valueChanged(int value)
 {
     m_agcHangThreshold = value;
     ui->agcHangThresholdText->setText(tr("%1").arg(value));
-    emit valueChanged(ChangedHangThreshold);
+    Q_EMIT valueChanged(ChangedHangThreshold);
 }

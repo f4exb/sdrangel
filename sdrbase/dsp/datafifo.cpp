@@ -194,7 +194,7 @@ unsigned int DataFifo::write(const quint8* data, unsigned int count, DataType da
     }
 
     if (m_fill > 0) {
-        emit dataReady();
+        Q_EMIT dataReady();
     }
 
     return total;
@@ -240,7 +240,7 @@ unsigned int DataFifo::write(QByteArray::const_iterator begin, QByteArray::const
     }
 
     if (m_fill > 0) {
-        emit dataReady();
+        Q_EMIT dataReady();
     }
 
     return total;

@@ -77,6 +77,6 @@ void StringRangeGUI::setValue(const std::string& value)
 void StringRangeGUI::on_rangeCombo_currentIndexChanged(int index)
 {
     (void) index;
-    emit valueChanged();
+    Q_EMIT valueChanged();
 }
 

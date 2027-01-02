@@ -367,7 +367,7 @@ public:
     void webapiReverseSendStartStop(bool start);
 	bool handleMessage(const Message& message);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

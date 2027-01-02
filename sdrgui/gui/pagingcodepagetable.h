@@ -44,7 +44,7 @@ public:
     //!< The text of a code for a line of text: the glyph, or <0xNN>
     static QString codeText(const RadioPagingCharset::Codepage& codepage, int code);
 
-signals:
+Q_SIGNALS:
     void codeSelected(const QString& text);
 
 private:

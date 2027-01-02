@@ -60,7 +60,7 @@ public:
     void getSerials(QList<QString>& serials) const;
     void enumOriginDevices(const QString& hardwareId, PluginInterface::OriginDevices& originDevices);
 
-public slots:
+public Q_SLOTS:
     void readyRead();
 
 private:

@@ -33,7 +33,7 @@ void AvailableChannelOrFeatureHandler::init()
 AvailableChannelOrFeatureHandler::~AvailableChannelOrFeatureHandler()
 {
     // Pipes registered in MainCore outlive this handler. If a feature that owns a
-    // handler is deleted, a producer pushing to one of those pipes would emit into
+    // handler is deleted, a producer pushing to one of those pipes would Q_EMIT into
     // the destroyed handler. Unregister them all while the keys are still valid.
     for (const auto& channelOrFeature : m_availableChannelOrFeatureList) {
         deregisterPipes(channelOrFeature.m_object, m_pipeNames);
@@ -112,7 +112,7 @@ void AvailableChannelOrFeatureHandler::scanAvailableChannelsAndFeatures()
 
     // Signal if list has changed
     if (changes) {
-        emit channelsOrFeaturesChanged(renameFrom, renameTo, removed, added);
+        Q_EMIT channelsOrFeaturesChanged(renameFrom, renameTo, removed, added);
     }
 }
 
@@ -157,7 +157,7 @@ void AvailableChannelOrFeatureHandler::registerPipe(const QString& pipeName, QOb
         messageQueue,
         &MessageQueue::messageEnqueued,
         this,
-        [=](){ emit messageEnqueued(messageQueue); },
+        [=](){ Q_EMIT messageEnqueued(messageQueue); },
         Qt::QueuedConnection
     );
 }

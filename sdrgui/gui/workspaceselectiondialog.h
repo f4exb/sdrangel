@@ -45,7 +45,7 @@ private:
     int m_selectedRow;
     bool m_hasChanged;
 
-private slots:
+private Q_SLOTS:
     void accept();
 };
 

@@ -33,7 +33,7 @@ public:
 
     RttyModSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_add_clicked();
     void on_remove_clicked();

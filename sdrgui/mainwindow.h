@@ -305,7 +305,7 @@ public:
     void commandKeysDisconnect(const QObject *object, const char *slot) const;
     int getNumberOfWorkspaces() const { return m_workspaces.size(); }
 
-public slots:
+public Q_SLOTS:
     void channelMove(ChannelGUI *gui, int wsIndexDestination);
     void channelDuplicate(const ChannelGUI *gui);
     void channelMoveToDeviceSet(ChannelGUI *gui, int dsIndexDestination);
@@ -431,13 +431,13 @@ private:
 protected:
     void keyPressEvent(QKeyEvent* event) override;
 
-signals:
+Q_SIGNALS:
     // For internal FSM usage
     void allDeviceSetsRemoved();
     void allDeviceSetsAdded();
     void engineStopped();
 
-private slots:
+private Q_SLOTS:
 	void handleMessages();
     void handleWorkspaceVisibility(Workspace *workspace, bool visibility);
 

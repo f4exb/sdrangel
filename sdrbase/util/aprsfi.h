@@ -73,10 +73,10 @@ public:
     void getData(const QStringList& names);
     void getData(const QString& name);
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<AISData>& data);  // Called when new data available.
 
 private:

@@ -183,7 +183,7 @@ public:
         m_magsqCount = 0;
     }
 
-public slots:
+public Q_SLOTS:
     void dataReadyRead();
     void connected();
     void disconnected();
@@ -311,7 +311,7 @@ private:
     void calcPower(const Sample *iq, int nbSamples);
     void sendSettings(const RemoteTCPInputSettings& settings, const QStringList& settingsKeys);
 
-private slots:
+private Q_SLOTS:
     void started();
     void finished();
     void handleInputMessages();

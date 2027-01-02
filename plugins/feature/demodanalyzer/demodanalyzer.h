@@ -227,7 +227,7 @@ private:
     void applyReportedSampleRate(int sampleRate);
     void webapiReverseSendSettings(const QList<QString>& featureSettingsKeys, const DemodAnalyzerSettings& settings, bool force);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleChannelMessageQueue(MessageQueue *messageQueues);
     void channelsOrFeaturesChanged(const QStringList& renameFrom, const QStringList& renameTo);

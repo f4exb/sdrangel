@@ -83,7 +83,7 @@ public:
     void setChannel(ChannelAPI *channel);
     void setFifoLabel(const QString& label) { m_sampleFifo.setLabel(label); }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -116,7 +116,7 @@ private:
     void applySettings(const QStringList& settingsKeys, const FT8DemodSettings& settings, bool force = false);
     MessageQueue *getMessageQueueToGUI() { return m_messageQueueToGUI; }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
     void tick();

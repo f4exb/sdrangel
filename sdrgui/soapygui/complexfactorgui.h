@@ -53,12 +53,12 @@ public:
     void setLabel(const QString& text);
     void setToolTip(const QString& text);
 
-signals:
+Q_SIGNALS:
     void moduleChanged(double value);
     void argumentChanged(double value);
     void automaticChanged(bool value);
 
-private slots:
+private Q_SLOTS:
     void on_automatic_toggled(bool set);
     void on_module_valueChanged(int value);
     void on_arg_valueChanged(int value);

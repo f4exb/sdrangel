@@ -92,7 +92,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const TetraDemodSettings& settings, const QList<QString>& settingsKeys, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

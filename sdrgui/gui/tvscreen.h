@@ -69,7 +69,7 @@ public:
     static const int TV_COLS = 256;
     static const int TV_ROWS = 256;
 
-signals:
+Q_SIGNALS:
 	void traceSizeChanged(int);
 	void sampleRateChanged(int);
 
@@ -99,7 +99,7 @@ private:
 
 	unsigned char *m_lastData;
 
-protected slots:
+protected Q_SLOTS:
 	void cleanup();
 	void tick();
 };

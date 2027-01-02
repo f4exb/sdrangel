@@ -47,7 +47,7 @@ void MapWebSocketServer::onNewConnection()
 
     m_client = socket;
 
-    emit connected();
+    Q_EMIT connected();
 }
 
 void MapWebSocketServer::processTextMessage(QString message)
@@ -58,7 +58,7 @@ void MapWebSocketServer::processTextMessage(QString message)
     QJsonParseError error;
     QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8(), &error);
     if (!doc.isNull() && doc.isObject()) {
-        emit received(doc.object());
+        Q_EMIT received(doc.object());
     } else {
         qDebug() << "MapWebSocketServer::processTextMessage: " << error.errorString();
     }

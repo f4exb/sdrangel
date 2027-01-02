@@ -69,7 +69,7 @@ private:
     void renameCollapsedGroup(const QString& oldGroupName, const QString& newGroupName);
     void forgetCollapsedGroup(const QString& groupName);
 
-private slots:
+private Q_SLOTS:
 	void on_presetSave_clicked();
 	void on_presetUpdate_clicked();
     void on_presetEdit_clicked();

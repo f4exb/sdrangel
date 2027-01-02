@@ -64,14 +64,14 @@ void FreqDisplayOverlay::contextMenuEvent(QContextMenuEvent* event)
     QMenu menu(this);
     QAction* exitAction = menu.addAction(tr("Exit transparent mode"));
     if (menu.exec(event->globalPos()) == exitAction) {
-        emit exitTransparentMode();
+        Q_EMIT exitTransparentMode();
     }
 }
 
 void FreqDisplayOverlay::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
-    emit resized();
+    Q_EMIT resized();
 }
 
 void FreqDisplayOverlay::mousePressEvent(QMouseEvent* event)

@@ -52,7 +52,7 @@ public:
     int getNbPeaks() const { return m_nbPeaks; }
     float getAlpha() const { return m_alpha; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -66,7 +66,7 @@ private:
     int m_sampleRate; //!< Sample rate used to display time constant
     void updateScheme();
 
-private slots:
+private Q_SLOTS:
     void on_scheme_currentIndexChanged(int index);
     void on_genParam_valueChanged(int value);
     void on_alpha_valueChanged(int value);

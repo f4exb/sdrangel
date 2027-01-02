@@ -52,7 +52,7 @@ private:
     const AudioDeviceManager* m_audioDeviceManager;
     bool m_input;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void reject();
     //void on_audioInTree_currentItemChanged(QTreeWidgetItem* currentItem, QTreeWidgetItem* previousItem);

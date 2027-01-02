@@ -45,10 +45,10 @@ public:
     explicit MainBench(qtwebapp::LoggerWithFile *logger, const ParserBench& parser, QObject *parent = 0);
     ~MainBench();
 
-public slots:
+public Q_SLOTS:
     void run();
 
-signals:
+Q_SIGNALS:
     void finished();
 
 private:

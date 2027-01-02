@@ -75,7 +75,7 @@ public:
     void setChannel(ChannelAPI *channel);
     void sendPacket() { m_source.sendPacket(); }
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Level changed
 	 * \param rmsLevel RMS level in range 0.0 - 1.0
@@ -98,7 +98,7 @@ private:
     static int getInputSampleRate(const M17ModSettings& settings);
     void applyInputSampleRate(int sampleRate);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

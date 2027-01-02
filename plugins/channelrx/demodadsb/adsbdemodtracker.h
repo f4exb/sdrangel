@@ -157,7 +157,7 @@ public:
 
     static QString getDataDir();
 
-public slots:
+public Q_SLOTS:
     // Called from the GUI thread, so these are invoked through the event loop
     void setPosition(float latitude, float longitude, float altitude);
     void setTrackAircraft(quint32 icao);
@@ -176,7 +176,7 @@ public slots:
 
 public:
 
-signals:
+Q_SIGNALS:
     // Everything that changed since the last flush, about four times a second
     void aircraftUpdated(const QList<ADSBAircraftUpdate>& updates);
     void aircraftRemoved(const QList<quint32>& icaos);
@@ -191,12 +191,12 @@ signals:
     void targetRequest(quint32 icao);
     void photoRefresh(quint32 icao);
 
-public slots:
+public Q_SLOTS:
     // Called when the worker thread starts. Anything with thread affinity - timers,
     // sockets, network access - must be created here rather than in the constructor
     void startWork();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void flightInformationUpdated(const FlightInformation::Flight& flight);
     // Sends everything that changed to the GUI in one go

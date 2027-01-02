@@ -108,7 +108,7 @@ private:
     void setCenterFrequencySetting(uint64_t kHzValue);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 
     void antennasChanged();

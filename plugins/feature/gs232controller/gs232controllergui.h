@@ -100,7 +100,7 @@ private:
     void displayToAzEl(float coord1, float coord2);
     void updateInputController();
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

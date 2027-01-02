@@ -78,7 +78,7 @@ public:
     void setScope(int carrier, int signal1, int signal2);
     ScopeVis *getScopeSink() { return &m_scopeSink; }
 
-private slots:
+private Q_SLOTS:
     void handleData();
 
 private:

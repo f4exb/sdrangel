@@ -79,7 +79,7 @@ private:
 	static void callbackHelper(unsigned char* buf, uint32_t len, void* ctx);
 #endif
 
-private slots:
+private Q_SLOTS:
 	void handleInputMessages();
 };
 

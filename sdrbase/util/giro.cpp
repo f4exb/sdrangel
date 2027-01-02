@@ -187,11 +187,11 @@ void GIRO::handleReply(QNetworkReply* reply)
             }
             else if (fileName == "mufd-normal-now.geojson")
             {
-                emit mufUpdated(document);
+                Q_EMIT mufUpdated(document);
             }
             else if (fileName == "fof2-normal-now.geojson")
             {
-                emit foF2Updated(document);
+                Q_EMIT foF2Updated(document);
             }
             else
             {
@@ -266,7 +266,7 @@ void GIRO::handleStations(QJsonDocument& document)
                     data.m_confidence = (int)obj.value(QStringLiteral("cs")).toDouble();
                 }
 
-                emit dataUpdated(data);
+                Q_EMIT dataUpdated(data);
             }
             else
             {
@@ -307,7 +307,7 @@ void GIRO::handleIndex(QJsonDocument& document)
             }
         }
 
-        emit indexUpdated(m_index);
+        Q_EMIT indexUpdated(m_index);
     }
 }
 

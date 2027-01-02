@@ -76,5 +76,5 @@ void DiscreteRangeGUI::setValue(double value)
 void DiscreteRangeGUI::on_rangeCombo_currentIndexChanged(int index)
 {
     double newRange = itemValues[index];
-    emit ItemSettingGUI::valueChanged(newRange);
+    Q_EMIT ItemSettingGUI::valueChanged(newRange);
 }

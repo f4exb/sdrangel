@@ -100,7 +100,7 @@ private:
     QString getDeviceTypeColor();
     QString getDeviceTypeTag();
 
-private slots:
+private Q_SLOTS:
     void showHelp();
     void openMoveToWorkspaceDialog();
     void shrinkWindow();
@@ -108,7 +108,7 @@ private slots:
     void onRequestCenterFrequency(qint64 frequency);
     void onTimeSelected(float time);
 
-signals:
+Q_SIGNALS:
     void closing();
     void moveToWorkspace(int workspaceIndex);
     void forceShrink();

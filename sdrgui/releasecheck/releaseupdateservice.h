@@ -44,7 +44,7 @@ public:
     virtual void openUpdate() = 0;
     virtual QString updateNotificationText() const = 0;
 
-signals:
+Q_SIGNALS:
     // Emitted when valid release information is available.
     // May be emitted from cached information without a network check.
     void releaseAvailable(const ReleaseInfo& release);

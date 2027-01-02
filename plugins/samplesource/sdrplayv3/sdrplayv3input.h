@@ -235,7 +235,7 @@ private:
     int mapLNAGainDBToLNAIndex(int gainDB, qint64 frequency) const;
     int mapLNAIndexToLNAGainDB(int lnaIndex, qint64 frequency) const;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

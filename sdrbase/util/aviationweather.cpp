@@ -211,7 +211,7 @@ void CheckWXAPI::handleReply(QNetworkReply* reply)
                             }
 
                             if (!metar.m_icao.isEmpty()) {
-                                emit weatherUpdated(metar);
+                                Q_EMIT weatherUpdated(metar);
                             } else {
                                 qDebug() << "CheckWXAPI::handleReply: object doesn't contain icao: " << mainObj;
                             }

@@ -95,7 +95,7 @@ private:
     void callbackPart(unsigned int iBegin, unsigned int nSamples, unsigned int offset, unsigned int log2Interp);
     void resizeSampleFifo(unsigned int size);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

@@ -438,7 +438,7 @@ void DTVEPGDialog::showDay()
 void DTVEPGDialog::play(ListedService service)
 {
     if (service.tunable()) {
-        emit serviceSelected(service.m_networkId, service.m_serviceId);
+        Q_EMIT serviceSelected(service.m_networkId, service.m_serviceId);
     }
 }
 
@@ -719,7 +719,7 @@ void DTVEPGDialog::showEventMenu(ListedService service, DTVGuide::Event event, c
 
     if (linkedAction && (chosen == linkedAction))
     {
-        emit serviceSelected(linked.m_networkId, linked.m_serviceId);
+        Q_EMIT serviceSelected(linked.m_networkId, linked.m_serviceId);
         return;
     }
 

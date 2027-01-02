@@ -49,7 +49,7 @@ public:
         if( azAnt < 0   ) azAnt = 360 + azAnt;
         if( azAnt > 360 ) azAnt = azAnt - 360;
 
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -62,7 +62,7 @@ public:
         if( m_azPos < 0   ) m_azPos = 360 + m_azPos;
         if( m_azPos > 360 ) m_azPos = m_azPos - 360;
 
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -75,7 +75,7 @@ public:
         if( m_azNeg < 0   ) m_azNeg = 360 + m_azNeg;
         if( m_azNeg > 360 ) m_azNeg = m_azNeg - 360;
 
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -88,7 +88,7 @@ public:
         if( m_azAnt < 0   ) m_azAnt = 360 + m_azAnt;
         if( m_azAnt > 360 ) m_azAnt = m_azAnt - 360;
 
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -101,7 +101,7 @@ public:
         if( m_blindAngle < 0   ) m_blindAngle = 360 + m_blindAngle;
         if( m_blindAngle > 360 ) m_blindAngle = m_blindAngle - 360;
 
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -111,7 +111,7 @@ public:
     void setBlindColor(const QColor& color)
     {
         m_blindColor  = color;
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -121,7 +121,7 @@ public:
     void setBlindAngleBorder(bool value)
     {
         m_blindAngleBorder = value;
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -131,7 +131,7 @@ public:
     void drawLegend(bool drawLegend)
     {
         m_drawLegend = drawLegend;
-        emit canvasReplot();
+        Q_EMIT canvasReplot();
     }
 
     ///
@@ -152,10 +152,10 @@ public:
     ///
     double getAzAnt() const {return m_azAnt; }
 
-signals:
+Q_SIGNALS:
     void canvasReplot(void);
 
-protected slots:
+protected Q_SLOTS:
     void canvasReplot_slot(void);
 
 protected:

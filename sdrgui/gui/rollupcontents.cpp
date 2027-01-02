@@ -430,12 +430,12 @@ void RollupContents::mousePressEvent(QMouseEvent* event)
                 if (r->isHidden())
                 {
                     r->show();
-                    //emit widgetRolled(r, true);
+                    //Q_EMIT widgetRolled(r, true);
                 }
                 else
                 {
                     r->hide();
-                    //emit widgetRolled(r, false);
+                    //Q_EMIT widgetRolled(r, false);
                 }
 
                 arrangeRollups();
@@ -481,7 +481,7 @@ bool RollupContents::eventFilter(QObject* object, QEvent* event)
         if (children().contains(object))
         {
             arrangeRollups();
-            emit widgetRolled(qobject_cast<QWidget*>(object), true);
+            Q_EMIT widgetRolled(qobject_cast<QWidget*>(object), true);
         }
     }
     else if (event->type() == QEvent::Hide)
@@ -489,7 +489,7 @@ bool RollupContents::eventFilter(QObject* object, QEvent* event)
         if (children().contains(object))
         {
             arrangeRollups();
-            emit widgetRolled(qobject_cast<QWidget*>(object), false);
+            Q_EMIT widgetRolled(qobject_cast<QWidget*>(object), false);
         }
     }
     else if (event->type() == QEvent::WindowTitleChange)

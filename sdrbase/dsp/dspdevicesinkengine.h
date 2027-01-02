@@ -116,11 +116,11 @@ private:
 	void handleSetSink(const DeviceSampleSink* sink); //!< Manage sink setting
     bool handleMessage(const Message& cmd);
 
-private slots:
+private Q_SLOTS:
 	void handleData(); //!< Handle data when samples have to be written to the sample FIFO
 	void handleInputMessages(); //!< Handle input message queue
 
-signals:
+Q_SIGNALS:
 	void stateChanged();
 
 	void generationStopped();

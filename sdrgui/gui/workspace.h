@@ -126,7 +126,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *obj, QEvent *event) override;
 
-private slots:
+private Q_SLOTS:
     void addRxDeviceClicked();
     void addTxDeviceClicked();
     void addMIMODeviceClicked();
@@ -141,7 +141,7 @@ private slots:
     void toggleFloating();
     void deviceStateChanged(int, DeviceAPI *deviceAPI);
     void subWindowActivated(QMdiSubWindow *window);
-public slots:
+public Q_SLOTS:
     void layoutSubWindows();
     // Same as the corresponding title bar buttons, so the Window menu can invoke them
     void cascadeSubWindows();
@@ -149,7 +149,7 @@ public slots:
     void stackVerticalSubWindows();
     void stackSubWindows();
 
-signals:
+Q_SIGNALS:
     void focused(Workspace *workspace); // The user is working in this workspace
     void connectionOverlayToggled(bool visible);
     void addRxDevice(Workspace *inWorkspace, int deviceIndex);

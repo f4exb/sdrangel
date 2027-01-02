@@ -50,11 +50,11 @@ private:
     static bool writeToFile(const QString &filename, const QByteArray &data);
     static bool isHttpRedirect(QNetworkReply *reply);
 
-public slots:
+public Q_SLOTS:
     void downloadFinished(QNetworkReply *reply);
     void sslErrors(const QList<QSslError> &errors);
 
-signals:
+Q_SIGNALS:
     void downloadComplete(const QString &filename, bool success, const QString &url, const QString &errorMessage);
     void retryDownload(const QString &filename, QNetworkReply *oldReply, QNetworkReply *newReply);
 

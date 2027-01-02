@@ -32,7 +32,7 @@ public:
 
 private:
 
-private slots:
+private Q_SLOTS:
     void accept();
 
     void channelAdded(int deviceSetIndex, ChannelAPI *channel);

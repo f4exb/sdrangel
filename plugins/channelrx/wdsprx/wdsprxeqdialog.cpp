@@ -116,137 +116,137 @@ void WDSPRxEqDialog::setEqG(const std::array<float, 11>& eqG)
 void WDSPRxEqDialog::on_f1_valueChanged(int value)
 {
     m_eqF[1] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f2_valueChanged(int value)
 {
     m_eqF[2] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f3_valueChanged(int value)
 {
     m_eqF[3] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f4_valueChanged(int value)
 {
     m_eqF[4] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f5_valueChanged(int value)
 {
     m_eqF[5] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f6_valueChanged(int value)
 {
     m_eqF[6] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f7_valueChanged(int value)
 {
     m_eqF[7] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f8_valueChanged(int value)
 {
     m_eqF[8] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f9_valueChanged(int value)
 {
     m_eqF[9] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_f10_valueChanged(int value)
 {
     m_eqF[10] = (float) value;
-    emit valueChanged(ChangedFrequency);
+    Q_EMIT valueChanged(ChangedFrequency);
 }
 
 void WDSPRxEqDialog::on_preampGain_valueChanged(int value)
 {
     m_eqG[0] = (float) value;
     ui->preampGainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f1Gain_valueChanged(int value)
 {
     m_eqG[1] = (float) value;
     ui->f1GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f2Gain_valueChanged(int value)
 {
     m_eqG[2] = (float) value;
     ui->f2GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f3Gain_valueChanged(int value)
 {
     m_eqG[3] = (float) value;
     ui->f3GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f4Gain_valueChanged(int value)
 {
     m_eqG[4] = (float) value;
     ui->f4GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f5Gain_valueChanged(int value)
 {
     m_eqG[5] = (float) value;
     ui->f5GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f6Gain_valueChanged(int value)
 {
     m_eqG[6] = (float) value;
     ui->f6GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f7Gain_valueChanged(int value)
 {
     m_eqG[7] = (float) value;
     ui->f7GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f8Gain_valueChanged(int value)
 {
     m_eqG[8] = (float) value;
     ui->f8GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f9Gain_valueChanged(int value)
 {
     m_eqG[9] = (float) value;
     ui->f9GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 
 void WDSPRxEqDialog::on_f10Gain_valueChanged(int value)
 {
     m_eqG[10] = (float) value;
     ui->f10GainText->setText(tr("%1 dB").arg(value));
-    emit valueChanged(ChangedGain);
+    Q_EMIT valueChanged(ChangedGain);
 }
 

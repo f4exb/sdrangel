@@ -48,7 +48,7 @@ public:
     double getSSQLTauUnmute() const { return m_ssqlTauUnmute; }
     double getAMSQMaxTail() const { return m_amsqMaxTail; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -58,7 +58,7 @@ private:
     double m_ssqlTauUnmute; //!< Voice squelch tau unmute
     double m_amsqMaxTail;
 
-private slots:
+private Q_SLOTS:
     void on_voiceSquelchGroup_clicked(bool checked);
     void on_amSquelchGroup_clicked(bool checked);
     void on_fmSquelchGroup_clicked(bool checked);

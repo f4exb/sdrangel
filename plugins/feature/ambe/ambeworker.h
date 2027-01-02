@@ -191,16 +191,16 @@ public:
 
     void postTest()
     {
-        //emit inputMessageReady();
+        //Q_EMIT inputMessageReady();
         m_inputMessageQueue.push(MsgTest::create());
     }
 
     MessageQueue m_inputMessageQueue; //!< Queue for asynchronous inbound communication
 
-signals:
+Q_SIGNALS:
     void finished();
 
-public slots:
+public Q_SLOTS:
     void handleInputMessages();
 
 private:

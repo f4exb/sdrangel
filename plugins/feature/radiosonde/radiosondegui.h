@@ -162,7 +162,7 @@ private:
         RADIOSONDE_COL_MESSAGES
     };
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

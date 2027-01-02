@@ -191,7 +191,7 @@ void WSSpectrum::newSpectrum(
         usb
     );
     //qDebug() << "WSSpectrum::newSpectrum: " << payload.size() << " bytes in " << elapsed << " ms";
-    emit payloadToSend(payload);
+    Q_EMIT payloadToSend(payload);
 }
 
 void WSSpectrum::sendPayload(const QByteArray& payload)

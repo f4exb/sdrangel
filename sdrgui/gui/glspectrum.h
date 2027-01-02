@@ -46,7 +46,7 @@ public:
     virtual void spectrumResetMeasurements() override;
     virtual void spectrumGotoMarker(int markerIndex) override;
 
-signals:
+Q_SIGNALS:
     //!< The reference level and range live in GLSpectrumGUI, which does the arithmetic
     void requestAutoscale();
     //!< Retuning is GLSpectrumGUI's job too, as it holds the annotation markers

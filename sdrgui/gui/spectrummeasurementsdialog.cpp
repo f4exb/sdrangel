@@ -112,25 +112,25 @@ void SpectrumMeasurementsDialog::on_measurement_currentIndexChanged(int index)
 {
     m_settings->m_measurement = (SpectrumSettings::Measurement)index;
     displaySettings();
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_precision_valueChanged(int value)
 {
     m_settings->m_measurementPrecision = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_position_currentIndexChanged(int index)
 {
     m_settings->m_measurementsPosition = (SpectrumSettings::MeasurementsPosition)index;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_highlight_toggled(bool checked)
 {
     m_settings->m_measurementHighlight = checked;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_resetMeasurements_clicked(bool checked)
@@ -145,49 +145,49 @@ void SpectrumMeasurementsDialog::on_resetMeasurements_clicked(bool checked)
 void SpectrumMeasurementsDialog::on_centerFrequencyOffset_changed(qint64 value)
 {
     m_settings->m_measurementCenterFrequencyOffset = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_bandwidth_changed(qint64 value)
 {
     m_settings->m_measurementBandwidth = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_chSpacing_changed(qint64 value)
 {
     m_settings->m_measurementChSpacing = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_adjChBandwidth_changed(qint64 value)
 {
     m_settings->m_measurementAdjChBandwidth = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_harmonics_valueChanged(int value)
 {
     m_settings->m_measurementHarmonics = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_peaks_valueChanged(int value)
 {
     m_settings->m_measurementPeaks = value;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_m1Mask_toggled(bool checked)
 {
     m_settings->m_measurementMemMasks &= ~1;
     m_settings->m_measurementMemMasks |= checked ? 1 : 0;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }
 
 void SpectrumMeasurementsDialog::on_m2Mask_toggled(bool checked)
 {
     m_settings->m_measurementMemMasks &= ~2;
     m_settings->m_measurementMemMasks |= checked ? 2 : 0;
-    emit updateMeasurements();
+    Q_EMIT updateMeasurements();
 }

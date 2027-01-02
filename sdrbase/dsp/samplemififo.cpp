@@ -107,7 +107,7 @@ void SampleMIFifo::writeSync(const quint8* data, unsigned int count)
         }
     }
 
-    emit dataSyncReady();
+    Q_EMIT dataSyncReady();
 }
 
 void SampleMIFifo::writeSync(const std::vector<SampleVector::const_iterator>& vbegin, unsigned int size)
@@ -146,7 +146,7 @@ void SampleMIFifo::writeSync(const std::vector<SampleVector::const_iterator>& vb
         m_fill = remaining;
     }
 
-    emit dataSyncReady();
+    Q_EMIT dataSyncReady();
 }
 
 void SampleMIFifo::readSync(
@@ -288,7 +288,7 @@ void SampleMIFifo::writeAsync(const quint8* data, unsigned int count, unsigned i
         m_vFill[stream] = remaining;
     }
 
-    emit dataAsyncReady(stream);
+    Q_EMIT dataAsyncReady(stream);
 }
 
 void SampleMIFifo::writeAsync(const SampleVector::const_iterator& begin, unsigned int size, unsigned int stream)
@@ -319,7 +319,7 @@ void SampleMIFifo::writeAsync(const SampleVector::const_iterator& begin, unsigne
         m_vFill[stream] = remaining;
     }
 
-    emit dataAsyncReady(stream);
+    Q_EMIT dataAsyncReady(stream);
 }
 
 void SampleMIFifo::readAsync(

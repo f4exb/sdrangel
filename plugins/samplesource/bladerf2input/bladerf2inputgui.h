@@ -80,7 +80,7 @@ private:
     bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_centerFrequency_changed(quint64 value);
     void on_LOppm_valueChanged(int value);

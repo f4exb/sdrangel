@@ -59,7 +59,7 @@ public:
     void setAMModulation(float amModulation);
     void setFMDeviation(float deviation);
 
-signals:
+Q_SIGNALS:
     void backendStatusChanged(const QString& backend, const QString& details);
 
 private:

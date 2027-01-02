@@ -187,7 +187,7 @@ private:
     void webapiReverseSendStartStop(bool start);
     uint32_t getSampleRateFromIndex(quint32 devSampleRateIndex) const;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

@@ -51,7 +51,7 @@ protected:
     void addChannels();
     const Preset *getSelectedPreset();
 
-private slots:
+private Q_SLOTS:
 
     void on_m_deviceSetWidget_currentTextChanged(const QString &text);
     void on_m_presetWidget_currentIndexChanged(int index);

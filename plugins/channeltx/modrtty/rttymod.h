@@ -243,7 +243,7 @@ private:
     void openUDP(const RttyModSettings& settings);
     void closeUDP();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void udpRx();
 };

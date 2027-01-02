@@ -38,14 +38,14 @@ public:
     void setPan(double pan);
     double getPan() const { return m_pan; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
     Ui::WDSPRxPanDialog *ui;
     double m_pan;
 
-private slots:
+private Q_SLOTS:
     void on_zero_clicked();
     void on_pan_valueChanged(int value);
 };

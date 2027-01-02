@@ -107,7 +107,7 @@ void WTML::handleReply(QNetworkReply* reply)
             qDebug() << "WTML::handleReply: Error parsing XML: " << xmlReader.errorString();
         }
 
-        emit dataUpdated(dataSets);
+        Q_EMIT dataUpdated(dataSets);
     }
     else
     {

@@ -277,7 +277,7 @@ void MapModel::flush()
                && (pending[last + 1].first == pending[last].first + 1)) {
             last++;
         }
-        emit dataChanged(index(pending[i].first), index(pending[last].first), rolesFor(changed));
+        Q_EMIT dataChanged(index(pending[i].first), index(pending[last].first), rolesFor(changed));
         i = last + 1;
     }
 }
@@ -362,7 +362,7 @@ void MapModel::allUpdated()
 
     if (m_items.count() > 0)
     {
-        emit dataChanged(index(0), index(m_items.count()-1));
+        Q_EMIT dataChanged(index(0), index(m_items.count()-1));
 
         // The 3D map is no longer driven by dataChanged, so it has to be told here.
         // update3D() returns immediately when the 3D map isn't running.
@@ -723,7 +723,7 @@ void TrackColorModel::update(const QList<QVariantList>& segments, const QList<QV
         m_segments = segments;
         m_colors = colors;
         if (!m_segments.isEmpty() && (firstChanged < m_segments.size())) {
-            emit dataChanged(index(qMax(0, firstChanged)), index(m_segments.size() - 1));
+            Q_EMIT dataChanged(index(qMax(0, firstChanged)), index(m_segments.size() - 1));
         }
     }
     else
@@ -1115,7 +1115,7 @@ Q_INVOKABLE void ObjectMapModel::moveToBack(int row)
 
 Q_INVOKABLE void ObjectMapModel::link(const QString& url)
 {
-    emit linkClicked(url);
+    Q_EMIT linkClicked(url);
 }
 
 QVariant ObjectMapModel::data(const QModelIndex &index, int role) const
@@ -1796,7 +1796,7 @@ void ObjectMapModel::viewChanged(double bottomLeftLongitude, double bottomRightL
                         updateTrackSegments(item);
                         QModelIndex idx = index(row);
                         QVector<int> roles = {groundTrack1Role, groundTrack2Role, groundTrackModelRole};
-                        emit dataChanged(idx, idx, roles);
+                        Q_EMIT dataChanged(idx, idx, roles);
                     }
                 }
                 if (item->m_predictedTrackCoords.size() > 1)
@@ -1805,7 +1805,7 @@ void ObjectMapModel::viewChanged(double bottomLeftLongitude, double bottomRightL
                                     item->m_predictedStart1, item->m_predictedStart2, item->m_predictedEnd1, item->m_predictedEnd2);
                     QModelIndex idx = index(row);
                     QVector<int> roles = {predictedGroundTrack1Role, predictedGroundTrack2Role};
-                    emit dataChanged(idx, idx, roles);
+                    Q_EMIT dataChanged(idx, idx, roles);
                 }
             }
         }

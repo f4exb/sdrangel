@@ -205,7 +205,7 @@ bool AircraftTracker::handleMessage(const Message& message)
         MsgSelect& msg = (MsgSelect&) message;
         // Straight through to the GUI: what is selected is a property of the tables,
         // which live there
-        emit selectRequested((int) msg.getKind(), msg.getValue());
+        Q_EMIT selectRequested((int) msg.getKind(), msg.getValue());
         return true;
     }
     else if (MsgResetStatistics::match(message))
@@ -1010,7 +1010,7 @@ void AircraftTracker::flush()
             }
         }
         m_dirtyAircraft.clear();
-        emit aircraftUpdated(displays);
+        Q_EMIT aircraftUpdated(displays);
     }
 
     // Aircraft a Map that has just opened is still owed. They were not sendable when
@@ -1079,7 +1079,7 @@ void AircraftTracker::flush()
                 + (m_allTimeSince.isValid() ? m_allTimeSince.secsTo(stamp)
                                             : m_statistics.m_session.m_seconds);
         }
-        emit statisticsUpdated(m_statistics);
+        Q_EMIT statisticsUpdated(m_statistics);
     }
 
     if (!m_dirtyFlights.isEmpty())
@@ -1092,7 +1092,7 @@ void AircraftTracker::flush()
             watchedDirty = watchedDirty || (flight->m_id == m_watchedFlight);
         }
         m_dirtyFlights.clear();
-        emit flightsUpdated(displays);
+        Q_EMIT flightsUpdated(displays);
         if (watchedDirty)
         {
             TrackedFlight *flight = flightById(m_watchedFlight);
@@ -1104,17 +1104,17 @@ void AircraftTracker::flush()
 
     if (!m_pendingDocuments.isEmpty())
     {
-        emit documentsAdded(m_pendingDocuments);
+        Q_EMIT documentsAdded(m_pendingDocuments);
         m_pendingDocuments.clear();
     }
     if (!m_pendingAtc.isEmpty())
     {
-        emit atcMessages(m_pendingAtc);
+        Q_EMIT atcMessages(m_pendingAtc);
         m_pendingAtc.clear();
     }
     if (!m_pendingWeather.isEmpty())
     {
-        emit weatherReports(m_pendingWeather);
+        Q_EMIT weatherReports(m_pendingWeather);
         m_pendingWeather.clear();
     }
 
@@ -1148,7 +1148,7 @@ void AircraftTracker::updateChartCounts()
         m_chartCounts[i] = 0;
     }
     m_chartRateTime = now;
-    emit messageRates(rates);
+    Q_EMIT messageRates(rates);
 }
 
 AircraftDisplay AircraftTracker::displayFor(const TrackedAircraft *item) const
@@ -1318,13 +1318,13 @@ void AircraftTracker::emitProfile(const TrackedFlight *flight)
     // Fetched now if it never was. Const because everything else about emitting is, and
     // reading the flight's own stored history does not change what the flight IS.
     ensureProfileLoaded(const_cast<TrackedFlight *>(flight));
-    emit profileUpdated(flight->m_id, flight->m_profileTimes, flight->m_profileAltFt, flight->m_profileSpeedKts);
+    Q_EMIT profileUpdated(flight->m_id, flight->m_profileTimes, flight->m_profileAltFt, flight->m_profileSpeedKts);
 }
 
 // Resend the complete state - the GUI has just connected
 void AircraftTracker::resync()
 {
-    emit allCleared();
+    Q_EMIT allCleared();
 
     QList<AircraftDisplay> aircraft;
     QList<FlightDisplay> flights;
@@ -1344,19 +1344,19 @@ void AircraftTracker::resync()
         [](const DocumentEvent& a, const DocumentEvent& b) { return a.m_received < b.m_received; });
 
     if (!aircraft.isEmpty()) {
-        emit aircraftUpdated(aircraft);
+        Q_EMIT aircraftUpdated(aircraft);
     }
     if (!flights.isEmpty()) {
-        emit flightsUpdated(flights);
+        Q_EMIT flightsUpdated(flights);
     }
     if (!documents.isEmpty()) {
-        emit documentsAdded(documents);
+        Q_EMIT documentsAdded(documents);
     }
     if (!m_atcLog.isEmpty()) {
-        emit atcMessages(m_atcLog);
+        Q_EMIT atcMessages(m_atcLog);
     }
     if (!m_weatherLog.isEmpty()) {
-        emit weatherReports(m_weatherLog);
+        Q_EMIT weatherReports(m_weatherLog);
     }
 }
 
@@ -1406,7 +1406,7 @@ void AircraftTracker::deleteAll()
     m_watchedFlight = 0;
     forgetSavedHistory();
     m_dbDirty = true;
-    emit allCleared();
+    Q_EMIT allCleared();
 }
 
 // Aircraft we have stopped hearing from are not discarded - they move to the archive
@@ -1574,7 +1574,7 @@ void AircraftTracker::discardOldAircraft()
     }
 
     if (!discardedFlights.isEmpty()) {
-        emit flightsRemoved(discardedFlights);
+        Q_EMIT flightsRemoved(discardedFlights);
     }
     if (!discardedFlightIds.isEmpty())
     {
@@ -1585,7 +1585,7 @@ void AircraftTracker::discardOldAircraft()
     {
         qDebug() << "AircraftTracker::discardOldAircraft: discarded" << discardedAircraft.size()
                  << "aircraft not heard for" << m_settings.m_retentionDays << "days";
-        emit aircraftRemoved(discardedAircraft);
+        Q_EMIT aircraftRemoved(discardedAircraft);
     }
 }
 
@@ -1856,8 +1856,8 @@ void AircraftTracker::absorbAircraft(TrackedAircraft *item, TrackedAircraft *wea
         m_statisticsDirty = true;
     }
     m_sessionRecorded.remove(weak->m_id);
-    emit aircraftMerged(weak->m_id, item->m_id);
-    emit aircraftRemoved(QList<quint64>{weak->m_id});
+    Q_EMIT aircraftMerged(weak->m_id, item->m_id);
+    Q_EMIT aircraftRemoved(QList<quint64>{weak->m_id});
     m_aircraft.removeAll(weak);
     delete weak;
 
@@ -2271,8 +2271,8 @@ void AircraftTracker::mergeFlightInto(TrackedAircraft *item, TrackedFlight *dst,
     // Before flightsRemoved, so that anything holding the old id has moved to the new one
     // by the time the removal is announced - including the selection, which would
     // otherwise be cleared for a flight that has not gone anywhere
-    emit flightsMerged(src->m_id, dst->m_id);
-    emit flightsRemoved(QList<quint64>{src->m_id});
+    Q_EMIT flightsMerged(src->m_id, dst->m_id);
+    Q_EMIT flightsRemoved(QList<quint64>{src->m_id});
     item->m_flights.removeAll(src);
     delete src;
 }
@@ -3057,7 +3057,7 @@ void AircraftTracker::checkNotifications(TrackedAircraft *item, const AircraftRe
         {
             item->m_notifiedRules.insert(i);
             if (!rule->m_speech.isEmpty()) {
-                emit speechNotification(subAircraftString(item, report, rule->m_speech));
+                Q_EMIT speechNotification(subAircraftString(item, report, rule->m_speech));
             }
             if (!rule->m_command.isEmpty()) {
                 commandNotification(item, report, rule->m_command);

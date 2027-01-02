@@ -86,7 +86,7 @@ protected:
     ContextMenuType m_contextMenuType;
     QString m_displayedName;
 
-protected slots:
+protected Q_SLOTS:
     void shrinkWindow();
     void maximizeWindow();
 
@@ -112,13 +112,13 @@ private:
     bool m_disableResize;
     QMdiArea *m_mdi;                    // Saved pointer to MDI when in full screen mode
 
-private slots:
+private Q_SLOTS:
     void activateSettingsDialog();
     void showHelp();
     void openMoveToWorkspaceDialog();
     void onWidgetRolled(QWidget *widget, bool show);
 
-signals:
+Q_SIGNALS:
     void closing();
     void moveToWorkspace(int workspaceIndex);
     void forceShrink();

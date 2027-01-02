@@ -186,7 +186,7 @@ class DATVideoRender : public TVScreen
   protected:
     virtual bool eventFilter(QObject *obj, QEvent *event);
 
-  signals:
+  Q_SIGNALS:
     void onMetaDataChanged(DataTSMetaData2 *metaData);
 };
 

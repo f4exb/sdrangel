@@ -73,7 +73,7 @@ private:
     void init();
     void registerPipe(const QString& pipeName, QObject *channelOrFeature);
 
-private slots:
+private Q_SLOTS:
 
     void handleChannelAdded(int deviceSetIndex, ChannelAPI *channel);
     void handleChannelRemoved(int deviceSetIndex, ChannelAPI *channel);
@@ -81,7 +81,7 @@ private slots:
     void handleFeatureAdded(int featureSetIndex, Feature *feature);
     void handleFeatureRemoved(int featureSetIndex, Feature *feature);
 
-signals:
+Q_SIGNALS:
     void channelsOrFeaturesChanged(const QStringList& renameFrom, const QStringList& renameTo, const QStringList& removed, const QStringList& added);  //!< Emitted when list of channels or features has changed
     void messageEnqueued(MessageQueue *messageQueue);   //!< Emitted when message enqueued to a pipe
 

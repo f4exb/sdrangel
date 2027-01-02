@@ -270,7 +270,7 @@ void PSK31Demod::applySettings(const QStringList& settingsKeys, const PSK31Demod
             m_deviceAPI->addChannelSink(this, validatedSettings.m_streamIndex);
             m_deviceAPI->addChannelSinkAPI(this);
             m_settings.m_streamIndex = validatedSettings.m_streamIndex; // make sure ChannelAPI::getStreamIndex() is consistent
-            emit streamIndexChanged(validatedSettings.m_streamIndex);
+            Q_EMIT streamIndexChanged(validatedSettings.m_streamIndex);
         }
     }
 

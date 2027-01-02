@@ -205,7 +205,7 @@ private:
     void settingsTriggerDel(uint32_t triggerIndex);
     void settingsTriggerMove(uint32_t triggerIndex, bool upElseDown);
 
-private slots:
+private Q_SLOTS:
     void onScopeSampleRateChanged(int value);
     void onScopeTraceSizeChanged(uint32_t value);
     void onScopePreTriggerChanged(uint32_t value);

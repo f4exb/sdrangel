@@ -87,35 +87,35 @@ void WDSPRxDNRDialog::setNR2ArtifactReduction(bool nr2ArtifactReducion)
 void WDSPRxDNRDialog::on_snb_clicked(bool checked)
 {
     m_snb = checked;
-    emit valueChanged(ChangedSNB);
+    Q_EMIT valueChanged(ChangedSNB);
 }
 
 void WDSPRxDNRDialog::on_nr_currentIndexChanged(int index)
 {
     m_nrScheme = (WDSPRxProfile::WDSPRxNRScheme) index;
-    emit valueChanged(ChangedNR);
+    Q_EMIT valueChanged(ChangedNR);
 }
 
 void WDSPRxDNRDialog::on_nr2Gain_currentIndexChanged(int index)
 {
     m_nr2Gain = (WDSPRxProfile::WDSPRxNR2Gain) index;
-    emit valueChanged(ChangedNR2Gain);
+    Q_EMIT valueChanged(ChangedNR2Gain);
 }
 
 void WDSPRxDNRDialog::on_nr2NPE_currentIndexChanged(int index)
 {
     m_nr2NPE = (WDSPRxProfile::WDSPRxNR2NPE) index;
-    emit valueChanged(ChangedNR2NPE);
+    Q_EMIT valueChanged(ChangedNR2NPE);
 }
 
 void WDSPRxDNRDialog::on_nrPosition_currentIndexChanged(int index)
 {
     m_nrPosition = (WDSPRxProfile::WDSPRxNRPosition) index;
-    emit valueChanged(ChangedNRPosition);
+    Q_EMIT valueChanged(ChangedNRPosition);
 }
 
 void WDSPRxDNRDialog::on_nr2ArtifactReduction_clicked(bool checked)
 {
     m_nr2ArtifactReduction = checked;
-    emit valueChanged(ChangedNR2Artifacts);
+    Q_EMIT valueChanged(ChangedNR2Artifacts);
 }

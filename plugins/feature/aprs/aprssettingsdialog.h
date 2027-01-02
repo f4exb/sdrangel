@@ -31,7 +31,7 @@ public:
     explicit APRSSettingsDialog(APRSSettings* settings, QWidget* parent = 0);
     ~APRSSettingsDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

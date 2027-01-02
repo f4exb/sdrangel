@@ -258,7 +258,7 @@ bool RemoteTCPInput::handleMessage(const Message& message)
         m_longitude = report.getLongitude();
         m_altitude = report.getAltitude();
 
-        emit positionChanged(m_latitude, m_longitude, m_altitude);
+        Q_EMIT positionChanged(m_latitude, m_longitude, m_altitude);
 
         return true;
     }
@@ -270,7 +270,7 @@ bool RemoteTCPInput::handleMessage(const Message& message)
         m_azimuth = report.getAzimuth();
         m_elevation = report.getElevation();
 
-        emit directionChanged(m_isotropic, m_azimuth, m_elevation);
+        Q_EMIT directionChanged(m_isotropic, m_azimuth, m_elevation);
 
         return true;
     }

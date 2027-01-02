@@ -263,7 +263,7 @@ void MainCore::removeDeviceSet(int deviceSetIndex)
 void MainCore::addChannelInstance(DeviceSet *deviceSet, ChannelAPI *channelAPI)
 {
     m_channelsMap.insert(channelAPI, deviceSet);
-    emit channelAdded(m_deviceSetsMap[deviceSet], channelAPI);
+    Q_EMIT channelAdded(m_deviceSetsMap[deviceSet], channelAPI);
     // debugMaps();
 }
 
@@ -275,7 +275,7 @@ void MainCore::removeChannelInstanceAt(DeviceSet *deviceSet, int channelIndex)
     if (channelAPI)
     {
         m_channelsMap.remove(channelAPI);
-        emit channelRemoved(deviceSetIndex, channelAPI);
+        Q_EMIT channelRemoved(deviceSetIndex, channelAPI);
     }
 }
 
@@ -285,7 +285,7 @@ void MainCore::removeChannelInstance(ChannelAPI *channelAPI)
     {
         int deviceSetIndex = m_deviceSetsMap[m_channelsMap[channelAPI]];
         m_channelsMap.remove(channelAPI);
-        emit channelRemoved(deviceSetIndex, channelAPI);
+        Q_EMIT channelRemoved(deviceSetIndex, channelAPI);
     }
 }
 
@@ -295,14 +295,14 @@ void MainCore::clearChannels(DeviceSet *deviceSet)
     {
         ChannelAPI *channelAPI = deviceSet->getChannelAt(i);
         m_channelsMap.remove(channelAPI);
-        emit channelRemoved(m_deviceSetsMap[deviceSet], channelAPI);
+        Q_EMIT channelRemoved(m_deviceSetsMap[deviceSet], channelAPI);
     }
 }
 
 void MainCore::addFeatureInstance(FeatureSet *featureSet, Feature *feature)
 {
     m_featuresMap.insert(feature, featureSet);
-    emit featureAdded(m_featureSetsMap[featureSet], feature);
+    Q_EMIT featureAdded(m_featureSetsMap[featureSet], feature);
     // debugMaps();
 }
 
@@ -314,7 +314,7 @@ void MainCore::removeFeatureInstanceAt(FeatureSet *featureSet, int featureIndex)
     if (feature)
     {
         m_featuresMap.remove(feature);
-        emit featureRemoved(featureSetIndex, feature);
+        Q_EMIT featureRemoved(featureSetIndex, feature);
     }
 }
 
@@ -324,7 +324,7 @@ void MainCore::removeFeatureInstance(Feature *feature)
     {
         int featureSetIndex = m_featureSetsMap[m_featuresMap[feature]];
         m_featuresMap.remove(feature);
-        emit featureRemoved(featureSetIndex, feature);
+        Q_EMIT featureRemoved(featureSetIndex, feature);
     }
 }
 
@@ -334,7 +334,7 @@ void MainCore::clearFeatures(FeatureSet *featureSet)
     {
         Feature *feature = featureSet->getFeatureAt(i);
         m_featuresMap.remove(feature);
-        emit featureRemoved(m_featureSetsMap[featureSet], feature);
+        Q_EMIT featureRemoved(m_featureSetsMap[featureSet], feature);
     }
 }
 

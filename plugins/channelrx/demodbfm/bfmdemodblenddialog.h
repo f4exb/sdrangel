@@ -42,7 +42,7 @@ public:
     //! Cancel, Escape or closing the window: the settings it opened with
     void reject() override;
 
-signals:
+Q_SIGNALS:
     void settingsChanged(const QStringList& settingsKeys);
 
 private:

@@ -213,7 +213,7 @@ public:
         if (row >= 0)
         {
             QModelIndex idx = index(row);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -224,7 +224,7 @@ public:
         {
             m_pathModels[row]->settingsUpdated();
             QModelIndex idx = index(row);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -262,7 +262,7 @@ public:
 
     void allAircraftUpdated()
     {
-        emit dataChanged(index(0), index(rowCount()-1));
+        Q_EMIT dataChanged(index(0), index(rowCount()-1));
 
         for (int i = 0; i < m_aircrafts.count(); i++) {
             m_pathModels[i]->settingsUpdated();
@@ -435,7 +435,7 @@ public:
         if (row >= 0)
         {
             QModelIndex idx = index(row);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -459,7 +459,7 @@ public:
             {
                 m_metar[i] = "METAR: " + text + "\n" + decoded;
                 QModelIndex idx = index(i);
-                emit dataChanged(idx, idx);
+                Q_EMIT dataChanged(idx, idx);
                 break;
             }
         }
@@ -479,7 +479,7 @@ private:
     QList<float> m_range;
     QList<QString> m_metar;
 
-signals:
+Q_SIGNALS:
     void requestMetar(const QString& icao);
 };
 
@@ -543,7 +543,7 @@ public:
             updatePolygon(airspace, row);
 
             QModelIndex idx = index(row);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -635,7 +635,7 @@ public:
         for (int i = 0; i < m_navAids.count(); i++)
         {
             QModelIndex idx = index(i);
-            emit dataChanged(idx, idx);
+            Q_EMIT dataChanged(idx, idx);
         }
     }
 
@@ -730,7 +730,7 @@ public:
     bool useSIUints() const { return m_settings.m_siUnits; }
     Q_INVOKABLE void clearHighlighted();
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
     void aircraftPhoto(const PlaneSpottersPhoto *photo);
@@ -877,7 +877,7 @@ private:
     void averageSeries(QLineSeries *series, const QDateTime& startTime, const QDateTime& endTime);
     void legendMarkerClicked();
 
-private slots:
+private Q_SLOTS:
     void on_deltaFrequency_changed(qint64 value);
     void on_rfBW_valueChanged(int value);
     void on_threshold_valueChanged(int value);
@@ -952,7 +952,7 @@ private slots:
     void clearChart(const QPoint& p);
     void resetChartAxes();
 
-signals:
+Q_SIGNALS:
     void homePositionChanged();
 };
 

@@ -158,7 +158,7 @@ void DTVStreamRemuxer::run()
     if (url != m_url)
     {
         qDebug("DTVStreamRemuxer::run: %s redirected to %s", qPrintable(m_url.left(80)), qPrintable(url.left(120)));
-        emit resolved(url);
+        Q_EMIT resolved(url);
     }
 
     int ret = avformat_open_input(&in, url.toUtf8().constData(), nullptr, &options);
@@ -167,7 +167,7 @@ void DTVStreamRemuxer::run()
     if (ret < 0)
     {
         if (!m_stop) {
-            emit failed(QString("Can't open %1: %2").arg(m_url).arg(errorText(ret)));
+            Q_EMIT failed(QString("Can't open %1: %2").arg(m_url).arg(errorText(ret)));
         }
 
         av_packet_free(&packet);
@@ -212,7 +212,7 @@ void DTVStreamRemuxer::run()
 
     if ((video < 0) && (audio < 0))
     {
-        emit failed(QString("%1 has no video or audio").arg(m_url));
+        Q_EMIT failed(QString("%1 has no video or audio").arg(m_url));
         avformat_close_input(&in);
         av_packet_free(&packet);
         return;
@@ -221,7 +221,7 @@ void DTVStreamRemuxer::run()
     // Live streams have no duration
     const double duration = in->duration != AV_NOPTS_VALUE ? in->duration / (double) AV_TIME_BASE : std::numeric_limits<double>::infinity();
     m_duration = duration;
-    emit opened(duration, video >= 0 ? in->streams[video]->codecpar->width : 0, video >= 0 ? in->streams[video]->codecpar->height : 0);
+    Q_EMIT opened(duration, video >= 0 ? in->streams[video]->codecpar->width : 0, video >= 0 ? in->streams[video]->codecpar->height : 0);
 
     if (m_start > 0.0)
     {
@@ -267,7 +267,7 @@ void DTVStreamRemuxer::run()
 
     if (ret < 0)
     {
-        emit failed(QString("Can't remux %1: %2").arg(m_url).arg(errorText(ret)));
+        Q_EMIT failed(QString("Can't remux %1: %2").arg(m_url).arg(errorText(ret)));
     }
     else
     {

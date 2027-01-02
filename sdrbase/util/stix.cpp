@@ -141,7 +141,7 @@ void STIX::handleReply(QNetworkReply* reply)
                 if (data.size() > 0)
                 {
                     m_data.append(data);
-                    emit dataUpdated(m_data);
+                    Q_EMIT dataUpdated(m_data);
                 }
                 else
                 {

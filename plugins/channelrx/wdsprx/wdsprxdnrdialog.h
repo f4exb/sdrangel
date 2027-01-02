@@ -54,7 +54,7 @@ public:
     WDSPRxProfile::WDSPRxNRPosition getNRPosition() const { return m_nrPosition; }
     bool getNR2ArtifactReduction() const { return m_nr2ArtifactReduction; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
@@ -66,7 +66,7 @@ private:
     WDSPRxProfile::WDSPRxNRPosition m_nrPosition;
     bool m_nr2ArtifactReduction;
 
-private slots:
+private Q_SLOTS:
     void on_snb_clicked(bool checked);
     void on_nr_currentIndexChanged(int index);
     void on_nr2Gain_currentIndexChanged(int index);

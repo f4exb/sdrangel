@@ -39,7 +39,7 @@ private:
     Ui::AMDemodSSBDialog* ui;
     bool m_usb;
 
-private slots:
+private Q_SLOTS:
     void accept();
 };
 

@@ -97,7 +97,7 @@ private:
     void setAzimuthElevation(float azimuth, float elevation);
     void sendToSkyMap(float azimuth, float elevation);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void readData();
     void update();

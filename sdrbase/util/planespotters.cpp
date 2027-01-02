@@ -53,7 +53,7 @@ void PlaneSpotters::getAircraftPhoto(const QString& icao)
 {
     if (m_photos.contains(icao))
     {
-        emit aircraftPhoto(m_photos[icao]);
+        Q_EMIT aircraftPhoto(m_photos[icao]);
     }
     else
     {
@@ -76,7 +76,7 @@ void PlaneSpotters::getAircraftPhotoByRegistration(const QString& registration)
 {
     if (m_photos.contains(registration))
     {
-        emit aircraftPhoto(m_photos[registration]);
+        Q_EMIT aircraftPhoto(m_photos[registration]);
     }
     else
     {
@@ -124,7 +124,7 @@ void PlaneSpotters::parsePhoto(PlaneSpottersPhoto *photo, QByteArray bytes)
     if (!photo->m_pixmap.loadFromData(bytes)) {
         qDebug() << "PlaneSpotters::parsePhoto: Failed to loadFromData - " << bytes.size() << "bytes of data" ;
     }
-    emit aircraftPhoto(photo);
+    Q_EMIT aircraftPhoto(photo);
 }
 
 void PlaneSpotters::parseJson(PlaneSpottersPhoto *photo, QByteArray bytes)

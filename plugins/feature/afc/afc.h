@@ -231,7 +231,7 @@ private:
     void removeTrackedFeatureReferences();
     void updateDeviceSetLists();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleChannelMessageQueue(MessageQueue* messageQueue);
     void handleTrackerMessagePipeToBeDeleted(int reason, QObject* object);

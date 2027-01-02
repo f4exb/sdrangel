@@ -248,7 +248,7 @@ private:
 
     static qreal pixelDistance(QChart *chart, QAbstractSeries *series, QPointF a, QPointF b);
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

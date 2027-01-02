@@ -61,7 +61,7 @@ public:
     void setSampleFifo(SampleSinkFifo *sampleFifo) { m_sampleFifo = sampleFifo; }
     void setDeviceSampleFifo(SampleSinkFifo *sampleFifo) { m_deviceSampleFifo  = sampleFifo; }
 
-public slots:
+public Q_SLOTS:
     void handleData(); //!< Handle data when samples have to be processed
 
 private:
@@ -73,7 +73,7 @@ private:
 	void startWork();
 	void stopWork();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

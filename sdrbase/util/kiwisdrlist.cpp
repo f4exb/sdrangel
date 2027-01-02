@@ -183,5 +183,5 @@ void KiwiSDRList::handleJS(const QString& url, const QByteArray& bytes)
         sdrs.append(sdr);
     }
 
-    emit dataUpdated(sdrs);
+    Q_EMIT dataUpdated(sdrs);
 }

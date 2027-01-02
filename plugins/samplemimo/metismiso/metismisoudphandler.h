@@ -71,7 +71,7 @@ public:
     void setNbReceivers(unsigned int nbReceivers);
     void applySettings(const MetisMISOSettings& settings);
 
-public slots:
+public Q_SLOTS:
 	void dataReadyRead();
 
 private:
@@ -131,7 +131,7 @@ private:
     quint64 getTxCenterFrequency();
     bool getRxIQInversion(int index);
 
-private slots:
+private Q_SLOTS:
     void handleMessages();
 };
 

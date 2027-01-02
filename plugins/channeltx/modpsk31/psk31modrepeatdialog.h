@@ -32,7 +32,7 @@ public:
 
     int m_repeatCount;          // Number of times to transmit
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

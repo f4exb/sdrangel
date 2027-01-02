@@ -32,7 +32,7 @@ public:
     explicit RemoteControlVISAControlDialog(RemoteControlSettings *settings, RemoteControlDevice *device, VISADevice::VISAControl *control, bool add, QWidget* parent = 0);
     ~RemoteControlVISAControlDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_name_textChanged(const QString &text);
     void on_type_currentIndexChanged(int index);

@@ -76,7 +76,7 @@ public:
 
     friend class WebAPIAdapter;
 
-signals:
+Q_SIGNALS:
     void finished();
 
 private:
@@ -100,7 +100,7 @@ private:
 
     bool handleMessage(const Message& cmd);
 
-private slots:
+private Q_SLOTS:
     void handleMessages();
 };
 

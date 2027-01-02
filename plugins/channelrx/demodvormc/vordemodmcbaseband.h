@@ -129,7 +129,7 @@ private:
     void calculateOffset(VORDemodMCSink *sink);
     void applySettings(const VORDemodMCSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

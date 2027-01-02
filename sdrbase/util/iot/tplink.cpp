@@ -256,7 +256,7 @@ void TPLinkDevice::handleReply(QNetworkReply* reply)
         TPLinkCommon::handleLoginReply(reply, errorMessage);
         if (!errorMessage.isEmpty())
         {
-            emit error(errorMessage);
+            Q_EMIT error(errorMessage);
         }
         else if (m_outstandingRequest)
         {
@@ -344,7 +344,7 @@ void TPLinkDevice::handleReply(QNetworkReply* reply)
                             }
                         }
 
-                        emit deviceUpdated(status);
+                        Q_EMIT deviceUpdated(status);
                     }
                     else if (obj.contains(QStringLiteral("error_code")))
                     {
@@ -355,7 +355,7 @@ void TPLinkDevice::handleReply(QNetworkReply* reply)
                         QString msg = obj.value(QStringLiteral("msg")).toString();
                         qDebug() << "TPLinkDevice::handleReply: Error code: " << errorCode << " " << msg;
 
-                        emit deviceUnavailable();
+                        Q_EMIT deviceUnavailable();
                     }
                     else
                     {
@@ -470,7 +470,7 @@ void TPLinkDeviceDiscoverer::handleReply(QNetworkReply* reply)
         TPLinkCommon::handleLoginReply(reply, errorMessage);
         if (!errorMessage.isEmpty())
         {
-            emit error(errorMessage);
+            Q_EMIT error(errorMessage);
         }
         else if (m_outstandingRequest)
         {
@@ -597,7 +597,7 @@ void TPLinkDeviceDiscoverer::handleReply(QNetworkReply* reply)
 
                         if (m_getStateReplies.size() == 0)
                         {
-                            emit deviceList(m_devices);
+                            Q_EMIT deviceList(m_devices);
                             m_devices.clear();
                         }
 

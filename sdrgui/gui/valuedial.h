@@ -37,7 +37,7 @@ public:
 	quint64 getValue() const { return m_value; }
 	quint64 getValueNew() const { return m_valueNew; }
 
-signals:
+Q_SIGNALS:
 	void changed(quint64 value);
 
 private:
@@ -81,7 +81,7 @@ private:
 	void focusInEvent(QFocusEvent*);
 	void focusOutEvent(QFocusEvent*);
 
-private slots:
+private Q_SLOTS:
 	void animate();
 	void blink();
 

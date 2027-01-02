@@ -44,7 +44,7 @@ public:
     void formatTo(SWGSDRangel::SWGObject *swgObject) const override;
     void updateFrom(const QStringList& keys, const SWGSDRangel::SWGObject *swgObject) override;
 
-public slots:
+public Q_SLOTS:
     void setZoom(double zoom);
 
 private:

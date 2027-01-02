@@ -54,10 +54,10 @@ private:
     double m_maximum;
     DisplayUnits m_units;
 
-signals:
+Q_SIGNALS:
     void valueChanged(double newValue);
 
-private slots:
+private Q_SLOTS:
     void on_lineEdit_editingFinished();
 
 };

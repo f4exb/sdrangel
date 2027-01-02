@@ -123,7 +123,7 @@ void SampleSinkFifo::logOverflow(unsigned int total, unsigned int count)
 
     if (hasOverflow)
     {
-        emit overflow(dropped);
+        Q_EMIT overflow(dropped);
     }
 
     // m_suppressed: -1 = immediate reporting, 0+ = suppressed message count,
@@ -212,14 +212,14 @@ unsigned int SampleSinkFifo::write(const quint8* data, unsigned int count)
     }
 
     if (m_fill > 0) {
-        emit dataReady();
+        Q_EMIT dataReady();
     }
 
     m_total += total;
 
     if (++m_writtenSignalCount >= m_writtenSignalRateDivider)
     {
-        emit written(m_total, MainCore::instance()->getElapsedNsecs());
+        Q_EMIT written(m_total, MainCore::instance()->getElapsedNsecs());
         m_total = 0;
         m_writtenSignalCount = 0;
     }
@@ -261,14 +261,14 @@ unsigned int SampleSinkFifo::write(SampleVector::const_iterator begin, SampleVec
     }
 
     if (m_fill > 0) {
-        emit dataReady();
+        Q_EMIT dataReady();
     }
 
     m_total += total;
 
     if (++m_writtenSignalCount >= m_writtenSignalRateDivider)
     {
-        emit written(m_total, MainCore::instance()->getElapsedNsecs());
+        Q_EMIT written(m_total, MainCore::instance()->getElapsedNsecs());
         m_total = 0;
         m_writtenSignalCount = 0;
     }
@@ -295,7 +295,7 @@ unsigned int SampleSinkFifo::read(SampleVector::iterator begin, SampleVector::it
     {
         qCritical("SampleSinkFifo::read: (%s) underflow - missing %u samples",
             qPrintable(m_label), count - total);
-        emit underflow(count - total);
+        Q_EMIT underflow(count - total);
     }
 
     remaining = total;
@@ -335,7 +335,7 @@ unsigned int SampleSinkFifo::readBegin(unsigned int count,
     {
         qCritical("SampleSinkFifo::readBegin: (%s) underflow - missing %u samples",
             qPrintable(m_label), count - total);
-        emit underflow(count - total);
+        Q_EMIT underflow(count - total);
     }
 
     remaining = total;

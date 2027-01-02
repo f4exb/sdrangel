@@ -90,7 +90,7 @@ private:
     void closeUDP();
     void resetStats();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void rx();
     void tx();

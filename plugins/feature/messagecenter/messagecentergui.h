@@ -74,7 +74,7 @@ public:
     //!< The fields offered to the conditions: the common ones, those the channels describe, those of the log
     void setFields(const QList<MessageCenterFieldInfo>& fields) { m_fieldInfos = fields; }
 
-signals:
+Q_SIGNALS:
     void changed();
     //!< Conditions... was pressed: the owner sets the fields of the log before the dialog opens
     void fieldsWanted();
@@ -272,7 +272,7 @@ private:
     //! The messages the log filters select to a CSV file (columns of MessageRecord), as a CSV sink writes them
     void exportLog();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);

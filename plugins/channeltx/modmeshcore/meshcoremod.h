@@ -220,7 +220,7 @@ private:
     void closeUDP();
     void sendCurrentSettingsMessage();
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void udpRx();
 };

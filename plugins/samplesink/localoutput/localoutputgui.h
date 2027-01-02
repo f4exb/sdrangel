@@ -78,7 +78,7 @@ private:
 	bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 	void on_startStop_toggled(bool checked);
     void updateHardware();

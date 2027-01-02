@@ -112,7 +112,7 @@ private:
     float m_targetRA;
     float m_targetDec;
 
-private slots:
+private Q_SLOTS:
     void periodicTask();
 };
 

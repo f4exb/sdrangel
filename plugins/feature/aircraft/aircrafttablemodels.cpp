@@ -347,7 +347,7 @@ void AircraftTableModel::upsert(const QList<AircraftDisplay>& aircraft)
                 m_rows[row].m_iconsResolved = false;
             }
             m_rows[row].m_display = d;
-            emit dataChanged(index(row, 0), index(row, COL_COUNT - 1));
+            Q_EMIT dataChanged(index(row, 0), index(row, COL_COUNT - 1));
         }
         else
         {
@@ -685,7 +685,7 @@ void FlightTableModel::upsert(const QList<FlightDisplay>& flights)
         if (row >= 0)
         {
             m_rows[row] = d;
-            emit dataChanged(index(row, 0), index(row, COL_COUNT - 1));
+            Q_EMIT dataChanged(index(row, 0), index(row, COL_COUNT - 1));
         }
         else
         {
@@ -897,7 +897,7 @@ MessageFilterProxy::MessageFilterProxy(QObject *parent) :
     auto renumber = [this]()
     {
         if (rowCount() > 0) {
-            emit headerDataChanged(Qt::Vertical, 0, rowCount() - 1);
+            Q_EMIT headerDataChanged(Qt::Vertical, 0, rowCount() - 1);
         }
     };
     connect(this, &QAbstractItemModel::rowsInserted, this, renumber);

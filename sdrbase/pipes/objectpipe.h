@@ -41,7 +41,7 @@ public:
     const QObject *m_consumer;
     QObject *m_element;
 
-signals:
+Q_SIGNALS:
     void toBeDeleted(int reason, QObject *object);
 
 private:

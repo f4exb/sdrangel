@@ -88,7 +88,7 @@ public:
     void setXScaleCenterFrequency(qint64 cf) { m_xScaleCenterFrequency = cf; m_configChanged = true; }
     void setXScaleFrequencySpan(int span) { m_xScaleFrequencySpan = span; m_configChanged = true; }
 
-signals:
+Q_SIGNALS:
     void sampleRateChanged(int);
     void traceSizeChanged(uint32_t);
     void preTriggerChanged(uint32_t); //!< number of samples
@@ -266,7 +266,7 @@ private:
     static void drawCircle(float cx, float cy, float r, int num_segments, bool dotted, GLfloat *vertices);
     static void setColorPalette(int nbVertices, int modulo, GLfloat *colors);
 
-protected slots:
+protected Q_SLOTS:
     void cleanup();
     void tick();
 

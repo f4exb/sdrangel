@@ -58,10 +58,10 @@ public:
         return data;
     }
 
-public slots:
+public Q_SLOTS:
     void process(QByteArray data);
 
-signals:
+Q_SIGNALS:
     void finished();
 
 private:

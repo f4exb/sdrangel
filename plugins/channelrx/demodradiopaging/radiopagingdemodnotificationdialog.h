@@ -56,7 +56,7 @@ private:
     void addRow(const RadioPagingDemodSettings::NotificationSettings *settings = nullptr);
     void removeSelected();
 
-private slots:
+private Q_SLOTS:
     void accept() override;
 };
 

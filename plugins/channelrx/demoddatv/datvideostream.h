@@ -49,7 +49,7 @@ public:
     static const int m_defaultMemoryLimit = 2820000;
     static const int m_minStackSize = 4;
 
-signals:
+Q_SIGNALS:
     void dataAvailable();
     void fifoData(int intDataBytes, int intPercentBuffer, qint64 intTotalReceived);
 

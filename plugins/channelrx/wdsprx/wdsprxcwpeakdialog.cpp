@@ -60,17 +60,17 @@ void WDSPRxCWPeakDialog::setCWGain(double cwGain)
 void WDSPRxCWPeakDialog::on_cwPeakFrequency_valueChanged(double value)
 {
     m_cwPeakFrequency = value;
-    emit valueChanged(ChangedCWPeakFrequency);
+    Q_EMIT valueChanged(ChangedCWPeakFrequency);
 }
 
 void WDSPRxCWPeakDialog::on_cwBandwidth_valueChanged(double value)
 {
     m_cwBandwidth = value;
-    emit valueChanged(ChangedCWBandwidth);
+    Q_EMIT valueChanged(ChangedCWBandwidth);
 }
 
 void WDSPRxCWPeakDialog::on_cwGain_valueChanged(double value)
 {
     m_cwGain = value;
-    emit valueChanged(ChangedCWGain);
+    Q_EMIT valueChanged(ChangedCWGain);
 }

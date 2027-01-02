@@ -151,7 +151,7 @@ void AviationStack::parseJson(QByteArray bytes)
                     flight.m_flightICAO = flightNo.value(QStringLiteral("icao")).toString();
                     flight.m_flightIATA = flightNo.value(QStringLiteral("iata")).toString();
                 }
-                emit flightUpdated(flight);
+                Q_EMIT flightUpdated(flight);
             }
             else
             {

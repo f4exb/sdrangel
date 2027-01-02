@@ -77,7 +77,7 @@ private:
 	bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_streamIndex_currentIndexChanged(int index);
     void on_spectrumSource_currentIndexChanged(int index);

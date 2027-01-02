@@ -32,7 +32,7 @@ public:
     explicit RemoteControlVISASensorDialog(RemoteControlSettings *settings, RemoteControlDevice *device, VISADevice::VISASensor *sensor, bool add, QWidget* parent = 0);
     ~RemoteControlVISASensorDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_name_textChanged(const QString &text);
     void on_id_textChanged(const QString &text);

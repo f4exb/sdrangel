@@ -202,7 +202,7 @@ private:
     void sampleToSpectrum(Complex sample);
     void sampleToScope(Complex sample);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void udpRx();
 };

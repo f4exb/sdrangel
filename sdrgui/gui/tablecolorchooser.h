@@ -32,7 +32,7 @@ public:
 
     TableColorChooser(QTableWidget *table, int row, int col, bool noColor, quint32 color);
 
-public slots:
+public Q_SLOTS:
     void on_color_clicked();
 
 private:

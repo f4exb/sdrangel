@@ -151,7 +151,7 @@ void GRB::handleText(QByteArray& bytes)
         }
     }
 
-    emit dataUpdated(grbs);
+    Q_EMIT dataUpdated(grbs);
 }
 
  QString GRB::Data::getFermiURL() const

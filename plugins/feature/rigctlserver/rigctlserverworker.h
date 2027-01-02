@@ -140,7 +140,7 @@ private:
     bool setPowerOff(rig_errcode_e& rigCtlRC);
     bool getPower(bool& power, rig_errcode_e& rigCtlRC);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void acceptConnection();
     void getCommand();

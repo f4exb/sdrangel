@@ -41,7 +41,7 @@ private:
     QVector<QString> m_filenames;
     QVector<QProgressDialog *> m_progressDialogs;
 
-public slots:
+public Q_SLOTS:
     void downloadCompleteGUI(const QString &filename, bool success);
     void retryDownload(const QString &filename, QNetworkReply *oldReply, QNetworkReply *newReply);
 

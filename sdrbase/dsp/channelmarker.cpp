@@ -69,79 +69,79 @@ ChannelMarker::ChannelMarker(QObject* parent) :
 
 void ChannelMarker::emitChangedByAPI()
 {
-    emit changedByAPI();
+    Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setTitle(const QString& title)
 {
 	m_title = title;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setCenterFrequency(int centerFrequency)
 {
 	m_centerFrequency = centerFrequency;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setCenterFrequencyByCursor(int centerFrequency)
 {
     m_centerFrequency = centerFrequency;
-    emit changedByCursor();
+    Q_EMIT changedByCursor();
 }
 
 void ChannelMarker::setBandwidth(int bandwidth)
 {
 	m_bandwidth = bandwidth;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setOppositeBandwidth(int bandwidth)
 {
     m_oppositeBandwidth = bandwidth;
-    emit changedByAPI();
+    Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setLowCutoff(int lowCutoff)
 {
 	m_lowCutoff = lowCutoff;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setShift(int shift)
 {
 	m_shift = shift;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setSidebands(sidebands_t sidebands)
 {
 	m_sidebands = sidebands;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setVisible(bool visible)
 {
 	m_visible = visible;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setHighlighted(bool highlighted)
 {
 	m_highlighted = highlighted;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::setHighlightedByCursor(bool highlighted)
 {
     m_highlighted = highlighted;
-    emit highlightedByCursor();
+    Q_EMIT highlightedByCursor();
 }
 
 void ChannelMarker::setColor(const QColor& color)
 {
 	m_color = color;
-	emit changedByAPI();
+	Q_EMIT changedByAPI();
 }
 
 void ChannelMarker::resetToDefaults()

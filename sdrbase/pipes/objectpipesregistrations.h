@@ -58,7 +58,7 @@ public:
     QList<Connection> getConnections();
     void processGC();
 
-private slots:
+private Q_SLOTS:
     void removeProducer(QObject *producer);
     void removeConsumer(QObject *consumer);
 

@@ -266,7 +266,7 @@ PagingComposer::PagingComposer(QWidget *parent) :
         fillTypes();
         fillCodepages(m_charset, protocol(), true);
         display();
-        emit selectionChanged();
+        Q_EMIT selectionChanged();
     });
     connect(m_transmitter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PagingComposer::selectionChanged);
     // Changed by the user, not by the code (activated, textEdited)
@@ -274,8 +274,8 @@ PagingComposer::PagingComposer(QWidget *parent) :
     connect(m_function, QOverload<int>::of(&QComboBox::activated), this, &PagingComposer::destinationEdited);
     connect(m_polarity, QOverload<int>::of(&QComboBox::activated), this, &PagingComposer::destinationEdited);
     connect(m_address, &QLineEdit::textEdited, this, &PagingComposer::destinationEdited);
-    connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { display(); emit selectionChanged(); });
-    connect(m_voiceSource, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { display(); emit selectionChanged(); });
+    connect(m_type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { display(); Q_EMIT selectionChanged(); });
+    connect(m_voiceSource, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { display(); Q_EMIT selectionChanged(); });
     connect(m_shortType, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PagingComposer::display);
     connect(m_function, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PagingComposer::display);
     connect(m_secureType, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PagingComposer::display);
@@ -359,7 +359,7 @@ void PagingComposer::setTransmitters(const QStringList& aliases)
         m_transmitter->setCurrentIndex((index >= 0) ? index : 0);
     }
 
-    emit selectionChanged();
+    Q_EMIT selectionChanged();
 }
 
 void PagingComposer::setDestination(const QString& transmitter, const QString& protocol, const QString& address, int function,

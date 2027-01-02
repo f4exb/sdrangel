@@ -152,7 +152,7 @@ private:
         bool force
     );
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData();
 };

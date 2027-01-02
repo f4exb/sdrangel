@@ -38,14 +38,14 @@ public:
     void setFadeLevel(bool fadeLevel);
     bool getFadeLevel() const { return m_fadeLevel; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:
     Ui::WDSPRxAMDialog *ui;
     bool m_fadeLevel;
 
-private slots:
+private Q_SLOTS:
     void on_fadeLevel_clicked(bool checked);
 };
 

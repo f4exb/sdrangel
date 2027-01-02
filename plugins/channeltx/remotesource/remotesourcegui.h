@@ -64,7 +64,7 @@ public:
     virtual void setStreamIndex(int streamIndex) { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override;
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
 
 private:
@@ -115,7 +115,7 @@ private:
     void applyInterpolation();
     void applyPosition();
 
-private slots:
+private Q_SLOTS:
     void handleSourceMessages();
     void on_interpolationFactor_currentIndexChanged(int index);
     void on_position_valueChanged(int value);

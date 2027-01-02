@@ -100,7 +100,7 @@ private:
     void calculateOffset(AcarsDemodSink *sink);
     void applySettings(const AcarsDemodSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

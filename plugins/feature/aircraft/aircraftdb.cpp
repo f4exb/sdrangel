@@ -685,7 +685,7 @@ void AircraftTracker::revertDatabaseFilename(const QString& path)
 {
     m_settings.m_databaseFilename =
         (path == AircraftSettings::defaultDatabaseFilename()) ? QString() : path;
-    emit databaseFilenameReverted(m_settings.m_databaseFilename);
+    Q_EMIT databaseFilenameReverted(m_settings.m_databaseFilename);
 }
 
 // A consistent copy of a database, -wal and all, while anything else may have it open

@@ -42,7 +42,7 @@ public:
     void openUpdate();
     QString updateNotificationText() const;
 
-signals:
+Q_SIGNALS:
     void updateAvailabilityChanged(bool available);
 
 private:

@@ -76,7 +76,7 @@ void GLSpectrum::setSpectrumVis(SpectrumVis* spectrumVis)
 
 void GLSpectrum::spectrumAutoscale()
 {
-    QMetaObject::invokeMethod(this, [this]() { emit requestAutoscale(); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this]() { Q_EMIT requestAutoscale(); }, Qt::QueuedConnection);
 }
 
 void GLSpectrum::spectrumClear()
@@ -91,7 +91,7 @@ void GLSpectrum::spectrumResetMeasurements()
 
 void GLSpectrum::spectrumGotoMarker(int markerIndex)
 {
-    QMetaObject::invokeMethod(this, [this, markerIndex]() { emit requestGotoMarker(markerIndex); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, markerIndex]() { Q_EMIT requestGotoMarker(markerIndex); }, Qt::QueuedConnection);
 }
 
 void GLSpectrum::setMeasurementsVisible(bool visible)

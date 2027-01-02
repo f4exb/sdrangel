@@ -145,7 +145,7 @@ public:
     //!< A window with the members of a group message: searched, copied, an address filter on one of them
     void showGroupMembers(const MessageRecord& record);
 
-signals:
+Q_SIGNALS:
     //!< The user moved, resized, showed or hid a column
     void columnsChanged();
     //!< The user chose another audio output for the voice files

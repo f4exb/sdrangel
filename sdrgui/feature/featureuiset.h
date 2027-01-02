@@ -85,7 +85,7 @@ private:
     FeatureSet *m_featureSet;
 
 
-private slots:
+private Q_SLOTS:
     void handleClosingFeatureGUI(FeatureGUI *featureGUI);
     void handleDeleteFeature(Feature *feature);
 

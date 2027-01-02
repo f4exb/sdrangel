@@ -40,7 +40,7 @@ public:
     unsigned int readDataFrame(RemoteDataFrame **dataFrame);
     unsigned int getRemainder();
 
-signals:
+Q_SIGNALS:
     void dataBlockServed();
 
 private:

@@ -84,7 +84,7 @@ private:
     unsigned int m_tickCount;
     std::map<int, std::deque<uint64_t>> m_empties;  // by carrier: its empty reads at the last 20 ticks (10 s)
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void onMenuDialogCalled(const QPoint& p);

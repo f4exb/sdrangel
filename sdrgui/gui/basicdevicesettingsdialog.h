@@ -55,7 +55,7 @@ public:
     // Tooltip of a device panel's replay controls: their use and the buffer length and memory at the current rate
     static QString replayToolTip(const QString& use, float replayLength, qint64 bytesPerSecond);
 
-private slots:
+private Q_SLOTS:
     void on_titleReset_clicked();
     void on_reverseAPI_toggled(bool checked);
     void on_reverseAPIAddress_editingFinished();

@@ -100,7 +100,7 @@ private:
     void applyInterpolation();
     void applyPosition();
 
-private slots:
+private Q_SLOTS:
     void handleSourceMessages();
     void on_interpolationFactor_currentIndexChanged(int index);
     void on_position_valueChanged(int value);

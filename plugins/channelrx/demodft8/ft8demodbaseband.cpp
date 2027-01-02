@@ -156,7 +156,7 @@ void FT8DemodBaseband::handleData()
     qreal rmsLevel, peakLevel;
     int numSamples;
     m_sink.getLevels(rmsLevel, peakLevel, numSamples);
-    emit levelChanged(rmsLevel, peakLevel, numSamples);
+    Q_EMIT levelChanged(rmsLevel, peakLevel, numSamples);
 }
 
 void FT8DemodBaseband::handleInputMessages()
@@ -339,7 +339,7 @@ void FT8DemodBaseband::tick()
         QDateTime periodTs = QDateTime::fromMSecsSinceEpoch(previousPeriodStartMs, Qt::UTC);
         const int frameSamples = FT8DemodSettings::getDecoderFrameSamples(m_settings.m_decoderMode);
         m_ft8Buffer.getCurrentBuffer(m_ft8WorkerBuffer, frameSamples);
-        emit bufferReady(m_ft8WorkerBuffer, periodTs);
+        Q_EMIT bufferReady(m_ft8WorkerBuffer, periodTs);
         m_lastProcessPeriodIndex = periodIndex;
     }
 }

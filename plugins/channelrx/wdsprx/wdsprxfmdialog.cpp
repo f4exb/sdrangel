@@ -114,39 +114,39 @@ void WDSPRxFMDialog::on_deviation_valueChanged(int value)
 {
     m_deviation = value * 100.0;
     ui->deviationText->setText(QString("%1").arg(value/10.0, 0, 'f', 1));
-    emit valueChanged(ChangedDeviation);
+    Q_EMIT valueChanged(ChangedDeviation);
 }
 
 void WDSPRxFMDialog::on_afLow_valueChanged(int value)
 {
     m_afLow = value * 100.0;
     ui->afLowText->setText(QString("%1").arg(value/10.0, 0, 'f', 1));
-    emit valueChanged(ChangedAFLow);
+    Q_EMIT valueChanged(ChangedAFLow);
 }
 void WDSPRxFMDialog::on_afHigh_valueChanged(int value)
 {
     m_afHigh = value * 100.0;
     ui->afHighText->setText(QString("%1").arg(value/10.0, 0, 'f', 1));
-    emit valueChanged(ChangedAFHigh);
+    Q_EMIT valueChanged(ChangedAFHigh);
 }
 
 void WDSPRxFMDialog::on_afLimiter_clicked(bool checked)
 {
     m_afLimiter = checked;
-    emit valueChanged(ChangedAFLimiter);
+    Q_EMIT valueChanged(ChangedAFLimiter);
 }
 
 void WDSPRxFMDialog::on_afLimiterGain_valueChanged(int value)
 {
     m_afLimiterGain = (double) value;
     ui->afLimiterGainText->setText(QString("%1").arg(value));
-    emit valueChanged(ChangedAFLimiterGain);
+    Q_EMIT valueChanged(ChangedAFLimiterGain);
 }
 
 void WDSPRxFMDialog::on_ctcssNotch_clicked(bool checked)
 {
     m_ctcssNotch = checked;
-    emit valueChanged(ChangedCTCSSNotch);
+    Q_EMIT valueChanged(ChangedCTCSSNotch);
 }
 
 void WDSPRxFMDialog::on_ctcssNotchFrequency_valueChanged(int value)
@@ -156,5 +156,5 @@ void WDSPRxFMDialog::on_ctcssNotchFrequency_valueChanged(int value)
     }
 
     m_ctcssNotchFrequency = CTCSSFrequencies::m_Freqs[value];
-    emit valueChanged(ChangedCTCSSNotchFrequency);
+    Q_EMIT valueChanged(ChangedCTCSSNotchFrequency);
 }

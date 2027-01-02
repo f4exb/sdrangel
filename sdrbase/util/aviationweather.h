@@ -119,10 +119,10 @@ public:
     virtual void getWeather(const QString &icao) = 0;
     void getWeatherPeriodically(const QString &, int periodInMins);
 
-public slots:
+public Q_SLOTS:
     void update();
 
-signals:
+Q_SIGNALS:
     void weatherUpdated(const METAR &metar);  // Called when new data available. If no value is available, parameter will be NAN
 
 private:
@@ -144,7 +144,7 @@ private:
     QString m_apiKey;
     QNetworkAccessManager *m_networkManager;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };

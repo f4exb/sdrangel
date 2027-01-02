@@ -438,7 +438,7 @@ private:
         NASA_ROWS
     };
 
-private slots:
+private Q_SLOTS:
     void init3DMap();
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);

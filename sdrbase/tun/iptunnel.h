@@ -75,7 +75,7 @@ public:
     bool takeOutboundPacket(QByteArray& packet);
     EnqueueResult injectInboundPacket(const QByteArray& packet);
 
-signals:
+Q_SIGNALS:
     void outboundPacketsAvailable();
     void inboundCapacityAvailable();
     void stateChanged(IPTunnelTypes::State state);

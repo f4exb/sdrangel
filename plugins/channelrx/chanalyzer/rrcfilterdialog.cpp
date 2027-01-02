@@ -82,19 +82,19 @@ void RRCFilterDialog::setRRCFFTLog2Size(int log2Size)
 void RRCFilterDialog::on_symbolSpan_valueChanged(int value)
 {
     m_rrcSymbolSpan = value;
-    emit valueChanged(ChangedRRCSymbolSpan);
+    Q_EMIT valueChanged(ChangedRRCSymbolSpan);
 }
 
 void RRCFilterDialog::on_normalization_currentIndexChanged(int index)
 {
     m_rrcNormalization = (ChannelAnalyzerSettings::RRCNormalization) index;
-    emit valueChanged(ChangedRRCNormalization);
+    Q_EMIT valueChanged(ChangedRRCNormalization);
 }
 
 void RRCFilterDialog::on_fftLog2Size_currentIndexChanged(int index)
 {
     m_rrcFFTLog2Size = index + 7;
-    emit valueChanged(ChangedRRCFFTLog2Size);
+    Q_EMIT valueChanged(ChangedRRCFFTLog2Size);
 }
 
 void RRCFilterDialog::on_firGroup_clicked(bool checked)
@@ -108,7 +108,7 @@ void RRCFilterDialog::on_firGroup_clicked(bool checked)
         ui->fftGroup->blockSignals(false);
 
         m_rrcType = ChannelAnalyzerSettings::RRCFIR;
-        emit valueChanged(ChangedRRCType);
+        Q_EMIT valueChanged(ChangedRRCType);
     }
     else
     {
@@ -129,7 +129,7 @@ void RRCFilterDialog::on_fftGroup_clicked(bool checked)
         ui->firGroup->blockSignals(false);
 
         m_rrcType = ChannelAnalyzerSettings::RRCFFT;
-        emit valueChanged(ChangedRRCType);
+        Q_EMIT valueChanged(ChangedRRCType);
     }
     else
     {

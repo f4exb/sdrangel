@@ -1110,7 +1110,7 @@ bool ScopeVis::handleMessage(const Message& message)
         if (memoryIndex > m_traceDiscreteMemory.maxIndex())
         {
             qDebug() << "ScopeVis::handleMessage: MsgScopeVisNGMemoryTrace: memory index not available: " << memoryIndex;
-            emit memoryIndexChanged(m_currentTraceMemoryIndex); // snap the GUI back to the index actually shown
+            Q_EMIT memoryIndexChanged(m_currentTraceMemoryIndex); // snap the GUI back to the index actually shown
             return true;
         }
 
@@ -1138,7 +1138,7 @@ bool ScopeVis::handleMessage(const Message& message)
             }
         }
 
-        emit memoryIndexChanged(m_currentTraceMemoryIndex);
+        Q_EMIT memoryIndexChanged(m_currentTraceMemoryIndex);
         return true;
     }
     else

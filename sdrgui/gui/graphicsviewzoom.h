@@ -44,7 +44,7 @@ private:
     QPointF m_targetScenePos, m_targetViewportPos;
     bool eventFilter(QObject* object, QEvent* event) override;
 
-signals:
+Q_SIGNALS:
     void zoomed();
 };
 

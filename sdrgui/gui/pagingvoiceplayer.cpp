@@ -131,7 +131,7 @@ bool PagingVoicePlayer::play(const QString& file, QString& error)
     attach();
     feed();
     m_timer.start();
-    emit stateChanged();
+    Q_EMIT stateChanged();
     return true;
 }
 
@@ -146,7 +146,7 @@ void PagingVoicePlayer::stop()
     m_samples.clear();
     m_file.clear();
     m_playing = false;
-    emit stateChanged();
+    Q_EMIT stateChanged();
 }
 
 // The samples of the next 200 ms, linear interpolation to the rate of the output; at the end of the file the

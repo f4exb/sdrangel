@@ -110,7 +110,7 @@ void RainViewer::handleReply(QNetworkReply* reply)
                 {
                     qDebug() << "RainViewer::handleReply: Object doesn't contain a satellite: " << obj;
                 }
-                emit pathUpdated(radarPath, satellitePath);
+                Q_EMIT pathUpdated(radarPath, satellitePath);
             }
             else
             {

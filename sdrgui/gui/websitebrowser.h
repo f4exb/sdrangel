@@ -73,7 +73,7 @@ public:
     using QTextBrowser::setSource;
 #endif
 
-public slots:
+public Q_SLOTS:
     void backward() override;
     void forward() override;
     void home() override;

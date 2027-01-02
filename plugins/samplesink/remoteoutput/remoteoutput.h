@@ -295,7 +295,7 @@ private:
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const RemoteOutputSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-private slots:
+private Q_SLOTS:
     void tick();
     void networkManagerFinished(QNetworkReply *reply);
 };

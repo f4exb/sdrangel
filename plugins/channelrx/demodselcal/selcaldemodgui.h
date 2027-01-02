@@ -70,7 +70,7 @@ public:
     virtual void setStreamIndex(int streamIndex) { m_settings.m_streamIndex = streamIndex; }
     void setDeviceUISet(DeviceUISet *deviceUISet) override { m_deviceUISet = deviceUISet; }
 
-public slots:
+public Q_SLOTS:
     void channelMarkerChangedByCursor();
     void channelMarkerHighlightedByCursor();
 
@@ -130,7 +130,7 @@ private:
     void lookupAircraft(int row);
     void updateAircraft();
     void finishDownload();
-private slots:
+private Q_SLOTS:
     void on_getSELCALDB_clicked();
     void downloadingURL(const QString& url);
     void downloadProgress(qint64 bytesRead, qint64 totalBytes);

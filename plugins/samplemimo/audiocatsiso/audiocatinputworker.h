@@ -60,7 +60,7 @@ private:
     void workIQ(unsigned int nbRead);
     void decimate(qint16 *buf, unsigned int nbRead);
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

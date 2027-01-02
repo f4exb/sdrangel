@@ -210,7 +210,7 @@ private:
 
 	friend class AudioOutputPipe;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void fifoDataReady();
 };

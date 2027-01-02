@@ -364,7 +364,7 @@ void ValueDial::mousePressEvent(QMouseEvent *event)
         quint64 e = findExponent(i);
         m_valueNew = (m_value / e) * e;
         setValue(m_valueNew);
-        emit changed(m_valueNew);
+        Q_EMIT changed(m_valueNew);
         //qDebug("ValueDial::mousePressEvent: Qt::RightButton: i: %d e: %llu new: %llu", i, e, valueNew);
     }
     else if (mouseButton == Qt::LeftButton) // set cursor at current digit
@@ -464,7 +464,7 @@ void ValueDial::wheelEvent(QWheelEvent *event)
         }
 
         setValue(m_valueNew);
-        emit changed(m_valueNew);
+        Q_EMIT changed(m_valueNew);
         event->accept();
     }
 }
@@ -597,7 +597,7 @@ void ValueDial::keyPressEvent(QKeyEvent *value)
         }
 
         setValue(m_valueNew);
-        emit changed(m_valueNew);
+        Q_EMIT changed(m_valueNew);
     }
     else if (value->key() == Qt::Key_Down)
     {
@@ -620,7 +620,7 @@ void ValueDial::keyPressEvent(QKeyEvent *value)
         }
 
         setValue(m_valueNew);
-        emit changed(m_valueNew);
+        Q_EMIT changed(m_valueNew);
     }
 
     if (value->text().length() != 1) {
@@ -642,7 +642,7 @@ void ValueDial::keyPressEvent(QKeyEvent *value)
         v = m_value - v * e;
         v += d * e;
         setValue(v);
-        emit changed(m_valueNew);
+        Q_EMIT changed(m_valueNew);
         m_cursor++;
 
         if ((m_cursor >= 0) && (m_cursor < m_text.size()) && (m_text[m_cursor] == m_groupSeparator)) {

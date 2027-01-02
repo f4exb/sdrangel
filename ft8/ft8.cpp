@@ -124,7 +124,7 @@ FT8::~FT8()
 void FT8::start_work()
 {
     go(npasses_);
-    emit finished();
+    Q_EMIT finished();
 }
 
 // strength of costas block of signal with tone 0 at bi0,

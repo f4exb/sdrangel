@@ -144,7 +144,7 @@ public:
     void setIndexInDeviceSet(int indexInDeviceSet)
     {
         m_indexInDeviceSet = indexInDeviceSet;
-        emit indexInDeviceSetChanged(indexInDeviceSet);
+        Q_EMIT indexInDeviceSetChanged(indexInDeviceSet);
     }
 
     int getDeviceSetIndex() const { return m_deviceSetIndex; }
@@ -172,7 +172,7 @@ protected:
     MessageQueue *m_guiMessageQueue;    //!< Input message queue to the GUI
 	MessageQueue m_inputMessageQueue;     //!< Queue for asynchronous inbound communication
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
 
 private:
@@ -188,7 +188,7 @@ private:
     int m_deviceSetIndex;
     uint64_t m_uid;
 
-signals:
+Q_SIGNALS:
     void indexInDeviceSetChanged(int index);
     void streamIndexChanged(int index);
 };

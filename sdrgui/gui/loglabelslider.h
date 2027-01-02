@@ -40,11 +40,11 @@ public:
     void setRange(double min, double max);
     void setValue(double value) { m_slider->setValue(value); }
 
-signals:
+Q_SIGNALS:
 
     void logValueChanged(double value);
 
-private slots:
+private Q_SLOTS:
     void handleLogValueChanged(double value);
 
 private:

@@ -35,7 +35,7 @@ public:
    StarTrackerSettings *m_settings;
    QList<QString>& m_settingsKeys;
 
-private slots:
+private Q_SLOTS:
     void on_addEphemeris_clicked();
     void on_removeEphemeris_clicked();
     void on_useDefaultEphemeridies_clicked();

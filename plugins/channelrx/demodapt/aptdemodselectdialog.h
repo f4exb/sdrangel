@@ -29,7 +29,7 @@ public:
     ~APTDemodSelectDialog();
     QStringList getSelected() const { return m_selected; }
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

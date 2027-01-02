@@ -536,7 +536,7 @@ private:
         bool force
     );
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleFeatureAdded(int featureSetIndex, Feature *feature);
     void handleFeatureRemoved(int featureSetIndex, Feature *feature);

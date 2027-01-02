@@ -48,7 +48,7 @@ public:
     ChannelAnalyzerSettings::RRCNormalization getRRCNormalization() const { return m_rrcNormalization; }
     int getRRCFFTLog2Size() const { return m_rrcFFTLog2Size; }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int valueChanged);
 
 private:

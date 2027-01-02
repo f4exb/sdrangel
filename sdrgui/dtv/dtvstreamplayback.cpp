@@ -178,12 +178,12 @@ void DTVStreamPlayback::startRemuxer(double position)
         m_urlResolved = true;
 
         if (first) {
-            emit metadata(duration, width, height);
+            Q_EMIT metadata(duration, width, height);
         }
     }, Qt::QueuedConnection);
     connect(m_remuxer, &DTVStreamRemuxer::failed, this, [this, remuxer](const QString& message) {
         if (remuxer == m_remuxer) {
-            emit error(message);
+            Q_EMIT error(message);
         }
     }, Qt::QueuedConnection);
 
@@ -222,7 +222,7 @@ void DTVStreamPlayback::startPlayer()
         if (!m_playingSignalled.exchange(true))
         {
             qDebug("DTVStreamPlayback: first picture at %.3f", frame->m_timestamp);
-            QMetaObject::invokeMethod(this, [this]() { emit playing(); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, [this]() { Q_EMIT playing(); }, Qt::QueuedConnection);
         }
 
         if (m_frameCallback) {
@@ -252,6 +252,6 @@ void DTVStreamPlayback::check()
         m_position = getPosition();
         m_playing = false;
         stopPlayer();
-        emit ended();
+        Q_EMIT ended();
     }
 }

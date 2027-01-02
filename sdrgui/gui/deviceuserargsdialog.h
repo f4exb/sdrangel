@@ -67,7 +67,7 @@ private:
     void pushHWDeviceReference(const PluginInterface::SamplingDevice *samplingDevice);
     void displayArgsByDevice();
 
-private slots:
+private Q_SLOTS:
 	void accept();
 	void reject();
     void on_importDevice_clicked();

@@ -287,7 +287,7 @@ private:
     void webapiReverseSendStartStop(bool rxElseTx, bool start);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 };
 

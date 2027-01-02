@@ -30,7 +30,7 @@ public:
     explicit PagerDemodFilterDialog(PagerDemodSettings* settings, QWidget* parent = nullptr);
     ~PagerDemodFilterDialog();
 
-private slots:
+private Q_SLOTS:
     void accept() override;
 
 private:

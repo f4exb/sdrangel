@@ -221,7 +221,7 @@ void DTVEPGGrid::select(int row, int event)
     viewport()->update();
 
     if ((row >= 0) && (event >= 0)) {
-        emit eventSelected(row, event);
+        Q_EMIT eventSelected(row, event);
     }
 }
 
@@ -243,7 +243,7 @@ void DTVEPGGrid::mouseDoubleClickEvent(QMouseEvent *event)
     if (hit(event->pos(), row, e) && (e >= 0))
     {
         select(row, e);
-        emit eventActivated(row, e);
+        Q_EMIT eventActivated(row, e);
     }
 }
 
@@ -254,7 +254,7 @@ void DTVEPGGrid::contextMenuEvent(QContextMenuEvent *event)
     if (hit(event->pos(), row, e) && (e >= 0))
     {
         select(row, e);
-        emit eventMenuRequested(row, e, event->globalPos());
+        Q_EMIT eventMenuRequested(row, e, event->globalPos());
     }
 }
 
@@ -303,7 +303,7 @@ void DTVEPGGrid::keyPressEvent(QKeyEvent *event)
     }
     case Qt::Key_Return:
     case Qt::Key_Enter:
-        emit eventActivated(row, e);
+        Q_EMIT eventActivated(row, e);
         return;
     default:
         QAbstractScrollArea::keyPressEvent(event);

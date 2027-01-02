@@ -138,7 +138,7 @@ private:
     void disconnectTimer();
     void processOneSample(const Complex &ci);
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

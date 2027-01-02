@@ -30,7 +30,7 @@ public:
 
     RadioAstronomySettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

@@ -95,41 +95,41 @@ void WDSPRxDNBDialog::setNBAvgTime(double time)
 void WDSPRxDNBDialog::on_nb_currentIndexChanged(int index)
 {
     m_nbScheme = (WDSPRxProfile::WDSPRxNBScheme) index;
-    emit valueChanged(ChangedNB);
+    Q_EMIT valueChanged(ChangedNB);
 }
 
 void WDSPRxDNBDialog::on_nb2Mode_currentIndexChanged(int index)
 {
     m_nb2Mode = (WDSPRxProfile::WDSPRxNB2Mode) index;
-    emit valueChanged(ChangedNB2Mode);
+    Q_EMIT valueChanged(ChangedNB2Mode);
 }
 
 void WDSPRxDNBDialog::on_nbSlewTime_valueChanged(double value)
 {
     m_nbSlewTime = value;
-    emit valueChanged(ChangedNBSlewTime);
+    Q_EMIT valueChanged(ChangedNBSlewTime);
 }
 
 void WDSPRxDNBDialog::on_nbLeadTime_valueChanged(double value)
 {
     m_nbLeadTime = value;
-    emit valueChanged(ChangedNBLeadTime);
+    Q_EMIT valueChanged(ChangedNBLeadTime);
 }
 
 void WDSPRxDNBDialog::on_nbLagTime_valueChanged(double value)
 {
     m_nbLagTime = value;
-    emit valueChanged(ChangedNBLagTime);
+    Q_EMIT valueChanged(ChangedNBLagTime);
 }
 
 void WDSPRxDNBDialog::on_nbThreshold_valueChanged(int value)
 {
     m_nbThreshold = value;
-    emit valueChanged(ChangedNBThreshold);
+    Q_EMIT valueChanged(ChangedNBThreshold);
 }
 
 void WDSPRxDNBDialog::on_nbAvgTime_valueChanged(double value)
 {
     m_nbAvgTime = value;
-    emit valueChanged(ChangedNBAvgTime);
+    Q_EMIT valueChanged(ChangedNBAvgTime);
 }

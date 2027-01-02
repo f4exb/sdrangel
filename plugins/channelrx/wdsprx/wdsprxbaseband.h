@@ -96,7 +96,7 @@ private:
     void applySettings(const QStringList& settingsKeys, const WDSPRxSettings& settings, bool force = false);
     MessageQueue *getMessageQueueToGUI() { return m_messageQueueToGUI; }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

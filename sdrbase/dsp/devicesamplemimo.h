@@ -162,7 +162,7 @@ public:
     unsigned int getNbSourceStreams() const { return m_sampleMIFifo.getNbStreams(); } //!< Commodity function same as getNbSinkFifos (Rx or source streams)
     unsigned int getNbSinkStreams() const { return m_sampleMOFifo.getNbStreams(); }   //!< Commodity function same as getNbSourceFifos (Tx or sink streams)
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
 
 protected:

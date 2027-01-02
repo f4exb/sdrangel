@@ -71,5 +71,5 @@ void LogLabelSlider::setRange(double min, double max)
 
 void LogLabelSlider::handleLogValueChanged(double value)
 {
-    emit logValueChanged(value);
+    Q_EMIT logValueChanged(value);
 }

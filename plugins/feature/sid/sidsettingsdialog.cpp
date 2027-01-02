@@ -138,7 +138,7 @@ void SIDSettingsDialog::accept()
     m_settings->m_protonColors[2] = m_colorGUIs[7]->m_color;
 
     if (m_removeIds.size() > 0) {
-        emit removeChannels(m_removeIds);
+        Q_EMIT removeChannels(m_removeIds);
     }
     for (int i = 0; i < m_settings->m_channelSettings.size(); i++)
     {

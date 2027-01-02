@@ -91,7 +91,7 @@ private:
     void callback(qint16* buf, qint32 samplesPerChannel);
     void feedSpectrum(int16_t *buf, unsigned int bufSize);
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

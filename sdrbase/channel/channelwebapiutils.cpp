@@ -2282,7 +2282,7 @@ void DeviceOpener::deviceChanged(int index)
 
     // Signal device has been opened only when settings were applied
     if (opened) {
-        emit deviceOpened(m_deviceSetIndex);
+        Q_EMIT deviceOpened(m_deviceSetIndex);
     }
 
     delete m_response;

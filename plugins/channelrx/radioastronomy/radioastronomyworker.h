@@ -88,7 +88,7 @@ private:
     void applySettings(const RadioAstronomySettings& settings, bool force = false);
     MessageQueue *getMessageQueueToGUI() { return m_msgQueueToGUI; }
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void measureSensors();
 };

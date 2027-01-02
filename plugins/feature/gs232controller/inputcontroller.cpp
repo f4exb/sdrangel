@@ -82,5 +82,5 @@ InputControllerManager::InputControllerManager()
 
 void InputControllerManager::connectedGamepadsChanged()
 {
-    emit controllersChanged();
+    Q_EMIT controllersChanged();
 }

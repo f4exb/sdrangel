@@ -441,7 +441,7 @@ public:
     int getTriggerLocation() const { return m_triggerLocation; }
     bool getFreeRun() const { return m_freeRun; }
 
-signals:
+Q_SIGNALS:
     void memoryIndexChanged(uint32_t memoryIndex);
 
 private:
@@ -1389,7 +1389,7 @@ private:
      */
     void setPreTriggerDelay(uint32_t preTriggerDelay, bool emitSignal = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

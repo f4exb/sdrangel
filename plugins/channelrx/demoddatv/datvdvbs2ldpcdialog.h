@@ -40,7 +40,7 @@ private:
     Ui::DatvDvbS2LdpcDialog* ui;
     int m_maxTrials;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_maxTrials_valueChanged(int value);
 };

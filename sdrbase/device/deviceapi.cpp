@@ -1027,5 +1027,5 @@ void DeviceAPI::setDeviceSetIndex(int deviceSetIndex)
 
 void DeviceAPI::engineStateChanged()
 {
-    emit stateChanged(this);
+    Q_EMIT stateChanged(this);
 }

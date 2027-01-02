@@ -75,7 +75,7 @@ private:
     void displayTime(float time);
     float getTime() const;
 
-private slots:
+private Q_SLOTS:
     void on_markerFrequency_changed(qint64 value);
     void on_centerFrequency_clicked();
     void on_markerColor_clicked();
@@ -124,7 +124,7 @@ private slots:
 
     void on_showSelect_currentIndexChanged(int index);
 
-signals:
+Q_SIGNALS:
     void updateHistogram();
     void updateWaterfall();
     void updateAnnotations();

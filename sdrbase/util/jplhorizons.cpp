@@ -95,7 +95,7 @@ void JPLHorizons::getMajorBodiesList()
     }
     else
     {
-        emit majorBodiesUpdated(m_bodies);
+        Q_EMIT majorBodiesUpdated(m_bodies);
     }
 }
 
@@ -183,7 +183,7 @@ void JPLHorizons::handleEphemerides(const QByteArray& bytes)
             }
         }
 
-        emit ephemeridesUpdated(target, ephemerides);
+        Q_EMIT ephemeridesUpdated(target, ephemerides);
     }
     else
     {
@@ -226,5 +226,5 @@ void JPLHorizons::handleMajorBodiesList(const QByteArray& bytes)
 
     QMutexLocker locker(&m_mutex);
     m_bodies = bodies;
-    emit majorBodiesUpdated(bodies);
+    Q_EMIT majorBodiesUpdated(bodies);
 }

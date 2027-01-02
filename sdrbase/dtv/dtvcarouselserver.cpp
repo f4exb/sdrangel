@@ -380,7 +380,7 @@ void DTVCarouselServer::respond(Request *request)
     {
         socket->setProperty("pending", false);
         reply(socket, 200, "OK", contentType(request->m_path).toLatin1(), data, request->m_head);
-        emit served(request->m_path, 200);
+        Q_EMIT served(request->m_path, 200);
         return;
     }
 
@@ -389,7 +389,7 @@ void DTVCarouselServer::respond(Request *request)
     {
         socket->setProperty("pending", false);
         reply(socket, 404, "Not Found", "text/plain", QByteArray(), request->m_head);
-        emit served(request->m_path, 404);
+        Q_EMIT served(request->m_path, 404);
     }
     else
     {
@@ -479,7 +479,7 @@ void DTVCarouselServer::proxy(QTcpSocket *socket, const QByteArray& method, cons
         const QByteArray type = networkReply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
         reply(client, status, reason.isEmpty() ? QByteArray("OK") : reason, type.isEmpty() ? QByteArray("application/octet-stream") : type,
             networkReply->readAll(), head);
-        emit served(QString("proxy %1").arg(url.toString()), status);
+        Q_EMIT served(QString("proxy %1").arg(url.toString()), status);
     });
 }
 

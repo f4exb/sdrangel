@@ -47,7 +47,7 @@ public:
     void setFifo(SampleMOFifo *sampleFifo) { m_sampleFifo = sampleFifo; }
     SampleMOFifo *getFifo() { return m_sampleFifo; }
 
-signals:
+Q_SIGNALS:
     void error(int errorCode);
 
 private:

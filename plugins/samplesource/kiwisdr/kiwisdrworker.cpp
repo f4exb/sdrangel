@@ -57,14 +57,14 @@ void KiwiSDRWorker::onDisconnected()
 {
     qDebug("KiwiSDRWorker::onDisconnected");
     m_status = 4;
-	emit updateStatus(4);
+	Q_EMIT updateStatus(4);
 }
 
 void KiwiSDRWorker::onSocketError(QAbstractSocket::SocketError error)
 {
 	(void) error;
     m_status = 3;
-	emit updateStatus(3);
+	Q_EMIT updateStatus(3);
 }
 
 void KiwiSDRWorker::sendCenterFrequency()
@@ -122,7 +122,7 @@ void KiwiSDRWorker::onBinaryMessageReceived(const QByteArray &message)
                 sendCenterFrequency();
                 m_timer.start(5000);
                 m_status = 2;
-                emit updateStatus(2);
+                Q_EMIT updateStatus(2);
             }
         }
 		else if ((al.size() >= 2) && al[1].startsWith("load_cfg="))
@@ -209,7 +209,7 @@ void KiwiSDRWorker::onServerAddressChanged(QString serverAddress)
 	m_serverAddress = serverAddress;
 
     m_status = 1;
-	emit updateStatus(1);
+	Q_EMIT updateStatus(1);
 
 	QString url("ws://");
 	url.append(m_serverAddress);

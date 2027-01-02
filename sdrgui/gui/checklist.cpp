@@ -149,7 +149,7 @@ void CheckList::updateText()
 void CheckList::on_modelDataChanged()
 {
     updateText();
-    emit globalCheckStateChanged(globalCheckState());
+    Q_EMIT globalCheckStateChanged(globalCheckState());
 }
 
 void CheckList::on_itemPressed(const QModelIndex &index)

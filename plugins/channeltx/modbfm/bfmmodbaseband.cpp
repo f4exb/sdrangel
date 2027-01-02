@@ -124,7 +124,7 @@ void BFMModBaseband::handleData()
     }
 
     m_source.getLevels(rmsLevel, peakLevel, numSamples);
-    emit levelChanged(rmsLevel, peakLevel, numSamples);
+    Q_EMIT levelChanged(rmsLevel, peakLevel, numSamples);
 }
 
 void BFMModBaseband::processFifo(SampleVector& data, unsigned int iBegin, unsigned int iEnd)

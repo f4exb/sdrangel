@@ -177,14 +177,14 @@ private:
     void webapiReverseSendSettings(const QList<QString>& deviceSettingsKeys, const KiwiSDRSettings& settings, bool force);
     void webapiReverseSendStartStop(bool start);
 
-signals:
+Q_SIGNALS:
 	void startWorker();
 	void stopWorker();
 	void setWorkerCenterFrequency(quint64 centerFrequency);
 	void setWorkerServerAddress(QString serverAddress);
 	void setWorkerGain(quint32 gain, bool useAGC);
 
-private slots:
+private Q_SLOTS:
 	void setWorkerStatus(int status);
     void networkManagerFinished(QNetworkReply *reply);
 };

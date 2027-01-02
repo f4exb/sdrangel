@@ -55,7 +55,7 @@ public:
 
     static constexpr double m_timestampStart = 1.0;
 
-signals:
+Q_SIGNALS:
     void opened(double duration, int width, int height);
     //! The URL the given one redirects to
     void resolved(const QString& url);

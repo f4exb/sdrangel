@@ -93,7 +93,7 @@ private:
     void applyScope();
     unsigned int m_tickCount;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void onMenuDialogCalled(const QPoint& p);

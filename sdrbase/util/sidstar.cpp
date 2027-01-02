@@ -325,7 +325,7 @@ void SidStar::downloadSidStar()
     const QUrl url(urlString);
 
     qDebug() << "SidStar::downloadSidStar: Downloading" << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     m_dlm.download(url, filename);
 }
 
@@ -334,7 +334,7 @@ void SidStar::downloadFinished(const QString& filename, bool success)
     if (!success)
     {
         qWarning() << "SidStar::downloadFinished: Failed to download:" << filename;
-        emit downloadError(QString("Failed to download: %1").arg(filename));
+        Q_EMIT downloadError(QString("Failed to download: %1").arg(filename));
     }
     else if (filename == getSidStarZipFilename())
     {
@@ -342,17 +342,17 @@ void SidStar::downloadFinished(const QString& filename, bool success)
 
         if (reader.extractAll(getDataDir()))
         {
-            emit downloadSidStarFinished();
+            Q_EMIT downloadSidStarFinished();
         }
         else
         {
             qWarning() << "SidStar::downloadFinished: Failed to extract files from" << filename;
-            emit downloadError(QString("Failed to extract files from %1").arg(filename));
+            Q_EMIT downloadError(QString("Failed to extract files from %1").arg(filename));
         }
     }
     else
     {
         qWarning() << "SidStar::downloadFinished: Unexpected filename:" << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }

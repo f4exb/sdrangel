@@ -55,7 +55,7 @@ public:
 
     static constexpr int NbSymbols = 94;   //!< the codes '!' to '~' of each table
 
-private slots:
+private Q_SLOTS:
     void tableChanged(int index);
     void symbolClicked(QListWidgetItem *item);
     void overlayChanged(const QString& text);

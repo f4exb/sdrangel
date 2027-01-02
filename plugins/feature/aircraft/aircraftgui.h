@@ -237,7 +237,7 @@ private:
     void updatePhotoText(const QString& registration, quint32 icao);
     QAction *createCheckableItem(QString& text, int idx, bool checked, const char *slot);
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

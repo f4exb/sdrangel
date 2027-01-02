@@ -67,7 +67,7 @@ private:
 
     void sendDataFrame(RemoteDataFrame *dataFrame);
 
-private slots:
+private Q_SLOTS:
     void handleData();
 };
 

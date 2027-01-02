@@ -140,7 +140,7 @@ public:
     static const char* const m_channelId;
 	static const int udpBlockSize = 512; // UDP block size in number of bytes
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleIndexInDeviceSetChanged(int index);
 

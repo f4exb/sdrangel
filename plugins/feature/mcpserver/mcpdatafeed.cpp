@@ -312,7 +312,7 @@ void MCPDataFeed::handlePacket(const Message& message)
         }
     }
 
-    emit packetsChanged();
+    Q_EMIT packetsChanged();
 }
 
 void MCPDataFeed::handleMapItem(const Message& message)
@@ -355,7 +355,7 @@ void MCPDataFeed::handleMapItem(const Message& message)
         }
     }
 
-    emit mapItemsChanged();
+    Q_EMIT mapItemsChanged();
 }
 
 // A source that is removed takes its map items with it (as in the Map feature), and sources that are
@@ -406,7 +406,7 @@ void MCPDataFeed::handleMapSourcesChanged(const QStringList& renameFrom, const Q
     locker.unlock();
 
     // Items were dropped or re-keyed, so anything subscribed to the resource is now stale
-    emit mapItemsChanged();
+    Q_EMIT mapItemsChanged();
 }
 
 // ---------------------------------------------------------------------------
@@ -712,7 +712,7 @@ void MCPDataFeed::clearPackets()
     }
 
     // Subscribers would otherwise keep showing the packets that were just discarded
-    emit packetsChanged();
+    Q_EMIT packetsChanged();
 }
 
 QJsonObject MCPDataFeed::getMapItems(const QString& source, const QString& name, int limit, bool includeTrack)

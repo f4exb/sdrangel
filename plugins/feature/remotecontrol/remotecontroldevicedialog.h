@@ -29,7 +29,7 @@ public:
     explicit RemoteControlDeviceDialog(RemoteControlSettings *settings, RemoteControlDevice *device, QWidget* parent = 0);
     ~RemoteControlDeviceDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_protocol_currentTextChanged(const QString &protocol);
     void on_device_currentIndexChanged(int index);

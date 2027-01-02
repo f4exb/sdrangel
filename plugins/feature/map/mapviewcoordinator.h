@@ -51,7 +51,7 @@ public:
     // Zoom has to change by more than this before the filters are updated
     static constexpr double m_zoomEpsilon = 0.05;
 
-private slots:
+private Q_SLOTS:
 
     void apply();
 

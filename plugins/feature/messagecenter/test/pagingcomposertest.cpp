@@ -269,8 +269,8 @@ int main(int argc, char **argv)
     check(table && tableButton && tableButton->isVisibleTo(&composer), "alphanumeric: the codepage table button");
     textEdit(composer)->setText("Gr");
     textEdit(composer)->setCursorPosition(2);
-    emit table->codeSelected(PagingCodepageTable::codeText(*RadioPagingCharset::find("pocsag", german.m_charset), 0x7d));
-    emit table->codeSelected(PagingCodepageTable::codeText(*RadioPagingCharset::find("pocsag", german.m_charset), 0x03));
+    Q_EMIT table->codeSelected(PagingCodepageTable::codeText(*RadioPagingCharset::find("pocsag", german.m_charset), 0x7d));
+    Q_EMIT table->codeSelected(PagingCodepageTable::codeText(*RadioPagingCharset::find("pocsag", german.m_charset), 0x03));
     check(textEdit(composer)->text() == QString::fromUtf8("Gr\xC3\xBC<0x03>"), "the table inserts the glyph, <0xNN> for a code without one");
     composer.setDefaultCodepage("pocsag", RadioPagingCharset::Key{"generic", "generic", "latin-german"});
     QComboBox *charsetCombo = comboWith(composer, "  Generic - German");

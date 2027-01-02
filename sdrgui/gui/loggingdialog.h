@@ -43,7 +43,7 @@ private:
     QtMsgType msgLevelFromIndex(int intMsgLevel);
     int msgLevelToIndex(const QtMsgType& msgLevel);
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_showFileDialog_clicked(bool checked);
 };

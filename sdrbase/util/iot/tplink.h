@@ -53,7 +53,7 @@ private:
 
     QString m_deviceId;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 };
 
@@ -71,7 +71,7 @@ private:
     QHash<QNetworkReply *, QString> m_getStateReplies;
     QList<DeviceInfo> m_devices;
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 };
 

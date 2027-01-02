@@ -33,5 +33,5 @@ DynamicItemSettingGUI::~DynamicItemSettingGUI()
 }
 
 void DynamicItemSettingGUI::processValueChanged(double value) {
-    emit valueChanged(m_name, value);
+    Q_EMIT valueChanged(m_name, value);
 }

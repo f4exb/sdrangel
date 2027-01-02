@@ -308,7 +308,7 @@ private:
     void output_baseband(std::array<uint8_t, 2> sync_word, const std::array<int8_t, 368>& frame);
     QString formatAPRSPosition();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 };
 

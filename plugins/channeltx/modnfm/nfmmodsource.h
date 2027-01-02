@@ -132,7 +132,7 @@ private:
     void calculateLevel(const Real& sample);
     void modulateSample();
 
-private slots:
+private Q_SLOTS:
     void handleAudio();
 };
 

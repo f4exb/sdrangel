@@ -288,12 +288,12 @@ bool AaroniaRTSAInput::applySettings(const AaroniaRTSAInputSettings& settings, c
 
 	if (settingsKeys.contains("serverAddress") || force)
 {
-		emit setWorkerServerAddress(settings.m_serverAddress);
+		Q_EMIT setWorkerServerAddress(settings.m_serverAddress);
     }
 
     if (settingsKeys.contains("centerFrequency") || force)
     {
-        emit setWorkerCenterFrequency(settings.m_centerFrequency);
+        Q_EMIT setWorkerCenterFrequency(settings.m_centerFrequency);
 
 		// DSPSignalNotification *notif = new DSPSignalNotification(
 		// 	getSampleRate(), settings.m_centerFrequency);
@@ -301,7 +301,7 @@ bool AaroniaRTSAInput::applySettings(const AaroniaRTSAInputSettings& settings, c
 	}
 
     if (settingsKeys.contains("sampleRate")) {
-        emit setWorkerSampleRate(settings.m_sampleRate);
+        Q_EMIT setWorkerSampleRate(settings.m_sampleRate);
     }
 
     if (settings.m_useReverseAPI)

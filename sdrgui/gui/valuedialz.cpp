@@ -137,7 +137,7 @@ void ValueDialZ::setValue(qint64 value)
 
 	m_animationTimer.start(20);
 	m_textNew = formatText(m_valueNew);
-    emit changed(m_valueNew);
+    Q_EMIT changed(m_valueNew);
 }
 
 void ValueDialZ::setValueRange(bool positiveOnly, uint numDigits, qint64 min, qint64 max, int decimalPos)

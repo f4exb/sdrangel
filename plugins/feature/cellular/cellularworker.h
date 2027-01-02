@@ -165,7 +165,7 @@ public:
     ~CellularWorker() override;
     MessageQueue *getInputMessageQueue() { return &m_inputMessageQueue; }
 
-public slots:
+public Q_SLOTS:
     // blocking calls from the feature: after them the worker does not use the radios of the
     // network (of all networks) any more
     void removeNetwork(int id);
@@ -173,7 +173,7 @@ public slots:
     // blocking call from the feature: the channel is being removed, nothing goes to it any more
     void radioGone(qulonglong channel);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 
 private:

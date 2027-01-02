@@ -40,7 +40,7 @@ public:
     virtual QSize minimumSizeHint() const override { return m_minimumSizeHint; }
     void setTransparentBackground(bool transparent);
 
-signals:
+Q_SIGNALS:
     void widgetRolled(QWidget* widget, bool rollDown);
 
 protected:

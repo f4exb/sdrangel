@@ -51,7 +51,7 @@ public:
     //! Select the service in the list, as when it's playing
     void setCurrentService(int serviceId);
 
-signals:
+Q_SIGNALS:
     void serviceSelected(int networkId, int serviceId);
 
 private:

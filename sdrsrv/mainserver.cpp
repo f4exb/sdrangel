@@ -131,7 +131,7 @@ bool MainServer::handleMessage(const Message& cmd)
             removeLastDevice();
         }
 
-        emit finished();
+        Q_EMIT finished();
         return true;
     }
     else if (MainCore::MsgLoadPreset::match(cmd))
@@ -326,7 +326,7 @@ void MainServer::addSinkDevice()
     DeviceSampleSink *sink = deviceAPI->getPluginInterface()->createSampleSinkPluginInstance(
             deviceAPI->getSamplingDeviceId(), deviceAPI);
     deviceAPI->setSampleSink(sink);
-    emit m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
+    Q_EMIT m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
 }
 
 void MainServer::addSourceDevice()
@@ -369,7 +369,7 @@ void MainServer::addSourceDevice()
     DeviceSampleSource *source = deviceAPI->getPluginInterface()->createSampleSourcePluginInstance(
             deviceAPI->getSamplingDeviceId(), deviceAPI);
     deviceAPI->setSampleSource(source);
-    emit m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
+    Q_EMIT m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
 }
 
 void MainServer::addMIMODevice()
@@ -412,7 +412,7 @@ void MainServer::addMIMODevice()
     DeviceSampleMIMO *mimo = deviceAPI->getPluginInterface()->createSampleMIMOPluginInstance(
             deviceAPI->getSamplingDeviceId(), deviceAPI);
     m_mainCore->m_deviceSets.back()->m_deviceAPI->setSampleMIMO(mimo);
-    emit m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
+    Q_EMIT m_mainCore->deviceSetAdded(deviceTabIndex, deviceAPI);
 }
 
 void MainServer::removeLastDevice()
@@ -476,7 +476,7 @@ void MainServer::removeLastDevice()
     }
 
     m_mainCore->m_deviceSets.pop_back();
-    emit m_mainCore->deviceSetRemoved(removedTabIndex);
+    Q_EMIT m_mainCore->deviceSetRemoved(removedTabIndex);
 }
 
 void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
@@ -583,7 +583,7 @@ void MainServer::changeSampleSource(int deviceSetIndex, int selectedDeviceIndex)
             [=]() {
                 deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
                 // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
+                Q_EMIT m_mainCore->deviceChanged(deviceSetIndex);
                 QObject::disconnect(*connection);
                 delete connection;
             }
@@ -679,7 +679,7 @@ void MainServer::changeSampleSink(int deviceSetIndex, int selectedDeviceIndex)
             [=]() {
                 deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
                 // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
+                Q_EMIT m_mainCore->deviceChanged(deviceSetIndex);
                 QObject::disconnect(*connection);
                 delete connection;
             }
@@ -761,7 +761,7 @@ void MainServer::changeSampleMIMO(int deviceSetIndex, int selectedDeviceIndex)
             [=]() {
                 deviceSet->m_deviceAPI->loadSamplingDeviceSettings(m_mainCore->m_settings.getWorkingPreset()); // load new API settings
                 // Notify
-                emit m_mainCore->deviceChanged(deviceSetIndex);
+                Q_EMIT m_mainCore->deviceChanged(deviceSetIndex);
                 QObject::disconnect(*connection);
                 delete connection;
             }
@@ -798,7 +798,7 @@ void MainServer::deleteChannel(int deviceSetIndex, int channelIndex)
 void MainServer::addFeatureSet()
 {
     m_mainCore->appendFeatureSet();
-    emit m_mainCore->featureSetAdded((int) (m_mainCore->getFeatureeSets().size() - 1));
+    Q_EMIT m_mainCore->featureSetAdded((int) (m_mainCore->getFeatureeSets().size() - 1));
 }
 
 void MainServer::removeFeatureSet(unsigned int featureSetIndex)
@@ -806,7 +806,7 @@ void MainServer::removeFeatureSet(unsigned int featureSetIndex)
     if (featureSetIndex < m_mainCore->m_featureSets.size())
     {
         m_mainCore->removeFeatureSet(featureSetIndex);
-        emit m_mainCore->featureSetRemoved(featureSetIndex);
+        Q_EMIT m_mainCore->featureSetRemoved(featureSetIndex);
     }
 }
 

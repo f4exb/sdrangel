@@ -296,7 +296,7 @@ private:
     ViSession m_session;
     VISA m_visa;
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void nextState();
     void handleIndexInDeviceSetChanged(int index);

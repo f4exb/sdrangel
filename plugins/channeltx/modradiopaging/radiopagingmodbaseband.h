@@ -123,7 +123,7 @@ public:
     bool notifySystemEvent(unsigned events, int frames, std::string& error) { return m_source.notifySystemEvent(events, frames, error); }
     void endLive() { m_source.endLive(); }
 
-signals:
+Q_SIGNALS:
     void levelChanged(qreal rmsLevel, qreal peakLevel, int numSamples);
 
 private:
@@ -138,7 +138,7 @@ private:
     bool handleMessage(const Message& cmd);
     void applySettings(const QStringList& settingsKeys, const RadioPagingModSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData();
 };

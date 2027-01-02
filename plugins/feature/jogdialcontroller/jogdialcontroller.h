@@ -194,7 +194,7 @@ public:
     static const char* const m_featureIdURI;
     static const char* const m_featureId;
 
-public slots:
+public Q_SLOTS:
     void commandKeyPressed(Qt::Key key, Qt::KeyboardModifiers keyModifiers, bool release);
 
 private:
@@ -219,7 +219,7 @@ private:
     void channelDown();
     void webapiReverseSendSettings(const QList<QString>& featureSettingsKeys, const JogdialControllerSettings& settings, bool force);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleChannelMessageQueue(MessageQueue *messageQueues);
     void handleRepeat();

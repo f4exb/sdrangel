@@ -40,7 +40,7 @@ private:
     MainSettings& m_mainSettings;
     float m_initScaleFactor;
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_uiScaleFactor_valueChanged(int value);
 };

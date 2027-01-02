@@ -2210,7 +2210,7 @@ void ADSBDemodTracker::handleADSB(
 
     // Update text below photo if it's likely to have changed
     if (newAircraft || updatedCallsign) {
-        emit photoRefresh((quint32) aircraft->m_icao);
+        Q_EMIT photoRefresh((quint32) aircraft->m_icao);
     }
 
     PROFILER_STOP("ADS-B decode");
@@ -4517,16 +4517,16 @@ void ADSBDemodTracker::checkStaticNotification(ADSBAircraft *aircraft)
             {
                 if (m_settings.m_notificationSettings[i]->m_regularExpression.match(match).hasMatch())
                 {
-                    emit highlightRequest((quint32) aircraft->m_icao);
+                    Q_EMIT highlightRequest((quint32) aircraft->m_icao);
 
                     if (!m_settings.m_notificationSettings[i]->m_speech.isEmpty()) {
-                        emit speechRequest(subAircraftString(aircraft, m_settings.m_notificationSettings[i]->m_speech));
+                        Q_EMIT speechRequest(subAircraftString(aircraft, m_settings.m_notificationSettings[i]->m_speech));
                     }
                     if (!m_settings.m_notificationSettings[i]->m_command.isEmpty()) {
                         commandNotification(aircraft, m_settings.m_notificationSettings[i]->m_command);
                     }
                     if (m_settings.m_notificationSettings[i]->m_autoTarget) {
-                        emit targetRequest((quint32) aircraft->m_icao);
+                        Q_EMIT targetRequest((quint32) aircraft->m_icao);
                     }
 
                     aircraft->m_notified = true;
@@ -4596,16 +4596,16 @@ void ADSBDemodTracker::checkDynamicNotification(ADSBAircraft *aircraft)
                     {
                         if (m_settings.m_notificationSettings[i]->m_regularExpression.match(match).hasMatch())
                         {
-                            emit highlightRequest((quint32) aircraft->m_icao);
+                            Q_EMIT highlightRequest((quint32) aircraft->m_icao);
 
                             if (!m_settings.m_notificationSettings[i]->m_speech.isEmpty()) {
-                                emit speechRequest(subAircraftString(aircraft, m_settings.m_notificationSettings[i]->m_speech));
+                                Q_EMIT speechRequest(subAircraftString(aircraft, m_settings.m_notificationSettings[i]->m_speech));
                             }
                             if (!m_settings.m_notificationSettings[i]->m_command.isEmpty()) {
                                 commandNotification(aircraft, m_settings.m_notificationSettings[i]->m_command);
                             }
                             if (m_settings.m_notificationSettings[i]->m_autoTarget) {
-                                emit targetRequest((quint32) aircraft->m_icao);
+                                Q_EMIT targetRequest((quint32) aircraft->m_icao);
                             }
 
                             aircraft->m_notified = true;
@@ -5115,7 +5115,7 @@ void ADSBDemodTracker::updateQNH(const ADSBAircraft *aircraft, float qnh)
                 if (rounded != m_qnhReported)
                 {
                     m_qnhReported = rounded;
-                    emit qnhEstimate(rounded);
+                    Q_EMIT qnhEstimate(rounded);
                 }
             }
         }
@@ -5200,7 +5200,7 @@ void ADSBDemodTracker::updateCoverageMap(float azimuth, float elevation, float d
         m_coverageAirspace[k].m_polygon[i*2+1].setX(lon);
         m_coverageAirspace[k].m_polygon[i*2+1].setY(lat);
 
-        emit coverageUpdated(k, m_coverageAirspace[k].m_polygon);
+        Q_EMIT coverageUpdated(k, m_coverageAirspace[k].m_polygon);
     }
 }
 
@@ -5208,7 +5208,7 @@ void ADSBDemodTracker::clearCoverage()
 {
     clearCoverageMap();
     for (int i = 0; i < 2; i++) {
-        emit coverageUpdated(i, m_coverageAirspace[i].m_polygon);
+        Q_EMIT coverageUpdated(i, m_coverageAirspace[i].m_polygon);
     }
 }
 
@@ -5514,7 +5514,7 @@ void ADSBDemodTracker::handleImportReply(QNetworkReply* reply)
                             sendToMap(aircraft, animations);
                         }
 
-                        // Check to see if we need to emit a notification about this aircraft
+                        // Check to see if we need to Q_EMIT a notification about this aircraft
                         checkDynamicNotification(aircraft);
                     }
                 }
@@ -5599,7 +5599,7 @@ void ADSBDemodTracker::flightInformationUpdated(const FlightInformation::Flight&
         aircraft->setCell(ADSB_COL_ATA, ADSBDemodTracker::dataTimeToShortString(flight.m_arrivalActual));
         // The GUI refreshes the map label and the photo panel from the update
         markDirty(aircraft);
-        emit photoRefresh((quint32) aircraft->m_icao);
+        Q_EMIT photoRefresh((quint32) aircraft->m_icao);
     }
     else
     {

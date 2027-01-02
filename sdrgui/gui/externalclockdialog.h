@@ -44,7 +44,7 @@ private:
     qint64& m_externalClockFrequency;
     bool& m_externalClockFrequencyActive;
 
-private slots:
+private Q_SLOTS:
     void accept();
 };
 

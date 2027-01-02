@@ -133,7 +133,7 @@ protected:
 
     void resetToDefaults();
 
-signals:
+Q_SIGNALS:
 	void changedByAPI();
     void changedByCursor();
     void highlightedByCursor();

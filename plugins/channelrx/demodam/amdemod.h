@@ -180,7 +180,7 @@ private:
         bool force
     );
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleWrittenToFifo(int nsamples, qint64 timestamp);
     void handleIndexInDeviceSetChanged(int index);

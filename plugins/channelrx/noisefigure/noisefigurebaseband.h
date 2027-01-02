@@ -95,7 +95,7 @@ private:
     void calculateOffset(NoiseFigureSink *sink);
     void applySettings(const QStringList& settingsKeys, const NoiseFigureSettings& settings, bool force = false);
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void handleData(); //!< Handle data when samples have to be processed
 };

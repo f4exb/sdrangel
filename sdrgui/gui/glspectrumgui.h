@@ -101,7 +101,7 @@ private:
 	void diffMem(int memoryIdx);
 	int findEquivalentText(QComboBox *combo, int value);
 
-private slots:
+private Q_SLOTS:
 	void on_fftWindow_currentIndexChanged(int index);
 	void on_fftSize_currentIndexChanged(int index);
 	void on_fftOverlap_valueChanged(int value);
@@ -165,7 +165,7 @@ private slots:
 	void mem1ContextMenu(const QPoint &p);
 	void mem2ContextMenu(const QPoint &p);
 
-signals:
+Q_SIGNALS:
     // Emitted when user selects an annotation marker
     void requestCenterFrequency(qint64 frequency);
 };

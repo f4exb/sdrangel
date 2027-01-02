@@ -46,7 +46,7 @@ bool CRightClickEnabler::eventFilter(QObject *obj, QEvent *event)
 
         if (mouseEvent->button() == Qt::RightButton)
         {
-            emit rightClick(mouseEvent->globalPos());
+            Q_EMIT rightClick(mouseEvent->globalPos());
             mouseEvent->setAccepted(true);
             return true;
         }
@@ -75,7 +75,7 @@ bool CRightClickEnabler::eventFilter(QObject *obj, QEvent *event)
             if (QTapAndHoldGesture *tapAndHold = static_cast<QTapAndHoldGesture *>(gestureEvent->gesture(Qt::TapAndHoldGesture)))
             {
                 if (tapAndHold->state() == Qt::GestureFinished) {
-                    emit rightClick(tapAndHold->position().toPoint());
+                    Q_EMIT rightClick(tapAndHold->position().toPoint());
                 }
                 return true;
             }
@@ -87,7 +87,7 @@ bool CRightClickEnabler::eventFilter(QObject *obj, QEvent *event)
 
         if ((keyEvent->key() == Qt::Key_Menu && keyEvent->modifiers() == 0) || (keyEvent->modifiers() & Qt::ShiftModifier && keyEvent->key() == Qt::Key_F10))
         {
-            emit rightClick(QCursor::pos());
+            Q_EMIT rightClick(QCursor::pos());
             keyEvent->setAccepted(true);
             return true;
         }

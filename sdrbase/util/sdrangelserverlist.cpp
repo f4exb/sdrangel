@@ -182,5 +182,5 @@ void SDRangelServerList::handleJSON(const QString& url, const QByteArray& bytes)
         qDebug() << "SDRangelServerList::handleJSON: Doc doesn't contain an array:\n" << document;
     }
 
-    emit dataUpdated(sdrs);
+    Q_EMIT dataUpdated(sdrs);
 }

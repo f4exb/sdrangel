@@ -373,13 +373,13 @@ void ArgInfoGUI::updateUIFromString()
 void ArgInfoGUI::on_argCheck_toggled(bool checked)
 {
     setBoolValue(checked);
-    emit valueChanged();
+    Q_EMIT valueChanged();
 }
 
 void ArgInfoGUI::on_argEdit_editingFinished()
 {
     setStringValue(ui->argEdit->text());
-    emit valueChanged();
+    Q_EMIT valueChanged();
 }
 
 void ArgInfoGUI::on_argCombo_currentIndexChanged(int index)
@@ -391,14 +391,14 @@ void ArgInfoGUI::on_argCombo_currentIndexChanged(int index)
     if (v.type() == QVariant::Bool)
     {
         setBoolValue(v.toBool());
-        emit valueChanged();
+        Q_EMIT valueChanged();
     }
     else if (v.type() == QVariant::Int)
     {
         setIntValue(v.toInt(&ok));
 
         if (ok) {
-            emit valueChanged();
+            Q_EMIT valueChanged();
         }
     }
     else if (v.type() == QVariant::Double)
@@ -406,13 +406,13 @@ void ArgInfoGUI::on_argCombo_currentIndexChanged(int index)
         setFloatValue(v.toDouble(&ok));
 
         if (ok) {
-            emit valueChanged();
+            Q_EMIT valueChanged();
         }
     }
     else if (v.type() ==QVariant::String)
     {
         setStringValue(v.toString());
-        emit valueChanged();
+        Q_EMIT valueChanged();
     }
 }
 

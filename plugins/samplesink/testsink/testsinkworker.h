@@ -86,7 +86,7 @@ private:
     void callbackPart(SampleVector& data, unsigned int iBegin, unsigned int iEnd);
     void feedSpectrum(int16_t *buf, unsigned int bufSize);
 
-private slots:
+private Q_SLOTS:
 	void tick();
 };
 

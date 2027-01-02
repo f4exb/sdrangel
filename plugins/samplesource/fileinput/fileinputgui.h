@@ -85,7 +85,7 @@ private:
     void setNumberStr(int n, QString& s);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 	void on_startStop_toggled(bool checked);
 	void on_playLoop_toggled(bool checked);

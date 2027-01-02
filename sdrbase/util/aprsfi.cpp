@@ -66,7 +66,7 @@ void APRSFi::getData(const QStringList& names)
             }
         }
         if (dataList.size() > 0) {
-            emit dataUpdated(dataList);
+            Q_EMIT dataUpdated(dataList);
         }
         if (!cached) {
             nonCachedNames.append(name);
@@ -163,7 +163,7 @@ void APRSFi::handleReply(QNetworkReply* reply)
                         }
                     }
                     if (data.size() > 0) {
-                        emit dataUpdated(data);
+                        Q_EMIT dataUpdated(data);
                     } else {
                         qDebug() << "APRSFi::handleReply: No data in array: " << document;
                     }

@@ -1001,7 +1001,7 @@ void FreqScanner::applySettings(const FreqScannerSettings& settings, const QStri
             m_deviceAPI->addChannelSink(this, settings.m_streamIndex);
             m_deviceAPI->addChannelSinkAPI(this);
             //FIXME:scanAvailableChannels(); // re-scan
-            emit streamIndexChanged(settings.m_streamIndex);
+            Q_EMIT streamIndexChanged(settings.m_streamIndex);
         }
     }
 

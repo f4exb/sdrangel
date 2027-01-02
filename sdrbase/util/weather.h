@@ -44,10 +44,10 @@ public:
     virtual void getWeather(float latitude, float longitude) = 0;
     void getWeatherPeriodically(float latitude, float longitude, int periodInMins);
 
-public slots:
+public Q_SLOTS:
     void update();
 
-signals:
+Q_SIGNALS:
     void weatherUpdated(float temperature, float pressure, float humidity);  // Called when new data available. If no value is available, parameter will be NAN
 
 private:
@@ -71,7 +71,7 @@ private:
     QNetworkAccessManager *m_networkManager;
 
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
 };

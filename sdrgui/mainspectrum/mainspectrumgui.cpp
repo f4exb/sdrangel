@@ -193,7 +193,7 @@ void MainSpectrumGUI::setWorkspaceIndex(int index)
 void MainSpectrumGUI::closeEvent(QCloseEvent *event)
 {
     qDebug("MainSpectrumGUI::closeEvent");
-    emit closing();
+    Q_EMIT closing();
     event->accept();
 }
 
@@ -221,7 +221,7 @@ void MainSpectrumGUI::openMoveToWorkspaceDialog()
     dialog.exec();
 
     if (dialog.hasChanged()) {
-        emit moveToWorkspace(dialog.getSelectedIndex());
+        Q_EMIT moveToWorkspace(dialog.getSelectedIndex());
     }
 }
 
@@ -341,10 +341,10 @@ QString MainSpectrumGUI::getDeviceTypeTag()
 // Handle request from GLSpectrum/GLSpectrumGUI to adjust center frequency
 void MainSpectrumGUI::onRequestCenterFrequency(qint64 frequency)
 {
-    emit requestCenterFrequency(m_deviceSetIndex, frequency);
+    Q_EMIT requestCenterFrequency(m_deviceSetIndex, frequency);
 }
 
 void MainSpectrumGUI::onTimeSelected(float time)
 {
-    emit timeSelected(m_deviceSetIndex, time);
+    Q_EMIT timeSelected(m_deviceSetIndex, time);
 }

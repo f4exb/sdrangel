@@ -48,13 +48,13 @@ public:
     // The HTML of an object, its menu entries linking to the pages that have arrived
     static QString html(const Objects& objects, int objectId);
 
-public slots:
+public Q_SLOTS:
     // A jml: link: its page, the one shown going to the history
     void openLink(const QUrl& link);
     void goHome();
     void goBack();
 
-signals:
+Q_SIGNALS:
     // The page shown changed: Home and Back may now apply
     void navigationChanged();
 

@@ -228,7 +228,7 @@ private:
     bool checkSPICEEphemerides();
     void downloadSPICEEphemerides();
 
-private slots:
+private Q_SLOTS:
     void onMenuDialogCalled(const QPoint &p);
     void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

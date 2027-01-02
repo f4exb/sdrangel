@@ -265,7 +265,7 @@ private:
     void closeUDP();
     static int degToMinFracs(float decimal);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void udpRx();
 };

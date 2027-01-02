@@ -31,7 +31,7 @@ public:
     explicit RemoteControlSettingsDialog(RemoteControlSettings *settings, QWidget* parent = 0);
     ~RemoteControlSettingsDialog();
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_devices_cellDoubleClicked(int row, int column);
     void devicesSelectionChanged(const QItemSelection &selected, const QItemSelection &deselected);

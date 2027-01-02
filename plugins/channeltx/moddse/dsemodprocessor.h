@@ -370,7 +370,7 @@ public:
     //! keeps, and trimming it took packets out of the first seconds of speech
     static constexpr int m_depthJitterSamples = 2880;
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
 
 private:

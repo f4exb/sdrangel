@@ -342,7 +342,7 @@ void SolarDynamicsObservatory::handleJpeg(const QByteArray& bytes)
     QImage image;
 
     if (image.loadFromData(bytes)) {
-        emit imageUpdated(image);
+        Q_EMIT imageUpdated(image);
     } else {
         qWarning() << "SolarDynamicsObservatory::handleJpeg: Failed to load image";
     }

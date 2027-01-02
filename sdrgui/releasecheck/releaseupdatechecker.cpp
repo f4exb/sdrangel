@@ -255,7 +255,7 @@ void ReleaseUpdateChecker::evaluateUpdate(const QString& latestVersion)
 
     if (available != m_updateAvailable) {
         m_updateAvailable = available;
-        emit updateAvailabilityChanged(available);
+        Q_EMIT updateAvailabilityChanged(available);
     }
 }
 

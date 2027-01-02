@@ -44,13 +44,13 @@ public:
     ~Aurora();
     void getDataPeriodically(int periodInMins=30);
 
-public slots:
+public Q_SLOTS:
     void getData();
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QImage& data);  // Called when new data available.
 
 private:

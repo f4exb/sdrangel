@@ -177,10 +177,10 @@ private:
     // Create hash table using registration as key
     static QHash<QString, AircraftInformation *> *registrationHash(const QHash<int, AircraftInformation *> *in);
 
-private slots:
+private Q_SLOTS:
     void downloadFinished(const QString& filename, bool success);
 
-signals:
+Q_SIGNALS:
     void downloadingURL(const QString& url);
     void downloadError(const QString& error);
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);

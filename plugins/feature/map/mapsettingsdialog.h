@@ -134,7 +134,7 @@ private:
     void updateMSFSProgress(int current, int total, const QString& message);
     void msfsConversionFinished(bool success, const MSFSBatchConversionSummary& summary, const QString& error);
 
-private slots:
+private Q_SLOTS:
     void accept();
     void on_map2DEnabled_clicked(bool checked=false);
     void on_map3DEnabled_clicked(bool checked=false);
@@ -162,7 +162,7 @@ private slots:
     void downloadWaypointsFinished();
     void downloadSidStarFinished();
 
-signals:
+Q_SIGNALS:
     void navAidsUpdated();
     void airspacesUpdated();
     void airportsUpdated();

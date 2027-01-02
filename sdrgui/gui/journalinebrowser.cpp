@@ -116,7 +116,7 @@ void JournalineBrowser::showPage(bool top)
     {
         verticalScrollBar()->setValue(0);
     }
-    emit navigationChanged();
+    Q_EMIT navigationChanged();
 }
 
 void JournalineBrowser::openLink(const QUrl& link)

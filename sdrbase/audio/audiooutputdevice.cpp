@@ -288,7 +288,7 @@ void AudioOutputDevice::fifoDataReady()
     if (m_starved)
     {
         m_starved = false;
-        emit readyRead();
+        Q_EMIT readyRead();
     }
 }
 
@@ -517,7 +517,7 @@ qint64 AudioOutputDevice::readData(char* data, qint64 maxLen)
             if (reader->getStalls() != m_stallCounts[i])
             {
                 m_stallCounts[i] = reader->getStalls();
-                emit reader->getFifo()->underflow();
+                Q_EMIT reader->getFifo()->underflow();
             }
 
             i++;

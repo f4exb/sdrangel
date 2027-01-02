@@ -224,7 +224,7 @@ void FeatureGUI::updateStartStopButton(QAbstractButton *startStopButton)
 void FeatureGUI::closeEvent(QCloseEvent *event)
 {
     qDebug("FeatureGUI::closeEvent");
-    emit closing();
+    Q_EMIT closing();
     event->accept();
 }
 
@@ -232,7 +232,7 @@ void FeatureGUI::activateSettingsDialog()
 {
     QPoint p = QCursor::pos();
     m_contextMenuType = ContextMenuChannelSettings;
-    emit customContextMenuRequested(p);
+    Q_EMIT customContextMenuRequested(p);
 }
 
 void FeatureGUI::showHelp()
@@ -259,7 +259,7 @@ void FeatureGUI::openMoveToWorkspaceDialog()
     dialog.exec();
 
     if (dialog.hasChanged()) {
-        emit moveToWorkspace(dialog.getSelectedIndex());
+        Q_EMIT moveToWorkspace(dialog.getSelectedIndex());
     }
 }
 

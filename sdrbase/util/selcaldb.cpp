@@ -66,10 +66,10 @@ void SELCALDB::downloadSELCALInformation()
     QString urlString = SELCALDB_URL;
     QUrl dbURL(CORSProxy::adjustHost(urlString));
     qDebug() << "SELCALDB::downloadSELCALInformation: Downloading " << urlString;
-    emit downloadingURL(urlString);
+    Q_EMIT downloadingURL(urlString);
     QNetworkReply *reply = m_dlm.download(dbURL, filename);
     connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 bytesRead, qint64 totalBytes) {
-        emit downloadProgress(bytesRead, totalBytes);
+        Q_EMIT downloadProgress(bytesRead, totalBytes);
     });
 }
 
@@ -78,7 +78,7 @@ void SELCALDB::downloadFinished(const QString& filename, bool success)
     if (!success)
     {
         qWarning() << "SELCALDB::downloadFinished: Failed to download: " << filename;
-        emit downloadError(QString("Failed to download: %1").arg(filename));
+        Q_EMIT downloadError(QString("Failed to download: %1").arg(filename));
     }
     else if (filename == getZipFilename())
     {
@@ -86,18 +86,18 @@ void SELCALDB::downloadFinished(const QString& filename, bool success)
         QZipReader reader(filename);
         if (reader.extractAll(OsnDB::getDataDir()))
         {
-            emit downloadSELCALInformationFinished();
+            Q_EMIT downloadSELCALInformationFinished();
         }
         else
         {
             qWarning() << "SELCALDB::downloadFinished - Failed to extract files from " << filename;
-            emit downloadError(QString("Failed to extract files from %1").arg(filename));
+            Q_EMIT downloadError(QString("Failed to extract files from %1").arg(filename));
         }
     }
     else
     {
         qDebug() << "SELCALDB::downloadFinished: Unexpected filename: " << filename;
-        emit downloadError(QString("Unexpected filename: %1").arg(filename));
+        Q_EMIT downloadError(QString("Unexpected filename: %1").arg(filename));
     }
 }
 

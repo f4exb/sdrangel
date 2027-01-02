@@ -448,7 +448,7 @@ void AcarsDemodWorker::emitAssemblyState(const QSharedPointer<AcarsMultipartAsse
         e.m_combinedHtmlBody = combinedText;
     }
 
-    emit assemblyUpdated(e);
+    Q_EMIT assemblyUpdated(e);
 }
 
 // Decode one ACARS message: multipart assembly, our decoders, libacars (ADS-C,
@@ -1477,7 +1477,7 @@ void AcarsDemodWorker::processAcarsMessage(QByteArray messageBytes, QDateTime re
         e.m_partNumber = multipart.m_partNumber;
     }
 
-    emit rowReady(e);
+    Q_EMIT rowReady(e);
 
     if (multipart.m_assembly) {
         emitAssemblyState(multipart.m_assembly);
@@ -2049,7 +2049,7 @@ void AcarsDemodWorker::processVdl2Frame(const AcarsVdl2Receiver::Frame& frame, Q
         sendAircraftReport(report);
     }
 
-    emit rowReady(e);
+    Q_EMIT rowReady(e);
 }
 
 // Decode an HFDL LPDU or SPDU that is not an ACARS message: logons, squitters
@@ -2130,7 +2130,7 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
             const char *ges = AcarsAeroReceiver::gesName(frame.m_gesId);
             e.m_modeDecode = ges ? QString(ges) : QString();
         }
-        emit rowReady(e);
+        Q_EMIT rowReady(e);
         return;
     }
 
@@ -2241,7 +2241,7 @@ void AcarsDemodWorker::processAeroFrame(const AcarsAeroReceiver::Frame& frame, Q
         sendAircraftReport(report);
     }
 
-    emit rowReady(e);
+    Q_EMIT rowReady(e);
 }
 
 void AcarsDemodWorker::processHfdlFrame(const AcarsHfdlReceiver::Frame& frame, QDateTime received)
@@ -2620,5 +2620,5 @@ void AcarsDemodWorker::processHfdlFrame(const AcarsHfdlReceiver::Frame& frame, Q
         sendAircraftReport(report);
     }
 
-    emit rowReady(e);
+    Q_EMIT rowReady(e);
 }

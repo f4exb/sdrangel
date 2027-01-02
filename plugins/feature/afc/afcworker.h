@@ -173,7 +173,7 @@ private:
     void getDeviceSettingsKey(DeviceAPI *deviceAPI, QString& settingsKey);
     void reportUpdateTarget(int correction, bool done);
 
-private slots:
+private Q_SLOTS:
     void updateTarget();
     void handleInputMessages();
 };

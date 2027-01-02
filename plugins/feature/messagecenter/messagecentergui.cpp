@@ -242,7 +242,7 @@ MessageCenterFilterWidget::MessageCenterFilterWidget(QWidget *parent) :
     m_conditionsButton->setToolTip("Conditions on any field of the messages, those of their protocol too (FLEX checksum "
         "and signature, phase, frame, blocking length...): all of them met");
     connect(m_conditionsButton, &QToolButton::clicked, this, [this]() {
-        emit fieldsWanted();
+        Q_EMIT fieldsWanted();
         editConditions();
     });
 
@@ -359,7 +359,7 @@ void MessageCenterFilterWidget::fillTypes(const QString& protocol)
     m_type->blockSignals(false);
 
     if (m_type->currentData().toString() != current) {
-        emit changed();
+        Q_EMIT changed();
     }
 }
 
@@ -630,7 +630,7 @@ void MessageCenterFilterWidget::editConditions()
     }
 
     showConditions();
-    emit changed();
+    Q_EMIT changed();
 }
 
 void MessageCenterFilterWidget::setFilter(const MessageCenterFilter& f)
@@ -683,7 +683,7 @@ void MessageCenterFilterWidget::setFilter(const MessageCenterFilter& f)
     }
 
     m_source->setCurrentIndex(f.m_sources.isEmpty() ? 0 : std::max(0, m_source->findText(f.m_sources.first())));
-    emit changed();     // The line edits tell their changes when edited only
+    Q_EMIT changed();     // The line edits tell their changes when edited only
 }
 
 void MessageCenterFilterWidget::setContacts(const QList<MessageCenterContact>& contacts)

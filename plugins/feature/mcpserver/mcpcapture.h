@@ -52,7 +52,7 @@ public:
     //!< thread to attach stops waiting, since that thread is waiting for this one
     void setStopping(bool stopping) { m_stopping.storeRelease(stopping ? 1 : 0); }
 
-private slots:
+private Q_SLOTS:
     void handlePipeToBeDeleted(int reason, QObject *object);
 
 private:

@@ -1122,7 +1122,7 @@ public:
     friend class DeviceSetPresetsDialog;
     friend class ConfigurationsDialog;
 
-public slots:
+public Q_SLOTS:
     void positionUpdated(const QGeoPositionInfo &info);
     void positionUpdateTimeout();
     void positionError(QGeoPositionInfoSource::Error positioningError);
@@ -1130,7 +1130,7 @@ public slots:
     void updateWakeLock();
 #endif
 
-signals:
+Q_SIGNALS:
     void deviceSetAdded(int index, DeviceAPI *device);
     void deviceChanged(int index);
     void deviceStateChanged(int index, DeviceAPI *device);

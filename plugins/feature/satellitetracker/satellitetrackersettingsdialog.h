@@ -35,7 +35,7 @@ public:
 
    SatelliteTrackerSettings *m_settings;
 
-private slots:
+private Q_SLOTS:
     void on_addTle_clicked();
     void on_removeTle_clicked();
     void accept();

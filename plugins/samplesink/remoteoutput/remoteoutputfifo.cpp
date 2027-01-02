@@ -62,7 +62,7 @@ RemoteDataFrame *RemoteOutputFifo::getDataFrame()
         m_writeHead = 0;
     }
 
-    emit dataBlockServed();
+    Q_EMIT dataBlockServed();
     return &m_data[m_servedHead];
 }
 

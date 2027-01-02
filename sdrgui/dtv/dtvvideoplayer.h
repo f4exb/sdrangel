@@ -174,7 +174,7 @@ public:
     void setCanShowCallback(CanShowCallback callback) { m_canShowCallback = callback; } //!< Called from the video thread
     Info getInfo();
 
-signals:
+Q_SIGNALS:
     void servicesChanged(const QList<DTVVideoPlayer::Service>& services);
     void serviceSelected(int id, bool hasVideo, bool hasAudio); //!< Whether the service has streams that can be decoded
     void tracksChanged(const DTVVideoPlayer::Tracks& tracks);

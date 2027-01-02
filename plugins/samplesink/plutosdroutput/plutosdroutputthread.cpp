@@ -104,7 +104,7 @@ void PlutoSDROutputThread::run()
         {
             qCritical("PlutoSDROutputThread::run: error pushing buffer: %s (%zd)",
                 strerror(-nbytes_tx), nbytes_tx);
-            emit error((int) nbytes_tx);
+            Q_EMIT error((int) nbytes_tx);
             break;
         }
 

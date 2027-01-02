@@ -99,7 +99,7 @@ uint32_t AudioFifo::write(const quint8* data, uint32_t numSamples)
 			countWrite(numSamples, total - remaining);
 
 			if (total - remaining > 0) {
-				emit dataReady();
+				Q_EMIT dataReady();
 			}
 
 			return total - remaining; // written so far
@@ -118,10 +118,10 @@ uint32_t AudioFifo::write(const quint8* data, uint32_t numSamples)
 	m_mutex.unlock();
 	countWrite(numSamples, total);
 
-	emit dataReady();
+	Q_EMIT dataReady();
 
 	if (total < numSamples) {
-		emit overflow(numSamples - total);
+		Q_EMIT overflow(numSamples - total);
 	}
 
 	return total;
@@ -187,7 +187,7 @@ uint32_t AudioFifo::writeOne(const quint8* data)
     if (isFull())
     {
         countWrite(1, 0);
-        emit overflow(1);
+        Q_EMIT overflow(1);
         return 0;
     }
 
@@ -201,7 +201,7 @@ uint32_t AudioFifo::writeOne(const quint8* data)
 	m_mutex.unlock();
 	countWrite(1, 1);
 
-	emit dataReady();
+	Q_EMIT dataReady();
 	return 1;
 }
 

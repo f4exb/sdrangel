@@ -81,7 +81,7 @@ private:
     void updateMorseStats(float estPitch, float estWPM, float cost);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
 	void onMenuDialogCalled(const QPoint &p);
 	void onWidgetRolled(QWidget* widget, bool rollDown);
     void handleInputMessages();

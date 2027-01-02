@@ -182,7 +182,7 @@ private:
     void applySettings(const LimeRFESettings& settings, const QList<QString>& settingsKeys, bool force = false);
     int webapiFormatFeatureReport(SWGSDRangel::SWGFeatureReport& response, QString& errorMessage);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
 
 };

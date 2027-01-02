@@ -68,7 +68,7 @@ public:
     double slantCorrectionPpm() const;
     int alignmentOffset() const;
 
-signals:
+Q_SIGNALS:
     // slantPpm is the line-clock correction applied by automatic slant
     // correction, or 0 when none is applied. alignmentPx is the applied
     // dead-sector alignment.
@@ -101,7 +101,7 @@ private:
     bool saveImageToDisk(const QString& fileName, quint64 imageId, qint64 frequencyHz,
         const QString& captureStartTime, int ioc, int linesPerMinute, QString& error);
 
-private slots:
+private Q_SLOTS:
     void processQueue();
 };
 

@@ -30,7 +30,7 @@ public:
 
 private:
 
-private slots:
+private Q_SLOTS:
     void accept();
 
 private:

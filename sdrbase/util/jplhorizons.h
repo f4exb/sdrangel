@@ -52,13 +52,13 @@ public:
     void getMajorBodiesList();
     bool getBodyId(const QString& body, int &id);
 
-public slots:
+public Q_SLOTS:
     void getData(const QString& target, QDateTime startDateTime, QDateTime stopDateTime, double latitude, double longitude, double altitudeKM);
 
-private slots:
+private Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void ephemeridesUpdated(const QString &target, const QList<JPLHorizons::Ephemeris>& ephemerides);  // Called when new data available.
     void majorBodiesUpdated(const QHash<QString, BodyID>& bodies);
 

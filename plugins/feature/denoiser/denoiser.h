@@ -240,7 +240,7 @@ private:
     void setChannel(QObject *selectedChannel, bool preserveSavedSource = false);
     void webapiReverseSendSettings(const QList<QString>& featureSettingsKeys, const DenoiserSettings& settings, bool force);
 
-private slots:
+private Q_SLOTS:
     void networkManagerFinished(QNetworkReply *reply);
     void handleChannelMessageQueue(MessageQueue *messageQueues);
     void channelsOrFeaturesChanged(const QStringList& renameFrom, const QStringList& renameTo);

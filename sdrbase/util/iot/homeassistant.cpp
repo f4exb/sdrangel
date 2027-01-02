@@ -129,7 +129,7 @@ void HomeAssistantDevice::handleReply(QNetworkReply* reply)
                             } else {
                                 status.insert(entityId, state);
                             }
-                            emit deviceUpdated(status);
+                            Q_EMIT deviceUpdated(status);
                         }
                     }
                 }
@@ -310,16 +310,16 @@ void HomeAssistantDeviceDiscoverer::handleReply(QNetworkReply* reply)
             {
                 qDebug() << "HomeAssistantDeviceDiscoverer::handleReply: Error parsing JSON: " << error.errorString() << " at offset " << error.offset;
             }
-            emit deviceList(devices);
+            Q_EMIT deviceList(devices);
         }
         else
         {
             qDebug() << "HomeAssistantDeviceDiscoverer::handleReply: error: " << reply->error() << ":" << reply->errorString();
             // Get QNetworkReply::AuthenticationRequiredError if token is invalid
             if (reply->error() == QNetworkReply::AuthenticationRequiredError) {
-                emit error("Home Assistant: Authentication failed. Check access token is valid.");
+                Q_EMIT error("Home Assistant: Authentication failed. Check access token is valid.");
             } else {
-                emit error(QString("Home Assistant: Network error. %1").arg(reply->errorString()));
+                Q_EMIT error(QString("Home Assistant: Network error. %1").arg(reply->errorString()));
             }
         }
         reply->deleteLater();

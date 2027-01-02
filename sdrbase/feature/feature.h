@@ -143,7 +143,7 @@ public:
     void setIndexInFeatureSet(int indexInFeatureSet)
     {
         m_indexInFeatureSet = indexInFeatureSet;
-        emit indexInFeatureSetChanged(m_indexInFeatureSet);
+        Q_EMIT indexInFeatureSetChanged(m_indexInFeatureSet);
     }
 
     uint64_t getUID() const { return m_uid; }
@@ -167,7 +167,7 @@ protected:
     void getFeatureStateStr(QString& stateStr) const;
     void setState(FeatureState state);
 
-protected slots:
+protected Q_SLOTS:
 	void handleInputMessages();
     void handlePipeMessageQueue(MessageQueue* messageQueue);
 
@@ -178,7 +178,7 @@ private:
     int m_indexInFeatureSet;
     int m_workspaceIndex;
 
-signals:
+Q_SIGNALS:
     void indexInFeatureSetChanged(int index);
     void stateChanged(Feature *feature);
 };

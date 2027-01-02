@@ -68,7 +68,7 @@ private:
     bool handleMessage(const Message& message);
     void makeUIConnections();
 
-private slots:
+private Q_SLOTS:
     void handleInputMessages();
     void on_deviceSelect_clicked();
     void on_volume_valueChanged(int value);

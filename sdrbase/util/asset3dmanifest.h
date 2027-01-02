@@ -87,10 +87,10 @@ public:
     // Empty when any of the assets has an unknown size, as a part total would mislead
     static QString sizeString(const QList<Asset3D>& assets);
 
-public slots:
+public Q_SLOTS:
     void handleReply(QNetworkReply* reply);
 
-signals:
+Q_SIGNALS:
     void dataUpdated(const QList<Asset3D>& assets);  // Emitted when the manifest is read
 
 private:
