@@ -1088,9 +1088,10 @@ protected:
                     constexpr int shift = Traits::hbShift - 1;
                     constexpr int hist = 2 * coeffCount - 1; // history samples before each output
                     static_assert(coeffCount % 4 == 0, "NEON kernel needs hbOrder/4 to be a multiple of 4");
-                    static_assert(Traits::hbOrder == 48, "NEON block kernel is tuned for the 48-tap halfband filter");
 
                     static constexpr int blockW = BlockDecimWorkspace::W;
+                    static_assert((blockW - hist) % 2 == 0, "two outputs at a time must fill the workspace exactly");
+                    static_assert(blockW >= 2 * hist, "the history must not overlap when it is moved");
                     BlockDecimWorkspace ws;
 
                     const int hStart = h;
