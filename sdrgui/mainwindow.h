@@ -93,6 +93,7 @@ class MainWindowFSM : public QStateMachine {
 public:
 
     MainWindowFSM(MainWindow *mainWindow, QObject *parent=nullptr);
+    void setLoadPresetIndex(int presetIndex) { m_loadPresetIndex = presetIndex; }
 
 protected:
 
@@ -101,6 +102,7 @@ protected:
     MainWindow *m_mainWindow;
     QList<QState *> m_states;
     QFinalState *m_finalState;
+    int m_loadPresetIndex = -1; //!< Configuration preset index when created by LoadConfigurationFSM
 
 };
 
@@ -245,6 +247,7 @@ private:
     QPointer<QProgressDialog> m_waitBox;
 
     RemoveAllWorkspacesFSM *m_removeAllWorkspacesFSM;
+    QStringList m_skippedDeviceSetDescriptions;
 
     void clearWorkspace();
     void createWorkspaces();

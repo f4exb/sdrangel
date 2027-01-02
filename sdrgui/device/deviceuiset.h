@@ -70,6 +70,7 @@ public:
     QString m_selectedDeviceSerial;
     int m_selectedDeviceSequence;
     int m_selectedDeviceItemImdex;
+    int m_loadPresetIndex; //!< Configuration preset index when created by LoadConfigurationFSM, -1 otherwise
 
     DeviceUISet(int deviceSetIndex, DeviceSet *deviceSet);
     ~DeviceUISet() final;
