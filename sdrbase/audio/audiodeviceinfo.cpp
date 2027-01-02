@@ -18,8 +18,12 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <QMutex>
+#include <QMutexLocker>
+
 #include "audiodeviceinfo.h"
 
+QMutex devicesMutex; // protects the variables below
 bool inputDevicesEnumerated = false, outputDevicesEnumerated = false;
 QList<AudioDeviceInfo> inputDevices, outputDevices;
 AudioDeviceInfo defaultInputDevice_, defaultOutputDevice_;
@@ -87,62 +91,112 @@ QString AudioDeviceInfo::realm() const
 #endif
 }
 
+bool AudioDeviceInfo::isSameDevice(const AudioDeviceInfo& other) const
+{
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-const QList<AudioDeviceInfo> &AudioDeviceInfo::availableInputDevices()
-{
-    if (!inputDevicesEnumerated) {
-        QList<QAudioDevice> devInfos = QMediaDevices::audioInputs();
-        for (auto devInfo : devInfos) {
-            inputDevices.append(AudioDeviceInfo(devInfo));
-        }
-        inputDevicesEnumerated = true;
-    }
-
-    return inputDevices;
-}
-
-const QList<AudioDeviceInfo> &AudioDeviceInfo::availableOutputDevices()
-{
-    if (!outputDevicesEnumerated) {
-        QList<QAudioDevice> devInfos = QMediaDevices::audioOutputs();
-        for (auto devInfo : devInfos) {
-            outputDevices.append(AudioDeviceInfo(devInfo));
-        }
-        outputDevicesEnumerated = true;
-    }
-
-    return outputDevices;
-}
+    return m_deviceInfo.id() == other.m_deviceInfo.id();
 #else
-const QList<AudioDeviceInfo> &AudioDeviceInfo::availableInputDevices()
+    return (m_deviceInfo.deviceName() == other.m_deviceInfo.deviceName()) && (m_deviceInfo.realm() == other.m_deviceInfo.realm());
+#endif
+}
+
+QList<AudioDeviceInfo> AudioDeviceInfo::scanInputDevices()
 {
-    if (!inputDevicesEnumerated) {
-        QList<QAudioDeviceInfo> devInfos = QAudioDeviceInfo::availableDevices(QAudio::AudioInput);
-        for (auto devInfo : devInfos) {
-            inputDevices.append(AudioDeviceInfo(devInfo));
+    QList<AudioDeviceInfo> devices;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QList<QAudioDevice> devInfos = QMediaDevices::audioInputs();
+#else
+    const QList<QAudioDeviceInfo> devInfos = QAudioDeviceInfo::availableDevices(QAudio::AudioInput);
+#endif
+    for (const auto &devInfo : devInfos) {
+        devices.append(AudioDeviceInfo(devInfo));
+    }
+
+    return devices;
+}
+
+QList<AudioDeviceInfo> AudioDeviceInfo::scanOutputDevices()
+{
+    QList<AudioDeviceInfo> devices;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QList<QAudioDevice> devInfos = QMediaDevices::audioOutputs();
+#else
+    const QList<QAudioDeviceInfo> devInfos = QAudioDeviceInfo::availableDevices(QAudio::AudioOutput);
+#endif
+    for (const auto &devInfo : devInfos) {
+        devices.append(AudioDeviceInfo(devInfo));
+    }
+
+    return devices;
+}
+
+void AudioDeviceInfo::updateDevices(QList<AudioDeviceInfo>& devices, const QList<AudioDeviceInfo>& scannedDevices)
+{
+    for (const auto &scannedDevice : scannedDevices)
+    {
+        bool found = false;
+
+        for (auto &device : devices)
+        {
+            if (device.isSameDevice(scannedDevice))
+            {
+                device = scannedDevice; // the supported formats may have changed
+                found = true;
+                break;
+            }
         }
+
+        if (!found) {
+            devices.append(scannedDevice);
+        }
+    }
+}
+
+void AudioDeviceInfo::refresh()
+{
+    const QList<AudioDeviceInfo> scannedInputDevices = scanInputDevices();
+    const QList<AudioDeviceInfo> scannedOutputDevices = scanOutputDevices();
+
+    QMutexLocker locker(&devicesMutex);
+    updateDevices(inputDevices, scannedInputDevices);
+    updateDevices(outputDevices, scannedOutputDevices);
+    inputDevicesEnumerated = true;
+    outputDevicesEnumerated = true;
+    // Read again when they are next used
+    defaultInputDevice_ = AudioDeviceInfo();
+    defaultOutputDevice_ = AudioDeviceInfo();
+}
+
+QList<AudioDeviceInfo> AudioDeviceInfo::availableInputDevices()
+{
+    QMutexLocker locker(&devicesMutex);
+
+    if (!inputDevicesEnumerated)
+    {
+        inputDevices = scanInputDevices();
         inputDevicesEnumerated = true;
     }
 
     return inputDevices;
 }
 
-const QList<AudioDeviceInfo> &AudioDeviceInfo::availableOutputDevices()
+QList<AudioDeviceInfo> AudioDeviceInfo::availableOutputDevices()
 {
-    if (!outputDevicesEnumerated) {
-        QList<QAudioDeviceInfo> devInfos = QAudioDeviceInfo::availableDevices(QAudio::AudioOutput);
-        for (auto devInfo : devInfos) {
-            outputDevices.append(AudioDeviceInfo(devInfo));
-        }
+    QMutexLocker locker(&devicesMutex);
+
+    if (!outputDevicesEnumerated)
+    {
+        outputDevices = scanOutputDevices();
         outputDevicesEnumerated = true;
     }
 
     return outputDevices;
 }
-#endif
 
-const AudioDeviceInfo &AudioDeviceInfo::defaultOutputDevice()
+AudioDeviceInfo AudioDeviceInfo::defaultOutputDevice()
 {
+    QMutexLocker locker(&devicesMutex);
+
     if (defaultOutputDevice_.m_deviceInfo.isNull())
     {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -154,8 +208,10 @@ const AudioDeviceInfo &AudioDeviceInfo::defaultOutputDevice()
     return defaultOutputDevice_;
 }
 
-const AudioDeviceInfo &AudioDeviceInfo::defaultInputDevice()
+AudioDeviceInfo AudioDeviceInfo::defaultInputDevice()
 {
+    QMutexLocker locker(&devicesMutex);
+
     if (defaultInputDevice_.m_deviceInfo.isNull())
     {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
