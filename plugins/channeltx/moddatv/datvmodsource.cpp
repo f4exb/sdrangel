@@ -340,6 +340,15 @@ void DATVModSource::pullFinalize(Complex& ci, Sample& sample)
     sample.m_imag = (FixReal) (std::max(-limit, std::min(limit, (Real) ci.imag())) * SDR_TX_SCALEF);
 }
 
+void DATVModSource::setNullPacket()
+{
+    memset(m_mpegTS, 0xFF, sizeof(m_mpegTS));
+    m_mpegTS[0] = 0x47; // Sync byte
+    m_mpegTS[1] = 0x1F;
+    m_mpegTS[2] = 0xFF;
+    m_mpegTS[3] = 0x10;
+}
+
 void DATVModSource::modulateSample()
 {
     Real i, q;
@@ -382,13 +391,15 @@ void DATVModSource::modulateSample()
                 int size = ba.size();
                 char *data = ba.data();
 
-                if (size <= (int)sizeof(m_udpBuffer))
+                if (size < (int)sizeof(m_mpegTS))
+                {
+                    qWarning() << "DATVModSource::modulateSample: UDP packet size (" << size << ") is smaller than a transport stream packet (" << sizeof(m_mpegTS) << ")";
+                    setNullPacket();
+                }
+                else if (size <= (int)sizeof(m_udpBuffer))
                 {
                     memcpy(m_mpegTS, data, sizeof(m_mpegTS));
-
-                    if (size >= (int)sizeof(m_mpegTS)) {
-                        memcpy(&m_udpBuffer[0], &data[sizeof(m_mpegTS)], size - sizeof(m_mpegTS));
-                    }
+                    memcpy(&m_udpBuffer[0], &data[sizeof(m_mpegTS)], size - sizeof(m_mpegTS));
 
                     m_udpBufferIdx = 0;
                     m_udpBufferCount = (size / sizeof(m_mpegTS)) - 1;
@@ -400,6 +411,7 @@ void DATVModSource::modulateSample()
                 else
                 {
                     qWarning() << "DATVModSource::modulateSample: UDP packet size (" << size << ") exceeds buffer size " << sizeof(m_udpBuffer) << ")";
+                    setNullPacket();
                 }
 
                 m_udpByteCount += ba.size();
@@ -435,21 +447,12 @@ void DATVModSource::modulateSample()
                 else
                 {
                     // No more data
-                    memset(m_mpegTS, 0xFF, sizeof(m_mpegTS));
-                    m_mpegTS[0] = 0x47; // Sync byte
-                    m_mpegTS[1] = 0x1F;
-                    m_mpegTS[2] = 0xFF;
-                    m_mpegTS[3] = 0x10;
+                    setNullPacket();
                 }
             }
             else // Unsupported source or no more data
             {
-                // Insert null packet. PID=0x1fff
-                memset(m_mpegTS, 0xFF, sizeof(m_mpegTS));
-                m_mpegTS[0] = 0x47; // Sync byte
-                m_mpegTS[1] = 0x1F;
-                m_mpegTS[2] = 0xFF;
-                m_mpegTS[3] = 0x10;
+                setNullPacket();
 
                 if (tsFileReady) {
                     m_frameCount++;
