@@ -841,7 +841,8 @@ void SpectrumVis::applySettings(const SpectrumSettings& settings, bool force)
         unsigned int averagingValue = SpectrumSettings::getAveragingValue(settings.m_averagingIndex, settings.m_averagingMode);
         averagingValue = averagingValue > SpectrumSettings::getMaxAveragingValue(fftSize, settings.m_averagingMode) ?
             SpectrumSettings::getMaxAveragingValue(fftSize, settings.m_averagingMode) : averagingValue; // Capping to avoid out of memory condition
-        m_movingAverage.resize(fftSize, averagingValue);
+        // Only the moving average keeps all the spectra, the limit above is for its size
+        m_movingAverage.resize(fftSize, settings.m_averagingMode == SpectrumSettings::AvgModeMoving ? averagingValue : 1);
         m_fixedAverage.resize(fftSize, averagingValue);
         m_max.resize(fftSize, averagingValue);
         m_min.resize(fftSize, averagingValue);
