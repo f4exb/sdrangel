@@ -15,6 +15,7 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <cmath>
 
 #include <QDebug>
@@ -421,13 +422,18 @@ QString DSCMessage::endOfSignal(EndOfSignal eos, bool shortString)
 }
 
 
-QString DSCMessage::symbolsToDigits(const QByteArray data, int startIdx, int length)
+signed char DSCMessage::symbolAt(const QByteArray& data, int idx)
+{
+    return idx < data.size() ? data[idx] : -1;
+}
+
+QString DSCMessage::symbolsToDigits(const QByteArray& data, int startIdx, int length)
 {
     QString s;
 
     for (int i = 0; i < length; i++)
     {
-        QString digits = QString("%1").arg((int)data[startIdx+i], 2, 10, QChar('0'));
+        QString digits = QString("%1").arg((int)symbolAt(data, startIdx+i), 2, 10, QChar('0'));
         s = s.append(digits);
     }
 
@@ -455,8 +461,8 @@ void DSCMessage::decode(const QByteArray& data)
     int idx = 0;
 
     // Format specifier
-    m_formatSpecifier = (FormatSpecifier) data[idx++];
-    m_formatSpecifierMatch = m_formatSpecifier == data[idx++];
+    m_formatSpecifier = (FormatSpecifier) symbolAt(data, idx++);
+    m_formatSpecifierMatch = m_formatSpecifier == symbolAt(data, idx++);
 
     // Address and category
     if (m_formatSpecifier != DISTRESS_ALERT)
@@ -518,7 +524,7 @@ void DSCMessage::decode(const QByteArray& data)
         {
             m_hasAddress = false;
         }
-        m_category = (Category) data[idx++];
+        m_category = (Category) symbolAt(data, idx++);
         m_hasCategory = true;
     }
     else
@@ -536,12 +542,12 @@ void DSCMessage::decode(const QByteArray& data)
     // Telecommands
     if (m_formatSpecifier != DISTRESS_ALERT)
     {
-        m_telecommand1 = (FirstTelecommand) data[idx++];
+        m_telecommand1 = (FirstTelecommand) symbolAt(data, idx++);
         m_hasTelecommand1 = true;
 
         if (m_category != DISTRESS)  // Not Distress Alert Ack / Relay
         {
-            m_telecommand2 = (SecondTelecommand) data[idx++];
+            m_telecommand2 = (SecondTelecommand) symbolAt(data, idx++);
             m_hasTelecommand2 = true;
         }
         else
@@ -571,7 +577,7 @@ void DSCMessage::decode(const QByteArray& data)
     // Distress alerts, relays and acks all have the nature of distress and position
     if (m_category == DISTRESS)
     {
-        m_distressNature = (DistressNature) data[idx++];
+        m_distressNature = (DistressNature) symbolAt(data, idx++);
         m_position = formatCoordinates(symbolsToDigits(data, idx, 5));
         idx += 5;
         m_hasDistressNature = true;
@@ -586,7 +592,7 @@ void DSCMessage::decode(const QByteArray& data)
     {
         m_hasDistressNature = false;
         // Frequency or position
-        if (data[idx] == 55)
+        if (symbolAt(data, idx) == 55)
         {
             // Position 6: 55 followed by the coordinates
             idx++;
@@ -625,8 +631,8 @@ void DSCMessage::decode(const QByteArray& data)
 
     if (m_formatSpecifier == AUTOMATIC_CALL)
     {
-        signed char oddEven = data[idx++];
-        int len = data.size() - idx - 2; // EOS + ECC
+        signed char oddEven = symbolAt(data, idx++);
+        int len = std::max(0, (int) data.size() - idx - 2); // EOS + ECC
         m_number = symbolsToDigits(data, idx, len);
         idx += len;
         if (oddEven == 105) { // Is number an odd number?
@@ -667,7 +673,7 @@ void DSCMessage::decode(const QByteArray& data)
     // Subsequent communications
     if ((m_formatSpecifier == DISTRESS_ALERT) || (m_hasCategory && (m_category == DISTRESS)))
     {
-        m_subsequenceComms = (FirstTelecommand)data[idx++];
+        m_subsequenceComms = (FirstTelecommand)symbolAt(data, idx++);
         m_hasSubsequenceComms = true;
     }
     else
@@ -675,12 +681,12 @@ void DSCMessage::decode(const QByteArray& data)
         m_hasSubsequenceComms = false;
     }
 
-    m_eos = (EndOfSignal) data[idx++];
-    m_ecc = data[idx++];
+    m_eos = (EndOfSignal) symbolAt(data, idx++);
+    m_ecc = symbolAt(data, idx++);
 
     checkECC(data);
 
-    // Indicate message as being invalid if any unexpected data, too long, or ECC didn't match
+    // Indicate message as being invalid if any unexpected data, too short, too long, or ECC didn't match
     if (   m_formatSpecifierStrings.contains(m_formatSpecifier)
         && (!m_hasCategory || (m_hasCategory && m_categoryStrings.contains(m_category)))
         && (!m_hasTelecommand1 || (m_hasTelecommand1 && m_telecommand1Strings.contains(m_telecommand1)))
@@ -688,6 +694,7 @@ void DSCMessage::decode(const QByteArray& data)
         && (!m_hasDistressNature || (m_hasDistressNature && m_distressNatureStrings.contains(m_distressNature)))
         && m_endOfSignalStrings.contains(m_eos)
         && (!data.contains(-1))
+        && (idx <= data.size())
         && (data.size() < DSCDecoder::m_maxBytes)
         && m_eccOk
        ) {
@@ -711,7 +718,7 @@ void DSCMessage::checkECC(const QByteArray& data)
 void DSCMessage::decodeFrequency(const QByteArray& data, int& idx, int& frequency, QString& channel)
 {
     // No frequency information is indicated by 126 repeated 3 times
-    if ((data[idx] == 126) && (data[idx+1] == 126) && (data[idx+2] == 126))
+    if ((symbolAt(data, idx) == 126) && (symbolAt(data, idx+1) == 126) && (symbolAt(data, idx+2) == 126))
     {
         idx += 3;
         return;

@@ -236,7 +236,8 @@ public:
 
 protected:
 
-    QString symbolsToDigits(const QByteArray data, int startIdx, int length);
+    static signed char symbolAt(const QByteArray& data, int idx); //!< -1, as for a symbol with an error, if beyond the end of the message
+    QString symbolsToDigits(const QByteArray& data, int startIdx, int length);
     QString formatCoordinates(int latitude, int longitude);
     void decode(const QByteArray& data);
     void checkECC(const QByteArray& data);

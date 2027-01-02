@@ -20,6 +20,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QList>
 
 #include "util/dsc.h"
 
@@ -34,7 +35,7 @@ static int g_failures = 0;
     } while (0)
 
 // Appends the ECC, which is the XOR of all symbols except one of the two format specifiers
-static DSCMessage decode(std::initializer_list<int> symbols)
+static DSCMessage decode(const QList<int>& symbols)
 {
     QByteArray data;
     char ecc = 0;
@@ -47,6 +48,7 @@ static DSCMessage decode(std::initializer_list<int> symbols)
     }
 
     data.append(ecc);
+    data.squeeze(); // So that the memory allocated ends with the message
     return DSCMessage(data, QDateTime());
 }
 
@@ -187,6 +189,51 @@ static void testSelectiveCallWithFrequency()
     CHECK(message.m_frequency2 == 12345000);
 }
 
+// A message that ends early must be rejected without reading beyond its end
+static void testTruncatedMessages()
+{
+    const std::initializer_list<int> messages[] = {
+        // Distress alert
+        {112, 112, 21, 12, 34, 56, 70, 101, 5, 12, 30, 12, 34, 12, 45, 100, 127},
+        // Distress acknowledgement
+        {116, 116, 112, 0, 23, 20, 1, 0, 110, 21, 12, 34, 56, 70, 101, 5, 12, 30, 12, 34, 12, 45, 100, 127},
+        // Selective call with position
+        {120, 120, 0, 23, 20, 1, 0, 108, 21, 12, 34, 56, 70, 121, 126, 55, 5, 12, 30, 12, 34, 117},
+        // Selective call with two frequencies, one of them with 4 symbols
+        {120, 120, 0, 23, 20, 1, 0, 100, 21, 12, 34, 56, 70, 109, 126, 2, 18, 20, 42, 18, 20, 50, 117},
+        // Automatic call with a phone number
+        {123, 123, 0, 23, 20, 1, 0, 100, 21, 12, 34, 56, 70, 100, 126, 90, 1, 6, 106, 1, 23, 45, 67, 117}
+    };
+
+    for (const auto& message : messages)
+    {
+        CHECK(decode(message).m_valid);
+
+        for (size_t length = 0; length < message.size(); length++) {
+            CHECK(!decode(QList<int>(message).mid(0, length)).m_valid);
+        }
+    }
+
+    CHECK(!DSCMessage(QByteArray(), QDateTime()).m_valid);
+}
+
+// A message that ends as soon as it starts is returned by the decoder
+static void testEndOfSignalAsFirstSymbol()
+{
+    DSCDecoder decoder;
+    bool done = false;
+
+    decoder.init(0);
+
+    for (int i = 0; (i < 20) && !done; i++) {
+        done = decoder.decodeBits(0b1111111000); // 127: EOS
+    }
+
+    CHECK(done);
+    CHECK(decoder.getMessage().size() < 5);
+    CHECK(!DSCMessage(decoder.getMessage(), QDateTime()).m_valid);
+}
+
 int main()
 {
     testDistressAlert();
@@ -195,6 +242,8 @@ int main()
     testDistressAcknowledgement();
     testSelectiveCallWithPosition();
     testSelectiveCallWithFrequency();
+    testTruncatedMessages();
+    testEndOfSignalAsFirstSymbol();
 
     if (g_failures == 0) {
         std::printf("All DSC message tests passed\n");
