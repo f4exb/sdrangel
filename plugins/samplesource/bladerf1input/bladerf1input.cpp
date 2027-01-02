@@ -163,6 +163,7 @@ bool Bladerf1Input::start()
     }
 
 	m_bladerfThread = new Bladerf1InputThread(m_dev, &m_sampleFifo);
+    connect(m_bladerfThread, &QThread::finished, this, &Bladerf1Input::handleThreadFinished);
 	m_bladerfThread->setLog2Decimation(m_settings.m_log2Decim);
 	m_bladerfThread->setFcPos((int) m_settings.m_fcPos);
     m_bladerfThread->setIQOrder(m_settings.m_iqOrder);
@@ -175,6 +176,25 @@ bool Bladerf1Input::start()
 	qDebug("BladerfInput::startInput: started");
 
 	return true;
+}
+
+void Bladerf1Input::handleThreadFinished()
+{
+    {
+        QMutexLocker mutexLocker(&m_mutex);
+
+        // This is also called after a normal stop, possibly when a new thread is already running
+        if (!m_running || !m_bladerfThread || !m_bladerfThread->isFinished()) {
+            return;
+        }
+    }
+
+    qCritical("Bladerf1Input::handleThreadFinished: reception ended after an error, stopping the device");
+    m_deviceAPI->stopDeviceEngine();
+
+    if (m_guiMessageQueue) {
+        m_guiMessageQueue->push(MsgStartStop::create(false));
+    }
 }
 
 void Bladerf1Input::closeDevice()
