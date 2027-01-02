@@ -862,6 +862,22 @@ void SpectrumVis::applySettings(const SpectrumSettings& settings, bool force)
          handleConfigureWSSpectrum(settings.m_wsSpectrumAddress, settings.m_wsSpectrumPort);
     }
 
+    // Start or stop the websocket spectrum server from the wsSpectrum setting. Without
+    // this the GUI toggle is the only trigger, and a server loading a saved configuration
+    // or receiving a settings update with wsSpectrum=1 never starts the server. m_mutex is
+    // already held here, so the WSSpectrum members are called directly. Only a change of
+    // the flag acts, not force, so that an update of another setting leaves a running
+    // server alone.
+    if (settings.m_wsSpectrum != m_settings.m_wsSpectrum) {
+        if (settings.m_wsSpectrum) {
+            m_wsSpectrum.setListeningAddress(settings.m_wsSpectrumAddress);
+            m_wsSpectrum.setPort(settings.m_wsSpectrumPort);
+            m_wsSpectrum.openSocket();
+        } else {
+            m_wsSpectrum.closeSocket();
+        }
+    }
+
     m_settings = settings;
     m_settings.m_fftSize = fftSize;
 
@@ -888,6 +904,9 @@ void SpectrumVis::handleScalef(Real scalef)
 void SpectrumVis::handleWSOpenClose(bool openClose)
 {
     QMutexLocker mutexLocker(&m_mutex);
+    // Record the state in the settings so that they tell what the server does and a later
+    // change of wsSpectrum is measured against the server that is really listening.
+    m_settings.m_wsSpectrum = openClose;
 
     if (openClose) {
         m_wsSpectrum.openSocket();
