@@ -83,9 +83,14 @@ void DSPDeviceSinkEngine::stopGeneration()
 void DSPDeviceSinkEngine::setSink(DeviceSampleSink* sink)
 {
 	qDebug() << "DSPDeviceSinkEngine::setSink";
-    m_deviceSampleSink = sink;
 	auto *cmd = new DSPSetSink(sink);
     getInputMessageQueue()->push(cmd);
+}
+
+DeviceSampleSink *DSPDeviceSinkEngine::getSink()
+{
+    QMutexLocker locker(&m_sinkMutex);
+    return m_deviceSampleSink;
 }
 
 void DSPDeviceSinkEngine::setSinkSequence(int sequence)
@@ -394,16 +399,26 @@ DSPDeviceSinkEngine::State DSPDeviceSinkEngine::gotoError(const QString& errorMe
 	return State::StError;
 }
 
-void DSPDeviceSinkEngine::handleSetSink(const DeviceSampleSink*)
+void DSPDeviceSinkEngine::handleSetSink(DeviceSampleSink* sink)
 {
-    if (!m_deviceSampleSink) { // Early leave
+    // The previous sink is stopped on the engine thread before the pointer is cleared or
+    // replaced, so the GUI/server can delete it safely once this swap is confirmed.
+    setState(gotoIdle());
+
+    {
+        QMutexLocker locker(&m_sinkMutex);
+        m_deviceSampleSink = sink;
+    }
+
+    if (!sink) {
+        qDebug("DSPDeviceSinkEngine::handleSetSink: set none");
         return;
     }
 
-    qDebug("DSPDeviceSinkEngine::handleSetSink: set %s", qPrintable(m_deviceSampleSink->getDeviceDescription()));
+    qDebug("DSPDeviceSinkEngine::handleSetSink: set %s", qPrintable(sink->getDeviceDescription()));
 
     QObject::connect(
-        m_deviceSampleSink->getSampleFifo(),
+        sink->getSampleFifo(),
         &SampleSourceFifo::dataRead,
         this,
         &DSPDeviceSinkEngine::handleData,

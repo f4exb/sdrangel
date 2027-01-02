@@ -64,8 +64,8 @@ public:
 	bool startGeneration(); //!< Start generation sequence
 	void stopGeneration();   //!< Stop generation sequence
 
-	void setSink(DeviceSampleSink* sink); //!< Set the sample sink type
-	DeviceSampleSink *getSink() { return m_deviceSampleSink; }
+	void setSink(DeviceSampleSink* sink); //!< Set the sample sink type (posted to the engine thread)
+	DeviceSampleSink *getSink(); //!< Current engine-thread sink pointer (thread-safe)
 	void setSinkSequence(int sequence); //!< Set the sample sink sequence in type
 
 	void addChannelSource(BasebandSampleSource* source);       //!< Add a baseband sample source
@@ -90,6 +90,7 @@ private:
 	QString m_deviceDescription;
 
 	DeviceSampleSink* m_deviceSampleSink;
+	mutable QMutex m_sinkMutex;
 	int m_sampleSinkSequence;
 
 	using BasebandSampleSources = std::list<BasebandSampleSource *>;
@@ -113,7 +114,7 @@ private:
 	State gotoError(const QString& errorMsg); //!< Go to an error state
 	void setState(State state);
 
-	void handleSetSink(const DeviceSampleSink* sink); //!< Manage sink setting
+	void handleSetSink(DeviceSampleSink* sink); //!< Manage sink setting on the engine thread
     bool handleMessage(const Message& cmd);
 
 private slots:
