@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 
 #include "dsp/fftwengine.h"
+#include "dsp/fftwplanner.h"
 #include "util/profiler.h"
 
 FFTWEngine::FFTWEngine(const QString& fftWisdomFileName) :
@@ -65,13 +66,10 @@ void FFTWEngine::configure(int n, bool inverse)
 	m_currentPlan->out = (fftwf_complex*)fftwf_malloc(sizeof(fftwf_complex) * n);
 	QElapsedTimer t;
 	t.start();
-    m_globalPlanMutex.lock();
 
     if (m_fftWisdomFileName.size() > 0)
     {
-        int rc = fftwf_import_wisdom_from_filename(m_fftWisdomFileName.toStdString().c_str());
-
-        if (rc == 0) { // that's an error (undocumented)
+        if (!FFTWPlanner::importWisdom(m_fftWisdomFileName.toStdString().c_str())) {
             qInfo("FFTWEngine::configure: importing from FFTW wisdom file: '%s' failed", qPrintable(m_fftWisdomFileName));
         } else {
             qDebug("FFTWEngine::configure: successfully imported from FFTW wisdom file: '%s'", qPrintable(m_fftWisdomFileName));
@@ -82,8 +80,7 @@ void FFTWEngine::configure(int n, bool inverse)
         qDebug("FFTWEngine::configure: no FFTW wisdom file");
     }
 
-	m_currentPlan->plan = fftwf_plan_dft_1d(n, m_currentPlan->in, m_currentPlan->out, inverse ? FFTW_BACKWARD : FFTW_FORWARD, FFTW_PATIENT);
-    m_globalPlanMutex.unlock();
+	m_currentPlan->plan = FFTWPlanner::dft1d(n, m_currentPlan->in, m_currentPlan->out, inverse ? FFTW_BACKWARD : FFTW_FORWARD, FFTW_PATIENT);
 
     qDebug("FFT: creating FFTW plan (n=%d,%s) took %lld ms", n, inverse ? "inverse" : "forward", t.elapsed());
 	m_plans.push_back(m_currentPlan);
@@ -113,12 +110,10 @@ Complex* FFTWEngine::out()
 	else return NULL;
 }
 
-QMutex FFTWEngine::m_globalPlanMutex;
-
 void FFTWEngine::freeAll()
 {
 	for(Plans::iterator it = m_plans.begin(); it != m_plans.end(); ++it) {
-		fftwf_destroy_plan((*it)->plan);
+		FFTWPlanner::destroyPlan((*it)->plan);
 		fftwf_free((*it)->in);
 		fftwf_free((*it)->out);
 		delete *it;

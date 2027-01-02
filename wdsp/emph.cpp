@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "emph.hpp"
 #include "fcurve.hpp"
@@ -56,14 +57,14 @@ void EMPH::calc()
         0,
         0
     );
-    CFor = fftwf_plan_dft_1d(
+    CFor = FFTWPlanner::dft1d(
         2 * size,
         (fftwf_complex *)infilt.data(),
         (fftwf_complex *)product.data(),
         FFTW_FORWARD,
         FFTW_PATIENT)
     ;
-    CRev = fftwf_plan_dft_1d(
+    CRev = FFTWPlanner::dft1d(
         2 * size,
         (fftwf_complex *)product.data(),
         (fftwf_complex *)out,
@@ -74,8 +75,8 @@ void EMPH::calc()
 
 void EMPH::decalc()
 {
-    fftwf_destroy_plan(CRev);
-    fftwf_destroy_plan(CFor);
+    FFTWPlanner::destroyPlan(CRev);
+    FFTWPlanner::destroyPlan(CFor);
 }
 
 EMPH::EMPH(

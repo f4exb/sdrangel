@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "fir.hpp"
 #include "fircore.hpp"
@@ -58,21 +59,21 @@ void FIRCORE::plan()
         fftout[i].resize(2 * size * 2);
         fmask[0][i].resize(2 * size * 2);
         fmask[1][i].resize(2 * size * 2);
-        pcfor[i] = fftwf_plan_dft_1d(
+        pcfor[i] = FFTWPlanner::dft1d(
             2 * size,
             (fftwf_complex *)fftin.data(),
             (fftwf_complex *)fftout[i].data(),
             FFTW_FORWARD,
             FFTW_PATIENT
         );
-        maskplan[0][i] = fftwf_plan_dft_1d(
+        maskplan[0][i] = FFTWPlanner::dft1d(
             2 * size,
             (fftwf_complex *)maskgen.data(),
             (fftwf_complex *)fmask[0][i].data(),
             FFTW_FORWARD,
             FFTW_PATIENT
         );
-        maskplan[1][i] = fftwf_plan_dft_1d(
+        maskplan[1][i] = FFTWPlanner::dft1d(
             2 * size,
             (fftwf_complex *)maskgen.data(),
             (fftwf_complex *)fmask[1][i].data(),
@@ -81,7 +82,7 @@ void FIRCORE::plan()
         );
     }
     accum.resize(2 * size * 2);
-    crev = fftwf_plan_dft_1d(
+    crev = FFTWPlanner::dft1d(
         2 * size,
         (fftwf_complex *)accum.data(),
         (fftwf_complex *)out,
@@ -140,12 +141,12 @@ FIRCORE::FIRCORE(
 
 void FIRCORE::deplan()
 {
-    fftwf_destroy_plan (crev);
+    FFTWPlanner::destroyPlan (crev);
     for (int i = 0; i < nfor; i++)
     {
-        fftwf_destroy_plan (pcfor[i]);
-        fftwf_destroy_plan (maskplan[0][i]);
-        fftwf_destroy_plan (maskplan[1][i]);
+        FFTWPlanner::destroyPlan (pcfor[i]);
+        FFTWPlanner::destroyPlan (maskplan[0][i]);
+        FFTWPlanner::destroyPlan (maskplan[1][i]);
     }
 }
 

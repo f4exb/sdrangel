@@ -45,7 +45,6 @@ public:
     static const QString m_name;
 
 protected:
-	static QMutex m_globalPlanMutex;
     QString m_fftWisdomFileName;
 
 	struct Plan {

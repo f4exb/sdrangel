@@ -25,6 +25,7 @@ warren@wpratt.com
 
 */
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "bps.hpp"
 #include "fir.hpp"
@@ -56,14 +57,14 @@ void BPS::calc()
         1.0 / (float)(2 * size)
     );
     FIR::fftcv_mults(mults, 2 * size, impulse.data());
-    CFor = fftwf_plan_dft_1d(2 * size, (fftwf_complex *) infilt.data(), (fftwf_complex *) product.data(), FFTW_FORWARD, FFTW_PATIENT);
-    CRev = fftwf_plan_dft_1d(2 * size, (fftwf_complex *) product.data(), (fftwf_complex *) out, FFTW_BACKWARD, FFTW_PATIENT);
+    CFor = FFTWPlanner::dft1d(2 * size, (fftwf_complex *) infilt.data(), (fftwf_complex *) product.data(), FFTW_FORWARD, FFTW_PATIENT);
+    CRev = FFTWPlanner::dft1d(2 * size, (fftwf_complex *) product.data(), (fftwf_complex *) out, FFTW_BACKWARD, FFTW_PATIENT);
 }
 
 void BPS::decalc()
 {
-    fftwf_destroy_plan(CRev);
-    fftwf_destroy_plan(CFor);
+    FFTWPlanner::destroyPlan(CRev);
+    FFTWPlanner::destroyPlan(CFor);
 }
 
 BPS::BPS(

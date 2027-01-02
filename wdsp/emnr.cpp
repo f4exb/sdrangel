@@ -26,6 +26,7 @@ warren@wpratt.com
 */
 #include <limits>
 
+#include "dsp/fftwplanner.h"
 #include "comm.hpp"
 #include "calculus.hpp"
 #include "emnr.hpp"
@@ -784,13 +785,13 @@ void EMNR::calc()
     outaccum.resize(oasize);
     nsamps = 0;
     saveidx = 0;
-    Rfor = fftwf_plan_dft_r2c_1d(
+    Rfor = FFTWPlanner::dftR2C1d(
         fsize,
         forfftin.data(),
         (fftwf_complex *)forfftout.data(),
         FFTW_ESTIMATE
     );
-    Rrev = fftwf_plan_dft_c2r_1d(
+    Rrev = FFTWPlanner::dftC2R1d(
         fsize,
         (fftwf_complex *)revfftin.data(),
         revfftout.data(),
@@ -855,8 +856,8 @@ void EMNR::decalc()
     delete np;
     delete g;
 
-    fftwf_destroy_plan(Rrev);
-    fftwf_destroy_plan(Rfor);
+    FFTWPlanner::destroyPlan(Rrev);
+    FFTWPlanner::destroyPlan(Rfor);
 }
 
 EMNR::EMNR(

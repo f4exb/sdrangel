@@ -17,16 +17,12 @@
 ///////////////////////////////////////////////////////////////////////////////////
 
 #include <cstring>
-#include <mutex>
 
 #include "dabfft.h"
 
 #ifdef MODEMDAB_HAS_FFTW
 #include <fftw3.h>
-#ifdef MODEMDAB_FFTW_THREAD_SAFE
-// FFTW 3.3.5 on, though not every fftw3.h declares it
-extern "C" void fftwf_make_planner_thread_safe(void);
-#endif
+#include "dsp/fftwplanner.h"
 #else
 #include "sdrbase/dsp/kissfft.h"
 #endif
@@ -35,18 +31,6 @@ namespace modemdab
 {
 
 #ifdef MODEMDAB_HAS_FFTW
-
-namespace
-{
-
-// FFTW's planner is not thread safe
-std::mutex& plannerMutex()
-{
-    static std::mutex mutex;
-    return mutex;
-}
-
-} // anonymous namespace
 
 struct DABFFT::Implementation
 {
@@ -59,23 +43,16 @@ DABFFT::DABFFT(int size, bool inverse) :
     m_size(size),
     m_implementation(new Implementation())
 {
-#ifdef MODEMDAB_FFTW_THREAD_SAFE
-    // Other code in the process (SDRangel's FFT engine) plans with its own lock
-    static const bool threadSafe = [] { fftwf_make_planner_thread_safe(); return true; }();
-    (void) threadSafe;
-#endif
-    std::lock_guard<std::mutex> lock(plannerMutex());
     m_implementation->in = fftwf_alloc_complex(size);
     m_implementation->out = fftwf_alloc_complex(size);
     // Plans are made once per receiver: measuring gives faster transforms than estimating
-    m_implementation->plan = fftwf_plan_dft_1d(size, m_implementation->in, m_implementation->out,
+    m_implementation->plan = FFTWPlanner::dft1d(size, m_implementation->in, m_implementation->out,
         inverse ? FFTW_BACKWARD : FFTW_FORWARD, FFTW_MEASURE);
 }
 
 DABFFT::~DABFFT()
 {
-    std::lock_guard<std::mutex> lock(plannerMutex());
-    fftwf_destroy_plan(m_implementation->plan);
+    FFTWPlanner::destroyPlan(m_implementation->plan);
     fftwf_free(m_implementation->in);
     fftwf_free(m_implementation->out);
 }
