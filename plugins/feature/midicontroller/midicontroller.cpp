@@ -461,7 +461,14 @@ bool MIDIController::openMidiPorts()
             }
         }
 
-        // An empty selection means the first available input; named inputs must all be present,
+        if (available.isEmpty())
+        {
+            qWarning("MIDIController::openMidiPorts: no MIDI input ports available");
+            m_portError = "No MIDI input port available";
+            return false;
+        }
+
+        // An empty selection means every available input; named inputs must all be present,
         // otherwise another controller would silently drive the SDR.
         QStringList wanted;
 
@@ -471,40 +478,51 @@ bool MIDIController::openMidiPorts()
                 wanted.append(name);
             }
         }
-        if (wanted.isEmpty() && !available.isEmpty()) {
-            wanted.append(available.first());
-        }
+
+        QList<int> wantedIndices;
 
         if (wanted.isEmpty())
         {
-            qWarning("MIDIController::openMidiPorts: no MIDI input ports available");
-            m_portError = "No MIDI input port available";
-            return false;
+            // no selection: every input, by index so two devices with the same name both open
+            for (int i = 0; i < available.size(); i++) {
+                wantedIndices.append(i);
+            }
         }
-
-        bool missingAny = false;
-        QStringList missing;
-
-        for (const QString& name : wanted)
+        else
         {
-            if (!available.contains(name)) {
-                missing.append(name);
-                missingAny = true;
+            bool missingAny = false;
+            QStringList missing;
+
+            for (const QString& name : wanted)
+            {
+                if (!available.contains(name)) {
+                    missing.append(name);
+                    missingAny = true;
+                }
+            }
+
+            if (missingAny)
+            {
+                qWarning("MIDIController::openMidiPorts: ports not found: %s", qPrintable(missing.join(", ")));
+                m_portError = (missing.size() == 1)
+                    ? QString("MIDI input port '%1' not found").arg(missing.first())
+                    : QString("MIDI input ports not found: %1").arg(missing.join(", "));
+                return false;
+            }
+
+            for (const QString& name : wanted)
+            {
+                const int index = available.indexOf(name);
+
+                if (!wantedIndices.contains(index)) {
+                    wantedIndices.append(index);
+                }
             }
         }
 
-        if (missingAny)
+        for (int index : wantedIndices)
         {
-            qWarning("MIDIController::openMidiPorts: ports not found: %s", qPrintable(missing.join(", ")));
-            m_portError = (missing.size() == 1)
-                ? QString("MIDI input port '%1' not found").arg(missing.first())
-                : QString("MIDI input ports not found: %1").arg(missing.join(", "));
-            return false;
-        }
-
-        for (const QString& name : wanted)
-        {
-            const int index = available.indexOf(name);
+            const QString& name = available[index];
             std::unique_ptr<RtMidiIn> midiIn(new RtMidiIn());
             midiIn->ignoreTypes(true, true, true);
 

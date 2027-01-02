@@ -24,7 +24,7 @@ The **Last events** section below the mappings lists the last MIDI controls rece
 
 Opens the options of the MIDI controller:
 
-* **MIDI Inputs**: the MIDI inputs to listen to, tick one or more — a controller on one bus and another on the next. **Refresh** lists the inputs again and keeps the ticked ones by name, so a controller that was plugged after the dialog was opened can be picked; a ticked input that is not connected right now stays listed and ticked so OK does not lose it. Start opens every ticked input; with none ticked the first available input is used. A ticked input that is not connected is not replaced by another input: start fails and the summary names the missing inputs.
+* **MIDI Inputs**: the MIDI inputs to listen to, tick one or more — a controller on one bus and another on the next. **Refresh** lists the inputs again and keeps the ticked ones by name, so a controller that was plugged after the dialog was opened can be picked; a ticked input that is not connected right now stays listed and ticked so OK does not lose it. Start opens every ticked input; with every input ticked (or none ticked) it takes in all inputs, including inputs that are connected later. A ticked input that is not connected is not replaced by another input: start fails and the summary names the missing inputs.
 * **CC format**: how an endless knob reports its turning, see [CC format](#cc-format).
 
 OK applies the choices; Cancel discards them.

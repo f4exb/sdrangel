@@ -69,7 +69,7 @@
            </size>
           </property>
           <property name="toolTip">
-           <string>The MIDI inputs the controller listens to: tick one or more; a controller may sit on one bus and another on the next. Refresh lists the inputs again and keeps the ticked ones by name. With none ticked the first available input is used.</string>
+           <string>The MIDI inputs the controller listens to: tick one or more; a controller may sit on one bus and another on the next. With every input ticked or none ticked all inputs are used, including ones that are connected later. Untick some to restrict the controller to the ticked inputs. Refresh lists the inputs again and keeps the ticked ones by name.</string>
           </property>
          </widget>
         </item>

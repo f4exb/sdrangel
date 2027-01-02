@@ -670,7 +670,22 @@ MIDIControllerDialog::~MIDIControllerDialog()
 
 void MIDIControllerDialog::getSettings(MIDIControllerSettings& settings) const
 {
-    settings.m_midiPorts = checkedPorts();
+    const QStringList ports = checkedPorts();
+    const QStringList available = midiInputPorts();
+    QStringList notTicked = available;
+
+    for (const QString& port : ports) {
+        notTicked.removeAll(port);
+    }
+
+    // every available input ticked and nothing else means every input, which also takes in
+    // inputs that are connected after OK
+    if (!available.isEmpty() && notTicked.isEmpty() && (ports.size() == available.size())) {
+        settings.m_midiPorts.clear();
+    } else {
+        settings.m_midiPorts = ports;
+    }
+
     settings.m_relativeFormat = ui->ccFormat->currentIndex();
 }
 
@@ -700,6 +715,8 @@ void MIDIControllerDialog::fillMidiPorts(const QStringList& selected)
     ui->midiPorts->clear();
 
     QStringList names = midiInputPorts();
+    // an empty selection means every input: show them all ticked
+    const bool allInputs = selected.isEmpty();
 
     // remembered inputs that are not connected right now stay listed and ticked so OK does not lose them
     for (const QString& name : selected)
@@ -713,7 +730,7 @@ void MIDIControllerDialog::fillMidiPorts(const QStringList& selected)
     {
         QListWidgetItem *item = new QListWidgetItem(name, ui->midiPorts);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(selected.contains(name) ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState((allInputs || selected.contains(name)) ? Qt::Checked : Qt::Unchecked);
     }
 
     if (names.isEmpty())
@@ -1923,7 +1940,7 @@ void MIDIControllerGUI::updateSummary()
 
         if (opened.isEmpty()) {
             port = m_settings.m_midiPorts.isEmpty()
-                ? QString(tr("first available input"))
+                ? QString(tr("all inputs"))
                 : m_settings.m_midiPorts.join(", ");
         } else {
             port = opened.join(", ");

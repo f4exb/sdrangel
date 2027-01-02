@@ -121,7 +121,7 @@ MIDIControllerSettings:
       description: "Saved expanded or collapsed state of the GUI sections."
     midiPorts:
       type: array
-      description: "Names of the MIDI input ports to open. Empty selects the first available port."
+      description: "Names of the MIDI input ports to open. Empty opens every available port."
       items:
         type: string
     deviceIndex:
