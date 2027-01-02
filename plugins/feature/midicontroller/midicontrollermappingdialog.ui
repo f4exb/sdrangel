@@ -2,14 +2,6 @@
 <ui version="4.0">
  <class>MIDIControllerMappingDialog</class>
  <widget class="QDialog" name="MIDIControllerMappingDialog">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>420</width>
-    <height>460</height>
-   </rect>
-  </property>
   <property name="windowTitle">
    <string>Add mapping</string>
   </property>
@@ -112,12 +104,6 @@
         </property>
         <item>
          <widget class="QComboBox" name="setting">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
           <property name="toolTip">
            <string>The setting the control changes: pick one from the list of the selected device or channel, or type its settings key with autocomplete from the SDRangel WebAPI schema; Refresh reads the settings again</string>
           </property>
