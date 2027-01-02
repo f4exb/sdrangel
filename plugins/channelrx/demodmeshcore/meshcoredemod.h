@@ -185,7 +185,7 @@ private:
     std::vector<PipelineConfig> m_pipelineConfigs;
     std::vector<PipelineRuntime> m_pipelines;
     int m_currentPipelineId;
-    QRecursiveMutex m_startStopMutex;
+    mutable QRecursiveMutex m_startStopMutex; //!< protects m_pipelines, m_pipelineConfigs and m_running: the GUI and the device engine use them
     bool m_running;
     MeshcoreDemodSettings m_settings;
     SpectrumVis m_spectrumVis;

@@ -133,6 +133,8 @@ void MeshcoreDemod::feed(const SampleVector::const_iterator& begin, const Sample
 {
     (void) pO;
 
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -379,6 +381,8 @@ bool MeshcoreDemod::pipelineLayoutMatches(const std::vector<PipelineConfig>& con
 
 void MeshcoreDemod::syncPipelinesWithSettings(const MeshcoreDemodSettings& settings, bool force)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -405,6 +409,8 @@ void MeshcoreDemod::syncPipelinesWithSettings(const MeshcoreDemodSettings& setti
 
 void MeshcoreDemod::applyExtraPipelineSettings(const QVector<MeshcoreDemodSettings>& settingsList, bool force)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return;
     }
@@ -996,6 +1002,8 @@ bool MeshcoreDemod::handleMessage(const Message& cmd)
         qDebug() << "MeshcoreDemod::handleMessage: DSPSignalNotification: m_basebandSampleRate: " << m_basebandSampleRate;
 
         // Forward to the sink
+        QMutexLocker m_lock(&m_startStopMutex);
+
         if (m_running)
         {
             for (PipelineRuntime& runtime : m_pipelines)
@@ -1178,6 +1186,8 @@ void MeshcoreDemod::applySettings(MeshcoreDemodSettings settings, bool force)
 
         reverseAPIKeys.append("streamIndex");
     }
+
+    QMutexLocker m_lock(&m_startStopMutex);
 
     if (m_running) {
         syncPipelinesWithSettings(settings, force);
@@ -1470,6 +1480,8 @@ void MeshcoreDemod::webapiFormatChannelSettings(SWGSDRangel::SWGChannelSettings&
 
 void MeshcoreDemod::webapiFormatChannelReport(SWGSDRangel::SWGChannelReport& response)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (m_running && !m_pipelines.empty() && m_pipelines[0].basebandSink) {
         response.getMeshcoreDemodReport()->setChannelSampleRate(m_pipelines[0].basebandSink->getChannelSampleRate());
     }
@@ -1693,6 +1705,8 @@ void MeshcoreDemod::networkManagerFinished(QNetworkReply *reply)
 
 bool MeshcoreDemod::getDemodActive() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return false;
     }
@@ -1709,6 +1723,8 @@ bool MeshcoreDemod::getDemodActive() const
 
 double MeshcoreDemod::getCurrentNoiseLevel() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return 0.0;
     }
@@ -1727,6 +1743,8 @@ double MeshcoreDemod::getCurrentNoiseLevel() const
 
 double MeshcoreDemod::getTotalPower() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running) {
         return 0.0;
     }
@@ -1745,6 +1763,8 @@ double MeshcoreDemod::getTotalPower() const
 
 void MeshcoreDemod::handleIndexInDeviceSetChanged(int index)
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     if (!m_running || (index < 0)) {
         return;
     }
@@ -1766,5 +1786,7 @@ void MeshcoreDemod::handleIndexInDeviceSetChanged(int index)
 
 int MeshcoreDemod::getChannelSampleRate() const
 {
+    QMutexLocker m_lock(&m_startStopMutex);
+
     return m_pipelines.empty() || !m_pipelines[0].basebandSink ? 0 : m_pipelines[0].basebandSink->getChannelSampleRate();
 }
