@@ -28,6 +28,7 @@
 #include "dsp/devicesamplesource.h"
 #include "dsp/devicesamplesink.h"
 #include "plutosdr/deviceplutosdrparams.h"
+#include "plutosdr/deviceplutosdr.h"
 
 #include "plutosdrmithread.h"
 #include "plutosdrmothread.h"
@@ -64,7 +65,7 @@ PlutoSDRMIMO::PlutoSDRMIMO(DeviceAPI *deviceAPI) :
 
     m_open = openDevice();
 
-    if (m_plutoParams)
+    if (m_plutoParams && m_plutoParams->getBox())
     {
         m_nbRx = m_plutoParams->getBox()->getNbRx();
         m_deviceAPI->setNbSourceStreams(m_nbRx);
@@ -95,6 +96,7 @@ bool PlutoSDRMIMO::openDevice()
 {
     qDebug("PlutoSDRMIMO::openDevice: open device here");
     m_plutoParams = new DevicePlutoSDRParams();
+    bool opened = false;
 
     if (m_deviceAPI->getHardwareUserArguments().size() != 0)
     {
@@ -104,22 +106,21 @@ bool PlutoSDRMIMO::openDevice()
         {
             if (kv.at(0) == "uri")
             {
-                if (!m_plutoParams->openURI(kv.at(1).toStdString()))
+                opened = m_plutoParams->openURI(kv.at(1).toStdString());
+
+                if (!opened)
                 {
                     qCritical("PlutoSDRMIMO::openDevice: open network device uri=%s failed", qPrintable(kv.at(1)));
-                    return false;
                 }
             }
             else
             {
                 qCritical("PlutoSDRMIMO::openDevice: unexpected user parameter key %s", qPrintable(kv.at(0)));
-                return false;
             }
         }
         else
         {
             qCritical("PlutoSDRMIMO::openDevice: unexpected user arguments %s", qPrintable(m_deviceAPI->getHardwareUserArguments()));
-            return false;
         }
     }
     else
@@ -127,15 +128,19 @@ bool PlutoSDRMIMO::openDevice()
         char serial[256];
         strcpy(serial, qPrintable(m_deviceAPI->getSamplingDeviceSerial()));
 
-        if (m_plutoParams->open(serial))
-        {
-            qDebug("PlutoSDRMIMO::openDevice: device serial %s opened", serial);
-        }
-        else
+        opened = m_plutoParams->open(serial);
+
+        if (!opened)
         {
             qCritical("PlutoSDRMIMO::openDevice: open serial %s failed", serial);
-            return false;
         }
+    }
+
+    if (!opened) // do not leave a stale (unopened) device behind
+    {
+        delete m_plutoParams;
+        m_plutoParams = nullptr;
+        return false;
     }
 
     m_plutoParams->getBox()->setTxLOPowerdown(true); // do not radiate LO leakage until Tx is started
@@ -1340,6 +1345,7 @@ void PlutoSDRMIMO::getRxRSSI(std::string& rssiStr, int chan)
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getRxRSSI: device not open");
+        rssiStr = "xxx dB";
         return;
     }
 
@@ -1354,6 +1360,7 @@ void PlutoSDRMIMO::getTxRSSI(std::string& rssiStr, int chan)
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getTxRSSI: device not open");
+        rssiStr = "xxx dB";
         return;
     }
 
@@ -1368,6 +1375,7 @@ void PlutoSDRMIMO::getRxGain(int& gaindB, int chan)
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getRxGain: device not open");
+        gaindB = 0;
         return;
     }
 
@@ -1382,6 +1390,8 @@ void PlutoSDRMIMO::getbbLPRange(quint32& minLimit, quint32& maxLimit)
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getbbLPRange: device not open");
+        minLimit = DevicePlutoSDR::bbLPRxLowLimitFreq;
+        maxLimit = DevicePlutoSDR::bbLPRxHighLimitFreq;
         return;
     }
 
@@ -1395,11 +1405,13 @@ void PlutoSDRMIMO::getbbLPRange(quint32& minLimit, quint32& maxLimit)
     }
 }
 
-void PlutoSDRMIMO::getLORange(qint64& minLimit, qint64& maxLimit)
+void PlutoSDRMIMO::getLORange(qint64& minLimit, qint64& maxLimit, bool rxElseTx)
 {
     if (!m_open)
     {
         qDebug("PlutoSDRMIMO::getLORange: device not open");
+        minLimit = rxElseTx ? DevicePlutoSDR::rxLOLowLimitFreq : DevicePlutoSDR::txLOLowLimitFreq;
+        maxLimit = rxElseTx ? DevicePlutoSDR::rxLOHighLimitFreq : DevicePlutoSDR::txLOHighLimitFreq;
         return;
     }
 
@@ -1407,7 +1419,13 @@ void PlutoSDRMIMO::getLORange(qint64& minLimit, qint64& maxLimit)
     if (plutoBox)
     {
         uint64_t min, max;
-        plutoBox->getRxLORange(min, max);
+
+        if (rxElseTx) {
+            plutoBox->getRxLORange(min, max);
+        } else {
+            plutoBox->getTxLORange(min, max);
+        }
+
         minLimit = min;
         maxLimit = max;
     }
