@@ -29,6 +29,11 @@ if(NOT MSVC)
   if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     add_compile_options(-Wno-inconsistent-missing-override)
   endif()
+  if (LINUX)
+    # Also for the programs, not only for the libraries. Without it they can get copy relocations
+    # against Qt, and a Qt that is built with -mno-direct-extern-access refuses to start them
+    add_compile_options(-fPIC)
+  endif()
 else()
   # Disable some warnings, so more useful warnings aren't hidden in the noise
   # 4996 'fopen': This function or variable may be unsafe. Consider using fopen_s instead.
