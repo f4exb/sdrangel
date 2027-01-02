@@ -161,6 +161,8 @@ Here this value is the log2 of the number of FFT bins used for one symbol. Exten
 
 This is the number of chirps expected in the preamble and has to be agreed between the transmitter and receiver. For Meshtastic this is conventionally set to 17.
 
+The decoder estimates timing clock drift from carrier frequency offset and the device center frequency. Before the first data symbol, it corrects symbol/sample timing over the entire set of preamble upchirps, two sync word upchirps and the 2.25 downchirps.
+
 <h3>15: Invert chirp ramps (disabled)</h3>
 
 The LoRa standard is up-chirps for the preamble, down-chirps for the SFD and up-chirps for the payload.
