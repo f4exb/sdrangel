@@ -15,6 +15,8 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+
 #include <QDebug>
 #include <QTimer>
 
@@ -98,7 +100,6 @@ void MorseDecoderWorker::feedPart(
     }
 
     int countBytes = end - begin;
-    int bytesLeft = m_bytesBufferSize - m_bytesBufferCount;
 
     if (countBytes > m_bytesBufferSize) {
         qDebug("MorseDecoderWorker::feedPart: countBytes: %d m_bytesBufferSize: %d",
@@ -106,22 +107,27 @@ void MorseDecoderWorker::feedPart(
         return;
     }
 
-    if (countBytes >= bytesLeft)
+    QByteArray::const_iterator it = begin;
+
+    while (it != end)
     {
-        std::copy(begin, begin + bytesLeft, m_bytesBuffer.begin() + m_bytesBufferCount); // fill buffer
-        int unprocessedBytes = processBuffer(m_bytesBuffer);
-        std::copy(begin + bytesLeft - unprocessedBytes, end, m_bytesBuffer.begin());
-        if (m_bytesBufferCount + bytesLeft != (int) m_bytesBuffer.size()) {
-            qDebug("MorseDecoderWorker::feedPart: countBytes: %d bytesLeft: %d m_bytesBufferCount: %d unprocessedBytes: %d",
-                countBytes, bytesLeft, m_bytesBufferCount, unprocessedBytes);
+        int copyBytes = std::min((int) (end - it), m_bytesBufferSize - m_bytesBufferCount);
+        std::copy(it, it + copyBytes, m_bytesBuffer.begin() + m_bytesBufferCount);
+        it += copyBytes;
+        m_bytesBufferCount += copyBytes;
+
+        if (m_bytesBufferCount == m_bytesBufferSize)
+        {
+            int unprocessedBytes = processBuffer(m_bytesBuffer);
+
+            if (unprocessedBytes == m_bytesBufferSize) {
+                unprocessedBytes = 0; // The decoder needs more than a full buffer: drop it to make room
+            }
+
+            // Keep the unprocessed bytes, which are at the end of the buffer, for next time
+            std::copy(m_bytesBuffer.end() - unprocessedBytes, m_bytesBuffer.end(), m_bytesBuffer.begin());
+            m_bytesBufferCount = unprocessedBytes;
         }
-        int remBytes = end - (begin + bytesLeft - unprocessedBytes);
-        m_bytesBufferCount = remBytes;
-    }
-    else
-    {
-        std::copy(begin, end, m_bytesBuffer.begin() + m_bytesBufferCount);
-        m_bytesBufferCount += countBytes;
     }
 }
 
@@ -171,10 +177,10 @@ int MorseDecoderWorker::processBuffer(QByteArray& bytesBuffer)
             return 0;
         }
 
-        samplesHave -= nMaxBytes/2;
         // qDebug("MorseDecoderWorker::processBuffer::cbWaveformInp: samplesTotal: %u samplesHave: %u nMaxBytes: %u",
         //    samplesTotal, samplesHave, nMaxBytes);
         memcpy(data, bytesBuffer.data() + (samplesTotal - samplesHave)*2, nMaxBytes);
+        samplesHave -= nMaxBytes/2;
         return (int) nMaxBytes;
     };
 
