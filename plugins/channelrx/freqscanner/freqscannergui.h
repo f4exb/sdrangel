@@ -100,6 +100,9 @@ private:
     void addRow(const FreqScannerSettings::FrequencySettings& frequencySettings);
     void updateAnnotation(int row);
     void updateAnnotations();
+    QList<int> getSelectedRows() const;
+    void swapRows(int row1, int row2);
+    void moveSelectedRows(int offset);
     void updateChannelsCombo(QComboBox *combo, const AvailableChannelOrFeatureList& channels, const QString& channel, bool empty);
     void updateChannelsList(const AvailableChannelOrFeatureList& channels, const QStringList& renameFrom, const QStringList& renameTo);
     void setAllEnabled(bool enable);

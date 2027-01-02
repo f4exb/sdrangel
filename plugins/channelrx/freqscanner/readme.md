@@ -180,7 +180,7 @@ Moves the selected rows up the frequency table (14).
 
 <h3>26: Down</h3>
 
-Moves the selected rows the the frequency table (14).
+Moves the selected rows down the frequency table (14).
 
 <h3>27: Import Frequencies from .csv</h3>
 

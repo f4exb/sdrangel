@@ -15,6 +15,9 @@
 // along with this program. If not, see <http://www.gnu.org/licenses/>.          //
 ///////////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <set>
+
 #include <QDebug>
 #include <QAction>
 #include <QClipboard>
@@ -819,18 +822,25 @@ void FreqScannerGUI::on_addRange_clicked()
     }
 }
 
+QList<int> FreqScannerGUI::getSelectedRows() const
+{
+    std::set<int> rows; // there is an item for each selected cell
+
+    for (const auto item : ui->table->selectedItems()) {
+        rows.insert(ui->table->row(item));
+    }
+
+    return QList<int>(rows.begin(), rows.end());
+}
+
 void FreqScannerGUI::on_remove_clicked()
 {
-    QList<QTableWidgetItem*> items = ui->table->selectedItems();
+    const QList<int> rows = getSelectedRows();
 
-    for (auto item : items)
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it)
     {
-        int row = ui->table->row(item);
-        if (row >= 0)
-        {
-            ui->table->removeRow(row);
-            m_settings.m_frequencySettings.removeAt(row);
-        }
+        ui->table->removeRow(*it);
+        m_settings.m_frequencySettings.removeAt(*it);
     }
     applySetting("frequencySettings");
 }
@@ -872,38 +882,60 @@ static void setRow(QTableWidget* table, int row, const QList<QTableWidgetItem*>&
     }
 }
 
+void FreqScannerGUI::swapRows(int row1, int row2)
+{
+    QList<QTableWidgetItem*> items1 = takeRow(ui->table, row1);
+    QList<QTableWidgetItem*> items2 = takeRow(ui->table, row2);
+    setRow(ui->table, row2, items1);
+    setRow(ui->table, row1, items2);
+    m_settings.m_frequencySettings.swapItemsAt(row1, row2);
+
+    // The channel is a widget, that is not moved with the items
+    for (int row : {row1, row2})
+    {
+        QComboBox *combo = qobject_cast<QComboBox *>(ui->table->cellWidget(row, COL_CHANNEL));
+        updateChannelsCombo(combo, m_availableChannels, m_settings.m_frequencySettings[row].m_channel, true);
+    }
+}
+
+void FreqScannerGUI::moveSelectedRows(int offset)
+{
+    QList<int> rows = getSelectedRows();
+
+    if (rows.isEmpty() || (rows.first() + offset < 0) || (rows.last() + offset >= ui->table->rowCount())) {
+        return;
+    }
+
+    if (offset > 0) {
+        std::reverse(rows.begin(), rows.end()); // start with the row that has a free place next to it
+    }
+
+    ui->table->blockSignals(true); // the settings are moved with the rows
+    for (int row : rows) {
+        swapRows(row, row + offset);
+    }
+    ui->table->blockSignals(false);
+
+    ui->table->setCurrentCell(rows.first() + offset, 0);
+    for (int row : rows)
+    {
+        ui->table->selectionModel()->select(
+            ui->table->model()->index(row + offset, 0),
+            QItemSelectionModel::Select | QItemSelectionModel::Rows
+        );
+    }
+
+    applySetting("frequencySettings");
+}
+
 void FreqScannerGUI::on_up_clicked()
 {
-    QList<QTableWidgetItem*> items = ui->table->selectedItems();
-    for (auto item : items)
-    {
-        int row = ui->table->row(item);
-        if (row > 0)
-        {
-            QList<QTableWidgetItem*> sourceItems = takeRow(ui->table, row);
-            QList<QTableWidgetItem*> destItems = takeRow(ui->table, row - 1);
-            setRow(ui->table, row - 1, sourceItems);
-            setRow(ui->table, row, destItems);
-            ui->table->setCurrentCell(row - 1, 0);
-        }
-    }
+    moveSelectedRows(-1);
 }
 
 void FreqScannerGUI::on_down_clicked()
 {
-    QList<QTableWidgetItem*> items = ui->table->selectedItems();
-    for (auto item : items)
-    {
-        int row = ui->table->row(item);
-        if (row < ui->table->rowCount() - 1)
-        {
-            QList<QTableWidgetItem*> sourceItems = takeRow(ui->table, row);
-            QList<QTableWidgetItem*> destItems = takeRow(ui->table, row + 1);
-            setRow(ui->table, row + 1, sourceItems);
-            setRow(ui->table, row, destItems);
-            ui->table->setCurrentCell(row + 1, 0);
-        }
-    }
+    moveSelectedRows(1);
 }
 
 void FreqScannerGUI::on_clearActiveCount_clicked()
