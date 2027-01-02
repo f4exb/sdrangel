@@ -367,22 +367,18 @@ void ChannelAnalyzerSink::applySettings(const ChannelAnalyzerSettings& settings,
         m_rrcHelper->setUseFFT(settings.m_rrcType == ChannelAnalyzerSettings::RRCFFT);
     }
 
-    if (settings.m_rrcSymbolSpan != m_settings.m_rrcSymbolSpan || force)
+    if ((settings.m_rrcSymbolSpan != m_settings.m_rrcSymbolSpan) ||
+        (settings.m_rrcNormalization != m_settings.m_rrcNormalization) || force)
     {
-        m_rrcHelper->create(m_settings.m_bandwidth / (float) m_sinkSampleRate, m_settings.m_rrcRolloff / 100.0, settings.m_rrcSymbolSpan, (FIRFilterRRC::Normalization) m_settings.m_rrcNormalization);
-    }
-
-    if (settings.m_rrcNormalization != m_settings.m_rrcNormalization || force)
-    {
-        m_rrcHelper->create(m_settings.m_bandwidth / (float) m_sinkSampleRate, m_settings.m_rrcRolloff / 100.0, m_settings.m_rrcSymbolSpan, (FIRFilterRRC::Normalization) settings.m_rrcNormalization);
+        doApplySampleRate = true; // creates the filters
     }
 
     if (settings.m_rrcFFTLog2Size != m_settings.m_rrcFFTLog2Size || force)
     {
         delete m_rrcHelper;
         m_rrcHelper = new RRCHelper(1 << settings.m_rrcFFTLog2Size);
-        m_rrcHelper->create(settings.m_bandwidth / (float) m_sinkSampleRate, settings.m_rrcRolloff / 100.0, settings.m_rrcSymbolSpan, (FIRFilterRRC::Normalization) settings.m_rrcNormalization);
         m_rrcHelper->setUseFFT(settings.m_rrcType == ChannelAnalyzerSettings::RRCFFT);
+        doApplySampleRate = true; // creates the filters
     }
 
     if (force) {
@@ -454,5 +450,4 @@ void ChannelAnalyzerSink::applySampleRate()
     m_pll.setSampleRate(sampleRate);
     m_fll.setSampleRate(sampleRate);
     m_costasLoop.setSampleRate(sampleRate);
-    m_rrcHelper->create(m_settings.m_bandwidth / (float) sampleRate, m_settings.m_rrcRolloff / 100.0, m_settings.m_rrcSymbolSpan, (FIRFilterRRC::Normalization) m_settings.m_rrcNormalization);
 }
