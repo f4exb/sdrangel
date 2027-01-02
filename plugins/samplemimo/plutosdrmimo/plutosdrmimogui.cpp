@@ -370,7 +370,8 @@ void PlutoSDRMIMOGUI::setSampleRateLimits()
 
 void PlutoSDRMIMOGUI::updateFrequencyLimits()
 {
-    qint64 minLimit = DevicePlutoSDR::rxLOLowLimitFreq, maxLimit = DevicePlutoSDR::rxLOHighLimitFreq;
+    qint64 minLimit = m_rxElseTx ? DevicePlutoSDR::rxLOLowLimitFreq : DevicePlutoSDR::txLOLowLimitFreq;
+    qint64 maxLimit = m_rxElseTx ? DevicePlutoSDR::rxLOHighLimitFreq : DevicePlutoSDR::txLOHighLimitFreq;
     qint64 deltaFrequency;
     // values should be in kHz
     if (m_rxElseTx) {
@@ -379,7 +380,7 @@ void PlutoSDRMIMOGUI::updateFrequencyLimits()
         deltaFrequency = m_settings.m_txTransverterMode ? m_settings.m_txTransverterDeltaFrequency/1000 : 0;
     }
 
-    m_sampleMIMO->getLORange(minLimit, maxLimit);
+    m_sampleMIMO->getLORange(minLimit, maxLimit, m_rxElseTx);
 
     minLimit = minLimit/1000 + deltaFrequency;
     maxLimit = maxLimit/1000 + deltaFrequency;

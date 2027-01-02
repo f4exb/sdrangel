@@ -166,7 +166,7 @@ public:
     void getRxRSSI(std::string& rssiStr, int chan);
     void getTxRSSI(std::string& rssiStr, int chan);
     void getRxGain(int& gainStr, int chan);
-    void getLORange(qint64& minLimit, qint64& maxLimit);
+    void getLORange(qint64& minLimit, qint64& maxLimit, bool rxElseTx);
     void getbbLPRange(quint32& minLimit, quint32& maxLimit);
     bool fetchTemperature();
     float getTemperature();

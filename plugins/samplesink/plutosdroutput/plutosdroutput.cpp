@@ -31,9 +31,9 @@
 
 #include "dsp/dspcommands.h"
 #include "device/deviceapi.h"
-#include "plutosdr/deviceplutosdr.h"
 #include "plutosdr/deviceplutosdrparams.h"
 #include "plutosdr/deviceplutosdrbox.h"
+#include "plutosdr/deviceplutosdr.h"
 
 #include "plutosdroutput.h"
 #include "plutosdroutputthread.h"
@@ -114,18 +114,7 @@ bool PlutoSDROutput::start()
         return true;
     }
 
-    if (!m_open)
-    {
-        qCritical("PlutoSDROutput::start: device not open");
-        return false;
-    }
-
-    if (!m_deviceShared.m_deviceParams)
-    {
-        qCritical("PlutoSDROutput::start: device not open");
-        return false;
-    }
-    if (!m_deviceShared.m_deviceParams->getBox())
+    if (!m_open || !m_deviceShared.m_deviceParams || !m_deviceShared.m_deviceParams->getBox())
     {
         qCritical("PlutoSDROutput::start: device not open");
         return false;
@@ -375,7 +364,8 @@ bool PlutoSDROutput::openDevice()
                 {
                     opened = m_deviceShared.m_deviceParams->openURI(kv.at(1).toStdString());
 
-                    if (!opened) {
+                    if (!opened)
+                    {
                         qCritical("PlutoSDROutput::openDevice: open network device uri=%s failed", qPrintable(kv.at(1)));
                     }
                 }
@@ -396,7 +386,8 @@ bool PlutoSDROutput::openDevice()
 
             opened = m_deviceShared.m_deviceParams->open(serial);
 
-            if (!opened) {
+            if (!opened)
+            {
                 qCritical("PlutoSDROutput::openDevice: open serial %s failed", serial);
             }
         }
