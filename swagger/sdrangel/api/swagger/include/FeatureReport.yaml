@@ -50,6 +50,9 @@ FeatureReport:
     MCPServerReport:
       $ref: "http://swgserver:8081/api/swagger/include/MCPServer.yaml#/MCPServerReport"
       description: "Mcp server report data for Feature."
+    MIDIControllerReport:
+      $ref: "http://swgserver:8081/api/swagger/include/MIDIController.yaml#/MIDIControllerReport"
+      description: "MIDI controller report data for Feature."
     SatelliteTrackerReport:
       $ref: "http://swgserver:8081/api/swagger/include/SatelliteTracker.yaml#/SatelliteTrackerReport"
       description: "Satellite tracker report data for Feature."

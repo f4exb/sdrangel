@@ -72,6 +72,9 @@ FeatureSettings:
     MCPServerSettings:
       $ref: "http://swgserver:8081/api/swagger/include/MCPServer.yaml#/MCPServerSettings"
       description: "Mcp server settings configuration for Feature."
+    MIDIControllerSettings:
+      $ref: "http://swgserver:8081/api/swagger/include/MIDIController.yaml#/MIDIControllerSettings"
+      description: "MIDI controller settings configuration for Feature."
     SatelliteTrackerSettings:
       $ref: "http://swgserver:8081/api/swagger/include/SatelliteTracker.yaml#/SatelliteTrackerSettings"
       description: "Satellite tracker settings configuration for Feature."

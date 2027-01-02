@@ -263,6 +263,7 @@ option(ENABLE_FEATURE_MESSAGECENTER "Enable feature messagecenter plugin" ON)
 option(ENABLE_FEATURE_CELLULAR "Enable feature cellular base station plugin" ON)
 option(ENABLE_FEATURE_CELLULAR_SIP "Enable SIP calls of the cellular feature (needs libre >= 4.13.0)" ON)
 option(ENABLE_FEATURE_MCPSERVER "Enable feature mcpserver plugin" ON)
+option(ENABLE_FEATURE_MIDICONTROLLER "Enable feature midicontroller plugin" ON)
 
 # When ENABLE_EXTERNAL_LIBRARIES is ON, we build most of the required 3rd party libraries from source
 # When ENABLE_EXTERNAL_LIBRARIES is AUTO, we only build 3rd party libraries that aren't already available
@@ -1046,6 +1047,7 @@ if (NOT ENABLE_EXTERNAL_LIBRARIES OR (ENABLE_EXTERNAL_LIBRARIES STREQUAL "AUTO")
     find_package(CSPICE)
     find_package(AptDec)
     find_package(HIDAPI)
+    find_package(RtMidi)
     find_package(FFmpeg COMPONENTS AVCODEC AVFORMAT AVUTIL SWSCALE)
     find_package(GGMorse)
     find_package(LibInmarsatC)

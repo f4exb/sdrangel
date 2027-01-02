@@ -32,6 +32,7 @@
 #include "SWGGS232ControllerReport.h"
 #include "SWGLimeRFEReport.h"
 #include "SWGMCPServerReport.h"
+#include "SWGMIDIControllerReport.h"
 #include "SWGMapReport.h"
 #include "SWGMessageCenterReport.h"
 #include "SWGPERTesterReport.h"
@@ -110,6 +111,9 @@ public:
     SWGMCPServerReport* getMcpServerReport();
     void setMcpServerReport(SWGMCPServerReport* mcp_server_report);
 
+    SWGMIDIControllerReport* getMidiControllerReport();
+    void setMidiControllerReport(SWGMIDIControllerReport* midicontroller_report);
+
     SWGSatelliteTrackerReport* getSatelliteTrackerReport();
     void setSatelliteTrackerReport(SWGSatelliteTrackerReport* satellite_tracker_report);
 
@@ -176,6 +180,9 @@ private:
 
     SWGMCPServerReport* mcp_server_report;
     bool m_mcp_server_report_isSet;
+
+    SWGMIDIControllerReport* midicontroller_report;
+    bool m_midicontroller_report_isSet;
 
     SWGSatelliteTrackerReport* satellite_tracker_report;
     bool m_satellite_tracker_report_isSet;

@@ -72,6 +72,9 @@ FeatureSettings:
     MCPServerSettings:
       $ref: "/doc/swagger/include/MCPServer.yaml#/MCPServerSettings"
       description: "Mcp server settings configuration for Feature."
+    MIDIControllerSettings:
+      $ref: "/doc/swagger/include/MIDIController.yaml#/MIDIControllerSettings"
+      description: "MIDI controller settings configuration for Feature."
     SatelliteTrackerSettings:
       $ref: "/doc/swagger/include/SatelliteTracker.yaml#/SatelliteTrackerSettings"
       description: "Satellite tracker settings configuration for Feature."
