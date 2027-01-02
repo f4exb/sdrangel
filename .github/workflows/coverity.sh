@@ -56,6 +56,9 @@ TOOL_ARCHIVE=/tmp/cov-analysis-${PLATFORM}.tgz
 TOOL_URL=https://scan.coverity.com/download/linux64
 TOOL_BASE=/tmp/coverity-scan-analysis
 SCAN_URL="https://scan.coverity.com"
+# The build takes longer than this, so it can start before the upload is permitted
+MAX_WAIT_SECONDS=3600
+UPLOAD_TIME=0
 JOBS=$(( $(nproc) - 2 ))
 [ "$JOBS" -lt 1 ] && JOBS=1
 
@@ -109,10 +112,20 @@ if [ "$AUTH" = "true" ]; then
 else
   WHEN=$(echo "$AUTH_RES" | ruby -e "require 'rubygems'; require 'json'; puts JSON[STDIN.read]['next_upload_permitted_at']")
   printf "\033[33;1mCoverity Scan analysis NOT authorized until %s.\033[0m\n" "$WHEN"
-  if [ "$PRECHECK" = true ]; then
-    set_output "run=false"
+  # The time ends with "+0000 UTC", and date only takes one of them
+  if [ -z "$WHEN" ] ||
+     ! UPLOAD_TIME=$(date -d "${WHEN% UTC}" +%s) ||
+     [ "$UPLOAD_TIME" -gt "$(( $(date +%s) + MAX_WAIT_SECONDS ))" ]; then
+    if [ "$PRECHECK" = true ]; then
+      set_output "run=false"
+    fi
+    exit 0
   fi
-  exit 0
+  printf "\033[33;1mThis is before the end of the build. Progressing to analyze\033[0m\n"
+  if [ "$PRECHECK" = true ]; then
+    set_output "run=true"
+    exit 0
+  fi
 fi
 
 if command -v cov-build >/dev/null 2>&1; then
@@ -210,6 +223,13 @@ printf "\033[33;1mCoverity results archive: %d MB\033[0m\n" "$RESULTS_SIZE_MB"
 if [ "${coverity_scan_script_test_mode:-false}" = true ]; then
   printf "\033[33;1mCoverity Scan configured in script test mode. Exit.\033[0m\n"
   exit 0
+fi
+
+# Only needed if the build was faster than expected
+WAIT_SECONDS=$(( UPLOAD_TIME - $(date +%s) ))
+if [ "$WAIT_SECONDS" -ge 0 ]; then
+  printf "\033[33;1mWaiting %d s until the upload is permitted\033[0m\n" "$((WAIT_SECONDS + 1))"
+  sleep "$((WAIT_SECONDS + 1))"
 fi
 
 if [ "$RESULTS_SIZE" -gt "$((500 * 1024 * 1024))" ]; then
