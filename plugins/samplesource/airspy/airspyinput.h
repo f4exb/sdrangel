@@ -154,6 +154,7 @@ private:
 
 	bool openDevice();
 	void closeDevice();
+	int getValidSampleRateIndex(quint32 devSampleRateIndex) const; //!< -1 if the device gave no sample rates
 	bool applySettings(const AirspySettings& settings, const QList<QString>& settingsKeys, bool force);
 	struct airspy_device *open_airspy_from_sequence(int sequence);
 	void setDeviceCenterFrequency(quint64 freq);

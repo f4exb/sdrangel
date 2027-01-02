@@ -154,6 +154,7 @@ private:
 
     bool openDevice();
     void closeDevice();
+    int getValidSampleRateIndex(quint32 devSampleRateIndex) const; //!< -1 if the device gave no sample rates
     void setDeviceCenterFrequency(quint64 freq, const PerseusSettings& settings);
     bool applySettings(const PerseusSettings& settings, const QList<QString>& settingsKeys, bool force = false);
     void webapiFormatDeviceReport(SWGSDRangel::SWGDeviceReport& response);

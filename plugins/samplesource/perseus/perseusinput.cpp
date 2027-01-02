@@ -85,6 +85,12 @@ bool PerseusInput::start()
         return true;
     }
 
+    if (!m_perseusDescriptor || m_sampleRates.empty())
+    {
+        qCritical("PerseusInput::start: device is not open");
+        return false;
+    }
+
     // start / stop streaming is done in the thread.
 
     m_perseusWorkerThread = new QThread();
@@ -164,10 +170,21 @@ const QString& PerseusInput::getDeviceDescription() const
 }
 int PerseusInput::getSampleRate() const
 {
-    if (m_settings.m_devSampleRateIndex < m_sampleRates.size()) {
-        return (m_sampleRates[m_settings.m_devSampleRateIndex] / (1<<m_settings.m_log2Decim));
+    int sampleRateIndex = getValidSampleRateIndex(m_settings.m_devSampleRateIndex);
+
+    if (sampleRateIndex < 0) {
+        return 0;
+    }
+
+    return m_sampleRates[sampleRateIndex] / (1<<m_settings.m_log2Decim);
+}
+
+int PerseusInput::getValidSampleRateIndex(quint32 devSampleRateIndex) const
+{
+    if (devSampleRateIndex < m_sampleRates.size()) {
+        return (int) devSampleRateIndex;
     } else {
-        return (m_sampleRates[0] / (1<<m_settings.m_log2Decim));
+        return (int) m_sampleRates.size() - 1;
     }
 }
 
@@ -262,6 +279,7 @@ bool PerseusInput::openDevice()
     {
         qCritical("PerseusInput::openDevice: cannot get sampling rates: %s", perseus_errorstr());
         perseus_close(m_perseusDescriptor);
+        m_perseusDescriptor = nullptr;
         return false;
     }
     else
@@ -282,6 +300,7 @@ void PerseusInput::closeDevice()
     {
         if (m_running) { stop(); }
         perseus_close(m_perseusDescriptor);
+        m_perseusDescriptor = nullptr;
     }
 }
 
@@ -304,19 +323,15 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
 {
     qDebug() << "PerseusInput::applySettings: force: " << force << settings.getDebugString(settingsKeys, force);
     bool forwardChange = false;
-    int sampleRateIndex = settings.m_devSampleRateIndex;
+    int sampleRateIndex = getValidSampleRateIndex(settings.m_devSampleRateIndex);
 
     if (settingsKeys.contains("devSampleRateIndex") || force)
     {
         forwardChange = true;
 
-        if (settings.m_devSampleRateIndex >= m_sampleRates.size()) {
-            sampleRateIndex = m_sampleRates.size() - 1;
-        }
-
-        if (m_perseusDescriptor != 0)
+        if (m_perseusDescriptor && (sampleRateIndex >= 0))
         {
-            int rate = m_sampleRates[settings.m_devSampleRateIndex < m_sampleRates.size() ? settings.m_devSampleRateIndex: 0];
+            int rate = m_sampleRates[sampleRateIndex];
             int rc;
 
             for (int i = 0; i < 2; i++) // it turns out that it has to be done twice
@@ -324,14 +339,14 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
                 rc = perseus_set_sampling_rate(m_perseusDescriptor, rate);
 
                 if (rc < 0) {
-                    qCritical("PerseusInput::applySettings: could not set sample rate index %u (%d S/s): %s",
-                            settings.m_devSampleRateIndex, rate, perseus_errorstr());
+                    qCritical("PerseusInput::applySettings: could not set sample rate index %d (%d S/s): %s",
+                            sampleRateIndex, rate, perseus_errorstr());
                     break;
                 }
                 else
                 {
-                    qDebug("PerseusInput::applySettings: sample rate set to index #%d: %u (%d S/s)",
-                            i, settings.m_devSampleRateIndex, rate);
+                    qDebug("PerseusInput::applySettings: sample rate set to index #%d: %d (%d S/s)",
+                            i, sampleRateIndex, rate);
                 }
             }
         }
@@ -375,7 +390,7 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
         forwardChange = true;
     }
 
-    if (settingsKeys.contains("attenuator") || force)
+    if (m_perseusDescriptor && (settingsKeys.contains("attenuator") || force))
     {
         int rc = perseus_set_attenuator_n(m_perseusDescriptor, (int) settings.m_attenuator);
 
@@ -386,8 +401,8 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
         }
     }
 
-    if (settingsKeys.contains("adcDither")
-       || settingsKeys.contains("adcPreamp") || force)
+    if (m_perseusDescriptor
+        && (settingsKeys.contains("adcDither") || settingsKeys.contains("adcPreamp") || force))
     {
         int rc = perseus_set_adc(m_perseusDescriptor, settings.m_adcDither ? 1 : 0, settings.m_adcPreamp ? 1 : 0);
 
@@ -400,7 +415,7 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
         }
     }
 
-    if (forwardChange)
+    if (forwardChange && (sampleRateIndex >= 0))
     {
         int sampleRate = m_sampleRates[sampleRateIndex]/(1<<settings.m_log2Decim);
         DSPSignalNotification *notif = new DSPSignalNotification(sampleRate, settings.m_centerFrequency);
@@ -422,7 +437,9 @@ bool PerseusInput::applySettings(const PerseusSettings& settings, const QList<QS
         m_settings.applySettings(settingsKeys, settings);
     }
 
-    m_settings.m_devSampleRateIndex = sampleRateIndex;
+    if (sampleRateIndex >= 0) {
+        m_settings.m_devSampleRateIndex = sampleRateIndex;
+    }
 
     return true;
 }
