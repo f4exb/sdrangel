@@ -50,6 +50,13 @@ qint64 TCPSocket::read(char *data, qint64 length)
     return socket->read(data, length);
 }
 
+qint64 TCPSocket::peek(char *data, qint64 length)
+{
+    QTcpSocket *socket = qobject_cast<QTcpSocket *>(m_socket);
+
+    return socket->peek(data, length);
+}
+
 QByteArray TCPSocket::readAll()
 {
     QTcpSocket *socket = qobject_cast<QTcpSocket *>(m_socket);
@@ -137,6 +144,15 @@ qint64 WebSocket::read(char *data, qint64 length)
     memcpy(data, m_rxBuffer.constData(), length);
 
     m_rxBuffer = m_rxBuffer.mid(length); // Yep, not very efficient
+
+    return length;
+}
+
+qint64 WebSocket::peek(char *data, qint64 length)
+{
+    length = std::min(length, (qint64)m_rxBuffer.size());
+
+    memcpy(data, m_rxBuffer.constData(), length);
 
     return length;
 }

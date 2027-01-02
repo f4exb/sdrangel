@@ -224,6 +224,7 @@ private:
     QDateTime m_lastDataTime;       //!< When data was last received, for connection watchdog
     static const int m_minDataTimeout = 5000;   //!< Minimum ms without data before we reconnect
     bool m_sdra;
+    quint32 m_protocolRevision;             //!< Of the SDRA protocol in the server
     bool m_spyServer;
     RemoteTCPProtocol::Device m_device;
     SpyServerProtocol::Header m_spyServerHeader;

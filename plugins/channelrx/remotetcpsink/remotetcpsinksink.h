@@ -25,7 +25,6 @@
 #include <QTcpSocket>
 #include <QWebSocketServer>
 #include <QDateTime>
-#include <QHash>
 #include <QTimer>
 
 #include <FLAC/stream_encoder.h>
@@ -182,7 +181,6 @@ private:
 
     // Device settings
     double m_centerFrequency;
-    QHash<const Socket *, quint32> m_centerFrequencyHigh; //!< Upper 32 bits for the next setCenterFrequency command from a client
     qint32 m_ppmCorrection;
     int m_biasTeeEnabled;
     int m_directSampling;
