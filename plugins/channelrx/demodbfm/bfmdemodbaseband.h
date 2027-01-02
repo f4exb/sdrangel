@@ -74,7 +74,11 @@ public:
     void setSpectrumSink(SpectrumVis* spectrumSink) { m_spectrumVis = spectrumSink; m_sink.setSpectrumSink((BasebandSampleSink*) spectrumSink); }
     void setChannel(ChannelAPI *channel);
     bool isRunning() const { return m_running; }
-    void setMessageQueueToGUI(MessageQueue *messageQueue) { m_messageQueueToGUI = messageQueue; }
+    void setMessageQueueToGUI(MessageQueue *messageQueue)
+    {
+        QMutexLocker mutexLocker(&m_mutex); // not while sending to the previous queue
+        m_messageQueueToGUI = messageQueue;
+    }
 
     int getAudioSampleRate() const { return m_sink.getAudioSampleRate(); }
     int getSquelchState() const { return m_sink.getSquelchState(); }

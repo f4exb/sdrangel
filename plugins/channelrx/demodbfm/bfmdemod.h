@@ -128,6 +128,12 @@ public:
         }
     }
 
+    void setMessageQueueToGUI(MessageQueue *queue) final
+    {
+        ChannelAPI::setMessageQueueToGUI(queue);
+        withSink([queue](BFMDemodBaseband *sink) { sink->setMessageQueueToGUI(queue); });
+    }
+
 	double getMagSq() const { return fromSink(0.0, [](const BFMDemodBaseband *sink) { return sink->getMagSq(); }); }
 
 	bool getPilotLock() const { return fromSink(false, [](const BFMDemodBaseband *sink) { return sink->getPilotLock(); }); }
