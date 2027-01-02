@@ -49,7 +49,8 @@
 
 DeviceUISet::DeviceUISet(int deviceSetIndex, DeviceSet *deviceSet) :
     m_selectedDeviceSequence(0),
-    m_selectedDeviceItemImdex(0)
+    m_selectedDeviceItemImdex(0),
+    m_loadPresetIndex(-1)
 {
     m_spectrum = new GLSpectrum();
     m_spectrum->setIsDeviceSpectrum(true);
