@@ -23,6 +23,9 @@ if(NOT SERVER_MODE)
     set(midicontroller_SOURCES
         ${midicontroller_SOURCES}
         midicontrollergui.cpp
+        midicontrollergui.ui
+        midicontrollerdialog.ui
+        midicontrollermappingdialog.ui
     )
     set(midicontroller_HEADERS
         ${midicontroller_HEADERS}

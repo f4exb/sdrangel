@@ -21,7 +21,6 @@
 
 #include <QBrush>
 #include <QColor>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
 #include <QCoreApplication>
@@ -29,34 +28,26 @@
 #include <QDir>
 #include <QFile>
 #include <QDialogButtonBox>
-#include <QDoubleSpinBox>
 #include <QEvent>
-#include <QFormLayout>
-#include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
-#include <QIcon>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeyEvent>
 #include <QRegularExpression>
 #include <QSet>
-#include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QPoint>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollBar>
-#include <QSize>
 #include <QStringListModel>
 #include <QTableWidget>
 #include <QTextStream>
 #include <QTime>
 #include <QTimer>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 #include <rtmidi/RtMidi.h>
 
@@ -74,6 +65,9 @@
 
 #include "midicontroller.h"
 #include "midicontrollergui.h"
+#include "ui_midicontrollerdialog.h"
+#include "ui_midicontrollergui.h"
+#include "ui_midicontrollermappingdialog.h"
 
 namespace
 {
@@ -525,29 +519,13 @@ QString settingEntry(const QString& key, const QString& value, const QString& co
 }
 
 // A table that fits a small screen: it shrinks, scrolls and does not need much height.
-QTableWidget *makeTable(QWidget *parent, const QStringList& headers)
+void styleTable(QTableWidget *table)
 {
-    QTableWidget *table = new QTableWidget(0, headers.size(), parent);
-
-    table->setHorizontalHeaderLabels(headers);
     table->verticalHeader()->setVisible(false);
     table->verticalHeader()->setDefaultSectionSize(26);
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->horizontalHeader()->setFixedHeight(26);
     table->horizontalHeader()->setStretchLastSection(false);
     table->setMinimumWidth(0);
-    return table;
-}
-
-QToolButton *iconButton(QWidget *parent, const QString& icon, const QString& tip)
-{
-    QToolButton *button = new QToolButton(parent);
-
-    button->setIcon(QIcon(icon));
-    button->setToolTip(tip);
-    return button;
 }
 
 QTableWidgetItem *textItem(const QString& text, const QString& tip)
@@ -665,68 +643,44 @@ QString midiEventValueText(int kind, int value)
 
 MIDIControllerDialog::MIDIControllerDialog(const MIDIControllerSettings& settings, QWidget* parent) :
     QDialog(parent),
-    m_settings(settings),
-    m_midiPorts(nullptr),
-    m_ccFormat(nullptr)
+    ui(new Ui::MIDIControllerDialog),
+    m_settings(settings)
 {
-    setWindowTitle(tr("MIDI controller options"));
-
-    QVBoxLayout *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(3, 3, 3, 3);
-
-    QFormLayout *form = new QFormLayout();
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setContentsMargins(0, 0, 0, 0);
-    layout->addLayout(form);
-
-    // the MIDI inputs, ticked one or more, with a refresh that keeps the ticks by name
-    QWidget *midiRow = new QWidget(this);
-    QVBoxLayout *midiLayout = new QVBoxLayout(midiRow);
-    midiLayout->setContentsMargins(0, 0, 0, 0);
-    midiLayout->setSpacing(3);
-    m_midiPorts = new QListWidget(midiRow);
-    m_midiPorts->setMaximumHeight(110);
-    m_midiPorts->setToolTip(tr("The MIDI inputs the controller listens to: tick one or more; a controller may sit on one bus and another on the next. Refresh lists the inputs again and keeps the ticked ones by name. With none ticked the first available input is used."));
-    midiLayout->addWidget(m_midiPorts);
-    QToolButton *midiRefresh = new QToolButton(midiRow);
-    midiRefresh->setText(tr("Refresh"));
-    midiRefresh->setToolTip(tr("List the MIDI inputs again"));
-    midiLayout->addWidget(midiRefresh, 0, Qt::AlignLeft);
-    form->addRow(tr("MIDI Inputs"), midiRow);
-    connect(midiRefresh, &QToolButton::clicked, this, &MIDIControllerDialog::refreshMidiPorts);
+    ui->setupUi(this);
 
     // how an endless knob is encoded
-    m_ccFormat = new QComboBox(this);
-    m_ccFormat->addItem(tr("1/127 (Numark)"));
-    m_ccFormat->addItem(tr("Binary offset (64 = centre)"));
-    m_ccFormat->addItem(tr("Two's complement (127 = -1)"));
-    m_ccFormat->setToolTip(tr("How an endless knob reports its turning: Numark 1/127 sends 1 for one step right and 127 for one step left; binary offset sends 65 for right, 63 for left, and 64 does nothing; two's complement sends 1 for right, 127 for left, and 127 is -1"));
-    form->addRow(tr("CC format"), m_ccFormat);
+    ui->ccFormat->addItem(tr("1/127 (Numark)"));
+    ui->ccFormat->addItem(tr("Binary offset (64 = centre)"));
+    ui->ccFormat->addItem(tr("Two's complement (127 = -1)"));
 
-    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(ui->midiRefresh, &QToolButton::clicked, this, &MIDIControllerDialog::refreshMidiPorts);
+    connect(ui->buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(ui->buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     fillMidiPorts(m_settings.m_midiPorts);
-    const int formatIndex = (m_settings.m_relativeFormat >= 0 && m_settings.m_relativeFormat < m_ccFormat->count())
+    const int formatIndex = (m_settings.m_relativeFormat >= 0 && m_settings.m_relativeFormat < ui->ccFormat->count())
         ? m_settings.m_relativeFormat : 0;
-    m_ccFormat->setCurrentIndex(formatIndex);
+    ui->ccFormat->setCurrentIndex(formatIndex);
+}
+
+MIDIControllerDialog::~MIDIControllerDialog()
+{
+    delete ui;
 }
 
 void MIDIControllerDialog::getSettings(MIDIControllerSettings& settings) const
 {
     settings.m_midiPorts = checkedPorts();
-    settings.m_relativeFormat = m_ccFormat->currentIndex();
+    settings.m_relativeFormat = ui->ccFormat->currentIndex();
 }
 
 QStringList MIDIControllerDialog::checkedPorts() const
 {
     QStringList ports;
 
-    for (int i = 0; i < m_midiPorts->count(); i++)
+    for (int i = 0; i < ui->midiPorts->count(); i++)
     {
-        const QListWidgetItem *item = m_midiPorts->item(i);
+        const QListWidgetItem *item = ui->midiPorts->item(i);
 
         if (item && (item->flags() & Qt::ItemIsUserCheckable) && (item->checkState() == Qt::Checked)) {
             ports.append(item->text());
@@ -743,7 +697,7 @@ void MIDIControllerDialog::refreshMidiPorts()
 
 void MIDIControllerDialog::fillMidiPorts(const QStringList& selected)
 {
-    m_midiPorts->clear();
+    ui->midiPorts->clear();
 
     QStringList names = midiInputPorts();
 
@@ -757,14 +711,14 @@ void MIDIControllerDialog::fillMidiPorts(const QStringList& selected)
 
     for (const QString& name : names)
     {
-        QListWidgetItem *item = new QListWidgetItem(name, m_midiPorts);
+        QListWidgetItem *item = new QListWidgetItem(name, ui->midiPorts);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(selected.contains(name) ? Qt::Checked : Qt::Unchecked);
     }
 
     if (names.isEmpty())
     {
-        QListWidgetItem *item = new QListWidgetItem(tr("No MIDI inputs found"), m_midiPorts);
+        QListWidgetItem *item = new QListWidgetItem(tr("No MIDI inputs found"), ui->midiPorts);
         item->setFlags(Qt::NoItemFlags);
     }
 }
@@ -773,181 +727,89 @@ void MIDIControllerDialog::fillMidiPorts(const QStringList& selected)
 
 MIDIControllerMappingDialog::MIDIControllerMappingDialog(const MIDIControllerSettings& settings, MIDIController* controller, QWidget* parent, const MIDIControllerMapping* existing, int capturedKind, int capturedChannel, int capturedNumber) :
     QDialog(parent),
+    ui(new Ui::MIDIControllerMappingDialog),
     m_settings(settings),
     m_controller(controller),
-    m_target(nullptr),
-    m_deviceTarget(nullptr),
-    m_channelTarget(nullptr),
-    m_setting(nullptr),
-    m_refresh(nullptr),
-    m_mode(nullptr),
-    m_event(nullptr),
-    m_step(nullptr),
-    m_rangeMin(nullptr),
-    m_rangeMax(nullptr),
-    m_clamp(nullptr),
-    m_learnButton(nullptr),
     m_okButton(nullptr),
     m_settingCompleter(nullptr),
     m_settingCompleterModel(nullptr),
-    m_settingDescription(nullptr),
     m_capturedKind(0),
     m_capturedChannel(0),
     m_capturedNumber(0),
     m_waiting(false)
 {
-    setWindowTitle(tr("Add mapping"));
+    ui->setupUi(this);
 
-    QVBoxLayout *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(3, 3, 3, 3);
+    // the items carry the enum values the mapping stores
+    ui->target->addItem(tr("Device"), TargetDevice);
+    ui->target->addItem(tr("Channel"), TargetChannel);
+    ui->target->addItem(tr("Command"), TargetCommand);
+    ui->mode->addItem(tr("Toggle"), ModeToggle);
+    ui->mode->addItem(tr("Step up"), ModeStepUp);
+    ui->mode->addItem(tr("Step down"), ModeStepDown);
+    ui->mode->addItem(tr("Relative wheel"), ModeRelative);
+    ui->mode->addItem(tr("Absolute"), ModeAbsolute);
+    ui->event->addItem(tr("On press"), EventPress);
+    ui->event->addItem(tr("On release"), EventRelease);
 
-    QFormLayout *form = new QFormLayout();
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setContentsMargins(0, 0, 0, 0);
-    layout->addLayout(form);
-
-    m_target = new QComboBox(this);
-    m_target->addItem(tr("Device"), TargetDevice);
-    m_target->addItem(tr("Channel"), TargetChannel);
-    m_target->addItem(tr("Command"), TargetCommand);
-    m_target->setToolTip(tr("What the control drives: the settings of the selected device, the settings of the selected channel, or one of the three commands (device start/stop, target next, target previous)"));
-    form->addRow(tr("Target"), m_target);
-
-    m_deviceTarget = new QComboBox(this);
-    m_deviceTarget->setToolTip(tr("The device set this mapping drives. Current selection uses the current target device set (the first available one by default); a fixed device set pins the mapping to it so different mappings can drive different device sets"));
-    form->addRow(tr("Device set"), m_deviceTarget);
-
-    m_channelTarget = new QComboBox(this);
-    m_channelTarget->setToolTip(tr("The channel this mapping drives. Current selection uses the current target channel (the first available one by default); a fixed channel lets different mappings drive different channels"));
-    form->addRow(tr("Channel"), m_channelTarget);
-
-    QWidget *settingRow = new QWidget(this);
-    QHBoxLayout *settingLayout = new QHBoxLayout(settingRow);
-    settingLayout->setContentsMargins(0, 0, 0, 0);
-    settingLayout->setSpacing(3);
-    m_setting = new QComboBox(settingRow);
-    m_setting->setEditable(true);
-    m_setting->setInsertPolicy(QComboBox::NoInsert);
-    m_setting->setToolTip(tr("The setting the control changes: pick one from the list of the selected device or channel, or type its settings key with autocomplete from the SDRangel WebAPI schema; Refresh reads the settings again"));
     m_settingCompleterModel = new QStringListModel(webapiSchemaSettingKeys(), this);
     m_settingCompleter = new QCompleter(m_settingCompleterModel, this);
     m_settingCompleter->setCaseSensitivity(Qt::CaseInsensitive);
     m_settingCompleter->setCompletionMode(QCompleter::PopupCompletion);
     m_settingCompleter->setFilterMode(Qt::MatchContains);
-    m_setting->setCompleter(m_settingCompleter);
-    m_setting->lineEdit()->installEventFilter(this);
-    settingLayout->addWidget(m_setting, 1);
-    m_refresh = new QToolButton(settingRow);
-    m_refresh->setText(tr("Refresh"));
-    m_refresh->setToolTip(tr("Read the settings of the selected device or channel again and list their numeric and boolean settings"));
-    settingLayout->addWidget(m_refresh);
-    form->addRow(tr("Setting"), settingRow);
+    ui->setting->setCompleter(m_settingCompleter);
+    ui->setting->lineEdit()->installEventFilter(this);
 
-    m_settingDescription = new QLabel(this);
-    m_settingDescription->setWordWrap(true);
-    m_settingDescription->setMinimumWidth(0);
-    m_settingDescription->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_settingDescription->setToolTip(tr("What the setting key of the SDRangel WebAPI schema means; it describes the value the control changes"));
-    form->addRow(QString(), m_settingDescription);
+    connect(ui->buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(ui->buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(ui->target, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MIDIControllerMappingDialog::targetChanged);
+    connect(ui->mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MIDIControllerMappingDialog::modeChanged);
+    connect(ui->refresh, &QToolButton::clicked, this, &MIDIControllerMappingDialog::refreshSettings);
+    connect(ui->learnButton, &QToolButton::clicked, this, &MIDIControllerMappingDialog::toggleLearn);
 
-    m_mode = new QComboBox(this);
-    m_mode->addItem(tr("Toggle"), ModeToggle);
-    m_mode->addItem(tr("Step up"), ModeStepUp);
-    m_mode->addItem(tr("Step down"), ModeStepDown);
-    m_mode->addItem(tr("Relative wheel"), ModeRelative);
-    m_mode->addItem(tr("Absolute"), ModeAbsolute);
-    m_mode->setToolTip(tr("What the control does: Toggle flips a boolean setting, Step up and Step down move a numeric setting one step, Relative wheel moves it by the control's signed delta times the step, Absolute sets the setting from the control position between From and To (a fader, pedal or pad velocity)"));
-    form->addRow(tr("Mode"), m_mode);
-
-    m_step = new QDoubleSpinBox(this);
-    m_step->setRange(0.0001, 1000000000.0);
-    m_step->setDecimals(4);
-    m_step->setValue(1.0);
-    m_step->setToolTip(tr("How far one step of the control changes the setting, in the setting's own units, e.g. hertz for centerFrequency or decibels for gain; used by Step up, Step down and Relative wheel"));
-    form->addRow(tr("Step"), m_step);
-
-    m_rangeMin = new QDoubleSpinBox(this);
-    m_rangeMin->setRange(-1.0e12, 1.0e12);
-    m_rangeMin->setDecimals(4);
-    m_rangeMin->setValue(0.0);
-    m_rangeMin->setToolTip(tr("Absolute mode: the setting value written when the control is at its minimum, in the setting's own units. The control minimum is 0 on a controller or pedal, velocity 1 on a note pad, 0 for pitch bend and program number"));
-    form->addRow(tr("From"), m_rangeMin);
-
-    m_rangeMax = new QDoubleSpinBox(this);
-    m_rangeMax->setRange(-1.0e12, 1.0e12);
-    m_rangeMax->setDecimals(4);
-    m_rangeMax->setValue(1.0);
-    m_rangeMax->setToolTip(tr("Absolute mode: the setting value written when the control is at its maximum, in the setting's own units (127 on a controller or note pad, 16383 for pitch bend); enter From greater than To to invert the control"));
-    form->addRow(tr("To"), m_rangeMax);
-
-    m_clamp = new QCheckBox(tr("Keep inside the setting's schema range"), this);
-    m_clamp->setChecked(true);
-    m_clamp->setToolTip(tr("Keep the value written by this mapping inside the minimum and maximum of the setting's WebAPI schema; uncheck to write the computed value unchanged, e.g. when the schema range does not fit the device"));
-    form->addRow(tr("Clamping"), m_clamp);
-
-    m_learnButton = new QToolButton(this);
-    m_learnButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    form->addRow(tr("Control"), m_learnButton);
-
-    m_event = new QComboBox(this);
-    m_event->addItem(tr("On press"), EventPress);
-    m_event->addItem(tr("On release"), EventRelease);
-    m_event->setToolTip(tr("When the control acts: On press fires when a note is struck (velocity above zero), a controller or pressure value reaches 64, pitch bend reaches the centre, or a program change is sent. On release fires on the way back: a note-off (or a note-on with velocity zero), a controller or pressure value falling below 64, or pitch bend leaving the centre. Relative wheel ignores this: every value it sends moves the setting."));
-    form->addRow(tr("Trigger"), m_event);
-
-    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-
-    connect(m_target, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MIDIControllerMappingDialog::targetChanged);
-    connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MIDIControllerMappingDialog::modeChanged);
-    connect(m_refresh, &QToolButton::clicked, this, &MIDIControllerMappingDialog::refreshSettings);
-    connect(m_learnButton, &QToolButton::clicked, this, &MIDIControllerMappingDialog::toggleLearn);
-
-    m_okButton = buttons->button(QDialogButtonBox::Ok);
-    connect(m_setting, &QComboBox::editTextChanged, this, [this](const QString&) { updateOk(); updateSettingDescription(); });
-    connect(m_setting, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { updateOk(); updateSettingDescription(); });
+    m_okButton = ui->buttons->button(QDialogButtonBox::Ok);
+    connect(ui->setting, &QComboBox::editTextChanged, this, [this](const QString&) { updateOk(); updateSettingDescription(); });
+    connect(ui->setting, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { updateOk(); updateSettingDescription(); });
 
     fillTargets(existing ? existing->m_deviceIndex : -1, existing ? existing->m_channelIndex : -1);
-    connect(m_deviceTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { refreshSettings(); });
-    connect(m_channelTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { refreshSettings(); });
+    connect(ui->deviceTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { refreshSettings(); });
+    connect(ui->channelTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { refreshSettings(); });
 
-    m_target->setCurrentIndex(0);
+    ui->target->setCurrentIndex(0);
     targetChanged();
 
     if (existing)
     {
         setWindowTitle(tr("Edit mapping"));
-        const int targetIndex = m_target->findData(existing->m_target);
+        const int targetIndex = ui->target->findData(existing->m_target);
         if (targetIndex >= 0) {
-            m_target->setCurrentIndex(targetIndex);
+            ui->target->setCurrentIndex(targetIndex);
         }
         targetChanged();
 
         if (existing->m_target == TargetCommand) {
-            const int at = m_setting->findData(existing->m_setting);
+            const int at = ui->setting->findData(existing->m_setting);
             if (at >= 0) {
-                m_setting->setCurrentIndex(at);
+                ui->setting->setCurrentIndex(at);
             }
         } else {
             fillSettings(existing->m_setting);
         }
 
-        const int modeIndex = m_mode->findData(existing->m_mode);
+        const int modeIndex = ui->mode->findData(existing->m_mode);
         if (modeIndex >= 0) {
-            m_mode->setCurrentIndex(modeIndex);
+            ui->mode->setCurrentIndex(modeIndex);
         }
-        const int eventIndex = m_event->findData(existing->m_event);
+        const int eventIndex = ui->event->findData(existing->m_event);
         if (eventIndex >= 0) {
-            m_event->setCurrentIndex(eventIndex);
+            ui->event->setCurrentIndex(eventIndex);
         }
         if (existing->m_step > 0.0) {
-            m_step->setValue(existing->m_step);
+            ui->step->setValue(existing->m_step);
         }
-        m_rangeMin->setValue(existing->m_rangeMin);
-        m_rangeMax->setValue(existing->m_rangeMax);
-        m_clamp->setChecked(existing->m_clamp);
+        ui->rangeMin->setValue(existing->m_rangeMin);
+        ui->rangeMax->setValue(existing->m_rangeMax);
+        ui->clamp->setChecked(existing->m_clamp);
 
         m_capturedKind = existing->m_kind;
         m_capturedChannel = existing->m_channel;
@@ -971,6 +833,7 @@ MIDIControllerMappingDialog::MIDIControllerMappingDialog(const MIDIControllerSet
 MIDIControllerMappingDialog::~MIDIControllerMappingDialog()
 {
     cancelLearn();
+    delete ui;
 }
 
 void MIDIControllerMappingDialog::setCapturedControl(int kind, int channel, int number)
@@ -989,15 +852,15 @@ void MIDIControllerMappingDialog::updateLearnButton()
     const QString captured = midiControlText(m_capturedKind, m_capturedChannel, m_capturedNumber);
 
     if (m_waiting) {
-        m_learnButton->setText(tr("Press a control\u2026"));
+        ui->learnButton->setText(tr("Press a control\u2026"));
     } else if (!captured.isEmpty()) {
-        m_learnButton->setText(captured);
+        ui->learnButton->setText(captured);
     } else {
-        m_learnButton->setText(tr("Learn\u2026"));
+        ui->learnButton->setText(tr("Learn\u2026"));
     }
 
-    m_learnButton->setEnabled(m_controller != nullptr);
-    m_learnButton->setToolTip(tr("Click Learn, then move or press the control on the MIDI controller that this mapping should use; the controller is started if it is not running yet. Click again or press Escape to cancel the learn."));
+    ui->learnButton->setEnabled(m_controller != nullptr);
+    ui->learnButton->setToolTip(tr("Click Learn, then move or press the control on the MIDI controller that this mapping should use; the controller is started if it is not running yet. Click again or press Escape to cancel the learn."));
 }
 
 void MIDIControllerMappingDialog::updateOk()
@@ -1011,7 +874,7 @@ void MIDIControllerMappingDialog::updateOk()
 
     // When the live target reports its settings, require one of them so a typo is caught.
     // With no live target the key is kept as typed and applies once the target exists.
-    if ((m_target->currentData().toInt() != TargetCommand) && !m_liveKeys.isEmpty()) {
+    if ((ui->target->currentData().toInt() != TargetCommand) && !m_liveKeys.isEmpty()) {
         keyOk = keyOk && m_liveKeys.contains(key);
     }
 
@@ -1060,11 +923,11 @@ void MIDIControllerMappingDialog::toggleLearn()
 
 bool MIDIControllerMappingDialog::eventFilter(QObject* watched, QEvent* event)
 {
-    if (m_setting && (watched == m_setting->lineEdit())
+    if (ui->setting && (watched == ui->setting->lineEdit())
         && ((event->type() == QEvent::MouseButtonPress) || (event->type() == QEvent::FocusIn)))
     {
         // select the whole key on click or focus so typing replaces it instead of appending
-        QLineEdit *edit = m_setting->lineEdit();
+        QLineEdit *edit = ui->setting->lineEdit();
         QTimer::singleShot(0, edit, [edit]() {
             if (edit) {
                 edit->selectAll();
@@ -1094,11 +957,11 @@ void MIDIControllerMappingDialog::reject()
 
 QString MIDIControllerMappingDialog::currentSettingKey() const
 {
-    if (m_target->currentData().toInt() == TargetCommand) {
-        return m_setting->currentData().toString();
+    if (ui->target->currentData().toInt() == TargetCommand) {
+        return ui->setting->currentData().toString();
     }
 
-    QString text = m_setting->currentText().trimmed();
+    QString text = ui->setting->currentText().trimmed();
     const int descriptionSeparator = text.indexOf(QStringLiteral(" \u2014 "));
     if (descriptionSeparator >= 0) {
         text = text.left(descriptionSeparator);
@@ -1116,18 +979,18 @@ MIDIControllerMapping MIDIControllerMappingDialog::getMapping() const
     mapping.m_kind = m_capturedKind;
     mapping.m_channel = m_capturedChannel;
     mapping.m_number = m_capturedNumber;
-    mapping.m_target = m_target->currentData().toInt();
+    mapping.m_target = ui->target->currentData().toInt();
     mapping.m_setting = currentSettingKey();
     mapping.m_deviceIndex = -1;
     mapping.m_channelIndex = -1;
 
     if (mapping.m_target == TargetDevice)
     {
-        mapping.m_deviceIndex = m_deviceTarget->currentData().toInt();
+        mapping.m_deviceIndex = ui->deviceTarget->currentData().toInt();
     }
     else if (mapping.m_target == TargetChannel)
     {
-        const QPoint fixed = m_channelTarget->currentData().toPoint();
+        const QPoint fixed = ui->channelTarget->currentData().toPoint();
         if (fixed.x() >= 0)
         {
             mapping.m_deviceIndex = fixed.x();
@@ -1135,28 +998,28 @@ MIDIControllerMapping MIDIControllerMappingDialog::getMapping() const
         }
         else
         {
-            mapping.m_deviceIndex = m_deviceTarget->currentData().toInt();
+            mapping.m_deviceIndex = ui->deviceTarget->currentData().toInt();
         }
     }
 
-    mapping.m_rangeMin = m_rangeMin->value();
-    mapping.m_rangeMax = m_rangeMax->value();
+    mapping.m_rangeMin = ui->rangeMin->value();
+    mapping.m_rangeMax = ui->rangeMax->value();
 
     if (mapping.m_target == TargetCommand)
     {
         mapping.m_mode = ModeToggle;
-        mapping.m_event = m_event->currentData().toInt();
+        mapping.m_event = ui->event->currentData().toInt();
         mapping.m_step = 0.0;
         mapping.m_clamp = true;
     }
     else
     {
-        mapping.m_mode = m_mode->currentData().toInt();
+        mapping.m_mode = ui->mode->currentData().toInt();
         const bool noEdge = (mapping.m_mode == ModeRelative) || (mapping.m_mode == ModeAbsolute);
-        mapping.m_event = noEdge ? EventPress : m_event->currentData().toInt();
+        mapping.m_event = noEdge ? EventPress : ui->event->currentData().toInt();
         mapping.m_step = ((mapping.m_mode == ModeToggle) || (mapping.m_mode == ModeAbsolute))
-            ? 0.0 : m_step->value();
-        mapping.m_clamp = m_clamp->isChecked();
+            ? 0.0 : ui->step->value();
+        mapping.m_clamp = ui->clamp->isChecked();
     }
 
     return mapping;
@@ -1169,9 +1032,9 @@ void MIDIControllerMappingDialog::fillTargets(int deviceIndex, int channelIndex)
     const int currentDevice = currentDeviceIndex(m_settings);
     const QPoint currentChannel = currentChannelPoint(m_settings);
 
-    m_deviceTarget->addItem(QString(tr("Current selection (%1)"))
+    ui->deviceTarget->addItem(QString(tr("Current selection (%1)"))
         .arg((currentDevice >= 0) ? deviceTargetLabel(deviceSets, currentDevice) : QString(tr("none"))), -1);
-    m_channelTarget->addItem(QString(tr("Current selection (%1)"))
+    ui->channelTarget->addItem(QString(tr("Current selection (%1)"))
         .arg((currentChannel.x() >= 0) ? channelTargetLabel(deviceSets, currentChannel.x(), currentChannel.y()) : QString(tr("none"))),
         QPoint(-1, -1));
 
@@ -1182,48 +1045,48 @@ void MIDIControllerMappingDialog::fillTargets(int deviceIndex, int channelIndex)
             continue;
         }
 
-        m_deviceTarget->addItem(deviceTargetLabel(deviceSets, static_cast<int>(di)), static_cast<int>(di));
+        ui->deviceTarget->addItem(deviceTargetLabel(deviceSets, static_cast<int>(di)), static_cast<int>(di));
 
         for (int ci = 0; ci < deviceSet->getNumberOfChannels(); ci++)
         {
             if (!deviceSet->getChannelAt(ci)) {
                 continue;
             }
-            m_channelTarget->addItem(channelTargetLabel(deviceSets, static_cast<int>(di), ci),
+            ui->channelTarget->addItem(channelTargetLabel(deviceSets, static_cast<int>(di), ci),
                 QPoint(static_cast<int>(di), ci));
         }
     }
 
-    if ((deviceIndex >= 0) && (m_deviceTarget->findData(deviceIndex) < 0)) {
+    if ((deviceIndex >= 0) && (ui->deviceTarget->findData(deviceIndex) < 0)) {
         // the pinned device set is not there right now: keep it selectable so editing does not lose it
-        m_deviceTarget->addItem(QString(tr("%1 (not present)")).arg(deviceTargetLabel(deviceSets, deviceIndex)), deviceIndex);
+        ui->deviceTarget->addItem(QString(tr("%1 (not present)")).arg(deviceTargetLabel(deviceSets, deviceIndex)), deviceIndex);
     }
 
-    const int deviceAt = m_deviceTarget->findData(deviceIndex);
-    m_deviceTarget->setCurrentIndex(deviceAt >= 0 ? deviceAt : 0);
+    const int deviceAt = ui->deviceTarget->findData(deviceIndex);
+    ui->deviceTarget->setCurrentIndex(deviceAt >= 0 ? deviceAt : 0);
 
-    if ((deviceIndex >= 0) && (channelIndex >= 0) && (m_channelTarget->findData(QPoint(deviceIndex, channelIndex)) < 0)) {
-        m_channelTarget->addItem(QString(tr("%1 (not present)")).arg(channelTargetLabel(deviceSets, deviceIndex, channelIndex)),
+    if ((deviceIndex >= 0) && (channelIndex >= 0) && (ui->channelTarget->findData(QPoint(deviceIndex, channelIndex)) < 0)) {
+        ui->channelTarget->addItem(QString(tr("%1 (not present)")).arg(channelTargetLabel(deviceSets, deviceIndex, channelIndex)),
             QPoint(deviceIndex, channelIndex));
     }
 
     const int channelAt = ((deviceIndex >= 0) && (channelIndex >= 0))
-        ? m_channelTarget->findData(QPoint(deviceIndex, channelIndex)) : -1;
-    m_channelTarget->setCurrentIndex(channelAt >= 0 ? channelAt : 0);
+        ? ui->channelTarget->findData(QPoint(deviceIndex, channelIndex)) : -1;
+    ui->channelTarget->setCurrentIndex(channelAt >= 0 ? channelAt : 0);
 }
 
 void MIDIControllerMappingDialog::resolvedTarget(int& deviceIndex, int& channelIndex) const
 {
-    const int target = m_target->currentData().toInt();
+    const int target = ui->target->currentData().toInt();
     const QPoint currentChannel = currentChannelPoint(m_settings);
-    const int fixedDevice = m_deviceTarget->currentData().toInt();
+    const int fixedDevice = ui->deviceTarget->currentData().toInt();
 
     deviceIndex = (fixedDevice >= 0) ? fixedDevice : currentDeviceIndex(m_settings);
     channelIndex = currentChannel.y();
 
     if (target == TargetChannel)
     {
-        const QPoint fixed = m_channelTarget->currentData().toPoint();
+        const QPoint fixed = ui->channelTarget->currentData().toPoint();
 
         if (fixed.x() >= 0)
         {
@@ -1249,38 +1112,38 @@ void MIDIControllerMappingDialog::resolvedTarget(int& deviceIndex, int& channelI
 
 void MIDIControllerMappingDialog::targetChanged()
 {
-    const int target = m_target->currentData().toInt();
+    const int target = ui->target->currentData().toInt();
 
-    m_deviceTarget->setEnabled(target != TargetCommand);
-    m_channelTarget->setEnabled(target == TargetChannel);
-    m_clamp->setEnabled(target != TargetCommand);
+    ui->deviceTarget->setEnabled(target != TargetCommand);
+    ui->channelTarget->setEnabled(target == TargetChannel);
+    ui->clamp->setEnabled(target != TargetCommand);
 
-    m_setting->blockSignals(true);
-    m_setting->clear();
+    ui->setting->blockSignals(true);
+    ui->setting->clear();
 
     if (target == TargetCommand)
     {
         m_liveKeys.clear();
         // keep the completer installed and the combo editable: toggling editable off would
         // destroy the line edit, and detaching the completer serves no purpose here
-        m_setting->lineEdit()->setReadOnly(true);
-        m_setting->addItem(tr("Device start/stop"), "DeviceRunStop");
-        m_setting->addItem(tr("Target next"), "TargetNext");
-        m_setting->addItem(tr("Target previous"), "TargetPrev");
-        m_setting->setToolTip(tr("The command the control runs: start or stop the selected device set, or cycle the selected channel forward or backward through all channels"));
-        m_refresh->setEnabled(false);
-        m_mode->setEnabled(false);
+        ui->setting->lineEdit()->setReadOnly(true);
+        ui->setting->addItem(tr("Device start/stop"), "DeviceRunStop");
+        ui->setting->addItem(tr("Target next"), "TargetNext");
+        ui->setting->addItem(tr("Target previous"), "TargetPrev");
+        ui->setting->setToolTip(tr("The command the control runs: start or stop the selected device set, or cycle the selected channel forward or backward through all channels"));
+        ui->refresh->setEnabled(false);
+        ui->mode->setEnabled(false);
     }
     else
     {
-        m_setting->lineEdit()->setReadOnly(false);
-        m_setting->setToolTip(tr("The setting the control changes: pick one from the list of the selected device or channel, or type its settings key with autocomplete from the live settings (WebAPI schema when no live target is available); Refresh reads the settings again"));
-        m_refresh->setEnabled(true);
-        m_mode->setEnabled(true);
+        ui->setting->lineEdit()->setReadOnly(false);
+        ui->setting->setToolTip(tr("The setting the control changes: pick one from the list of the selected device or channel, or type its settings key with autocomplete from the live settings (WebAPI schema when no live target is available); Refresh reads the settings again"));
+        ui->refresh->setEnabled(true);
+        ui->mode->setEnabled(true);
         fillSettings(QString());
     }
 
-    m_setting->blockSignals(false);
+    ui->setting->blockSignals(false);
     updateStepEnabled();
     updateSettingDescription();
     updateOk();
@@ -1288,16 +1151,16 @@ void MIDIControllerMappingDialog::targetChanged()
 
 void MIDIControllerMappingDialog::updateSettingDescription()
 {
-    if (!m_settingDescription) {
+    if (!ui->settingDescription) {
         return;
     }
 
-    if (m_target->currentData().toInt() == TargetCommand) {
-        m_settingDescription->setText(QString());
+    if (ui->target->currentData().toInt() == TargetCommand) {
+        ui->settingDescription->setText(QString());
         return;
     }
 
-    const int target = m_target->currentData().toInt();
+    const int target = ui->target->currentData().toInt();
     int deviceIndex = m_settings.m_deviceIndex;
     int channelIndex = m_settings.m_channelIndex;
     resolvedTarget(deviceIndex, channelIndex);
@@ -1308,7 +1171,7 @@ void MIDIControllerMappingDialog::updateSettingDescription()
         const QString where = device
             ? QString(tr("R%1")).arg(deviceIndex)
             : QString(tr("R%1:%2")).arg(deviceIndex).arg(channelIndex);
-        m_settingDescription->setText(QString(tr("No live settings: no %1 is available at %2. Add or select a %1 (Options) first, then pick one of its settings from the list."))
+        ui->settingDescription->setText(QString(tr("No live settings: no %1 is available at %2. Add or select a %1 (Options) first, then pick one of its settings from the list."))
             .arg(device ? tr("device") : tr("channel"))
             .arg(where));
         return;
@@ -1317,14 +1180,14 @@ void MIDIControllerMappingDialog::updateSettingDescription()
     const QString key = currentSettingKey();
 
     if (key.isEmpty()) {
-        m_settingDescription->setText(QString());
+        ui->settingDescription->setText(QString());
         return;
     }
 
     if (!m_liveKeys.contains(key))
     {
         const QString where = (target == TargetDevice) ? tr("device") : tr("channel");
-        m_settingDescription->setText(QString(tr("\"%1\" is not a setting of the selected %2: pick one from the list")).arg(key).arg(where));
+        ui->settingDescription->setText(QString(tr("\"%1\" is not a setting of the selected %2: pick one from the list")).arg(key).arg(where));
         return;
     }
 
@@ -1341,7 +1204,7 @@ void MIDIControllerMappingDialog::updateSettingDescription()
         text = QString(tr("%1 — %2")).arg(key, context);
     }
 
-    m_settingDescription->setText(text);
+    ui->settingDescription->setText(text);
 }
 
 void MIDIControllerMappingDialog::modeChanged()
@@ -1351,8 +1214,8 @@ void MIDIControllerMappingDialog::modeChanged()
 
 void MIDIControllerMappingDialog::updateStepEnabled()
 {
-    const bool command = m_target->currentData().toInt() == TargetCommand;
-    const int mode = m_mode->currentData().toInt();
+    const bool command = ui->target->currentData().toInt() == TargetCommand;
+    const int mode = ui->mode->currentData().toInt();
     const bool toggle = mode == ModeToggle;
     const bool relative = mode == ModeRelative;
     const bool absolute = mode == ModeAbsolute;
@@ -1361,38 +1224,38 @@ void MIDIControllerMappingDialog::updateStepEnabled()
     // no release and no value range
     const bool programChange = m_capturedKind == 4;
 
-    m_step->setEnabled(!command && !toggle && !absolute);
-    m_rangeMin->setEnabled(!command && absolute && !programChange);
-    m_rangeMax->setEnabled(!command && absolute && !programChange);
+    ui->step->setEnabled(!command && !toggle && !absolute);
+    ui->rangeMin->setEnabled(!command && absolute && !programChange);
+    ui->rangeMax->setEnabled(!command && absolute && !programChange);
 
     if (relative || absolute || programChange) {
-        m_event->setCurrentIndex(0);
+        ui->event->setCurrentIndex(0);
     }
-    m_event->setEnabled(!relative && !absolute && !programChange);
+    ui->event->setEnabled(!relative && !absolute && !programChange);
 }
 
 void MIDIControllerMappingDialog::refreshSettings()
 {
     const QString keep = currentSettingKey();
 
-    m_setting->blockSignals(true);
+    ui->setting->blockSignals(true);
     fillSettings(keep);
-    m_setting->blockSignals(false);
-    emit m_setting->editTextChanged(m_setting->currentText());
+    ui->setting->blockSignals(false);
+    emit ui->setting->editTextChanged(ui->setting->currentText());
     updateSettingDescription();
     updateOk();
 }
 
 void MIDIControllerMappingDialog::fillSettings(const QString& keepKey)
 {
-    m_setting->clear();
+    ui->setting->clear();
 
     QStringList entries;
     int deviceIndex = m_settings.m_deviceIndex;
     int channelIndex = m_settings.m_channelIndex;
     resolvedTarget(deviceIndex, channelIndex);
     const std::vector<DeviceSet*>& deviceSets = MainCore::instance()->getDeviceSets();
-    const bool deviceTarget = m_target->currentData().toInt() == TargetDevice;
+    const bool deviceTarget = ui->target->currentData().toInt() == TargetDevice;
     const QString context = deviceTarget
         ? deviceContextText(deviceSets, deviceIndex)
         : channelContextText(deviceSets, deviceIndex, channelIndex);
@@ -1418,7 +1281,7 @@ void MIDIControllerMappingDialog::fillSettings(const QString& keepKey)
             m_liveSchemaKey = deviceSchemaKey(deviceSets, deviceIndex);
         }
     }
-    else if (m_target->currentData().toInt() == TargetChannel)
+    else if (ui->target->currentData().toInt() == TargetChannel)
     {
         if ((deviceIndex >= 0) && (channelIndex >= 0))
         {
@@ -1441,7 +1304,7 @@ void MIDIControllerMappingDialog::fillSettings(const QString& keepKey)
 
     entries.removeDuplicates();
     entries.sort();
-    m_setting->addItems(entries);
+    ui->setting->addItems(entries);
 
     m_liveKeys.clear();
     for (const QString& entry : entries)
@@ -1462,21 +1325,21 @@ void MIDIControllerMappingDialog::fillSettings(const QString& keepKey)
     m_settingCompleterModel->setStringList(m_liveKeys.isEmpty() ? webapiSchemaSettingKeys() : m_liveKeys);
 
     if (entries.isEmpty()) {
-        m_setting->lineEdit()->setPlaceholderText(tr("No live settings here — type or pick a setting key (autocomplete available)"));
+        ui->setting->lineEdit()->setPlaceholderText(tr("No live settings here — type or pick a setting key (autocomplete available)"));
     } else {
-        m_setting->lineEdit()->setPlaceholderText(tr("Pick a setting or type its key"));
+        ui->setting->lineEdit()->setPlaceholderText(tr("Pick a setting or type its key"));
     }
 
     if (!keepKey.isEmpty())
     {
-        m_setting->setEditText(keepKey);
+        ui->setting->setEditText(keepKey);
         return;
     }
 
-    if (m_setting->count() > 0) {
-        m_setting->setCurrentIndex(0);
+    if (ui->setting->count() > 0) {
+        ui->setting->setCurrentIndex(0);
     } else {
-        m_setting->setEditText(QString());
+        ui->setting->setEditText(QString());
     }
 }
 
@@ -1495,7 +1358,7 @@ void MIDIControllerGUI::destroy()
 void MIDIControllerGUI::resetToDefaults()
 {
     m_settings.resetToDefaults();
-    m_events->setRowCount(0);
+    ui->eventsTable->setRowCount(0);
     displaySettings();
 	applySettings(true);
 }
@@ -1510,7 +1373,7 @@ bool MIDIControllerGUI::deserialize(const QByteArray& data)
     if (m_settings.deserialize(data))
     {
         m_feature->setWorkspaceIndex(m_settings.m_workspaceIndex);
-        m_events->setRowCount(0);
+        ui->eventsTable->setRowCount(0);
         displaySettings();
         applySettings(true);
         return true;
@@ -1537,7 +1400,7 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
         }
 
         if (cfg.getForce() || cfg.getSettingsKeys().contains("mappings")) {
-            m_events->setRowCount(0); // the mapping indices stored by the listed events changed
+            ui->eventsTable->setRowCount(0); // the mapping indices stored by the listed events changed
         }
 
         blockApplySettings();
@@ -1588,10 +1451,10 @@ bool MIDIControllerGUI::handleMessage(const Message& message)
         const bool applied = fired.getApplied();
 
         // Relative events are listed when received and their coalesced write reports back here.
-        for (int r = m_events->rowCount() - 1; r >= 0; r--)
+        for (int r = ui->eventsTable->rowCount() - 1; r >= 0; r--)
         {
-            QTableWidgetItem *info = m_events->item(r, EventColTime);
-            QTableWidgetItem *result = m_events->item(r, EventColResult);
+            QTableWidgetItem *info = ui->eventsTable->item(r, EventColTime);
+            QTableWidgetItem *result = ui->eventsTable->item(r, EventColResult);
 
             if (!info || !result || (info->data(EventFiredRole).toInt() != row) || !info->data(EventPendingRole).toBool()) {
                 continue;
@@ -1632,21 +1495,54 @@ void MIDIControllerGUI::onWidgetRolled(QWidget* widget, bool rollDown)
 
 MIDIControllerGUI::MIDIControllerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent) :
 	FeatureGUI(parent),
+    ui(new Ui::MIDIControllerGUI),
 	m_pluginAPI(pluginAPI),
     m_featureUISet(featureUISet),
     m_midiController(nullptr),
 	m_doApplySettings(true),
-    m_addDialog(nullptr),
-    m_mappingsTable(nullptr),
-    m_addMapping(nullptr)
+    m_addDialog(nullptr)
 {
     m_feature = feature;
 	setAttribute(Qt::WA_DeleteOnClose, true);
     m_helpURL = "plugins/feature/midicontroller/readme.md";
 
-    buildUI();
-
     RollupContents *rollupContents = getRollupContents();
+    ui->setupUi(rollupContents);
+
+    // the mappings: one row per control, learnt or not
+    styleTable(ui->mappingsTable);
+    ui->mappingsTable->horizontalHeader()->setSectionResizeMode(ColControl, QHeaderView::ResizeToContents);
+    ui->mappingsTable->horizontalHeader()->setSectionResizeMode(ColTarget, QHeaderView::ResizeToContents);
+    ui->mappingsTable->horizontalHeader()->setSectionResizeMode(ColSetting, QHeaderView::Stretch);
+    ui->mappingsTable->horizontalHeader()->setSectionResizeMode(ColMode, QHeaderView::ResizeToContents);
+    ui->mappingsTable->horizontalHeader()->setSectionResizeMode(ColStep, QHeaderView::ResizeToContents);
+
+    // Forget the control or remove the mapping on a row: right click the row
+    ui->mappingsTable->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->mappingsTable, &QTableWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const int row = ui->mappingsTable->rowAt(pos.y());
+        if (row < 0) {
+            return;
+        }
+        QMenu menu(this);
+        menu.addAction(tr("Edit mapping\u2026"), this, [this, row]() { editMapping(row); });
+        menu.addAction(tr("Forget the control"), this, [this, row]() { forgetControl(row); });
+        menu.addAction(tr("Remove mapping"), this, [this, row]() { removeMapping(row); });
+        menu.exec(ui->mappingsTable->viewport()->mapToGlobal(pos));
+    });
+    connect(ui->mappingsTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { editMapping(row); });
+    connect(ui->addMapping, &QToolButton::clicked, this, &MIDIControllerGUI::addMapping);
+    connect(ui->startStop, &ButtonSwitch::toggled, this, &MIDIControllerGUI::onStartStop);
+    connect(ui->options, &QToolButton::clicked, this, &MIDIControllerGUI::openSettings);
+
+    // the last MIDI events, mapped and unmapped, in a collapsible section of its own
+    styleTable(ui->eventsTable);
+    ui->eventsTable->horizontalHeader()->setSectionResizeMode(EventColTime, QHeaderView::ResizeToContents);
+    ui->eventsTable->horizontalHeader()->setSectionResizeMode(EventColControl, QHeaderView::ResizeToContents);
+    ui->eventsTable->horizontalHeader()->setSectionResizeMode(EventColValue, QHeaderView::ResizeToContents);
+    ui->eventsTable->horizontalHeader()->setSectionResizeMode(EventColResult, QHeaderView::Stretch);
+    connect(ui->eventsTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { openEventSettings(row); });
+
     rollupContents->arrangeRollups();
 	connect(rollupContents, SIGNAL(widgetRolled(QWidget*,bool)), this, SLOT(onWidgetRolled(QWidget*,bool)));
 
@@ -1670,96 +1566,7 @@ MIDIControllerGUI::~MIDIControllerGUI()
     if (m_midiController) {
         m_midiController->setMessageQueueToGUI(nullptr);
     }
-}
-
-void MIDIControllerGUI::buildUI()
-{
-    RollupContents *rollupContents = getRollupContents();
-    QWidget *main = new QWidget(rollupContents);
-    main->setObjectName("midicontroller");
-    main->setWindowTitle(tr("MIDI Controller"));
-    QVBoxLayout *layout = new QVBoxLayout(main);
-    layout->setContentsMargins(3, 3, 3, 3);
-
-    // start/stop, what is going on in plain words, the options
-    QHBoxLayout *top = new QHBoxLayout();
-    m_startStop = new ButtonSwitch(main);
-    QIcon startStop;
-    startStop.addFile(":/play.png", QSize(16, 16), QIcon::Normal, QIcon::Off);
-    startStop.addFile(":/stop.png", QSize(16, 16), QIcon::Normal, QIcon::On);
-    m_startStop->setIcon(startStop);
-    m_startStop->setToolTip(tr("Start or stop the MIDI controller: open the MIDI input and apply the learnt controls"));
-    top->addWidget(m_startStop);
-    m_summary = new QLabel(tr("Stopped"), main);
-    m_summary->setWordWrap(true);
-    m_summary->setMinimumWidth(0);
-    m_summary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_summary->setToolTip(tr("Start or stop the MIDI controller: open the MIDI input and apply the learnt controls"));
-    top->addWidget(m_summary, 1);
-    m_options = iconButton(main, ":/listing.png", tr("Options of the MIDI controller"));
-    top->addWidget(m_options);
-    layout->addLayout(top);
-
-    // the mappings: one row per control, learnt or not
-    m_mappingsTable = makeTable(main, {tr("Control"), tr("Target"), tr("Setting"), tr("Mode"), tr("Step / range")});
-    m_mappingsTable->horizontalHeader()->setSectionResizeMode(ColControl, QHeaderView::ResizeToContents);
-    m_mappingsTable->horizontalHeader()->setSectionResizeMode(ColTarget, QHeaderView::ResizeToContents);
-    m_mappingsTable->horizontalHeader()->setSectionResizeMode(ColSetting, QHeaderView::Stretch);
-    m_mappingsTable->horizontalHeader()->setSectionResizeMode(ColMode, QHeaderView::ResizeToContents);
-    m_mappingsTable->horizontalHeader()->setSectionResizeMode(ColStep, QHeaderView::ResizeToContents);
-    m_mappingsTable->horizontalHeader()->setStretchLastSection(false);
-    m_mappingsTable->setMinimumHeight(26 + 26 * 6);
-    m_mappingsTable->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    layout->addWidget(m_mappingsTable, 1);
-
-    // Forget the control or remove the mapping on a row: right click the row
-    m_mappingsTable->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_mappingsTable, &QTableWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-        const int row = m_mappingsTable->rowAt(pos.y());
-        if (row < 0) {
-            return;
-        }
-        QMenu menu(this);
-        menu.addAction(tr("Edit mapping\u2026"), this, [this, row]() { editMapping(row); });
-        menu.addAction(tr("Forget the control"), this, [this, row]() { forgetControl(row); });
-        menu.addAction(tr("Remove mapping"), this, [this, row]() { removeMapping(row); });
-        menu.exec(m_mappingsTable->viewport()->mapToGlobal(pos));
-    });
-    connect(m_mappingsTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { editMapping(row); });
-
-    QHBoxLayout *addRow = new QHBoxLayout();
-    m_addMapping = new QToolButton(main);
-    m_addMapping->setText(tr("Add mapping\u2026"));
-    m_addMapping->setToolTip(tr("Add a mapping: choose what it drives, the setting and how a control event changes it, then click Learn in the dialog and move the control"));
-    addRow->addWidget(m_addMapping);
-    addRow->addStretch(1);
-    layout->addLayout(addRow);
-    connect(m_addMapping, &QToolButton::clicked, this, &MIDIControllerGUI::addMapping);
-
-    main->setMinimumWidth(460);
-    main->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    connect(m_startStop, &ButtonSwitch::toggled, this, &MIDIControllerGUI::onStartStop);
-    connect(m_options, &QToolButton::clicked, this, &MIDIControllerGUI::openSettings);
-
-    // the last MIDI events, mapped and unmapped, in a collapsible section of its own
-    QWidget *eventsSection = new QWidget(rollupContents);
-    eventsSection->setObjectName("events");
-    eventsSection->setWindowTitle(tr("Last events"));
-    QVBoxLayout *eventsLayout = new QVBoxLayout(eventsSection);
-    eventsLayout->setContentsMargins(3, 3, 3, 3);
-    m_events = makeTable(eventsSection, {tr("Time"), tr("Control"), tr("Value"), tr("Result")});
-    m_events->horizontalHeader()->setSectionResizeMode(EventColTime, QHeaderView::ResizeToContents);
-    m_events->horizontalHeader()->setSectionResizeMode(EventColControl, QHeaderView::ResizeToContents);
-    m_events->horizontalHeader()->setSectionResizeMode(EventColValue, QHeaderView::ResizeToContents);
-    m_events->horizontalHeader()->setSectionResizeMode(EventColResult, QHeaderView::Stretch);
-    m_events->horizontalHeader()->setStretchLastSection(false);
-    m_events->setShowGrid(false);
-    m_events->setFixedHeight(26 + 26 * 5 + 4);
-    m_events->setToolTip(tr("The last MIDI controls received, mapped and unmapped, with their value and what they did. Double-click an event to edit its mapping or to add a mapping for an unmapped control"));
-    eventsLayout->addWidget(m_events);
-    eventsSection->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(m_events, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { openEventSettings(row); });
+    delete ui;
 }
 
 void MIDIControllerGUI::displaySettings()
@@ -2058,24 +1865,24 @@ QString MIDIControllerGUI::channelText() const
 
 void MIDIControllerGUI::rebuildTable()
 {
-    m_mappingsTable->setRowCount(m_settings.m_mappings.size());
+    ui->mappingsTable->setRowCount(m_settings.m_mappings.size());
 
     for (int row = 0; row < m_settings.m_mappings.size(); row++)
     {
         const MIDIControllerMapping& mapping = m_settings.m_mappings[row];
 
-        m_mappingsTable->setItem(row, ColControl,
+        ui->mappingsTable->setItem(row, ColControl,
             textItem(controlText(mapping),
                 tr("The MIDI control of this mapping; (on release) marks a mapping that acts when the control is released; right-click the row to forget it or remove the mapping")));
-        m_mappingsTable->setItem(row, ColTarget,
+        ui->mappingsTable->setItem(row, ColTarget,
             textItem(targetText(mapping),
                 tr("What the control drives: the selected device, the selected channel, or a command")));
-        m_mappingsTable->setItem(row, ColSetting,
+        ui->mappingsTable->setItem(row, ColSetting,
             textItem(settingText(mapping), settingTooltip(mapping)));
-        m_mappingsTable->setItem(row, ColMode,
+        ui->mappingsTable->setItem(row, ColMode,
             textItem(modeText(mapping),
                 tr("What one control event does: toggle, step up, step down, relative wheel, or nothing for a command")));
-        m_mappingsTable->setItem(row, ColStep,
+        ui->mappingsTable->setItem(row, ColStep,
             textItem(stepText(mapping),
                 tr("How far one step changes the setting (or, in Absolute mode, the From and To values the control position spans), in the setting's own units")));
     }
@@ -2083,26 +1890,26 @@ void MIDIControllerGUI::rebuildTable()
 
 void MIDIControllerGUI::updateRow(int row)
 {
-    if ((row < 0) || (row >= m_settings.m_mappings.size()) || (row >= m_mappingsTable->rowCount())) {
+    if ((row < 0) || (row >= m_settings.m_mappings.size()) || (row >= ui->mappingsTable->rowCount())) {
         return;
     }
 
     const MIDIControllerMapping& mapping = m_settings.m_mappings[row];
 
-    if (QTableWidgetItem *item = m_mappingsTable->item(row, ColTarget)) {
+    if (QTableWidgetItem *item = ui->mappingsTable->item(row, ColTarget)) {
         item->setText(targetText(mapping));
     }
-    if (QTableWidgetItem *item = m_mappingsTable->item(row, ColSetting)) {
+    if (QTableWidgetItem *item = ui->mappingsTable->item(row, ColSetting)) {
         item->setText(settingText(mapping));
         item->setToolTip(settingTooltip(mapping));
     }
-    if (QTableWidgetItem *item = m_mappingsTable->item(row, ColMode)) {
+    if (QTableWidgetItem *item = ui->mappingsTable->item(row, ColMode)) {
         item->setText(modeText(mapping));
     }
-    if (QTableWidgetItem *item = m_mappingsTable->item(row, ColStep)) {
+    if (QTableWidgetItem *item = ui->mappingsTable->item(row, ColStep)) {
         item->setText(stepText(mapping));
     }
-    if (QTableWidgetItem *item = m_mappingsTable->item(row, ColControl)) {
+    if (QTableWidgetItem *item = ui->mappingsTable->item(row, ColControl)) {
         item->setText(controlText(mapping));
     }
 }
@@ -2122,15 +1929,15 @@ void MIDIControllerGUI::updateSummary()
             port = opened.join(", ");
         }
 
-        m_summary->setText(QString(tr("%1 \u2014 %2")).arg(port).arg(channelText()));
+        ui->summary->setText(QString(tr("%1 \u2014 %2")).arg(port).arg(channelText()));
     }
     else if (m_midiController && (m_midiController->getState() == Feature::StError))
     {
-        m_summary->setText(m_midiController->getErrorMessage());
+        ui->summary->setText(m_midiController->getErrorMessage());
     }
     else
     {
-        m_summary->setText(tr("Stopped"));
+        ui->summary->setText(tr("Stopped"));
     }
 }
 
@@ -2151,7 +1958,7 @@ void MIDIControllerGUI::removeMapping(int row)
     }
 
     m_settings.m_mappings.removeAt(row);
-    m_events->setRowCount(0); // the listed events hold mapping indices that just shifted
+    ui->eventsTable->setRowCount(0); // the listed events hold mapping indices that just shifted
     m_settingsKeys.append("mappings");
     applySettings();
     rebuildTable();
@@ -2244,10 +2051,10 @@ void MIDIControllerGUI::addEvent(int kind, int channel, int number, int value,
         return item;
     };
 
-    const QScrollBar *bar = m_events->verticalScrollBar();
+    const QScrollBar *bar = ui->eventsTable->verticalScrollBar();
     const bool atBottom = bar->value() >= bar->maximum() - 2;
-    const int row = m_events->rowCount();
-    m_events->insertRow(row);
+    const int row = ui->eventsTable->rowCount();
+    ui->eventsTable->insertRow(row);
 
     QTableWidgetItem *timeItem = makeCell(time);
     // edit the mapping that acted on the event, falling back to the first matching one
@@ -2257,7 +2064,7 @@ void MIDIControllerGUI::addEvent(int kind, int channel, int number, int value,
     timeItem->setData(EventChannelRole, channel);
     timeItem->setData(EventNumberRole, number);
     timeItem->setData(EventPendingRole, pending);
-    m_events->setItem(row, EventColTime, timeItem);
+    ui->eventsTable->setItem(row, EventColTime, timeItem);
 
     QTableWidgetItem *controlItem = makeCell(control);
     QTableWidgetItem *valueItem = makeCell(valueText);
@@ -2274,22 +2081,22 @@ void MIDIControllerGUI::addEvent(int kind, int channel, int number, int value,
         resultItem->setForeground(QBrush(resultColor));
     }
 
-    m_events->setItem(row, EventColControl, controlItem);
-    m_events->setItem(row, EventColValue, valueItem);
-    m_events->setItem(row, EventColResult, resultItem);
+    ui->eventsTable->setItem(row, EventColControl, controlItem);
+    ui->eventsTable->setItem(row, EventColValue, valueItem);
+    ui->eventsTable->setItem(row, EventColResult, resultItem);
 
-    while (m_events->rowCount() > 100) {
-        m_events->removeRow(0);
+    while (ui->eventsTable->rowCount() > 100) {
+        ui->eventsTable->removeRow(0);
     }
 
     if (atBottom) {
-        m_events->scrollToBottom();
+        ui->eventsTable->scrollToBottom();
     }
 }
 
 void MIDIControllerGUI::openEventSettings(int row)
 {
-    QTableWidgetItem *info = m_events->item(row, EventColTime);
+    QTableWidgetItem *info = ui->eventsTable->item(row, EventColTime);
 
     if (!info) {
         return;
@@ -2378,6 +2185,6 @@ void MIDIControllerGUI::openSettings()
 
 void MIDIControllerGUI::updateFeatureState()
 {
-    updateStartStopButton(m_startStop);
+    updateStartStopButton(ui->startStop);
     updateSummary();
 }

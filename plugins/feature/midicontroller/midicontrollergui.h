@@ -31,20 +31,18 @@ class PluginAPI;
 class FeatureUISet;
 class MIDIController;
 class Feature;
-class ButtonSwitch;
-class QLabel;
-class QToolButton;
-class QTableWidget;
-class QComboBox;
-class QListWidget;
-class QCheckBox;
 class QCompleter;
-class QDoubleSpinBox;
 class QStringListModel;
 class QResizeEvent;
 class QKeyEvent;
 class QEvent;
 class QPushButton;
+
+namespace Ui {
+	class MIDIControllerGUI;
+	class MIDIControllerDialog;
+	class MIDIControllerMappingDialog;
+}
 
 // The options of the MIDI controller: the input to listen to, the channel to drive and how
 // an endless knob is encoded. The dialog edits a copy of the settings; OK applies them,
@@ -53,7 +51,7 @@ class MIDIControllerDialog : public QDialog {
 	Q_OBJECT
 public:
 	explicit MIDIControllerDialog(const MIDIControllerSettings& settings, QWidget* parent = nullptr);
-	~MIDIControllerDialog() override = default;
+	~MIDIControllerDialog() override;
 
 	void getSettings(MIDIControllerSettings& settings) const;
 
@@ -61,9 +59,8 @@ private slots:
 	void refreshMidiPorts();
 
 private:
+	Ui::MIDIControllerDialog* ui;
 	MIDIControllerSettings m_settings;
-	QListWidget *m_midiPorts;
-	QComboBox *m_ccFormat;
 
 	QStringList checkedPorts() const;
 	void fillMidiPorts(const QStringList& selected);
@@ -92,24 +89,12 @@ private slots:
 	void toggleLearn();
 
 private:
+	Ui::MIDIControllerMappingDialog* ui;
 	MIDIControllerSettings m_settings;
 	MIDIController *m_controller;
-	QComboBox *m_target;
-	QComboBox *m_deviceTarget;
-	QComboBox *m_channelTarget;
-	QComboBox *m_setting;
-	QToolButton *m_refresh;
-	QComboBox *m_mode;
-	QComboBox *m_event;
-	QDoubleSpinBox *m_step;
-	QDoubleSpinBox *m_rangeMin;
-	QDoubleSpinBox *m_rangeMax;
-	QCheckBox *m_clamp;
-	QToolButton *m_learnButton;
 	QPushButton *m_okButton;
 	QCompleter *m_settingCompleter;
 	QStringListModel *m_settingCompleterModel;
-	QLabel *m_settingDescription;
 	QStringList m_liveKeys;
 	QString m_liveSchemaKey;
 	int m_capturedKind;
@@ -147,7 +132,6 @@ private:
 	explicit MIDIControllerGUI(PluginAPI* pluginAPI, FeatureUISet *featureUISet, Feature *feature, QWidget* parent = nullptr);
 	~MIDIControllerGUI() override;
 
-	void buildUI();
 	void displaySettings();
 	void fitHeight();
 	void resizeEvent(QResizeEvent* event) override;
@@ -177,6 +161,7 @@ private:
 	void addEvent(int kind, int channel, int number, int value, int mapping, int firedMapping, bool pending, int detail, bool applied, const QString& port);
 	void openEventSettings(int row);
 
+	Ui::MIDIControllerGUI* ui;
 	PluginAPI* m_pluginAPI;
 	FeatureUISet* m_featureUISet;
 	MIDIController* m_midiController;
@@ -186,13 +171,6 @@ private:
 	bool m_doApplySettings;
 	MessageQueue m_inputMessageQueue;
 	MIDIControllerMappingDialog* m_addDialog;
-
-	ButtonSwitch *m_startStop;
-	QLabel *m_summary;
-	QTableWidget *m_events;
-	QToolButton *m_options;
-	QTableWidget *m_mappingsTable;
-	QToolButton *m_addMapping;
 
 private slots:
 	void handleInputMessages();
