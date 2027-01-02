@@ -673,9 +673,9 @@ void GLScopeGUI::on_trigUp_clicked(bool checked)
     if (ui->trig->maximum() > 0) // more than one trigger
     {
         int newTriggerIndex = (ui->trig->value() + 1) % (ui->trig->maximum()+1);
-        ScopeVis::MsgScopeVisMoveTrigger *msgMoveTrigger = ScopeVis::MsgScopeVisMoveTrigger::create(ui->trace->value(), true);
+        ScopeVis::MsgScopeVisMoveTrigger *msgMoveTrigger = ScopeVis::MsgScopeVisMoveTrigger::create(ui->trig->value(), true);
         m_scopeVis->getInputMessageQueue()->push(msgMoveTrigger);
-        settingsTriggerMove(ui->trace->value(), true);
+        settingsTriggerMove(ui->trig->value(), true);
         ui->trig->setValue(newTriggerIndex); // follow trigger
         GLScopeSettings::TriggerData triggerData;
         m_scopeVis->getTriggerData(triggerData, ui->trig->value());
@@ -691,9 +691,9 @@ void GLScopeGUI::on_trigDown_clicked(bool checked)
     if (ui->trig->value() > 0) // not the 0 (lowest) trigger
     {
         int newTriggerIndex = (ui->trig->value() - 1) % (ui->trig->maximum()+1);
-        ScopeVis::MsgScopeVisMoveTrigger *msgMoveTrigger = ScopeVis::MsgScopeVisMoveTrigger::create(ui->trace->value(), false);
+        ScopeVis::MsgScopeVisMoveTrigger *msgMoveTrigger = ScopeVis::MsgScopeVisMoveTrigger::create(ui->trig->value(), false);
         m_scopeVis->getInputMessageQueue()->push(msgMoveTrigger);
-        settingsTriggerMove(ui->trace->value(), false);
+        settingsTriggerMove(ui->trig->value(), false);
         ui->trig->setValue(newTriggerIndex); // follow trigger
         GLScopeSettings::TriggerData triggerData;
         m_scopeVis->getTriggerData(triggerData, ui->trig->value());
