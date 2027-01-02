@@ -1043,7 +1043,7 @@ void RemoteTCPSinkSink::acceptConnection(Socket *client)
         RemoteTCPProtocol::encodeUInt32(&metaData[48], m_settings.m_gain);
         RemoteTCPProtocol::encodeUInt32(&metaData[52], m_settings.m_channelSampleRate);
         RemoteTCPProtocol::encodeUInt32(&metaData[56], m_settings.m_sampleBits);
-        RemoteTCPProtocol::encodeUInt32(&metaData[60], 1); // Protocol revision. 0=64 byte meta data, 1=128 byte meta data
+        RemoteTCPProtocol::encodeUInt32(&metaData[60], 2); // Protocol revision. 0=64 byte meta data, 1=128 byte meta data, 2=setCenterFrequency64Bit supported
         RemoteTCPProtocol::encodeFloat(&metaData[64], m_settings.m_squelch);
         RemoteTCPProtocol::encodeFloat(&metaData[68], m_settings.m_squelchGate);
         // Send API port? Not accessible via MainCore
@@ -1204,6 +1204,13 @@ void RemoteTCPSinkSink::processCommand()
 
     while (client && (client->bytesAvailable() >= (qint64)sizeof(cmd)))
     {
+        // setCenterFrequency64Bit is longer than the other commands. Wait until all of it is received
+        if ((client->peek((char *)cmd, 1) == 1)
+            && (cmd[0] == RemoteTCPProtocol::setCenterFrequency64Bit)
+            && (client->bytesAvailable() < RemoteTCPProtocol::m_setCenterFrequency64BitSize)) {
+            break;
+        }
+
         int len = client->read((char *)cmd, sizeof(cmd));
 
         if (len == sizeof(cmd))
@@ -1251,6 +1258,18 @@ void RemoteTCPSinkSink::processCommand()
                 catch(std::bad_alloc&)
                 {
                     qDebug() << "RemoteTCPSinkSink::processCommand: sendMessage - Failed to allocate" << msgLen;
+                }
+            }
+            else if (cmd[0] == RemoteTCPProtocol::setCenterFrequency64Bit)
+            {
+                quint8 data[8];
+                client->read((char *)data, sizeof(data)); // Also when remote control is disabled, to get to the next command
+
+                if (m_settings.m_remoteControl)
+                {
+                    quint64 centerFrequency = RemoteTCPProtocol::extractUInt64(data);
+                    qDebug() << "RemoteTCPSinkSink::processCommand: set center frequency 64-bit " << centerFrequency;
+                    ChannelWebAPIUtils::setCenterFrequency(m_deviceIndex, (double)centerFrequency);
                 }
             }
             else if (!m_settings.m_remoteControl)
@@ -1579,6 +1598,27 @@ void RemoteTCPSinkSink::sendTimeLimit(Socket *client)
     sendMessage(client->peerAddress(), client->peerPort(), callsign, "Time limit reached.", false);
 }
 
+void RemoteTCPSinkSink::sendCenterFrequency(quint64 frequency)
+{
+    if (frequency <= 0xffffffffULL)
+    {
+        sendCommand(RemoteTCPProtocol::setCenterFrequency, frequency);
+        return;
+    }
+
+    // Clients that don't support setCenterFrequency64Bit skip it, as the length is sent
+    QMutexLocker mutexLocker(&m_mutex);
+    quint8 msg[RemoteTCPProtocol::m_setCenterFrequency64BitSize];
+    RemoteTCPProtocol::encodeCenterFrequency64Bit(msg, frequency);
+
+    for (const auto client : m_clients)
+    {
+        client->write((const char *) msg, sizeof(msg));
+        m_bytesTransmitted += sizeof(msg);
+        client->flush();
+    }
+}
+
 void RemoteTCPSinkSink::sendPosition(float latitude, float longitude, float altitude)
 {
     char msg[1+4+4+4+4];
@@ -1674,7 +1714,7 @@ void RemoteTCPSinkSink::checkDeviceSettings()
             if (centerFrequency != m_centerFrequency)
             {
                 m_centerFrequency = centerFrequency;
-                sendCommand(RemoteTCPProtocol::setCenterFrequency, m_centerFrequency);
+                sendCenterFrequency(m_centerFrequency);
             }
         }
 

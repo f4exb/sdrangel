@@ -108,6 +108,7 @@ public:
         setIQSquelchEnabled = 0xc7,
         setIQSquelch = 0xc8,
         setIQSquelchGate = 0xc9,
+        setCenterFrequency64Bit = 0xca,     // 32-bit length (8), then 64-bit center frequency. In both directions. Needs protocol revision 2 in the server
         //setAntenna?
         //setLOOffset?
         sendMessage = 0xd0,
@@ -119,9 +120,18 @@ public:
         dataDirection = 0xf4                // Az/El of antenna
     };
 
+    static const int m_setCenterFrequency64BitSize = 1+4+8;
+
     static const int m_rtl0MetaDataSize = 12;
     static const int m_rsp0MetaDataSize = 45;
     static const int m_sdraMetaDataSize = 128;
+
+    static void encodeCenterFrequency64Bit(quint8 *p, quint64 frequency)
+    {
+        p[0] = setCenterFrequency64Bit;
+        encodeUInt32(&p[1], 8);
+        encodeUInt64(&p[1+4], frequency);
+    }
 
     static void encodeInt16(quint8 *p, qint16 data)
     {

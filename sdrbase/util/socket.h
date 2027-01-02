@@ -34,6 +34,7 @@ public:
     virtual qint64 write(const char *data, qint64 length) = 0;
     virtual void flush() = 0;
     virtual qint64 read(char *data, qint64 length) = 0;
+    virtual qint64 peek(char *data, qint64 length) = 0;
     virtual qint64 bytesAvailable() = 0;
     virtual QByteArray readAll() = 0;
     virtual void close() = 0;
@@ -58,6 +59,7 @@ public:
     qint64 write(const char *data, qint64 length) override;
     void flush() override;
     qint64 read(char *data, qint64 length) override;
+    qint64 peek(char *data, qint64 length) override;
     qint64 bytesAvailable() override;
     QByteArray readAll() override;
     void close() override;
@@ -76,6 +78,7 @@ public:
     qint64 write(const char *data, qint64 length) override;
     void flush() override;
     qint64 read(char *data, qint64 length) override;
+    qint64 peek(char *data, qint64 length) override;
     qint64 bytesAvailable() override;
     QByteArray readAll() override;
     void close() override;

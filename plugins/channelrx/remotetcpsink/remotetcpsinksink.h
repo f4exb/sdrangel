@@ -94,6 +94,7 @@ private:
     void sendQueuePosition(Socket *client, int position);
     void sendBlacklisted(Socket *client);
     void sendTimeLimit(Socket *client);
+    void sendCenterFrequency(quint64 frequency);
     void sendPosition(float latitude, float longitude, float altitude);
     void sendDirection(bool isotropic, float azimuth, float elevation);
     void sendPosition();
