@@ -83,6 +83,10 @@ DRMDemod::DRMDemod(DeviceAPI *deviceAPI) :
 
 DRMDemod::~DRMDemod()
 {
+    // The device engine can start the channel until it is removed, so stop it after that
+    m_deviceAPI->removeChannelSinkAPI(this);
+    m_deviceAPI->removeChannelSink(this, true, m_registeredStreamIndex);
+
     // The thread can be running while the baseband sink has not yet flagged itself as running:
     // a channel added and removed straight away hits that window, and Qt aborts the process with
     // "QThread: Destroyed while thread is still running" if the thread is left alive here.
@@ -90,8 +94,6 @@ DRMDemod::~DRMDemod()
         stop();
     }
 
-    m_deviceAPI->removeChannelSinkAPI(this);
-    m_deviceAPI->removeChannelSink(this, true, m_registeredStreamIndex);
     delete m_networkManager;
     delete m_basebandSink;
 }

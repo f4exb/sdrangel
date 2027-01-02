@@ -126,6 +126,11 @@ WefaxDemod::~WefaxDemod()
         this,
         &WefaxDemod::networkManagerFinished);
     delete m_networkManager;
+
+    // The device engine can start the channel until it is removed, so stop it after that
+    m_deviceAPI->removeChannelSinkAPI(this);
+    m_deviceAPI->removeChannelSink(this, true);
+
     if (m_basebandSink->isRunning()) {
         stopBasebandSink();
     }
@@ -151,10 +156,6 @@ WefaxDemod::~WefaxDemod()
         m_imageThread.wait();
     }
     delete m_imageWorker;
-
-    m_deviceAPI->removeChannelSinkAPI(this);
-    m_deviceAPI->removeChannelSink(this, true);
-
     delete m_basebandSink;
 }
 
